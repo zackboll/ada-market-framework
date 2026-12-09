@@ -5,11 +5,15 @@ licenses = "Apache-2.0"
 website = "https://github.com/zackboll/ada-market-framework"
 tags = ["finance", "market-data"]
 
-# Expose the reusable library and the example CLI without replacing their GPRs.
-project-files = ["market_framework.gpr", "market_cli.gpr"]
-executables = ["market"]
+# Expose the reusable library and both CLIs without replacing their GPRs.
+project-files = ["market_framework.gpr", "market_cli.gpr", "market_alpaca.gpr"]
+executables = ["market", "market-alpaca"]
 auto-gpr-with = false
 
 # Existing GPR files own compiler switches and also support standalone builds.
 [configuration]
 disabled = true
+
+[[depends-on]]
+sparrow_json = "=1.0.0"
+libcurl = ">=7.85.0"

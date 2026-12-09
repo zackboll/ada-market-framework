@@ -49,14 +49,20 @@ jobs:
             "$alire_archive" | sha256sum --check
           unzip -q "$alire_archive" -d "$RUNNER_TEMP/alire"
           echo "$RUNNER_TEMP/alire/bin" >> "$GITHUB_PATH"
+      - name: Install Alpaca build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev python3
       - name: Select tested toolchain
         run: |
           alr --version
           alr -n toolchain --select --local gnat_native=14.2.1 gprbuild=25.0.1
+          alr -n update
           alr -n exec -- gnat --version
           alr -n exec -- gprbuild --version
       - name: Build, test, and run the Alire crate
         run: |
           alr -n build
           alr -n exec -- make test
-          alr -n run --args="inspect tests/fixtures/synthetic_bars.csv"
+          alr -n exec -- make test-alpaca
+          alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"

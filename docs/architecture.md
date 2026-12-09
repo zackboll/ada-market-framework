@@ -1,10 +1,10 @@
 # Architecture
 
-## Scope of this bootstrap
+## Current scope
 
-Start with a small Ada market-data core and an offline fixture CLI. The first
-external data provider will be Alpaca. A network collector, strategy engine,
-broker execution, dynamic plugin loader, and GUI are later work.
+The Ada market-data core and offline fixture CLI are independent of the first
+provider, the Alpaca historical-bars collector. Strategy engines, broker
+execution, dynamic plugin loaders, and GUIs are deferred.
 
 The immediate goal is a reproducible path from a small fixture to validated bars
 and useful command-line output. Synthetic fixtures make that path usable without
@@ -22,9 +22,9 @@ The private application will consume a pinned framework version. The framework
 must build and run its offline checks independently of private code or services.
 Keep it as a normal Ada project; add process boundaries only for a concrete need.
 
-## Next slice: Alpaca data collection
+## Alpaca data collection
 
-Add a small, explicitly read-only collector after the offline path works:
+The separate, read-only `market-alpaca` command:
 
 1. Request a bounded historical range for a small, explicit symbol list.
 2. Convert the provider response into the framework's bar representation.
@@ -37,9 +37,10 @@ source timestamps and distinguish them from local receipt times when relevant.
 Make incomplete responses and invalid bars visible instead of silently filling
 gaps or substituting another feed.
 
-Prefer Ada for this adapter. A small component in another language remains an
-option if it provides a substantial practical advantage; it should keep the same
-narrow data boundary. No IBKR integration is needed for this milestone.
+The adapter is Ada with narrow native bindings for libcurl and atomic Linux
+publication. Its tests inject transport and time without provider credentials
+or network calls. See [ALPACA-001](tasks/ALPACA-001.md) for request and output
+contracts and the integration verification status.
 
 ## Deferred capabilities
 

@@ -1,30 +1,9 @@
 # ALPACA-001: Collect a small historical daily-bar dataset
 
-**Status: pending implementation.** This document and the example request are a
-specification. They do not mean that a network collector exists or has passed an
-Alpaca integration check. The bootstrap's existing offline programs have their
-own documented scope.
-
-## Task to give Cline
-
-Implement this task in the public Ada framework. Read `AGENTS.md`, the README,
-and the existing Ada packages first. Keep the current offline checks working.
-Build a small Ada command that reads `examples/alpaca-request.json`, retrieves
-historical stock bars from Alpaca, validates them, and writes one reproducible
-local dataset. Keep HTTPS/authentication, vendor JSON decoding, and domain types
-separate. Use an ordinary maintained HTTPS/JSON dependency if needed; record its
-version and license. Use an established TLS implementation with certificate and
-hostname verification. Do not implement cryptography.
-
-Complete the parser, pagination, error handling, and atomic output using
-synthetic responses and a fake transport before adding the real HTTP transport.
-An injected transport must let every public test run without a key or network.
-Keep this change focused on historical data: no account lookup, orders, paper
-trading, streaming, corporate-action engine, strategy, GUI, or plugin loader.
-Document the resulting CLI and exact build/check commands. State separately
-whether the offline checks and an actual authenticated data download were run.
-Do not obtain credentials, activate a subscription, or run an authenticated
-download as part of implementing this task.
+**Status: implemented and verified offline.** The existing inspector and core
+stay independent. `market-alpaca collect --request REQUEST.json --output-dir
+DIRECTORY` uses the same collection path for production HTTPS and fake-transport
+tests. An authenticated Alpaca download has **not** been run.
 
 ## Request contract
 
@@ -46,6 +25,15 @@ depending on defaults. `asof` fixes the date used for symbol-identity mapping;
 it does **not** request the historical version of a dataset as known on that
 date. Preserve it in provenance. See [historical bars][bars].
 
+The initial version requires all fields in the example and rejects unknown
+request fields and unsupported profile values before transport execution. Use
+1–100 unique core-compatible symbols, inclusive RFC3339 start/end (GNAT
+Calendar years 1901–2399), a fixed `YYYY-MM-DD` `asof`, and a page-wide limit
+of 1–10,000. Leap seconds and nonzero subsecond timestamps are not supported.
+The request file is capped at 16 KiB. For safety the example's maximum pages,
+bars, bytes, attempts and timeouts are also the maximum supported values;
+the minimum request interval can be configured from 0 to 120,000 ms.
+
 Basic access supports historical SIP queries whose `end` is at least 15 minutes
 old; its live stock feed is IEX. This task stays well outside that delay. If the
 requested feed is refused, report the HTTP status and a safe entitlement error;
@@ -58,19 +46,22 @@ use the injected transport, not an arbitrary network URL.
 
 ## Credentials and output
 
-Read `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` from the process environment,
-or from an explicitly selected local credentials file outside the checkout.
-Choose one complete source; do not combine half a pair from each source. Send
-them only in the `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY` headers. Never accept
-key values on the command line or put them in URLs, committed files, manifests,
-exceptions, logs, or HTTP traces. A local credentials file must have restricted
-permissions; document its format without including a real key. Paper-account
-credentials also use `data.alpaca.markets` for market data. See
-[authentication][auth].
+Read `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` only from the process
+environment (credential-file support is deferred). Both values must be
+nonempty, URL-safe ASCII and shorter than 256 bytes. Send them only in the
+`APCA-API-KEY-ID` and `APCA-API-SECRET-KEY` headers. The transport does not
+follow redirects, use environment proxies, or emit HTTP traces. It refuses
+literal credential values in request provenance, query or successful response
+bytes. Error bodies and header values are not written or logged. The command
+rejects `SSLKEYLOGFILE`; do not run it with shell tracing enabled either.
+Paper-account credentials also use
+`data.alpaca.markets` for market data. See [authentication][auth].
 
-Require the caller to select an output directory outside the checkout. Resolve
-its location before writing, including symlinks; refuse a destination inside
-the public repository. Keep downloaded data private. [Alpaca's redistribution
+The caller must select a private local output directory outside any Git worktree.
+The collector resolves existing parents and symlinks, refuses a destination under
+a `.git` marker (including linked worktrees), and creates missing directories
+with mode `0700`. Use a trusted destination whose ancestors are not concurrently
+replaced by another process. Keep downloaded data private. [Alpaca's redistribution
 guidance][redistribution] is a reason to use invented public fixtures rather
 than copying successful provider responses into tests.
 
@@ -86,7 +77,10 @@ than copying successful provider responses into tests.
   trade count. Validate the integers without passing through a floating-point
   representation. Preserve original numeric values in the saved response and
   reject overflow or unsupported precision in conversion to the core model;
-  never silently round a value to fit. See [bar field schema][bar-schema].
+  never silently round a value to fit. OHLC and VWAP must each be exactly
+  representable at core price precision; trades can use the full nonnegative
+  signed-64-bit range but volume must additionally fit the core. See
+  [bar field schema][bar-schema].
 - Require finite positive OHLC and VWAP values, nonnegative volume/trade count,
   and the core's OHLC invariants. Reject malformed timestamps, unrequested
   symbols, timestamps outside the requested inclusive range, conflicting or
@@ -113,28 +107,37 @@ than copying successful provider responses into tests.
 
 ## Bounded collection and atomic completion
 
-Honor all `bounds` values in the example. Reject invalid values before network
-access. Keep requests serial and enforce the minimum interval, including
-retries. `max_attempts_per_page` includes the first attempt. Retry only transient
-transport failures, HTTP 429, and HTTP 5xx, with bounded exponential backoff.
-For throttling, respect valid `Retry-After` or `X-RateLimit-Reset` hints; fail
-cleanly if the required wait exceeds the remaining run budget. Do not retry
-HTTP 400/401/403, TLS verification failures, invalid JSON, or validation errors.
-Use an injectable clock/sleeper so tests do not wait. Log safe status/context,
-not raw credential-bearing request headers or arbitrary error bodies.
+Requests are serial and the minimum interval is measured start-to-start,
+including retries. `max_attempts_per_page` includes the first attempt. Retries
+are for transient transport failures (e.g. timeouts and interrupted transfers),
+HTTP 429 and HTTP 5xx, with 1 s then 2 s backoff at the default attempt limit.
+The collector also respects valid `Retry-After` delay seconds or HTTP date and
+`X-RateLimit-Reset` epoch seconds; the greater applicable wait wins. If this
+wait would exhaust the monotonic run deadline, collection fails without another
+attempt. HTTP 400/401/403, redirects, TLS verification errors, parse errors and
+validation errors are not retried. Tests inject a clock and sleeper.
 
 Follow every nonnull continuation token with all original parameters unchanged.
 Treat tokens as opaque strings and URL-encode them. Stop only at null; reject
 an empty token, a repeated token/cycle, or a cap/deadline violation. A cap is an
 incomplete-run failure, never a successful truncated dataset.
 
-Write successful raw pages, normalized records, and the manifest under a new
-temporary run directory in the selected output filesystem. Flush and close the
-files, write the completion manifest last, then rename that directory to a new
-final run name on the same filesystem. Never overwrite a prior run. Consumers
-must accept only completed final runs. Failure leaves no final success dataset;
-any retained partial directory must be visibly incomplete. State the actual
-crash-durability guarantees of the filesystem operations used.
+Body bytes are capped in the libcurl write callback before copying each chunk;
+headers have a separate 64 KiB receipt budget. The raw files contain the original
+successful HTTP body bytes (after HTTP framing, without content decoding).
+The monotonic deadline bounds network attempts and waits and is checked after
+processing and before publication. It cannot interrupt an in-flight local
+filesystem syscall.
+
+Files are closed before the collector atomically renames the private
+`.incomplete-*` directory to `run-*` on the same filesystem using
+`renameat2(RENAME_NOREPLACE)`. The completion manifest is written last. The
+collector tries to delete a partial run on error; an interrupted process can
+leave the hidden directory. Consumers must accept only final `run-*` directories
+with a manifest. The rename protects against observing partial publication or
+overwriting any prior path, including an empty directory. No file or directory
+`fsync` is done, so a power loss or OS crash can lose or damage even a published
+run. The hashes allow consumers to check saved bytes, not to authenticate data.
 
 ## Synthetic response examples
 
@@ -170,7 +173,28 @@ Final page:
 }
 ```
 
-## Acceptance checks
+## Dependencies and verification
+
+- Sparrow `sparrow_json` **1.0.0** and transitive `sparrow_core` **1.0.0** (MIT) via
+  Alire; `market_alpaca_provider.gpr` imports `sparrow_json.gpr`. Sparrow keeps
+  every number's original text and exposes exact integer conversion. The
+  adapter rejects duplicate decoded names in every object before field lookup;
+  tests include escaped-equivalent names and duplicates in unknown fields.
+- System **libcurl 7.85+** (curl license; locally tested with Debian's 8.14.1
+  OpenSSL build) via Alire's `libcurl` system crate. This external crate ships no
+  GPR; `market_alpaca.gpr` explicitly imports the local `market_alpaca_http.gpr`
+  binding and that project links `-lcurl`. Use `libcurl4-openssl-dev`, system CA
+  certificates, libc development headers, and libcurl with asynchronous DNS.
+- SHA-256 from the selected GNAT runtime (`GNAT.SHA256`, GPL-3.0 with GCC Runtime
+  Library Exception). Neither executable needs Python at runtime; `python3`
+  independently verifies manifests and hashes in the offline provider tests.
+
+The provider runs on Linux/glibc on a filesystem supporting no-replace rename.
+The core projects do not import the provider. Use `make test` with Debian
+GNAT/GPRbuild alone; with the [README toolchain](../../README.md#build-with-alire-recommended)
+and native prerequisites, run `alr build`, `alr exec -- make test`, and
+`alr exec -- make test-alpaca`. Run the demo with
+`alr run market --args="inspect tests/fixtures/synthetic_bars.csv"`.
 
 All automated checks use synthetic fixtures/fake transport and no network:
 
