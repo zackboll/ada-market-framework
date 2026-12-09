@@ -155,7 +155,11 @@ package body Alpaca.Storage_Import is
          raise;
    end Configuration;
 
-   function Import_Run (DB : in out Market.Storage.Database'Class; Directory : String) return Result is
+   function Import_Run
+     (DB : in out Market.Storage.Database'Class; Directory : String;
+      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null)
+      return Result
+   is
       use Market.Bars;
       use Pages.Symbol_Bars;
 
@@ -336,7 +340,7 @@ package body Alpaca.Storage_Import is
                end if;
             end;
          end loop;
-         Expect (Total > 0 and then Integer_64 (Doc, Member ("row_count")) = Long_Long_Integer (Total),
+         Expect (Integer_64 (Doc, Member ("row_count")) = Long_Long_Integer (Total),
                  "invalid_row_count");
          Expect (Member ("returned_currency") /= J.No_Node and then
                  (if Saw_Currency then String_Field ("returned_currency") = "USD"
@@ -345,13 +349,22 @@ package body Alpaca.Storage_Import is
          declare
             Verified : constant Market.Fixtures.Bar_Vectors.Vector :=
               Check_CSV (Checked_File ("bars.csv", 256 * Caps.Bars + 128));
-            Metadata : constant Market.Storage.Dataset_Metadata :=
-              (Market.Bars.Alpaca, To_Unbounded_String (Run_ID), To_Unbounded_String (String_Field ("parser")),
-               To_Unbounded_String (String_Field ("build")), 1, To_Unbounded_String (Started),
-               To_Unbounded_String (Retrieved), Positive (Page_Count), Total, To_Unbounded_String (Bytes));
          begin
-            return (DB.Import_Dataset (Metadata, SIP, Raw, "1Day", "USD", Asof, Verified),
-                    Total, Positive (Page_Count), Natural (Missing.Length));
+            if Check /= null then
+               Check (Config, Verified);
+            end if;
+            if Total = 0 then
+               return (False, 0, Positive (Page_Count), Natural (Missing.Length));
+            end if;
+            declare
+               Metadata : constant Market.Storage.Dataset_Metadata :=
+                 (Market.Bars.Alpaca, To_Unbounded_String (Run_ID), To_Unbounded_String (String_Field ("parser")),
+                  To_Unbounded_String (String_Field ("build")), 1, To_Unbounded_String (Started),
+                  To_Unbounded_String (Retrieved), Positive (Page_Count), Total, To_Unbounded_String (Bytes));
+            begin
+               return (True, Total, Positive (Page_Count), Natural (Missing.Length),
+                       DB.Import_Dataset (Metadata, SIP, Raw, "1Day", "USD", Asof, Verified));
+            end;
          end;
       end;
    exception

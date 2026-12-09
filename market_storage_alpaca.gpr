@@ -1,4 +1,4 @@
-with "market_storage.gpr";
+with "market_storage_interface.gpr";
 with "market_alpaca_provider.gpr";
 
 project Market_Storage_Alpaca is

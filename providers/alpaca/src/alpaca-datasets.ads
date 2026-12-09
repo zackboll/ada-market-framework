@@ -24,7 +24,7 @@ package Alpaca.Datasets is
    function Page_Path (N : Positive) return String;
    procedure Finish
      (Writer : in out Run; Config : Requests.Request; Rows : Pages.Symbol_Bars.Map;
-      Total : Positive; Started, Retrieved : String; Currency_Reported : Boolean;
+      Total : Natural; Started, Retrieved : String; Currency_Reported : Boolean;
       Missing : out Strings.Vector);
    function Final_Path (Writer : Run) return String;
    procedure Publish (Writer : in out Run);

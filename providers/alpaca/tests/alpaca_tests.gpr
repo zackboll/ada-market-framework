@@ -2,7 +2,7 @@ with "../../../market_alpaca_provider.gpr";
 
 project Alpaca_Tests is
    for Languages use ("Ada");
-   for Source_Dirs use (".");
+   for Source_Dirs use (".", "support");
    for Object_Dir use "../../../build/obj/alpaca_tests";
    for Exec_Dir use "../../../build/bin";
    for Main use ("test_alpaca.adb");

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "calendar_id": "synthetic-july-week-v1",
+  "timezone": "America/New_York",
+  "from_date": "2024-07-01",
+  "through_date": "2024-07-05",
+  "sessions": [
+    {"date": "2024-07-01", "label_utc": "2024-07-01T04:00:00Z", "eligible_utc": "2024-07-01T21:00:00Z"},
+    {"date": "2024-07-02", "label_utc": "2024-07-02T04:00:00Z", "eligible_utc": "2024-07-02T21:00:00Z"},
+    {"date": "2024-07-03", "label_utc": "2024-07-03T04:00:00Z", "eligible_utc": "2024-07-03T18:00:00Z"},
+    {"date": "2024-07-05", "label_utc": "2024-07-05T04:00:00Z", "eligible_utc": "2024-07-05T21:00:00Z"}
+  ]
+}

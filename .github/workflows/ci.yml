@@ -66,4 +66,5 @@ jobs:
           alr -n exec -- make test
           TZ=America/New_York alr -n exec -- make test-alpaca
           alr -n exec -- make test-storage
+          TZ=America/New_York alr -n exec -- make test-sync
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"

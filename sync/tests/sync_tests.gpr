@@ -1,0 +1,15 @@
+with "../../market_sync.gpr";
+with "../../market_storage.gpr";
+
+project Sync_Tests is
+   for Languages use ("Ada");
+   for Source_Dirs use (".", "../../providers/alpaca/tests/support");
+   for Object_Dir use "../../build/obj/sync_tests";
+   for Exec_Dir use "../../build/bin";
+   for Main use ("test_sync.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Sync_Tests;

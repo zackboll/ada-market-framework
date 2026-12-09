@@ -1,4 +1,4 @@
-with "market_framework.gpr";
+with "market_storage_interface.gpr";
 with "sparrow_sqlite.gpr";
 
 library project Market_Storage is

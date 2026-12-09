@@ -5,6 +5,7 @@
 | Project | Interface and dependencies |
 | --- | --- |
 | `market_framework.gpr`, `market_cli.gpr` | Core bars/fixtures and inspector, independent of SQLite, HTTP and JSON. |
+| `market_storage_interface.gpr` | Backend-independent `Market.Storage` contract; depends only on the core. |
 | `market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
 | `market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
 | `market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
@@ -98,6 +99,11 @@ volume conflict rolls back the whole attempted import. There is no `REPLACE`,
 last-writer-wins behavior, historical revision selection, or correction policy.
 SQLite uses a 250 ms busy timeout per lock acquisition and `synchronous=FULL`
 with the rollback journal. No indefinite retry or lock bypass is attempted.
+
+`market-sync` can publish a fully received, valid **zero-row** archive. The
+offline importer verifies it normally, reports `no_observations`, and does not
+start a transaction or register a dataset. The standalone `market-alpaca`
+command still rejects all-empty runs.
 
 Integrity checks do not authenticate the provider or prove session completeness,
 entitlements, exact request lineage, or when a bar became available. The importer

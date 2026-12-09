@@ -1,0 +1,13 @@
+with "market_collection.gpr";
+with "market_storage_alpaca.gpr";
+
+project Market_Sync is
+   for Languages use ("Ada");
+   for Source_Dirs use ("sync/alpaca");
+   for Object_Dir use "build/obj/sync";
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Market_Sync;
