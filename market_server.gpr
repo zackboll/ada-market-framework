@@ -1,0 +1,17 @@
+with "market_http.gpr";
+
+project Market_Server is
+   for Languages use ("Ada");
+   for Source_Dirs use ("app/server");
+   for Object_Dir use "build/obj/market_server";
+   for Exec_Dir use "build/bin";
+   for Main use ("market_server.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+   package Builder is
+      for Executable ("market_server.adb") use "market-server";
+   end Builder;
+end Market_Server;

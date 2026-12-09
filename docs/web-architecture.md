@@ -1,0 +1,125 @@
+# Local HTTP service and browser demo
+
+## Quick start
+
+Install the [Alire toolchain and native prerequisites](../README.md#build-with-alire-recommended), then:
+
+```sh
+alr build
+./build/bin/market-server --port 8080
+```
+
+Open <http://127.0.0.1:8080/>. The page reports health and displays three
+invented bars. Stop with Ctrl+C or SIGTERM. `--help` and `--version` do not
+start a listener. The default port is 8080; use `--port` with a decimal
+number in `1..65535`. There is no bind-address option. Exit status is 0
+after normal shutdown, 1 on startup/service failure, and 2 on invalid CLI
+syntax. Startup and shutdown messages are fixed except for the validated port.
+Use a successful health request as the readiness check:
+
+```sh
+curl --noproxy '*' -fsS http://127.0.0.1:8080/api/v1/health
+curl --noproxy '*' -fsS -G 'http://127.0.0.1:8080/api/v1/demo/bars' \
+  --data-urlencode 'symbol=SYNTHA' \
+  --data-urlencode 'start=2024-01-02T05:00:00Z' \
+  --data-urlencode 'end=2024-01-02T05:00:00Z'
+```
+
+## HTTP contract
+
+| GET path | Contract |
+| --- | --- |
+| `/api/v1/health` | `{"status":"ok","service":"ada-market-framework","api_version":1}`. No query. |
+| `/api/v1/demo/bars` | Required `symbol`, `start`, and `end`, once each, in any order. Only `SYNTHA` is supported. Endpoints are inclusive canonical UTC `YYYY-MM-DDTHH:MM:SSZ`; start must not follow end. |
+| `/`, `/assets/demo.css`, `/assets/demo.js` | UTF-8 HTML, CSS and JavaScript; no query. |
+
+Query names are exact, case-sensitive ASCII. Values accept percent encoding
+and standard form `+` handling before validation. The parser rejects empty,
+repeated, malformed and unknown fields, including encoded parameter names.
+Successful bar responses contain `schema_version: 1`, a `series` object
+(`provider=synthetic`, `symbol=SYNTHA`, `feed=synthetic`, `adjustment=raw`,
+`timeframe=1Day`, `currency=USD`) and chronological `bars`. The seed includes
+January 2–5, 2024. A valid range containing no observations returns `bars: []`.
+At most **three bars** are returned; a range matching all four is rejected
+rather than clipped. OHLC and volume are exact decimal fixed-point strings
+with eight fractional places, not JSON numbers. For example:
+
+```json
+{"timestamp":"2024-01-02T05:00:00Z","open":"125.50000000","high":"127.00000000","low":"124.75000000","close":"126.25000000","volume":"1234567.00000000"}
+```
+
+Application errors use `{"error":{"code":"…","message":"…"}}`. They never
+echo the input. A parsed request must pass authority, target and request-body
+checks before dispatch. The application returns 200 (success), 400
+(authority, query, result limit or unexpected body/framing), 404 (unknown
+GET route), 405 (non-GET, `Allow: GET`), 414 (target limit), or a sanitized
+500 (unexpected application failure). As required by HTTP, HEAD carries no
+response body even on 405. Library-level malformed or oversized requests can
+be disconnected or receive Sparrow's minimal error (e.g. 400, 413 or 431)
+before application dispatch; these aren't covered by the JSON contract.
+
+## Ada architecture and lifecycle
+
+- `market_server.gpr` builds the CLI. `market_http.gpr` depends only on the
+  market core and Sparrow HTTP/JSON projects, not provider, storage or sync.
+- The public entry point is `Market.Web.Server.Run`, with `Listening_Port`,
+  `Default_Port`, and `Startup_Failure`. Call it once on the main task of the
+  dedicated process. No HTTP types cross this entry point or the core APIs.
+- Private children `Market.Web.API`, `Market.Web.Demo`, and
+  `Market.Web.Assets` provide the REST responses, validated `Market.Bars.Bar`
+  values, and byte-exact bundled assets. Routing uses Sparrow; the handler
+  additionally compares the original path against the exact allowlist. There
+  is no runtime file lookup, writable state or external service access.
+- Sparrow copies the route handler settings. The reactor owns sockets and
+  calls the nonblocking application handlers synchronously; each request and
+  response is owned by the library and not retained by application code.
+  JSON state and validated bar vectors are per request. There are no body
+  streams, blocking disk reads or worker-dispatched application routes.
+- `Sparrow.Http.Servers.Run` binds the numeric IPv4 loopback address and runs
+  until its SIGINT/SIGTERM handlers wake the reactor. Sparrow stops accepting,
+  finishes or closes clients, joins its tasks and releases sockets. The
+  adapter frees the router after `Run` returns. A startup collision does not
+  share the port: one reactor uses a single listener without `SO_REUSEPORT`.
+  A sanitized `ready` notice is based on the pinned library's post-listen
+  startup event; health is the authoritative readiness probe. Upstream
+  request and exception logs are not forwarded.
+
+## Bounds
+
+| Resource | Configured bound |
+| --- | --- |
+| Request target | 512 bytes including `?` and the encoded query; longer parsed targets receive 414. |
+| HTTP request head | 4,096 bytes including request line, headers and terminating CRLF; at most 64 header fields (Sparrow fixed limit). |
+| Body | Zero bytes buffered or streamed. Chunked framing is not accepted by the app even for an empty chunk, and `Expect` is rejected. A single `Content-Length: 0` is accepted. |
+| Response | At most 4,096 body bytes; three rows with known decimal and timestamp field widths and fixed metadata, or a bounded static asset/error. Fixed response headers; no caller-supplied headers are reflected. |
+| Connections | 16 accepted connection slots, one reactor, one library worker, queue limit 16 (not used by app routes). Sparrow requests a TCP listen backlog of 4,096, capped by the OS; these are not app slots. Every app response closes the connection. |
+| Inactivity | 2 seconds, checked by Sparrow's approximately 1-second sweep; not a wall-clock deadline for a peer that keeps sending bytes. |
+| Shutdown | Sparrow's internal grace is 30 seconds before closing any remaining sockets. The tested idle/partial shutdowns finish within the suite's 6-second deadline. |
+
+## Local security and future boundary
+
+The process ignores environment-driven bind settings. It checks one `Host`
+of `127.0.0.1:<port>` and, if present, one exact `Origin` of
+`http://127.0.0.1:<port>`. At standard HTTP port 80 the port may be omitted.
+No `localhost`, DNS aliases, IPv6, foreign origins, origin lists or forwarded
+hosts are accepted. A small child of `Sparrow.Http.Requests` counts already
+parsed header names so a second Origin cannot be hidden by the first-value
+accessor; no duplicate HTTP parser or dependency fork is used. Requalify this
+private-type coupling on dependency upgrades.
+
+The demo uses only relative same-origin URLs and renders values with
+`textContent`. Application responses set `nosniff`, `X-Frame-Options: DENY`,
+`Cache-Control: no-store`, and a CSP that allows only same-origin scripts,
+styles and connections and forbids framing, base URLs and form actions.
+There is no CORS, TLS listener, HTTP/2, authentication, brokerage session,
+outbound provider call, or private runtime data. In particular, loopback and
+these browser checks **do not authenticate local processes**. Do not place
+this server behind a proxy or use it to serve private datasets. Additional
+authorization and security qualification are required before private or
+state-changing endpoints are added.
+
+A future TypeScript client should use the HTTP v1 contract, keep authoritative
+decimals as strings (or exact decimal values), and preserve the same-origin
+deployment boundary. `/api/v1/demo/bars` will not silently become a private
+historical endpoint. See [WEB-001](tasks/WEB-001.md) for qualification and
+reproduction steps.

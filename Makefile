@@ -1,7 +1,7 @@
 GPRBUILD ?= gprbuild
 JOBS ?= 0
 
-.PHONY: all build test test-alpaca test-storage test-sync check demo clean
+.PHONY: all build test test-alpaca test-storage test-sync test-web check demo clean
 all: build
 
 build:
@@ -30,6 +30,12 @@ test-sync:
 	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P sync/tests/sync_tests.gpr
 	python3 sync/tests/test_sync.py
+
+test-web:
+	$(GPRBUILD) -p -j$(JOBS) -P services/market_http/tests/sparrow_probe.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P services/market_http/tests/web_fault_server.gpr
+	python3 services/market_http/tests/test_web.py
 
 check: test
 	git diff --check

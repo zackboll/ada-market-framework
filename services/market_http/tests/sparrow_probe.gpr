@@ -1,0 +1,13 @@
+with "sparrow_http.gpr";
+with "sparrow_json.gpr";
+
+project Sparrow_Probe is
+   for Languages use ("Ada");
+   for Source_Dirs use ("probe");
+   for Object_Dir use "../../../build/obj/sparrow_probe";
+   for Exec_Dir use "../../../build/bin";
+   for Main use ("sparrow_probe.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata");
+   end Compiler;
+end Sparrow_Probe;
