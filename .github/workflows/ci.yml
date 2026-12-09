@@ -28,3 +28,35 @@ jobs:
           persist-credentials: false
       - name: Build and run offline checks
         run: make test
+
+  alire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out public framework
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Alire 2.1.1
+        shell: bash
+        run: |
+          alire_archive="$RUNNER_TEMP/alr-2.1.1-bin-x86_64-linux.zip"
+          curl --fail --location --retry 3 --connect-timeout 15 --max-time 180 \
+            --output "$alire_archive" \
+            https://github.com/alire-project/alire/releases/download/v2.1.1/alr-2.1.1-bin-x86_64-linux.zip
+          printf '%s  %s\n' \
+            09c66bcd8c35dd4b97b72c3d9b76e44caa6964a2db35aba069f396f00f1f64c7 \
+            "$alire_archive" | sha256sum --check
+          unzip -q "$alire_archive" -d "$RUNNER_TEMP/alire"
+          echo "$RUNNER_TEMP/alire/bin" >> "$GITHUB_PATH"
+      - name: Select tested toolchain
+        run: |
+          alr --version
+          alr -n toolchain --select --local gnat_native=14.2.1 gprbuild=25.0.1
+          alr -n exec -- gnat --version
+          alr -n exec -- gprbuild --version
+      - name: Build, test, and run the Alire crate
+        run: |
+          alr -n build
+          alr -n exec -- make test
+          alr -n run --args="inspect tests/fixtures/synthetic_bars.csv"
