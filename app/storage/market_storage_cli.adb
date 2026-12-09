@@ -166,9 +166,10 @@ begin
          declare
             Result : constant Adapter.Result := Adapter.Import_Run (DB, Arg (Dataset));
          begin
-            Put_Line ("disposition=" & (if Result.Storage.Disposition = Imported then "imported" else "already_imported") &
+            Put_Line ("disposition=" & (if not Result.Has_Observations then "no_observations"
+                      elsif Result.Storage.Disposition = Imported then "imported" else "already_imported") &
                       " bars=" & Image (Count (Result.Rows)) & " pages=" & Image (Count (Result.Pages)) &
-                      " new_bars=" & Image (Result.Storage.New_Bars) &
+                      " new_bars=" & Image (if Result.Has_Observations then Result.Storage.New_Bars else 0) &
                       " missing_symbols=" & Image (Count (Result.Missing_Symbols)));
          end;
       elsif Command = "summary" then

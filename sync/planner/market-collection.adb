@@ -1,0 +1,242 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Market.Bars;
+
+package body Market.Collection is
+   use type Bars.Data_Source;
+   use type Bars.Data_Feed;
+   use type Bars.Price_Adjustment;
+   use type Storage.Series;
+
+   procedure Check (Test : Boolean) is
+   begin
+      if not Test then
+         raise Invalid_Input;
+      end if;
+   end Check;
+
+   procedure Validate (Day : Date) is
+   begin
+      Bars.Validate_Timestamp (Day & "T00:00:00Z");
+   end Validate;
+
+   function Create_Calendar
+     (Identity, Timezone : String; From_Date, Through_Date : Date;
+      Sessions : Session_Lists.Vector; Session_Limit : Positive) return Session_Calendar
+   is
+      function Safe_Label (Text : String) return Boolean is
+        (Text'Length in 1 .. 64 and then
+         (for all C of Text => C in 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '/' | '_' | '-' | '.' | '+'));
+   begin
+      Validate (From_Date);
+      Validate (Through_Date);
+      Check (From_Date <= Through_Date and then Safe_Label (Identity) and then Safe_Label (Timezone));
+      Check (Session_Limit <= Max_Sessions and then Natural (Sessions.Length) <= Session_Limit);
+      for I in Sessions.First_Index .. Sessions.Last_Index loop
+         declare
+            Item : constant Session := Sessions (I);
+         begin
+            Bars.Validate_Timestamp (Item.Label_UTC);
+            Bars.Validate_Timestamp (Item.Eligible_UTC);
+            Check (Item.Day >= From_Date and then Item.Day <= Through_Date and then Item.Day = Item.Label_UTC (1 .. 10)
+                   and then Item.Eligible_UTC > Item.Label_UTC);
+            if I > Sessions.First_Index then
+               declare
+                  Prior : constant Session := Sessions (I - 1);
+               begin
+                  Check (Prior.Day < Item.Day and then Prior.Eligible_UTC < Item.Eligible_UTC);
+               end;
+            end if;
+         end;
+      end loop;
+      return (To_Unbounded_String (Identity), To_Unbounded_String (Timezone), From_Date, Through_Date, Sessions);
+   exception
+      when Bars.Invalid_Bar => raise Invalid_Input;
+   end Create_Calendar;
+
+   function Identity (Calendar : Session_Calendar) return String is (To_String (Calendar.ID));
+   function Timezone (Calendar : Session_Calendar) return String is (To_String (Calendar.Zone));
+   function Session_At (Calendar : Session_Calendar; Index : Positive) return Session is
+     (Calendar.Sessions (Index));
+
+   function Locate
+     (Calendar : Session_Calendar; First, Last : Positive; Label_UTC : Timestamp) return Natural
+   is
+      Low : Natural := First;
+      High : Natural := Last;
+   begin
+      while Low <= High loop
+         declare
+            Mid : constant Positive := Low + (High - Low) / 2;
+            Stamp : constant Timestamp := Calendar.Sessions (Mid).Label_UTC;
+         begin
+            if Stamp < Label_UTC then
+               Low := Mid + 1;
+            elsif Stamp > Label_UTC then
+               High := Mid - 1;
+            else
+               return Mid;
+            end if;
+         end;
+      end loop;
+      return 0;
+   end Locate;
+
+   procedure Check_Window (Calendar : Session_Calendar; Item : Window) is
+   begin
+      Check (Item.First <= Item.Last and then Item.Last <= Calendar.Sessions.Last_Index);
+   end Check_Window;
+
+   function Includes
+     (Calendar : Session_Calendar; Item : Window; Label_UTC : Timestamp) return Boolean is
+   begin
+      Check_Window (Calendar, Item);
+      return Locate (Calendar, Item.First, Item.Last, Label_UTC) /= 0;
+   end Includes;
+
+   type Presence is array (Positive range <>) of Boolean;
+
+   function Observed
+     (DB : Storage.Database'Class; Calendar : Session_Calendar; Item : Window;
+      Checkpoint : access procedure) return Presence
+   is
+      Seen : Presence (Item.First .. Item.Last) := (others => False);
+      Rows : Natural := 0;
+      procedure Mark (Bar : Bars.Bar) is
+         Index : constant Natural := Locate (Calendar, Item.First, Item.Last, Bars.Timestamp (Bar));
+      begin
+         Rows := Rows + 1;
+         if Rows > Max_Query_Rows then
+            raise Limit_Exceeded;
+         end if;
+         if Checkpoint /= null then
+            Checkpoint.all;
+         end if;
+         if Index /= 0 then
+            Seen (Index) := True;
+         end if;
+      end Mark;
+   begin
+      if Checkpoint /= null then
+         Checkpoint.all;
+      end if;
+      DB.Query (Item.Key, Calendar.Sessions (Item.First).Label_UTC, Calendar.Sessions (Item.Last).Label_UTC,
+                Mark'Access);
+      return Seen;
+   end Observed;
+
+   function Count_Missing
+     (DB : Storage.Database'Class; Calendar : Session_Calendar; Item : Window;
+      Checkpoint : access procedure := null) return Natural
+   is
+      Count : Natural := 0;
+   begin
+      Check_Window (Calendar, Item);
+      for Present of Observed (DB, Calendar, Item, Checkpoint) loop
+         if not Present then
+            Count := Count + 1;
+         end if;
+      end loop;
+      return Count;
+   end Count_Missing;
+
+   function Earlier (Left, Right : Storage.Series) return Boolean is
+     (if Left.Symbol /= Right.Symbol then Left.Symbol < Right.Symbol
+      elsif Left.Provider /= Right.Provider then Left.Provider < Right.Provider
+      elsif Left.Feed /= Right.Feed then Left.Feed < Right.Feed
+      elsif Left.Adjustment /= Right.Adjustment then Left.Adjustment < Right.Adjustment
+      elsif Left.Timeframe /= Right.Timeframe then Left.Timeframe < Right.Timeframe
+      elsif Left.Currency /= Right.Currency then Left.Currency < Right.Currency
+      else Left.Asof < Right.Asof);
+   package Sorting is new Series_Lists.Generic_Sorting (Earlier);
+
+   function Build
+     (DB : Storage.Database'Class; Calendar : Session_Calendar; Targets : Series_Lists.Vector;
+      From_Date, Through_Date : Date; Now_UTC : Timestamp; Limits : Bounds;
+      Checkpoint : access procedure := null) return Plan
+   is
+      First, Last : Natural := 0;
+      Deferred : Natural := 0;
+      Result : Plan;
+   begin
+      Validate (From_Date);
+      Validate (Through_Date);
+      Bars.Validate_Timestamp (Now_UTC);
+      Check (Length (Calendar.ID) > 0 and then Calendar.First <= From_Date and then
+             From_Date <= Through_Date and then Through_Date <= Calendar.Last);
+      Check (Limits.Series_Limit <= Max_Series and then Limits.Window_Limit <= Max_Windows and then
+             Limits.Sessions_Per_Window <= Max_Sessions);
+      Check (Natural (Targets.Length) in 1 .. Limits.Series_Limit);
+
+      for I in Calendar.Sessions.First_Index .. Calendar.Sessions.Last_Index loop
+         declare
+            Item : constant Session := Calendar.Sessions (I);
+         begin
+            if Item.Day >= From_Date and then Item.Day <= Through_Date then
+               if Item.Eligible_UTC <= Now_UTC then
+                  if First = 0 then
+                     First := I;
+                  end if;
+                  Last := I;
+               else
+                  Deferred := Deferred + 1;
+               end if;
+            end if;
+         end;
+      end loop;
+      Result.Totals.Deferred := Deferred * Natural (Targets.Length);
+
+      declare
+         Ordered : Series_Lists.Vector := Targets;
+      begin
+         Sorting.Sort (Ordered);
+         for I in Ordered.First_Index .. Ordered.Last_Index loop
+            Check (I = Ordered.First_Index or else Ordered (I - 1) /= Ordered (I));
+            Bars.Validate_Symbol (To_String (Ordered (I).Symbol));
+         end loop;
+         if First = 0 then
+            return Result;
+         end if;
+
+         for Key of Ordered loop
+            declare
+               Have : constant Presence := Observed (DB, Calendar, (Key, First, Last), Checkpoint);
+               Start : Natural := 0;
+               procedure Close_Window (Stop : Positive) is
+               begin
+                  if Natural (Result.Windows.Length) >= Limits.Window_Limit then
+                     raise Limit_Exceeded;
+                  end if;
+                  Result.Windows.Append (Window'(Key, Start, Stop));
+                  Start := 0;
+               end Close_Window;
+            begin
+               for I in Have'Range loop
+                  Result.Totals.Expected := Result.Totals.Expected + 1;
+                  if Have (I) then
+                     Result.Totals.Existing := Result.Totals.Existing + 1;
+                     if Start /= 0 then
+                        Close_Window (I - 1);
+                     end if;
+                  else
+                     Result.Totals.Missing := Result.Totals.Missing + 1;
+                     if Start = 0 then
+                        Start := I;
+                     end if;
+                     if I - Start + 1 = Limits.Sessions_Per_Window then
+                        Close_Window (I);
+                     end if;
+                  end if;
+               end loop;
+               if Start /= 0 then
+                  Close_Window (Last);
+               end if;
+            end;
+         end loop;
+      end;
+      return Result;
+   exception
+      when Bars.Invalid_Bar => raise Invalid_Input;
+   end Build;
+end Market.Collection;

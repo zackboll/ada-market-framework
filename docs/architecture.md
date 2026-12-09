@@ -45,12 +45,24 @@ contracts and the integration verification status.
 ## Historical storage
 
 `market_storage.gpr` depends on the market core and Sparrow SQLite, not on a
-provider. `Market.Storage` defines the backend-independent Ada contract;
+provider. `market_storage_interface.gpr` exposes `Market.Storage`, the
+backend-independent Ada contract, without linking SQLite;
 `Market.Storage.SQLite` implements it. `market_storage_alpaca.gpr` adds a
 read-only dataset adapter over the existing request and page validators, and
 `market_storage_cli.gpr` composes them. The CLI does not link Alpaca HTTPS or
 authentication. See the [storage guide](storage.md) for ownership, schema,
 exact values, and provenance.
+
+## Incremental collection
+
+`market_collection.gpr` builds the provider-independent `Market.Collection`
+planner using only the storage interface and core. It matches exact eligible
+calendar labels to observations and coalesces consecutive missing sessions.
+`market_sync.gpr` provides `Alpaca.Sync`: strict configuration loading, translation
+to existing Alpaca requests, shared collector work limits, and validated offline
+import. It needs neither the SQLite backend nor HTTPS. `market_sync_cli.gpr`
+composes it with SQLite and the production HTTPS transport. The plan command
+never invokes the transport. See [incremental collection](incremental-collection.md).
 
 ## Deferred capabilities
 

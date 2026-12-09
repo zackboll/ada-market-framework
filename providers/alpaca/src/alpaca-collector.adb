@@ -10,16 +10,35 @@ package body Alpaca.Collector is
    use Ada.Real_Time;
    package Tokens is new Ada.Containers.Indefinite_Ordered_Sets (String);
 
+   function Start_Budget (Timer : Clock'Class; Attempts, Seconds : Positive) return Work_Budget is
+      Now : constant Time := Timer.Monotonic;
+   begin
+      return (Deadline => Now + Ada.Real_Time.Seconds (Seconds), Next_Request => Now,
+              Limit => Attempts, Used => 0);
+   end Start_Budget;
+
+   function Attempts_Used (Budget : Work_Budget) return Natural is (Budget.Used);
+
+   procedure Check_Budget (Budget : Work_Budget; Timer : Clock'Class) is
+   begin
+      if Timer.Monotonic >= Budget.Deadline then
+         raise Work_Limit;
+      end if;
+   end Check_Budget;
+
    function Collect
      (Config : Requests.Request; Output_Dir : String; Client : in out Transport'Class;
-      Timer : in out Clock'Class; Before_Write : access procedure (Path : String) := null)
+      Timer : in out Clock'Class; Before_Write : access procedure (Path : String) := null;
+      Budget : access Work_Budget := null; Allow_Empty : Boolean := False)
       return Completed_Run
    is
       Caps : constant Requests.Limits := Requests.Bounds (Config);
       Started : constant Times.Timestamp := Times.UTC_Image (Timer.Wall);
-      Deadline : constant Time := Timer.Monotonic + Seconds (Caps.Run_Seconds);
+      Run_Deadline : constant Time := Timer.Monotonic + Seconds (Caps.Run_Seconds);
+      Deadline : constant Time :=
+        (if Budget = null or else Run_Deadline <= Budget.Deadline then Run_Deadline else Budget.Deadline);
       Spacing : constant Time_Span := Milliseconds (Caps.Interval_MS);
-      Next_Request : Time := Timer.Monotonic;
+      Next_Request : Time := (if Budget = null then Timer.Monotonic else Budget.Next_Request);
       Writer : Datasets.Run (Before_Write);
       Rows : Pages.Symbol_Bars.Map;
       Seen : Tokens.Set;
@@ -30,6 +49,9 @@ package body Alpaca.Collector is
 
       procedure Check_Deadline is
       begin
+         if Budget /= null then
+            Check_Budget (Budget.all, Timer);
+         end if;
          Require (Timer.Monotonic < Deadline, "run deadline exceeded");
       end Check_Deadline;
 
@@ -43,6 +65,11 @@ package body Alpaca.Collector is
                Earliest : constant Time :=
                  (if Next_Request > Retry_Not_Before then Next_Request else Retry_Not_Before);
             begin
+               if Budget /= null and then
+                 (Budget.Used >= Budget.Limit or else Earliest >= Budget.Deadline)
+               then
+                  raise Work_Limit;
+               end if;
                Require (Earliest < Deadline, "retry or request spacing exceeds run deadline");
                if Timer.Monotonic < Earliest then
                   Timer.Sleep_Until (Earliest);
@@ -56,6 +83,10 @@ package body Alpaca.Collector is
                Next_Request := Now + Spacing;
                Request_Deadline := (if Deadline < Attempt_End then Deadline else Attempt_End);
                Require (Now < Request_Deadline, "run deadline exceeded");
+               if Budget /= null then
+                  Budget.Used := Budget.Used + 1;
+                  Budget.Next_Request := Next_Request;
+               end if;
                begin
                   Client.Get (Query, To_Duration (Request_Deadline - Now), Caps.Response_Bytes, Reply);
                exception
@@ -97,6 +128,10 @@ package body Alpaca.Collector is
          raise Program_Error; --  The final attempt either returns or raises.
       end Fetch;
    begin
+      Check_Deadline;
+      if Budget /= null and then Budget.Used >= Budget.Limit then
+         raise Work_Limit;
+      end if;
       Datasets.Start (Writer, Output_Dir);
       for Symbol of Requests.Symbols (Config) loop
          Rows.Insert (Symbol, Market.Fixtures.Bar_Vectors.Empty_Vector);
@@ -119,10 +154,11 @@ package body Alpaca.Collector is
          exit when Length (Token) = 0;
       end loop;
       Check_Deadline;
-      Require (Total > 0, "dataset has no bars");
+      Require (Total > 0 or else Allow_Empty, "dataset has no bars");
       Datasets.Finish (Writer, Config, Rows, Total, Started, Times.UTC_Image (Timer.Wall),
                        Currency, Result.Missing);
       Result.Directory := To_Unbounded_String (Datasets.Final_Path (Writer));
+      Result.Bars := Total;
       Check_Deadline;
       Datasets.Publish (Writer);
       return Result;

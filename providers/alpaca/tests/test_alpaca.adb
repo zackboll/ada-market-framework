@@ -2,7 +2,7 @@
 --  All provider responses below are synthetic, authored for ALPACA-001 from
 --  https://docs.alpaca.markets/us/reference/stockbars (not downloaded data).
 
-with Ada.Calendar.Formatting;
+with Ada.Calendar;
 with Ada.Command_Line;
 with Ada.Directories;
 with Ada.Exceptions;
@@ -14,6 +14,7 @@ with Alpaca; use Alpaca;
 with Alpaca.Collector; use Alpaca.Collector;
 with Alpaca.JSON;
 with Alpaca.Requests;
+with Alpaca.Test_Transport; use Alpaca.Test_Transport;
 with Alpaca.Times;
 
 procedure Test_Alpaca is
@@ -26,65 +27,9 @@ procedure Test_Alpaca is
    use type Requests.Limits;
 
    Output : constant String := Ada.Command_Line.Argument (1);
-   Secret : constant String := "synthetic-never-save-secret";
    Winter : constant String := "2024-01-02T00:00:00.000-05:00";
    Summer : constant String := "2024-07-02t00:00:00-04:00";
-   Epoch : constant Ada.Calendar.Time := Ada.Calendar.Formatting.Time_Of
-     (2024, 1, 2, 5, 0, 0, Time_Zone => 0);
    Checks : Natural := 0;
-
-   type Fake_Clock is new Alpaca.Collector.Clock with record
-      Current : Time := Time_First;
-   end record;
-   overriding function Monotonic (Timer : Fake_Clock) return Time is (Timer.Current);
-   overriding function Wall (Timer : Fake_Clock) return Ada.Calendar.Time is
-     (Epoch + To_Duration (Timer.Current - Time_First));
-   overriding procedure Sleep_Until (Timer : in out Fake_Clock; Until_Time : Time) is
-   begin
-      pragma Assert (Until_Time > Timer.Current);
-      Timer.Current := Until_Time;
-   end Sleep_Until;
-
-   type Step is record
-      Reply : Response;
-      Token : Unbounded_String;
-      At_Seconds : Duration;
-      Elapsed : Duration := 0.0;
-   end record;
-   type Script is array (Positive range <>) of Step;
-   type Fake_HTTP (Timer : access Fake_Clock; Steps : access constant Script) is
-     new Transport with record
-      Calls : Natural := 0;
-      Base_Query : Unbounded_String;
-      Last_Timeout : Duration := 0.0;
-      Cap : Natural := 0;
-      Bad_Query, Bad_Time, Extra_Call : Boolean := False;
-   end record;
-   overriding procedure Get
-     (Client : in out Fake_HTTP; Query : String; Timeout : Duration;
-      Max_Bytes : Positive; Reply : out Response);
-
-   overriding procedure Get
-     (Client : in out Fake_HTTP; Query : String; Timeout : Duration;
-      Max_Bytes : Positive; Reply : out Response) is
-   begin
-      Client.Calls := Client.Calls + 1;
-      Client.Last_Timeout := Timeout;
-      Client.Cap := Max_Bytes;
-      if Client.Calls > Client.Steps'Length then
-         Client.Extra_Call := True;
-         raise Program_Error with Secret;
-      end if;
-      declare
-         Expected : Step renames Client.Steps (Client.Calls);
-      begin
-         Client.Bad_Query := Client.Bad_Query or else Query /= To_String (Client.Base_Query & Expected.Token);
-         Client.Bad_Time := Client.Bad_Time or else
-           To_Duration (Client.Timer.Current - Time_First) /= Expected.At_Seconds;
-         Client.Timer.Current := Client.Timer.Current + To_Time_Span (Expected.Elapsed);
-         Reply := Expected.Reply;
-      end;
-   end Get;
 
    procedure Check (Condition : Boolean; Label_Text : String) is
    begin
@@ -151,7 +96,7 @@ procedure Test_Alpaca is
       Parsed : constant Requests.Request := Requests.Parse (Config);
       Watch : aliased Fake_Clock;
       Expected : aliased constant Script := Steps;
-      Client : Fake_HTTP (Watch'Access, Expected'Access);
+      Client : Fake_HTTP (Watch'Access, Expected'Access, null);
       Message : Unbounded_String;
    begin
       Client.Base_Query := To_Unbounded_String (if Query = "" then Base & Image (Page_Limit) else Query);

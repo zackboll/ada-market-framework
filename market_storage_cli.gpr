@@ -1,4 +1,5 @@
 with "market_storage_alpaca.gpr";
+with "market_storage.gpr";
 
 project Market_Storage_CLI is
    for Languages use ("Ada");

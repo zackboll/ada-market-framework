@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "symbols": ["SYNTHA"],
+  "from_date": "2024-07-01",
+  "through_date": "2024-07-05",
+  "series": {
+    "provider": "alpaca",
+    "feed": "sip",
+    "adjustment": "raw",
+    "timeframe": "1Day",
+    "currency": "USD",
+    "asof": "2024-07-05",
+    "sort": "asc"
+  },
+  "session_calendar": "sync-sessions.json",
+  "archive_directory": "/absolute/private/path/market-archives",
+  "page_limit": 1000,
+  "bounds": {
+    "max_calendar_sessions": 32,
+    "max_symbols": 4,
+    "max_windows": 20,
+    "max_sessions_per_window": 20,
+    "max_http_attempts": 40,
+    "sync_timeout_seconds": 120,
+    "max_pages": 4,
+    "max_bars": 1000,
+    "max_response_bytes_per_page": 1048576,
+    "max_attempts_per_page": 3,
+    "request_timeout_seconds": 10,
+    "run_timeout_seconds": 60,
+    "min_request_interval_milliseconds": 500
+  }
+}

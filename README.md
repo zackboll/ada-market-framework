@@ -7,9 +7,10 @@ strategy implementation, GUI, or brokerage account.
 
 ## Current status
 
-**The core inspector, bounded Alpaca collector, and offline SQLite storage are
-implemented.** Zack reported an authenticated Alpaca qualification pass; the
-exact source revision he tested is not yet known. See [ALPACA-002](docs/tasks/ALPACA-002.md).
+**The core inspector, bounded Alpaca collector, offline SQLite storage, and
+incremental synchronization are implemented.** Zack reported an authenticated
+Alpaca collector qualification pass; the exact source revision he tested is not
+yet known. See [ALPACA-002](docs/tasks/ALPACA-002.md).
 
 This repository currently provides:
 
@@ -23,6 +24,8 @@ This repository currently provides:
 - A separate `market-alpaca` command for historical daily bars and dataset provenance.
 - A reusable SQLite library and separate `market-storage` CLI for verified
   offline imports and deterministic series queries.
+- A separate `market-sync` CLI for offline, calendar-relative gap planning and
+  bounded Alpaca collection into SQLite.
 - Direct Debian and Alire builds that require no provider credentials.
 
 No command accesses an account endpoint, places orders, runs a strategy,
@@ -77,6 +80,7 @@ alr build
 alr exec -- make test
 alr exec -- make test-alpaca
 alr exec -- make test-storage
+alr exec -- make test-sync
 alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 ```
 
@@ -84,7 +88,7 @@ These toolchain versions are also selected in CI. `alr update` resolves the
 dependencies with those selections, including on hosts with a system GNAT.
 Toolchain and dependency installation need network access. Tests use only
 synthetic responses and never need credentials. Python 3 is used by the offline
-provider and storage tests and the optional qualification verifier, not by any executable.
+provider, storage, and sync tests and the optional qualification verifier, not by any executable.
 `alr exec -- make test` exposes the selected
 tools to the Makefile; plain `make test` uses tools already on your shell's
 `PATH`. Alire does not globally add its managed toolchains to that path.
@@ -185,6 +189,14 @@ validates the completed Alpaca run, its hashes, and raw-to-CSV agreement without
 credentials or network access. Keep the original run archive. Queries emit
 statistics by default; `--csv` explicitly emits normalized prices and volume.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
+
+## Collect missing eligible daily bars
+
+`market-sync plan --db DATABASE --config CONFIG.json` compares a locally supplied
+session calendar to an existing database without writing or using credentials.
+`market-sync sync` with the same options collects and imports only the resulting
+gaps. See the [incremental collection guide](docs/incremental-collection.md) for
+calendar validation, configuration, privacy, and recovery instructions.
 
 ## Dataset contract and current limits
 

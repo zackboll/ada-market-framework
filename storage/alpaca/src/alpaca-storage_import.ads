@@ -1,17 +1,28 @@
 --  SPDX-License-Identifier: Apache-2.0
 
+with Alpaca.Requests;
+with Market.Fixtures;
 with Market.Storage;
 
 package Alpaca.Storage_Import is
    Invalid_Dataset : exception;
 
-   type Result is record
-      Storage : Market.Storage.Import_Result;
-      Rows, Pages : Positive;
+   type Result (Has_Observations : Boolean := True) is record
+      Rows : Natural;
+      Pages : Positive;
       Missing_Symbols : Natural;
+      case Has_Observations is
+         when True => Storage : Market.Storage.Import_Result;
+         when False => null;
+      end case;
    end record;
 
    --  Offline only. The operator must keep the run directory unchanged
    --  during import. No files are created or changed in the run directory.
-   function Import_Run (DB : in out Market.Storage.Database'Class; Directory : String) return Result;
+   --  Check, if supplied, sees the fully verified request and rows before any
+   --  DB write. A verified zero-row run never calls Import_Dataset.
+   function Import_Run
+     (DB : in out Market.Storage.Database'Class; Directory : String;
+      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null)
+      return Result;
 end Alpaca.Storage_Import;
