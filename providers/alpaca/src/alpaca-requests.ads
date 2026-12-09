@@ -12,6 +12,10 @@ package Alpaca.Requests is
       Pages, Bars, Response_Bytes, Attempts, Timeout_Seconds, Run_Seconds : Positive;
       Interval_MS : Natural;
    end record;
+   Max_Request_Bytes : constant := 16_384;
+   Max_Symbols : constant := 100;
+   Max_Symbol_Length : constant := 32;
+   Max_Pages : constant := 20;
    Max_Page_Bytes : constant := 1_048_576;
    function Bounds (Config : Request) return Limits;
    function Symbols (Config : Request) return Strings.Vector;

@@ -70,6 +70,26 @@ validates raw observations, and every CSV row must match the corresponding
 decoded bar exactly. Manifest and CSV input and raw decoder workspace are
 bounded; collector limits include 20 pages, 1 MiB per page and 10,000 bars per run.
 
+### v1 manifest byte budget
+
+The collector and importer share a **48 KiB (49,152-byte)** manifest limit,
+including the final newline. The compact v1 writer fits in a conservative
+44,324-byte budget:
+
+| Component | Budget |
+| --- | ---: |
+| Original request JSON, embedded verbatim including whitespace | 16,384 |
+| Three symbol arrays, each budgeted for 100 names × (32 ASCII bytes + two quotes and a comma) | 10,500 |
+| 100 per-symbol entries × 144 bytes (32-byte key plus punctuation, a row count up to 10,000, and two 20-byte UTC timestamps or nulls) | 14,400 |
+| 20 raw-page hashes plus the CSV hash × 96 bytes (at most 20 filename bytes, a 64-character digest and JSON punctuation) | 2,016 |
+| Fixed fields, field names, container punctuation and final newline | 1,024 |
+
+The budget counts all three arrays as full even though returned and missing
+symbols partition the request. Symbol names need no JSON escaping. The collector
+checks the same limit before publication. The importer checks file size before
+allocating the manifest parser on the heap, sized from the actual bytes; it
+releases the workspace on success or exception. The storage schema is unchanged.
+
 After validation the writer uses one `BEGIN IMMEDIATE` transaction. An already
 present digest returns `already_imported`. A different digest reuses identical
 observations, adds new observations, and preserves all dataset associations.

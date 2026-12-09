@@ -2,9 +2,11 @@
 
 with Ada.Containers.Indefinite_Ordered_Sets;
 with Ada.Directories;
+with Ada.Finalization;
 with Ada.Streams.Stream_IO;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Unchecked_Deallocation;
 with Alpaca.Datasets;
 with Alpaca.JSON;
 with Alpaca.Pages;
@@ -22,6 +24,20 @@ package body Alpaca.Storage_Import is
    package D renames Ada.Directories;
    package IO renames Ada.Streams.Stream_IO;
    package Names is new Ada.Containers.Indefinite_Ordered_Sets (String);
+
+   type Document_Access is access Document;
+   procedure Free is new Ada.Unchecked_Deallocation (Document, Document_Access);
+
+   --  Sparrow's node table is much larger than the manifest text. Own it
+   --  on the heap, including when validation or the database import fails.
+   type Manifest_Document (Bytes : Positive) is new Ada.Finalization.Limited_Controlled with record
+      Data : Document_Access := new Document (Nodes_For (Bytes), Bytes);
+   end record;
+
+   overriding procedure Finalize (Owner : in out Manifest_Document) is
+   begin
+      Free (Owner.Data);
+   end Finalize;
 
    procedure Expect (OK : Boolean; Category : String) is
    begin
@@ -83,6 +99,12 @@ package body Alpaca.Storage_Import is
             IO.Close (File);
          end return;
       end;
+   exception
+      when others =>
+         if IO.Is_Open (File) then
+            IO.Close (File);
+         end if;
+         raise;
    end Read;
 
    --  Re-encode only configuration to reuse the collector's request validator.
@@ -162,11 +184,12 @@ package body Alpaca.Storage_Import is
          Expected.Insert ("bars.csv");
          Expected.Insert ("raw");
          Inventory (Root, Expected);
-         return Read (Root & "/manifest.json", 32_768);
+         return Read (Root & "/manifest.json", Datasets.Max_Manifest_Bytes);
       end Manifest_Bytes;
 
       Bytes : constant String := Manifest_Bytes;
-      Doc : Document (Nodes_For (Bytes'Length), Bytes'Length);
+      Owner : Manifest_Document (Bytes'Length);
+      Doc : Document renames Owner.Data.all;
       Rows : Map;
       Returned, Missing : Strings.Vector;
       Tokens : Names.Set;

@@ -112,6 +112,23 @@ All runtime checks use invented examples or fake transport. Python 3 is only
 a test oracle. The Debian core job has no provider/SQLite packages; Alire CI
 runs all three suites. Keep the database and original run archive private.
 
+### R1: collector/importer manifest compatibility
+
+The original importer at `134551b4bdcbd7b6713232bc55055135e88f2e01` rejected a
+valid 38,827-byte v1 manifest as `invalid_dataset_file_size` (exit 1) before
+writing anything. To generate the case, build `providers/alpaca/tests/alpaca_tests.gpr`
+in the Alire environment and run `build/bin/test_alpaca PRIVATE_TEMP_DIR --large-manifest`
+with a private temporary directory outside Git. The real collector's fake
+transport drives 20 pages and 200 invented bars, with a 16,384-byte request and
+100 unique 32-character symbols.
+
+The [shared v1 manifest byte budget](../storage.md#v1-manifest-byte-budget)
+replaces the 32 KiB cap. `make test-storage` checks that the same fixture imports,
+both bars for a selected symbol query exactly, and the associated provenance
+returns the original manifest bytes and digest. A cap-plus-one manifest, a
+truncated manifest, and a manifest with a corrupted raw-page hash all fail
+without changing any database rows or bytes.
+
 [gnat-gpr]: https://github.com/AdaCore/gnatcoll-db/blob/v26.0.0/sqlite/gnatcoll_sqlite.gpr#L47-L61
 [gnat-builder]: https://github.com/AdaCore/gnatcoll-db/blob/v26.0.0/sqlite/gnatcoll-sql-sqlite-builder.adb
 [gnat-gnade]: https://github.com/AdaCore/gnatcoll-db/blob/v26.0.0/sqlite/gnatcoll-sql-sqlite-gnade.ads#L335-L417

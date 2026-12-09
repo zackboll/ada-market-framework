@@ -201,6 +201,53 @@ def test_imports(tmp, original, db_path):
     db.close()
 
 
+def test_large_manifest(tmp):
+    # Real writer, fake transport: no hand-built positive manifest.
+    run_dir = Path(run(BIN / 'test_alpaca', tmp, '--large-manifest').stdout.strip())
+    payload = (run_dir / 'manifest.json').read_bytes()
+    cap = 48 * 1024  # v1 format contract, independent of the Ada implementation
+    assert 32_768 < len(payload) <= cap
+    text = payload.decode('ascii')
+    offset = text.index('"configuration":') + len('"configuration":')
+    request, end = json.JSONDecoder().raw_decode(text, offset)
+    assert end - offset == 16_384
+    symbols = request['request']['symbols']
+    assert len(symbols) == len(set(symbols)) == 100 and all(len(s) == 32 for s in symbols)
+    data = json.loads(payload)
+    assert data['page_count'] == 20 and data['row_count'] == 200 and len(data['sha256']) == 21
+
+    db_path = tmp / 'large.sqlite'
+    cli('init', '--db', db_path)
+    assert cli('import', '--db', db_path, '--dataset', run_dir)[0] == (
+        'disposition=imported bars=200 pages=20 new_bars=200 missing_symbols=0')
+    assert cli('summary', '--db', db_path)[0] == 'datasets=1 bars=200 series=100 symbols=100'
+    symbol = symbols[-1]
+    csv = cli('query', '--db', db_path, '--provider', 'alpaca', '--symbol', symbol, '--feed', 'sip',
+              '--adjustment', 'raw', '--timeframe', '1Day', '--currency', 'USD', '--asof', '2024-07-02',
+              '--start', FIRST, '--end', LAST, '--csv')[0].splitlines()
+    assert csv[1:] == [f'{symbol},{stamp},123.45678900,124.00000000,123.00000000,123.50000000,'
+                       '1234567890.00000000,alpaca,sip,raw' for stamp in (FIRST, LAST)]
+    run(BIN / 'test_storage', db_path, symbol, digest(payload))
+
+    db = sql(db_path)
+    assert db.execute('SELECT digest, manifest FROM datasets').fetchone() == (digest(payload), payload)
+    assert db.execute('SELECT count(*) FROM dataset_bars').fetchone() == (200,)
+    before = state(db), db_path.read_bytes(), db_path.stat().st_mtime_ns
+    page_hash = data['sha256']['raw/page-000020.json'].encode('ascii')
+    wrong_hash = (b'0' if page_hash.startswith(b'1') else b'1') + page_hash[1:]
+    for label, content, expected in (
+        ('oversized', payload.ljust(cap + 1, b' '), 'invalid_dataset_file_size'),
+        ('truncated', payload[:-2], 'invalid_dataset_content'),
+        ('bad-hash', payload.replace(page_hash, wrong_hash), 'sha256_mismatch'),
+    ):
+        broken = shutil.copytree(run_dir, tmp / label / run_dir.name)
+        (broken / 'manifest.json').write_bytes(content)
+        assert cli('import', '--db', db_path, '--dataset', broken, status=1)[1].endswith(expected)
+        assert (state(db), db_path.read_bytes(), db_path.stat().st_mtime_ns) == before
+    assert (run_dir / 'manifest.json').read_bytes() == payload
+    db.close()
+
+
 def test_paths(tmp, db):
     missing = tmp / 'missing.sqlite'
     cli('summary', '--db', missing, status=1)
@@ -297,6 +344,7 @@ def main():
                     for p in original.rglob('*') if p.is_file()}
         test_imports(tmp, original, db)
         test_paths(tmp, db)
+        test_large_manifest(tmp)
         assert {p.relative_to(original): (p.read_bytes(), p.stat().st_mtime_ns)
                 for p in original.rglob('*') if p.is_file()} == snapshot
     print('SQLite dependency, Ada API, and offline storage integration checks passed')

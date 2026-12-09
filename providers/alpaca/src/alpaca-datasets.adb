@@ -185,6 +185,7 @@ package body Alpaca.Datasets is
       M.End_Object;
       M.End_Object;
       Require (M.Complete, "cannot serialize manifest");
+      Require (Buffer.Length < Max_Manifest_Bytes, "manifest exceeds v1 byte limit");
       Save (Writer, "manifest.json", Sparrow.Buffers.Content (Buffer) & ASCII.LF);
       Sparrow.Buffers.Free (Buffer);
    exception

@@ -3,6 +3,7 @@
 with Ada.Command_Line;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
+with GNAT.SHA256;
 with Interfaces;
 with Market.Bars; use Market.Bars;
 with Market.Fixtures;
@@ -58,7 +59,31 @@ procedure Test_Storage is
    begin
       raise Stop_Iteration;
    end Stop;
+
+   procedure Check_Collector_Provenance (Symbol, Digest : String) is
+      Key : constant Series := (Alpaca, U (Symbol), SIP, Raw, U ("1Day"), U ("USD"), U ("2024-07-02"));
+      Summer : constant String := "2024-07-02T04:00:00Z";
+
+      procedure Check_Manifest (Item : Dataset_Provenance) is
+         Bytes : constant String := To_String (Item.Metadata.Manifest);
+      begin
+         pragma Assert (Bytes'Length > 32_768 and then GNAT.SHA256.Digest (Bytes) = Digest);
+         pragma Assert (Item.SHA256 = Digest and then Item.Metadata.Pages = 20 and then Item.Metadata.Rows = 200);
+         Seen_Datasets := Seen_Datasets + 1;
+      end Check_Manifest;
+   begin
+      DB.Open (Path, Read_Only);
+      DB.Provenance (Key, First, Check_Manifest'Access);
+      pragma Assert (Seen_Datasets = 1);
+      DB.Provenance (Key, Summer, Check_Manifest'Access);
+      pragma Assert (Seen_Datasets = 2);
+      DB.Close;
+   end Check_Collector_Provenance;
 begin
+   if Ada.Command_Line.Argument_Count = 3 then
+      Check_Collector_Provenance (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      return;
+   end if;
    DB.Open (Path, Initialize);
    pragma Assert (DB.Summary = (0, 0, 0, 0));
    for I in Keys'Range loop
