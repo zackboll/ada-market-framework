@@ -145,7 +145,8 @@ procedure Test_Alpaca is
      (Steps : Script; Expected_Error : String := ""; Config : String := Default_Request;
       Subdir : String := "failures"; Write_Hook : access procedure (Path : String) := null;
       Page_Limit : Positive := 1000; Last_Timeout : Duration := 0.0;
-      Max_Bytes : Natural := 0; Location : String := "")
+      Max_Bytes : Natural := 0; Location : String := ""; Query : String := "";
+      Expect_Missing : Boolean := True)
    is
       Parsed : constant Requests.Request := Requests.Parse (Config);
       Watch : aliased Fake_Clock;
@@ -153,14 +154,15 @@ procedure Test_Alpaca is
       Client : Fake_HTTP (Watch'Access, Expected'Access);
       Message : Unbounded_String;
    begin
-      Client.Base_Query := To_Unbounded_String (Base & Image (Page_Limit));
+      Client.Base_Query := To_Unbounded_String (if Query = "" then Base & Image (Page_Limit) else Query);
       begin
          declare
             Run : constant Completed_Run := Collect
               (Parsed, (if Location = "" then Output & '/' & Subdir else Location), Client, Watch, Write_Hook);
          begin
             Check (Expected_Error = "", "unexpected completed dataset: " & Expected_Error);
-            Check (Run.Missing.Contains ("SYNTHMISSING"), "missing symbol not reported");
+            Check ((if Expect_Missing then Run.Missing.Contains ("SYNTHMISSING") else Run.Missing.Is_Empty),
+                    "wrong missing symbol report");
             Put_Line (To_String (Run.Directory));
          end;
       exception
@@ -263,6 +265,9 @@ begin
    Reject (Page (Series (Bar (N => "-1"))), "trade count");
    Reject (Page (Series (Bar (H => "123.49"))), "OHLC");
    Reject (Page (Series (Bar (VW => "0"))), "positive");
+   --  Invented VWAP: the current parser applies core precision even though
+   --  VWAP is retained only in the raw page. Do not change that on speculation.
+   Reject (Page (Series (Bar (VW => "123.500000001"))), "eight decimal");
    Reject (Page (Series (Bar (Extra => ",""\u006e"":1"))), "duplicate JSON");
    Reject (Page (Series (Bar), Extra => ",""unknown"":{""x"":1,""x"":2}"), "duplicate JSON");
    Reject (Page (Series (Bar (O => "NaN"))), "invalid JSON");
@@ -324,5 +329,21 @@ begin
    Run_Case (Empty_Script, "outside a Git checkout", Location => Current_Directory & "/build/not-a-run");
    Run_Case (Empty_Script, "outside a Git checkout", Location => Output & "/into-checkout/new-child");
    Run_Case ((1 => Reply (Valid)), Subdir => "outside-link/new-parent/new-child/");
+   --  Exact qualification request, but all numbers are invented and the
+   --  transport is fake. Test the verifier against the collector's own files.
+   declare
+      Four_Days : constant String := Bar & ',' & Bar ("2024-01-03T05:00:00Z") & ',' &
+        Bar ("2024-01-04T00:00:00-05:00", O => "123.4500000000") & ',' & Bar ("2024-01-05T05:00:00Z");
+      Example_Query : constant String :=
+        "symbols=AAPL%2CMSFT%2CSPY&timeframe=1Day&start=2024-01-02T05%3A00%3A00Z" &
+        "&end=2024-01-06T04%3A59%3A59Z&feed=sip&adjustment=raw&asof=2024-01-05&currency=USD&sort=asc&limit=1000";
+   begin
+      Run_Case
+        ((Reply (Page (Series (Four_Days, "AAPL") & ',' & Series (Four_Days, "MSFT"), Quote ("invented-next"))),
+          Reply (Page (Series (Four_Days, "SPY"), Extra => ",""currency"":""USD"""), 1.0,
+                 "&page_token=invented-next")),
+         Config => Requests.Provenance (Requests.Load ("examples/alpaca-request.json")),
+         Subdir => "qualification", Query => Example_Query, Expect_Missing => False);
+   end;
    Put_Line (Standard_Error, "PASS: " & Image (Checks) & " Alpaca fake-transport checks");
 end Test_Alpaca;

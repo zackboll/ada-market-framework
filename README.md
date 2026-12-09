@@ -79,8 +79,8 @@ alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 These toolchain versions are also selected in CI. `alr update` resolves the
 dependencies with those selections, including on hosts with a system GNAT.
 Toolchain and dependency installation need network access. Tests use only
-synthetic responses and never need credentials. Python 3 is used only by the
-offline provider tests to cross-check JSON and SHA-256, not by either executable.
+synthetic responses and never need credentials. Python 3 is used by the offline
+provider tests and the optional qualification verifier, not by either executable.
 `alr exec -- make test` exposes the selected
 tools to the Makefile; plain `make test` uses tools already on your shell's
 `PATH`. Alire does not globally add its managed toolchains to that path.
@@ -154,22 +154,10 @@ Symbols, time window, and bounds are configurable within the
 [request contract](docs/tasks/ALPACA-001.md#request-contract). The collector
 does not change the feed or dates if your subscription refuses the request.
 
-For an optional manual download, configure `APCA_API_KEY_ID` and
-`APCA_API_SECRET_KEY` in your local process environment before running the
-following. Use a trusted local credential mechanism; don't paste keys into
-command lines, save them in the request file, or enable HTTP/shell tracing.
-Use a private local output path outside any Git checkout; never publish the
-downloaded data. This example is **not** an automated check:
-
-```sh
-(
-  set -eu
-  umask 077
-  run_dir=$(./build/bin/market-alpaca collect --request examples/alpaca-request.json \
-    --output-dir "$HOME/private-market-data/alpaca")
-  ./build/bin/market inspect "$run_dir/bars.csv"
-)
-```
+Follow the [ALPACA-002 qualification runbook](docs/tasks/ALPACA-002.md) for paper
+credentials, a private manual download, and read-only verification. This is not
+an automated authenticated check: the user runs it locally and shares only
+aggregate results, never downloaded data or credentials.
 
 The command prints the completed run path on stdout and reports missing
 symbols on stderr. An entirely empty result is an error. Invalid command
