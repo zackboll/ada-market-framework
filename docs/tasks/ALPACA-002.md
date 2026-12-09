@@ -1,8 +1,10 @@
 # ALPACA-002: Authenticated historical data qualification
 
-**Authenticated integration: `NOT_RUN`.** The repository's automated checks use
-invented responses and do not establish live Alpaca compatibility. Keep this status
-until the operator performs the authenticated download and reports sanitized results.
+**Authenticated integration: operator-reported `PASS`; exact tested revision not supplied.**
+Zack reported `qualification=PASS symbols=3 bars=12 pages=1 AAPL=4 MSFT=4 SPY=4 sha256=OK raw_csv=OK market_inspect=OK`.
+This records his local result, not an independent rerun or qualification of a
+specific commit. Automated checks still use invented responses only. The
+STORAGE-001 work did not access the downloaded dataset or credentials.
 The starting `origin/main` commit after PR #3 was
 `fd4a625ee9b85909e649d9efdae3c594517ef651`.
 

@@ -1,0 +1,40 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+private with Ada.Finalization;
+private with Sparrow.Sqlite;
+
+package Market.Storage.SQLite is
+   type Connection is limited new Database with private;
+
+   --  Initialize reserves a new private file or validates an existing v1
+   --  database. Other modes require a pre-existing database. All modes check
+   --  the filesystem policy and the schema. Finalization also closes DB.
+   overriding procedure Open (DB : in out Connection; Path : String; Mode : Open_Mode);
+   overriding procedure Close (DB : in out Connection);
+   overriding function Import_Dataset
+     (DB : in out Connection; Metadata : Dataset_Metadata;
+      Feed : Bars.Data_Feed; Adjustment : Bars.Price_Adjustment;
+      Timeframe, Currency, Asof : String; Rows : Fixtures.Bar_Vectors.Vector)
+      return Import_Result;
+   overriding procedure List_Series
+     (DB : Connection; Visit : not null access procedure (Item : Series));
+   overriding procedure List_Symbols
+     (DB : Connection; Visit : not null access procedure (Symbol : String));
+   overriding function Summary (DB : Connection) return Database_Summary;
+   overriding procedure Query
+     (DB : Connection; Key : Series; Start_At, End_At : String;
+      Visit : not null access procedure (Item : Bars.Bar));
+   overriding function Statistics (DB : Connection; Key : Series; Start_At, End_At : String)
+      return Bar_Statistics;
+   overriding procedure Provenance
+     (DB : Connection; Key : Series; Timestamp : String;
+      Visit : not null access procedure (Item : Dataset_Provenance));
+
+private
+   type Database_Owner is access Sparrow.Sqlite.Database;
+   type Connection is limited new Ada.Finalization.Limited_Controlled and Database with record
+      Handle : Database_Owner;
+      Writable : Boolean := False;
+   end record;
+   overriding procedure Finalize (DB : in out Connection);
+end Market.Storage.SQLite;

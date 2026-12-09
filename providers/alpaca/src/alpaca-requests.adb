@@ -23,8 +23,6 @@ package body Alpaca.Requests is
       return To_String (Result);
    end Encoded;
 
-   Max_Request_Bytes : constant := 16_384;
-
    function Parse (Text : String) return Request is
       function Checked_Length return Positive is
       begin
@@ -65,7 +63,7 @@ package body Alpaca.Requests is
                Setting ("adjustment") = "raw" and then Setting ("currency") = "USD" and then
                Setting ("sort") = "asc", "only 1Day/raw/SIP/USD/ascending is supported");
       Config.Caps :=
-        (Pages           => Bounded (Caps, "max_pages", 1, 20),
+        (Pages           => Bounded (Caps, "max_pages", 1, Max_Pages),
          Bars            => Bounded (Caps, "max_bars", 1, 10_000),
          Response_Bytes  => Bounded (Caps, "max_response_bytes_per_page", 1, Max_Page_Bytes),
          Attempts        => Bounded (Caps, "max_attempts_per_page", 1, 3),
@@ -91,7 +89,7 @@ package body Alpaca.Requests is
             Symbol : constant String := JSON.Text (Doc, Item);
          begin
             Count := Count + 1;
-            Require (Count <= 100 and then Symbol'Length in 1 .. 32 and then
+            Require (Count <= Max_Symbols and then Symbol'Length in 1 .. Max_Symbol_Length and then
                      Symbol (Symbol'First) in 'A' .. 'Z' and then
                      (for all C of Symbol => C in 'A' .. 'Z' | '0' .. '9' | '.' | '-') and then
                      not Config.Selected.Contains (Symbol), "invalid or repeated request symbol");

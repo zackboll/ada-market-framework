@@ -1,0 +1,10 @@
+with "gnatcoll_sqlite.gpr";
+
+project Gnatcoll_Probe is
+   for Source_Dirs use (".");
+   for Object_Dir use "obj";
+   for Main use ("gnatcoll_probe.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata");
+   end Compiler;
+end Gnatcoll_Probe;

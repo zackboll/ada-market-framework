@@ -1,0 +1,86 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+with Ada.Strings.Unbounded;
+with Interfaces;
+with Market.Bars;
+with Market.Fixtures;
+
+package Market.Storage is
+   subtype Text is Ada.Strings.Unbounded.Unbounded_String;
+   subtype Count is Interfaces.Integer_64 range 0 .. Interfaces.Integer_64'Last;
+
+   Invalid_Input, Unsafe_Path, Invalid_Database, Database_Failure, Busy, Conflict : exception;
+
+   type Open_Mode is (Read_Only, Read_Write, Initialize);
+   type Database is limited interface;
+   procedure Open (DB : in out Database; Path : String; Mode : Open_Mode) is abstract;
+   procedure Close (DB : in out Database) is abstract;
+
+   type Series is record
+      Provider   : Bars.Data_Source;
+      Symbol     : Text;
+      Feed       : Bars.Data_Feed;
+      Adjustment : Bars.Price_Adjustment;
+      Timeframe, Currency, Asof : Text;
+   end record;
+
+   type Bar_Statistics is record
+      Rows : Count := 0;
+      First_Timestamp, Last_Timestamp : Text; --  Empty if Rows = 0
+   end record;
+
+   type Database_Summary is record
+      Datasets, Rows, Series_Count, Symbols : Count;
+   end record;
+
+   type Dataset_Metadata is record
+      Provider : Bars.Data_Source;
+      Run_ID, Parser, Build : Text;
+      Schema_Version : Positive;
+      Started_At, Retrieved_At : Text;
+      Pages, Rows : Positive;
+      --  Exact original bytes. Contains request, symbol summaries and file
+      --  hashes. Adapters must validate these before calling Import_Dataset.
+      Manifest : Text;
+   end record;
+
+   type Dataset_Provenance is record
+      SHA256 : String (1 .. 64);
+      Metadata : Dataset_Metadata;
+   end record;
+
+   type Import_Disposition is (Imported, Already_Imported);
+   type Import_Result is record
+      Disposition : Import_Disposition;
+      New_Bars : Count;
+   end record;
+
+   --  Backends must make the whole import atomic. Observations must come from
+   --  a verified dataset, have unique (symbol, timestamp) pairs and agree
+   --  with the provider, feed and adjustment. A conflict rolls back the run.
+   function Import_Dataset
+     (DB : in out Database; Metadata : Dataset_Metadata;
+      Feed : Bars.Data_Feed; Adjustment : Bars.Price_Adjustment;
+      Timeframe, Currency, Asof : String; Rows : Fixtures.Bar_Vectors.Vector)
+      return Import_Result is abstract;
+
+   --  Callbacks run synchronously, one item at a time. Do not use the same
+   --  connection concurrently or reenter it from a callback. An exception
+   --  from a callback stops iteration and propagates to the caller.
+   procedure List_Series
+     (DB : Database; Visit : not null access procedure (Item : Series)) is abstract;
+   procedure List_Symbols
+     (DB : Database; Visit : not null access procedure (Symbol : String)) is abstract;
+   function Summary (DB : Database) return Database_Summary is abstract;
+
+   --  Both ends are inclusive canonical UTC timestamps. Series selection is
+   --  explicit. An empty result invokes no callbacks and is not an error.
+   procedure Query
+     (DB : Database; Key : Series; Start_At, End_At : String;
+      Visit : not null access procedure (Item : Bars.Bar)) is abstract;
+   function Statistics (DB : Database; Key : Series; Start_At, End_At : String)
+      return Bar_Statistics is abstract;
+   procedure Provenance
+     (DB : Database; Key : Series; Timestamp : String;
+      Visit : not null access procedure (Item : Dataset_Provenance)) is abstract;
+end Market.Storage;

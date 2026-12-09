@@ -49,10 +49,10 @@ jobs:
             "$alire_archive" | sha256sum --check
           unzip -q "$alire_archive" -d "$RUNNER_TEMP/alire"
           echo "$RUNNER_TEMP/alire/bin" >> "$GITHUB_PATH"
-      - name: Install Alpaca build prerequisites
+      - name: Install Alpaca and SQLite build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev python3
+          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev libsqlite3-dev python3
       - name: Select tested toolchain
         run: |
           alr --version
@@ -64,5 +64,6 @@ jobs:
         run: |
           alr -n build
           alr -n exec -- make test
-          alr -n exec -- make test-alpaca
+          TZ=America/New_York alr -n exec -- make test-alpaca
+          alr -n exec -- make test-storage
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"

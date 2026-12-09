@@ -3,7 +3,8 @@
 **Status: implemented and verified offline.** The existing inspector and core
 stay independent. `market-alpaca collect --request REQUEST.json --output-dir
 DIRECTORY` uses the same collection path for production HTTPS and fake-transport
-tests. An authenticated Alpaca download has **not** been run.
+tests. See [ALPACA-002](ALPACA-002.md) for the operator-reported authenticated
+qualification and its source-revision caveat.
 
 ## Request contract
 

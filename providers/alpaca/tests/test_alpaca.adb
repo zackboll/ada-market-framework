@@ -219,7 +219,60 @@ procedure Test_Alpaca is
    end Collide;
 
    Empty_Script : constant Script (1 .. 0) := (others => <>);
+
+   procedure Collect_Large_Manifest is
+      Marker : constant String := "[""SYNTHB"",""SYNTHA"",""SYNTHMISSING""]";
+      At_List : constant Positive := Index (Default_Request, Marker);
+      Request_Symbols, Encoded_Symbols : Unbounded_String;
+      Steps : Script (1 .. Requests.Max_Pages);
+      Symbols_Per_Page : constant := Requests.Max_Symbols / Requests.Max_Pages;
+   begin
+      for P in Steps'Range loop
+         declare
+            Objects : Unbounded_String;
+         begin
+            for I in 1 .. Symbols_Per_Page loop
+               declare
+                  Prefix : constant String := "SYNTH";
+                  Suffix : constant String := Image ((P - 1) * Symbols_Per_Page + I);
+                  Symbol : constant String :=
+                    Prefix & (Requests.Max_Symbol_Length - Prefix'Length - Suffix'Length) * 'X' & Suffix;
+               begin
+                  if Length (Request_Symbols) > 0 then
+                     Append (Request_Symbols, ',');
+                     Append (Encoded_Symbols, "%2C");
+                  end if;
+                  Append (Request_Symbols, Quote (Symbol));
+                  Append (Encoded_Symbols, Symbol);
+                  if I > 1 then
+                     Append (Objects, ',');
+                  end if;
+                  Append (Objects, Series (Bar & ',' & Bar (Summer), Symbol));
+               end;
+            end loop;
+            Steps (P) := Reply
+              (Page (To_String (Objects), (if P = Steps'Last then "null" else Quote ("page-" & Image (P + 1)))),
+               Duration (P - 1), (if P = Steps'First then "" else "&page_token=page-" & Image (P)));
+         end;
+      end loop;
+      declare
+         Request : constant String := Replace_Slice
+           (Sim_Request (Bars => 10_000), At_List, At_List + Marker'Length - 1,
+            '[' & To_String (Request_Symbols) & ']');
+         --  Preserve original JSON whitespace to reach the supported input cap.
+         Padded : constant String := Request (Request'First .. Request'Last - 1) &
+           (Requests.Max_Request_Bytes - Request'Length) * ' ' & '}';
+      begin
+         Run_Case (Steps, Config => Padded, Subdir => "large-manifest", Expect_Missing => False,
+                   Query => "symbols=" & To_String (Encoded_Symbols) & Base (Index (Base, "&timeframe=") .. Base'Last) &
+                     "1000");
+      end;
+   end Collect_Large_Manifest;
 begin
+   if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (2) = "--large-manifest" then
+      Collect_Large_Manifest;
+      return;
+   end if;
    declare
       Checked_In : constant Requests.Request := Requests.Load ("examples/alpaca-request.json");
       Q : constant String := Requests.Query (Checked_In, "");
