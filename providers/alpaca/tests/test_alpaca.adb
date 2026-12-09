@@ -152,16 +152,36 @@ procedure Test_Alpaca is
       end if;
    end Block_Manifest;
 
-   procedure Collide (Path : String) is
+   procedure Collide (Path : String; Populated : Boolean) is
    begin
       if Simple_Name (Path) = "manifest.json" then
          declare
             Temp : constant String := Containing_Directory (Path);
+            Final : constant String := Containing_Directory (Temp) & "/run-" & Temp (Temp'Last - 5 .. Temp'Last);
          begin
-            Create_Directory (Containing_Directory (Temp) & "/run-" & Temp (Temp'Last - 5 .. Temp'Last));
+            Create_Directory (Final);
+            if Populated then
+               declare
+                  Marker : File_Type;
+               begin
+                  Create (Marker, Out_File, Final & "/previous");
+                  Put_Line (Marker, "previous archive");
+                  Close (Marker);
+               end;
+            end if;
          end;
       end if;
    end Collide;
+
+   procedure Collide_Empty (Path : String) is
+   begin
+      Collide (Path, Populated => False);
+   end Collide_Empty;
+
+   procedure Collide_Populated (Path : String) is
+   begin
+      Collide (Path, Populated => True);
+   end Collide_Populated;
 
    Empty_Script : constant Script (1 .. 0) := (others => <>);
 
@@ -323,7 +343,9 @@ begin
    Run_Case ((Reply (Secret, Status => 502), Reply (Secret, 1.0, Status => 503)), "attempt limit",
              Config => Sim_Request (Attempts => 2));
    Run_Case ((1 => Reply (Valid)), "cannot write normalized", Write_Hook => Block_Manifest'Access);
-   Run_Case ((1 => Reply (Valid)), "without replacing", Subdir => "collision", Write_Hook => Collide'Access);
+   Run_Case ((1 => Reply (Valid)), "without replacing", Subdir => "collision", Write_Hook => Collide_Empty'Access);
+   Run_Case ((1 => Reply (Valid)), "without replacing", Subdir => "populated",
+             Write_Hook => Collide_Populated'Access);
    Run_Case (Empty_Script, "outside a Git checkout", Location => Current_Directory & "/build/not-a-run");
    Run_Case (Empty_Script, "outside a Git checkout", Location => Output & "/into-checkout/new-child");
    Run_Case ((1 => Reply (Valid)), Subdir => "outside-link/new-parent/new-child/");

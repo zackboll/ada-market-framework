@@ -1,14 +1,14 @@
 with "market_framework.gpr";
+with "market_filesystem.gpr";
 with "sparrow_json.gpr";
 
 project Market_Alpaca_Provider is
-   for Languages use ("Ada", "C");
+   for Languages use ("Ada");
    for Source_Dirs use ("providers/alpaca/src");
    for Object_Dir use "build/obj/alpaca_provider";
 
    package Compiler is
       for Default_Switches ("Ada") use
         ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
-      for Default_Switches ("C") use ("-std=c11", "-Wall", "-Wextra", "-Werror");
    end Compiler;
 end Market_Alpaca_Provider;

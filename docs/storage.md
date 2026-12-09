@@ -6,7 +6,7 @@
 | --- | --- |
 | `market_framework.gpr`, `market_cli.gpr` | Core bars/fixtures and inspector, independent of SQLite, HTTP and JSON. |
 | `market_storage_interface.gpr` | Backend-independent `Market.Storage` contract; depends only on the core. |
-| `market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
+| `market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core, shared filesystem, and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
 | `market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
 | `market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
 
@@ -118,6 +118,8 @@ point-in-time backtesting guarantees are deferred.
   Final-component symlinks, hard-linked DB files, and unsafe sidecars are
   refused. Newly created files are reserved `0600`; SQLite's Unix VFS creates
   the rollback journal with owner-only permissions. WAL is not supported.
+  See [shared filesystem policy](filesystem.md) for lexical and resolved path
+  checks, accepted aliases, and the exclusive reservation behavior.
 - Keep the directory, path components and database under trusted control; do
   not rename, replace, change modes or move the DB during use. The Linux file
   guard checks for an existing WAL header in a waited-for child, so it does

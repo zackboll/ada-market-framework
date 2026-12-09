@@ -3,40 +3,52 @@
 with Ada.Directories;
 with Ada.Streams.Stream_IO;
 with GNAT.SHA256;
-with Interfaces.C;
 with Market.Bars;
+with Market.Filesystem.Paths;
+with Market.Filesystem.Privacy;
 with Sparrow.Buffers;
 with Sparrow.Json.Builders;
-with System;
 
 package body Alpaca.Datasets is
-   package C renames Interfaces.C;
-   use type C.int;
+   package FS renames Market.Filesystem;
 
-   function Begin_Run (Output, Temporary : System.Address; Capacity : C.size_t) return C.int
-     with Import, Convention => C, External_Name => "market_begin_run";
-   function Publish_Run (Temporary, Final : System.Address) return C.int
-     with Import, Convention => C, External_Name => "market_publish_run";
-
-   procedure Start (Writer : in out Run; Output_Dir : String) is
-      Path : constant C.char_array := C.To_C (Output_Dir);
-      Temp : C.char_array (0 .. 4095) := (others => C.nul);
+   procedure Remove_Unpublished (Path : String) is
    begin
-      Require (Output_Dir /= "" and then (for all Ch of Output_Dir => Ch /= ASCII.NUL),
-               "invalid output directory");
-      Require (Begin_Run (Path'Address, Temp'Address, Temp'Length) = 1,
-               "cannot create private run directory outside a Git checkout");
-      Writer.Temporary := To_Unbounded_String (C.To_Ada (Temp));
-      declare
-         T : constant String := To_String (Writer.Temporary);
-      begin
-         Writer.Final_Name := To_Unbounded_String
-           (T (T'First .. T'Last - 18) & "run-" & T (T'Last - 5 .. T'Last));
-      end;
-      Ada.Directories.Create_Directory (To_String (Writer.Temporary) & "/raw");
+      Ada.Directories.Delete_Tree (Path);
    exception
       when Ada.Directories.Use_Error | Ada.Directories.Name_Error =>
-         raise Error with "cannot create raw page directory";
+         null; --  Best effort; the remaining name still marks it incomplete.
+   end Remove_Unpublished;
+
+   procedure Start (Writer : in out Run; Output_Dir : String) is
+   begin
+      Require (Length (Writer.Final_Name) = 0 and then Length (Writer.Temporary) = 0,
+               "dataset writer already started");
+      declare
+         Run_Template : constant String := ".incomplete-XXXXXX";
+         Longest_Entry : constant String := "/raw/page-000001.json";
+         Base : constant String := FS.Paths.Outside_Git_Directory
+           (Output_Dir, Create => True, Additional_Bytes => 1 + Run_Template'Length + Longest_Entry'Length);
+         Prefix : constant String := Base & (if Base = "/" then "" else "/");
+         Template : constant String := Prefix & Run_Template;
+      begin
+         declare
+            Temp : constant String := FS.Privacy.Create_Temporary_Directory (Template);
+         begin
+            begin
+               Writer.Temporary := To_Unbounded_String (Temp);
+            exception
+               when others =>
+                  Remove_Unpublished (Temp);
+                  raise;
+            end;
+            Writer.Final_Name := To_Unbounded_String (Prefix & "run-" & Temp (Temp'Last - 5 .. Temp'Last));
+         end;
+      end;
+      FS.Privacy.Create_Private_Directory (To_String (Writer.Temporary) & "/raw");
+   exception
+      when FS.Unsafe_Path | FS.Unavailable | FS.Destination_Exists =>
+         raise Error with "cannot create private run directory outside a Git checkout";
    end Start;
 
    function Page_Path (N : Positive) return String is
@@ -47,6 +59,15 @@ package body Alpaca.Datasets is
    end Page_Path;
 
    package IO renames Ada.Streams.Stream_IO;
+
+   procedure Close_After_Failure (File : in out IO.File_Type) is
+   begin
+      if IO.Is_Open (File) then
+         IO.Close (File);
+      end if;
+   exception
+      when IO.Device_Error | IO.Use_Error => null; --  Preserve the original failure.
+   end Close_After_Failure;
    procedure Write (File : IO.File_Type; Content : String) is
       use Ada.Streams;
       --  Keep I/O binary, with a small buffer even for a large raw page.
@@ -79,6 +100,10 @@ package body Alpaca.Datasets is
       Create (Writer, File, Relative_Path);
       Write (File, Content);
       IO.Close (File);
+   exception
+      when others =>
+         Close_After_Failure (File);
+         raise;
    end Save;
 
    procedure Page (Writer : in out Run; Content : String) is
@@ -190,9 +215,11 @@ package body Alpaca.Datasets is
       Sparrow.Buffers.Free (Buffer);
    exception
       when IO.Name_Error | IO.Use_Error | IO.Device_Error =>
+         Close_After_Failure (File);
          Sparrow.Buffers.Free (Buffer);
          raise Error with "cannot write normalized dataset or manifest";
       when others =>
+         Close_After_Failure (File);
          Sparrow.Buffers.Free (Buffer);
          raise;
    end Finish;
@@ -200,21 +227,18 @@ package body Alpaca.Datasets is
    function Final_Path (Writer : Run) return String is (To_String (Writer.Final_Name));
 
    procedure Publish (Writer : in out Run) is
-      Temporary : constant C.char_array := C.To_C (To_String (Writer.Temporary));
-      Final : constant C.char_array := C.To_C (Final_Path (Writer));
    begin
-      Require (Publish_Run (Temporary'Address, Final'Address) = 1,
-               "cannot publish completed run without replacing an existing path");
+      FS.Privacy.Rename_No_Replace (To_String (Writer.Temporary), Final_Path (Writer));
       Writer.Temporary := Null_Unbounded_String;
+   exception
+      when FS.Unsafe_Path | FS.Unavailable | FS.Destination_Exists =>
+         raise Error with "cannot publish completed run without replacing an existing path";
    end Publish;
 
    overriding procedure Finalize (Writer : in out Run) is
    begin
       if Length (Writer.Temporary) > 0 then
-         Ada.Directories.Delete_Tree (To_String (Writer.Temporary));
+         Remove_Unpublished (To_String (Writer.Temporary));
       end if;
-   exception
-      when Ada.Directories.Use_Error | Ada.Directories.Name_Error =>
-         null; --  Best effort; the remaining name still marks it incomplete.
    end Finalize;
 end Alpaca.Datasets;

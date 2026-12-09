@@ -33,6 +33,8 @@ Treat SQLite files, transaction journals, backups, query exports and stored
 manifests as private market data too. Use an owner-only, trusted local directory
 outside every Git worktree. Do not share CSV output or manifests from real runs.
 See [storage file requirements](storage.md#private-files-and-archives).
+Collector output and SQLite paths share [filesystem checks](filesystem.md):
+do not route them through a Git worktree, even if a symlink leads back outside.
 
 The [local web demo](web-architecture.md) serves only compiled-in assets and
 invented data. Do not add private datasets or broker/session configuration to
