@@ -43,7 +43,8 @@ never change the feed, date window, or subscription automatically. See
 
 Keep the endpoint fixed to this HTTPS host and path for the production transport.
 Reject another endpoint in configuration, and reject redirects. Offline tests
-use the injected transport, not an arbitrary network URL.
+use fake transport or a separate loopback-only TLS composition (see
+[HTTPS transport](../https-transport.md)), not an arbitrary network URL.
 
 ## Credentials and output
 
@@ -181,7 +182,7 @@ Final page:
   every number's original text and exposes exact integer conversion. The
   adapter rejects duplicate decoded names in every object before field lookup;
   tests include escaped-equivalent names and duplicates in unknown fields.
-- System **libcurl 7.85+** (curl license; locally tested with Debian's 8.14.1
+- System **libcurl 7.87+** (curl license; locally tested with Debian's 8.14.1
   OpenSSL build) via Alire's `libcurl` system crate. This external crate ships no
   GPR; `market_alpaca.gpr` explicitly imports the local `market_alpaca_http.gpr`
   binding and that project links `-lcurl`. Use `libcurl4-openssl-dev`, system CA
@@ -197,7 +198,8 @@ and native prerequisites, run `alr build`, `alr exec -- make test`, and
 `alr exec -- make test-alpaca`. Run the demo with
 `alr run market --args="inspect tests/fixtures/synthetic_bars.csv"`.
 
-All automated checks use synthetic fixtures/fake transport and no network:
+All automated checks use synthetic fixtures. These collector checks use fake
+transport; `make test-https` separately exercises the real adapter on loopback:
 
 1. Valid multi-symbol pages normalize identically on repeat runs; pagination
    reaches symbols absent from the first page and follows a token on a short

@@ -1,79 +1,145 @@
 --  SPDX-License-Identifier: Apache-2.0
 
-with Ada.Environment_Variables;
+with Ada.Real_Time;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Alpaca.HTTPS_Destination;
+with GNAT.OS_Lib;
 with Interfaces.C;
 with System;
 
 package body Alpaca.HTTPS is
    package C renames Interfaces.C;
+   package Policy renames HTTPS_Credentials;
+   use Ada.Real_Time;
    use type C.int;
    use type C.long;
-   use type C.size_t;
 
-   function Credentials_Available return C.int
-     with Import, Convention => C, External_Name => "market_alpaca_credentials_available";
-   function Contains_Credential (Text : System.Address; Bytes : C.size_t) return C.int
-     with Import, Convention => C, External_Name => "market_alpaca_contains_credential";
+   function Initialize_Curl return C.int
+     with Import, Convention => C, External_Name => "market_alpaca_curl_init";
+
+   --  Lazy, serialized initialization follows credential and TLS-environment
+   --  checks. Never hold the lock during a transfer.
+   protected Curl_Runtime is
+      procedure Ensure_Ready (Ready : out Boolean);
+   private
+      Tried, Available : Boolean := False;
+   end Curl_Runtime;
+
+   protected body Curl_Runtime is
+      procedure Ensure_Ready (Ready : out Boolean) is
+      begin
+         if not Tried then
+            Available := Initialize_Curl = 1;
+            Tried := True;
+         end if;
+         Ready := Available;
+      end Ensure_Ready;
+   end Curl_Runtime;
 
    function Fetch
-     (Query : System.Address; Timeout_MS : C.long; Body_Buffer : System.Address;
+     (URL, Trust_File, Key_Header, Secret_Header : System.Address;
+      Timeout_MS : C.long; Body_Buffer : System.Address;
       Capacity : C.size_t; Length : access C.size_t; Status : access C.long;
       Retry_After, Rate_Reset : System.Address) return C.int
      with Import, Convention => C, External_Name => "market_alpaca_get";
 
    procedure Check_Environment (Provenance, Output_Path : String) is
-      function Safe (Text : String) return Boolean is
-         Bytes : constant C.char_array := C.To_C (Text, Append_Nul => False);
-      begin
-         return Contains_Credential (Bytes'Address, Bytes'Length) = 0;
-      end Safe;
+      Connection : Client;
    begin
-      Require (Credentials_Available = 1,
-               "configure valid APCA_API_KEY_ID and APCA_API_SECRET_KEY environment variables");
-      Require (not Ada.Environment_Variables.Exists ("SSLKEYLOGFILE"), "unset SSLKEYLOGFILE before collecting");
-      Require (Safe (Provenance) and then Safe (Output_Path), "credential material in request or output path");
+      Check_Environment (Connection, Provenance, Output_Path);
+   end Check_Environment;
+
+   procedure Check_Environment (Connection : in out Client; Provenance, Output_Path : String) is
+   begin
+      Policy.Load (Connection.Credentials);
+      Require (not Policy.Contains (Connection.Credentials, Provenance) and then
+               not Policy.Contains (Connection.Credentials, Output_Path) and then
+               not Policy.Contains (Connection.Credentials, GNAT.OS_Lib.Normalize_Pathname (Output_Path)),
+               "credential material in request or output path");
    end Check_Environment;
 
    overriding procedure Get
      (Connection : in out Client; Query : String; Timeout : Duration;
       Max_Bytes : Positive; Reply : out Collector.Response)
    is
-      pragma Unreferenced (Connection);
-      Encoded : constant C.char_array := C.To_C (Query);
-      Content : C.char_array (0 .. C.size_t (Max_Bytes - 1));
-      --  The binding always NUL-terminates these two hint buffers.
-      Retry_After, Rate_Reset : C.char_array (0 .. 127);
-      Bytes : aliased C.size_t;
-      Status : aliased C.long;
-      Timeout_MS : C.long := C.long (Timeout * 1000);
-      Code : C.int;
+      Started : constant Time := Clock;
+      Ready : Boolean;
    begin
-      --  Round down, so the native timeout never exceeds the remaining budget.
-      if Duration (Timeout_MS) > Timeout * 1000 then
-         Timeout_MS := Timeout_MS - 1;
-      end if;
       Reply := (others => <>);
-      if Timeout_MS < 1 then
+      if Timeout < 0.001 then
          Reply.Result := Collector.Transient;
          return;
       end if;
-      Code := Fetch (Encoded'Address, Timeout_MS, Content'Address, Content'Length,
-                     Bytes'Access, Status'Access, Retry_After'Address, Rate_Reset'Address);
-      Reply.Result :=
-        (case Code is
-           when 0 => Collector.Received,
-           when 1 => Collector.Transient,
-           when 3 => Collector.Too_Large,
-           when 4 => Collector.Unsafe_Response,
-           when others => Collector.Permanent);
-      if Code = 0 then
-         Reply.Status := Natural (Status);
-         Reply.Retry_After := To_Unbounded_String (C.To_Ada (Retry_After));
-         Reply.Rate_Reset := To_Unbounded_String (C.To_Ada (Rate_Reset));
-         if Status = 200 and then Bytes > 0 then
-            Reply.Content := To_Unbounded_String (C.To_Ada (Content (0 .. Bytes - 1), Trim_Nul => False));
+      Policy.Load (Connection.Credentials);
+      declare
+         URL : constant String := HTTPS_Destination.URL (Query);
+      begin
+         if not Policy.Safe_Query (Connection.Credentials, Query) or else
+           Policy.Contains (Connection.Credentials, URL)
+         then
+            Reply.Result := Collector.Unsafe_Response;
+            return;
          end if;
-      end if;
+         Curl_Runtime.Ensure_Ready (Ready);
+         if not Ready then
+            return;
+         end if;
+         declare
+            Target : constant C.char_array := C.To_C (URL);
+            Trust : constant C.char_array := C.To_C (HTTPS_Destination.Trust_File);
+            Key : constant C.char_array := C.To_C (Policy.Key_Header (Connection.Credentials));
+            Secret : constant C.char_array := C.To_C (Policy.Secret_Header (Connection.Credentials));
+            Content : String (1 .. Max_Bytes);
+            --  The binding always NUL-terminates these two hint buffers.
+            Retry_After, Rate_Reset : C.char_array (0 .. 127);
+            Bytes : aliased C.size_t;
+            Status : aliased C.long;
+            Remaining : constant Duration := Timeout - To_Duration (Clock - Started);
+            Timeout_MS : C.long;
+            Code : C.int;
+
+            function Safe_Hint (Value : String) return Unbounded_String is
+              (if Policy.Contains (Connection.Credentials, Value) then Null_Unbounded_String
+               else To_Unbounded_String (Value));
+         begin
+            if Remaining < 0.001 then
+               Reply.Result := Collector.Transient;
+               return;
+            end if;
+            --  Avoid overflow on 32-bit long, and never round the deadline up.
+            Timeout_MS := C.long (Long_Long_Float'Floor
+              (Long_Long_Float'Min (Long_Long_Float (Remaining) * 1000.0, Long_Long_Float (C.long'Last))));
+            if Duration (Timeout_MS) * 0.001 > Remaining then
+               Timeout_MS := Timeout_MS - 1;
+            end if;
+            if Timeout_MS < 1 then
+               Reply.Result := Collector.Transient;
+               return;
+            end if;
+            Code := Fetch (Target'Address, Trust'Address, Key'Address, Secret'Address,
+                           Timeout_MS, Content'Address, Content'Length, Bytes'Access, Status'Access,
+                           Retry_After'Address, Rate_Reset'Address);
+            Reply.Result :=
+              (case Code is
+                 when 0 => Collector.Received,
+                 when 1 => Collector.Transient,
+                 when 3 => Collector.Too_Large,
+                 when others => Collector.Permanent);
+            if Code = 0 then
+               if Status = 200 and then Policy.Contains (Connection.Credentials, Content (1 .. Natural (Bytes))) then
+                  Reply.Result := Collector.Unsafe_Response;
+                  return;
+               end if;
+               Reply.Status := Natural (Status);
+               Reply.Retry_After := Safe_Hint (C.To_Ada (Retry_After));
+               Reply.Rate_Reset := Safe_Hint (C.To_Ada (Rate_Reset));
+               if Status = 200 then
+                  Reply.Content := To_Unbounded_String (Content (1 .. Natural (Bytes)));
+               end if;
+            end if;
+         end;
+      end;
+   exception
+      when Error => Reply := (others => <>); --  Rejected credential/TLS environment.
    end Get;
 end Alpaca.HTTPS;

@@ -53,7 +53,7 @@ begin
       Client : Alpaca.HTTPS.Client;
       Timer : System_Clock;
    begin
-      Alpaca.HTTPS.Check_Environment (Alpaca.Requests.Provenance (Config), To_String (Output_Path));
+      Alpaca.HTTPS.Check_Environment (Client, Alpaca.Requests.Provenance (Config), To_String (Output_Path));
       declare
          Run : constant Alpaca.Collector.Completed_Run := Alpaca.Collector.Collect
            (Config, To_String (Output_Path), Client, Timer);

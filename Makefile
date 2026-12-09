@@ -1,7 +1,7 @@
 GPRBUILD ?= gprbuild
 JOBS ?= 0
 
-.PHONY: all build test test-alpaca test-storage test-sync test-web check demo clean
+.PHONY: all build test test-alpaca test-storage test-sync test-web test-https check demo clean
 all: build
 
 build:
@@ -36,6 +36,13 @@ test-web:
 	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_http/tests/web_fault_server.gpr
 	python3 services/market_http/tests/test_web.py
+
+test-https:
+	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/https/https_tests.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/receipt_tests.gpr
+	./build/bin/test_receipt
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/https_tests/resolver.so providers/alpaca/tests/https_resolver.c -ldl
+	python3 -B providers/alpaca/tests/test_https.py
 
 check: test
 	git diff --check

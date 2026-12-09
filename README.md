@@ -45,7 +45,7 @@ and put `alr` on your `PATH`. On an x86-64 Debian workstation:
 ```sh
 sudo apt-get update
 sudo apt-get install --no-install-recommends ca-certificates curl git libc6-dev \
-  libcurl4-openssl-dev libsqlite3-dev libssl-dev make python3 unzip
+  libcurl4-openssl-dev libsqlite3-dev libssl-dev make openssl python3 unzip
 (
 set -eu
 alire_download_dir=$(mktemp -d)
@@ -75,30 +75,38 @@ for this project and build:
 ```sh
 git clone https://github.com/zackboll/ada-market-framework.git
 cd ada-market-framework
+alr toolchain --select gnat_native=14.2.1 gprbuild=25.0.1
 alr toolchain --select --local gnat_native=14.2.1 gprbuild=25.0.1
 alr update
+alr exec -- which gnat gprbuild
 alr build
 alr exec -- make test
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
 alr exec -- make test-web
+alr exec -- make test-https
 alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 ```
 
 These toolchain versions are also selected in CI. `alr update` resolves the
 dependencies with those selections, including on hosts with a system GNAT.
+Check the effective paths for `gnat_native_14.2.1_` and `gprbuild_25.0.1_`:
+with Alire 2.1.1, a local selection alone can leave a different compiler in
+the dependency solution. The first selection sets Alire's user-wide default.
 Toolchain and dependency installation need network access. Tests use only
 synthetic responses and never need credentials. Python 3 is used by the offline
-provider, storage, sync, and web tests and the optional qualification verifier,
-not by any executable.
+provider, storage, sync, web and HTTPS tests and the optional qualification
+verifier, not by any executable. The HTTPS tests generate disposable certificates
+with the `openssl` CLI and contact only loopback.
 `alr exec -- make test` exposes the selected
 tools to the Makefile; plain `make test` uses tools already on your shell's
 `PATH`. Alire does not globally add its managed toolchains to that path.
 
 The core and inspector GPRs do not link SQLite, JSON, or HTTP. The collector
-uses Sparrow JSON 1.0.0 and system libcurl (7.85+ with asynchronous DNS and
-system CA certificates). The SQLite library uses Sparrow SQLite 1.0.0 and
+uses Sparrow JSON 1.0.0 and system libcurl (7.87+ with asynchronous DNS and
+system CA certificates). See the [HTTPS transport guide](docs/https-transport.md).
+The SQLite library uses Sparrow SQLite 1.0.0 and
 system SQLite 3.37+; the storage CLI uses the offline Alpaca parser, not libcurl.
 The server uses Sparrow HTTP and JSON 1.0.0; it links OpenSSL 3 via Sparrow Crypto,
 but serves plain HTTP only on IPv4 loopback.
