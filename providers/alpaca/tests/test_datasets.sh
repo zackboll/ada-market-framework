@@ -27,8 +27,9 @@ import sys
 
 root = Path(sys.argv[1])
 paths = [Path(line) for line in (root / 'run-paths').read_text().splitlines()]
-assert len(paths) == len(set(paths)) == 9
-for run in paths:
+assert len(paths) == len(set(paths)) == 10
+assert paths[-1].parent == root / 'qualification'
+for run in paths[:-1]:
     manifest = json.loads((run / 'manifest.json').read_bytes())
     assert manifest['schema_version'] == 1
     assert manifest['parser'] and manifest['build'] and manifest['run_id'] == run.name
@@ -74,6 +75,8 @@ while IFS= read -r run; do
     grep -qx 'source=alpaca' "$tmp/summary"
     grep -qx 'feed=sip' "$tmp/summary"
 done < "$tmp/run-paths"
+
+python3 providers/alpaca/tests/test_qualification.py "$(tail -n 1 "$tmp/run-paths")"
 
 ./build/bin/market-alpaca --help > "$tmp/help"
 grep -q 'market-alpaca collect' "$tmp/help"
