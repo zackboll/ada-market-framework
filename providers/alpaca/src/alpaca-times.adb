@@ -108,6 +108,19 @@ package body Alpaca.Times is
          Full_Weekdays : constant array (Day_Name) of String (1 .. 9) :=
            ("Monday   ", "Tuesday  ", "Wednesday", "Thursday ", "Friday   ", "Saturday ", "Sunday   ");
 
+         function UTC_Weekday (Stamp : Timestamp) return Day_Name is
+            use Ada.Calendar.Arithmetic;
+            Midnight : constant Time := Value (Stamp (1 .. 10) & " 00:00:00", Time_Zone => 0);
+            Days : Day_Count;
+            Remainder : Duration;
+            Leaps : Leap_Seconds_Count;
+         begin
+            --  Formatting.Day_Of_Week interprets its argument in local time.
+            --  HTTP dates are UTC; 1970-01-01 was a Thursday in UTC.
+            Difference (Midnight, Epoch, Days, Remainder, Leaps);
+            return Day_Name'Val ((Day_Name'Pos (Thursday) + Integer (Days)) mod 7);
+         end UTC_Weekday;
+
          function Delay_For (Day, Month, Year, Hms, Weekday : String) return Duration is
          begin
             for M in Months'Range loop
@@ -119,7 +132,7 @@ package body Alpaca.Times is
                      Date : constant Time := Value
                        (T (1 .. 10) & ' ' & T (12 .. 19), Time_Zone => 0);
                   begin
-                     if Weekdays (Day_Of_Week (Date)) = Weekday then
+                     if Weekdays (UTC_Weekday (T)) = Weekday then
                         return (if Date <= Now then 0.0 elsif Date >= Now + Too_Long then Too_Long
                                 else Date - Now);
                      end if;
