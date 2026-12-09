@@ -1,19 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#define _GNU_SOURCE
 #include <curl/curl.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
-#if LIBCURL_VERSION_NUM < 0x075500
-#error "market-alpaca requires libcurl 7.85.0 or newer"
+#if LIBCURL_VERSION_NUM < 0x075700
+#error "market-alpaca requires libcurl 7.87.0 or newer"
 #endif
 
-#define ENDPOINT "https://data.alpaca.markets/v2/stocks/bars?"
-enum result { RECEIVED, TRANSIENT, PERMANENT, TOO_LARGE, UNSAFE_RESPONSE };
-enum { HINT_CAPACITY = 128, HEADER_BUDGET = 65536, CREDENTIAL_CAPACITY = 256 };
+enum result { RECEIVED, TRANSIENT, PERMANENT, TOO_LARGE };
+enum { HINT_CAPACITY = 128, HEADER_BUDGET = 65536 };
 
 struct receipt {
     char *body;
@@ -86,37 +82,12 @@ static size_t header_line(char *data, size_t size, size_t count, void *user)
     return bytes;
 }
 
-static int safe_credential(const char *value)
-{
-    if (!value || !*value || strnlen(value, CREDENTIAL_CAPACITY) == CREDENTIAL_CAPACITY) return 0;
-    return value[strspn(value, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")] == '\0';
-}
-
-int market_alpaca_credentials_available(void)
-{
-    return safe_credential(getenv("APCA_API_KEY_ID")) && safe_credential(getenv("APCA_API_SECRET_KEY"));
-}
-
-int market_alpaca_contains_credential(const char *text, size_t bytes)
-{
-    const char *key = getenv("APCA_API_KEY_ID"), *secret = getenv("APCA_API_SECRET_KEY");
-    return (safe_credential(key) && memmem(text, bytes, key, strlen(key))) ||
-           (safe_credential(secret) && memmem(text, bytes, secret, strlen(secret)));
-}
-
 static int add_header(struct curl_slist **headers, const char *value)
 {
     struct curl_slist *next = curl_slist_append(*headers, value);
     if (!next) return 0;
     *headers = next;
     return 1;
-}
-
-static int add_credential(struct curl_slist **headers, const char *prefix, const char *value)
-{
-    char header[32 + CREDENTIAL_CAPACITY];
-    int n = snprintf(header, sizeof header, "%s: %s", prefix, value);
-    return n > 0 && (size_t)n < sizeof header && add_header(headers, header);
 }
 
 static enum result classify(CURLcode code, long status, int limit_hit)
@@ -143,33 +114,32 @@ static enum result classify(CURLcode code, long status, int limit_hit)
     }
 }
 
-int market_alpaca_get(const char *query, long timeout_ms, char *body, size_t capacity,
+/* Called once, under the Ada runtime owner's lock, after TLS policy checks.
+ * Keep that reference for the process lifetime: global cleanup does not wait
+ * for libcurl's resolver threads and must not run during other clients' work. */
+int market_alpaca_curl_init(void)
+{
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return 0;
+    const curl_version_info_data *info = curl_version_info(CURLVERSION_NOW);
+    return info && (info->features & CURL_VERSION_ASYNCHDNS);
+}
+
+int market_alpaca_get(const char *url, const char *trust_file, const char *key_header,
+                      const char *secret_header, long timeout_ms, char *body, size_t capacity,
                       size_t *length, long *status, char *retry_after, char *rate_reset)
 {
     *length = 0;
     *status = 0;
     retry_after[0] = rate_reset[0] = '\0';
-    const char *key = getenv("APCA_API_KEY_ID"), *secret = getenv("APCA_API_SECRET_KEY");
-    if (!safe_credential(key) || !safe_credential(secret) || getenv("SSLKEYLOGFILE")) return PERMANENT;
-    /* Never send credential material in a URL, even if an opaque continuation
-     * token or an input setting contains it. The credential alphabet is URL-safe. */
-    if (market_alpaca_contains_credential(query, strlen(query))) return UNSAFE_RESPONSE;
+    if (timeout_ms < 1) return PERMANENT;
     struct receipt receipt = {.body = body, .capacity = capacity,
                               .retry_after = retry_after, .rate_reset = rate_reset};
     enum result outcome = PERMANENT;
-    CURL *curl = NULL;
+    CURL *curl = curl_easy_init();
     struct curl_slist *headers = NULL;
-    char *url = NULL;
-    if (timeout_ms < 1 || curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return PERMANENT;
-    /* With NOSIGNAL, a synchronous resolver would defeat the timeout. */
-    const curl_version_info_data *info = curl_version_info(CURLVERSION_NOW);
-    if (!info || !(info->features & CURL_VERSION_ASYNCHDNS)) goto done;
-    if (asprintf(&url, "%s%s", ENDPOINT, query) < 0) goto done;
-    curl = curl_easy_init();
     if (!curl || !add_header(&headers, "Accept: application/json") ||
         !add_header(&headers, "Accept-Encoding: identity") ||
-        !add_credential(&headers, "APCA-API-KEY-ID", key) ||
-        !add_credential(&headers, "APCA-API-SECRET-KEY", secret)) goto done;
+        !add_header(&headers, key_header) || !add_header(&headers, secret_header)) goto done;
 
 #define SET(option, value) if (curl_easy_setopt(curl, option, value) != CURLE_OK) goto done
     SET(CURLOPT_URL, url);
@@ -181,9 +151,13 @@ int market_alpaca_get(const char *query, long timeout_ms, char *body, size_t cap
     SET(CURLOPT_FOLLOWLOCATION, 0L);
     SET(CURLOPT_SSL_VERIFYPEER, 1L);
     SET(CURLOPT_SSL_VERIFYHOST, 2L);
+    if (*trust_file) { SET(CURLOPT_CAINFO, trust_file); }
     SET(CURLOPT_PROXY, "");               /* Ignore ambient proxy configuration. */
     SET(CURLOPT_VERBOSE, 0L);             /* No credential-bearing curl tracing. */
     SET(CURLOPT_NOSIGNAL, 1L);
+    /* On timeout, do not join a still-blocked threaded resolver. Its internal
+     * resources are released when it returns; libcurl remains loaded. */
+    SET(CURLOPT_QUICK_EXIT, 1L);
     SET(CURLOPT_TIMEOUT_MS, timeout_ms);
     SET(CURLOPT_CONNECTTIMEOUT_MS, timeout_ms);
     SET(CURLOPT_HTTPHEADER, headers);
@@ -197,17 +171,9 @@ int market_alpaca_get(const char *query, long timeout_ms, char *body, size_t cap
     CURLcode code = curl_easy_perform(curl);
     if (curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, status) != CURLE_OK) goto done;
     outcome = classify(code, *status, receipt.limit_hit);
-    if (outcome == RECEIVED && *status == 200) {
-        if (market_alpaca_contains_credential(body, receipt.size)) {
-            outcome = UNSAFE_RESPONSE;
-        } else {
-            *length = receipt.size;
-        }
-    }
+    if (outcome == RECEIVED && *status == 200) *length = receipt.size;
 done:
     if (curl) curl_easy_cleanup(curl);
     curl_slist_free_all(headers);
-    free(url);
-    curl_global_cleanup();
     return outcome;
 }

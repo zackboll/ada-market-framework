@@ -124,8 +124,12 @@ begin
          declare
             Client : Alpaca.HTTPS.Client;
             Timer : System_Clock;
+            procedure Check_Environment (Provenance, Archive : String) is
+            begin
+               Alpaca.HTTPS.Check_Environment (Client, Provenance, Archive);
+            end Check_Environment;
             Result : constant Sync.Result := Sync.Synchronize
-              (DB, Config, Client, Timer, Alpaca.HTTPS.Check_Environment'Access);
+              (DB, Config, Client, Timer, Check_Environment'Access);
          begin
             Summary (Result.Initial, Result.Windows);
             Metric ("completed_archives", Result.Completed_Archives);

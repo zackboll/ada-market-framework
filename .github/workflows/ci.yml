@@ -52,10 +52,11 @@ jobs:
       - name: Install Alpaca, SQLite, and HTTP service build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev libsqlite3-dev libssl-dev python3
+          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev libsqlite3-dev libssl-dev openssl python3
       - name: Select tested toolchain
         run: |
           alr --version
+          alr -n toolchain --select gnat_native=14.2.1 gprbuild=25.0.1
           alr -n toolchain --select --local gnat_native=14.2.1 gprbuild=25.0.1
           alr -n update
           alr -n exec -- which gnat gprbuild
@@ -70,4 +71,5 @@ jobs:
           alr -n exec -- make test-storage
           TZ=America/New_York alr -n exec -- make test-sync
           alr -n exec -- make test-web
+          alr -n exec -- make test-https
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"

@@ -18,4 +18,4 @@ disabled = true
 sparrow_json = "=1.0.0"
 sparrow_http = "=1.0.0"
 sparrow_sqlite = "=1.0.0"
-libcurl = ">=7.85.0"
+libcurl = ">=7.87.0"

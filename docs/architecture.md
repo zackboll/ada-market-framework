@@ -37,10 +37,12 @@ source timestamps and distinguish them from local receipt times when relevant.
 Make incomplete responses and invalid bars visible instead of silently filling
 gaps or substituting another feed.
 
-The adapter is Ada with narrow native bindings for libcurl and atomic Linux
-publication. Its tests inject transport and time without provider credentials
-or network calls. See [ALPACA-001](tasks/ALPACA-001.md) for request and output
-contracts and the integration verification status.
+The adapter keeps credential policy and ownership in Ada and uses a narrow
+libcurl bridge for HTTPS receipt and errors, plus native atomic Linux publication.
+Collector tests inject transport and time; `make test-https` also exercises the
+production adapter against an independent local TLS peer with invented keys.
+See [ALPACA-001](tasks/ALPACA-001.md) for request and output contracts and the
+[HTTPS guide](https-transport.md) for policy, qualification and limitations.
 
 ## Historical storage
 

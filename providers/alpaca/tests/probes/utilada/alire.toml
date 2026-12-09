@@ -1,0 +1,13 @@
+name = "utilada_probe"
+description = "Offline UtilAda Curl HTTPS qualification"
+version = "0.1.0-dev"
+licenses = "Apache-2.0"
+executables = ["utilada_probe"]
+project-files = ["utilada_probe.gpr"]
+auto-gpr-with = false
+
+[configuration]
+disabled = true
+
+[[depends-on]]
+utilada_curl = "=2.9.0"

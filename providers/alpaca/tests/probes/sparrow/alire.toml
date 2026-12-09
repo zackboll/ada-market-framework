@@ -1,0 +1,17 @@
+name = "sparrow_probe"
+description = "Offline Sparrow outbound HTTPS qualification"
+version = "0.1.0-dev"
+licenses = "Apache-2.0"
+executables = ["sparrow_probe"]
+project-files = ["sparrow_probe.gpr"]
+auto-gpr-with = false
+
+[configuration]
+disabled = true
+
+[[depends-on]]
+sparrow_client = "=1.0.0"
+sparrow_json = "=1.0.0"
+sparrow_http = "=1.0.0"
+sparrow_sqlite = "=1.0.0"
+libcurl = ">=7.85.0"

@@ -2,10 +2,10 @@
 /* Test the actual libcurl callbacks and policy without opening a socket.
  * Rename exported functions to avoid colliding with the GPR import. */
 #define market_alpaca_get synthetic_get
-#define market_alpaca_credentials_available synthetic_credentials_available
-#define market_alpaca_contains_credential synthetic_contains_credential
+#define market_alpaca_curl_init synthetic_curl_init
 #include "../https/curl_transport.c"
 #include <assert.h>
+#include <stdio.h>
 
 static void header(struct receipt *r, const char *text)
 {
@@ -53,20 +53,7 @@ int main(void)
     assert(classify(CURLE_PARTIAL_FILE, 200, 0) == TRANSIENT);
     assert(classify(CURLE_PEER_FAILED_VERIFICATION, 0, 0) == PERMANENT);
     assert(classify(CURLE_SSL_CONNECT_ERROR, 0, 0) == PERMANENT);
-    assert(!safe_credential("synthetic\r\ninvalid") && !safe_credential("") && !safe_credential(NULL));
-    assert(safe_credential("invented-key.for_offline-test"));
-
-    size_t length;
-    long status;
-    assert(setenv("APCA_API_KEY_ID", "synthetic-key-id", 1) == 0);
-    assert(setenv("APCA_API_SECRET_KEY", "synthetic-never-save-secret", 1) == 0);
-    assert(unsetenv("SSLKEYLOGFILE") == 0);
-    assert(synthetic_credentials_available());
-    assert(synthetic_get("page_token=synthetic-never-save-secret", 100, storage, 4,
-                         &length, &status, retry, reset) == UNSAFE_RESPONSE);
-    assert(!length && !status && !*retry && !*reset);
-    const char echoed[] = "abc\0synthetic-never-save-secret\0";
-    assert(synthetic_contains_credential(echoed, sizeof echoed));
-    puts("Native receipt and credential policy checks passed (no network)");
+    /* Credential checks now exercise the real Ada adapter in test-https. */
+    puts("Native receipt checks passed (no network)");
     return 0;
 }
