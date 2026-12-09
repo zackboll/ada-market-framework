@@ -1,0 +1,15 @@
+name = "market_framework"
+description = "Ada market-data framework and offline dataset inspector"
+version = "0.1.0-dev"
+licenses = "Apache-2.0"
+website = "https://github.com/zackboll/ada-market-framework"
+tags = ["finance", "market-data"]
+
+# Expose the reusable library and the example CLI without replacing their GPRs.
+project-files = ["market_framework.gpr", "market_cli.gpr"]
+executables = ["market"]
+auto-gpr-with = false
+
+# Existing GPR files own compiler switches and also support standalone builds.
+[configuration]
+disabled = true
