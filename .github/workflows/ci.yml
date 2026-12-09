@@ -49,15 +49,17 @@ jobs:
             "$alire_archive" | sha256sum --check
           unzip -q "$alire_archive" -d "$RUNNER_TEMP/alire"
           echo "$RUNNER_TEMP/alire/bin" >> "$GITHUB_PATH"
-      - name: Install Alpaca and SQLite build prerequisites
+      - name: Install Alpaca, SQLite, and HTTP service build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev libsqlite3-dev python3
+          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev libsqlite3-dev libssl-dev python3
       - name: Select tested toolchain
         run: |
           alr --version
           alr -n toolchain --select --local gnat_native=14.2.1 gprbuild=25.0.1
           alr -n update
+          alr -n exec -- which gnat gprbuild
+          alr -n exec -- sh -ec 'command -v gnat | grep -F /gnat_native_14.2.1_; command -v gprbuild | grep -F /gprbuild_25.0.1_'
           alr -n exec -- gnat --version
           alr -n exec -- gprbuild --version
       - name: Build, test, and run the Alire crate
@@ -67,4 +69,5 @@ jobs:
           TZ=America/New_York alr -n exec -- make test-alpaca
           alr -n exec -- make test-storage
           TZ=America/New_York alr -n exec -- make test-sync
+          alr -n exec -- make test-web
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"

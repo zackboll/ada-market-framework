@@ -34,6 +34,10 @@ manifests as private market data too. Use an owner-only, trusted local directory
 outside every Git worktree. Do not share CSV output or manifests from real runs.
 See [storage file requirements](storage.md#private-files-and-archives).
 
+The [local web demo](web-architecture.md) serves only compiled-in assets and
+invented data. Do not add private datasets or broker/session configuration to
+its assets or run it as a proxy. Loopback is not an authentication boundary.
+
 ## Publication and CI
 
 Public builds should use public dependencies and synthetic fixtures. They must

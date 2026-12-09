@@ -1,0 +1,4 @@
+project Web_Fault_HTTP extends "../../../market_http.gpr" is
+   for Source_Dirs use ("fault");
+   for Object_Dir use "../../../build/obj/web_fault_http";
+end Web_Fault_HTTP;

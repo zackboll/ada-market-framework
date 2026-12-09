@@ -26,10 +26,11 @@ This repository currently provides:
   offline imports and deterministic series queries.
 - A separate `market-sync` CLI for offline, calendar-relative gap planning and
   bounded Alpaca collection into SQLite.
+- A loopback-only `market-server` with a versioned, synthetic REST API and a
+  minimal browser demo. It neither reads storage nor contacts Alpaca.
 - Direct Debian and Alire builds that require no provider credentials.
 
-No command accesses an account endpoint, places orders, runs a strategy,
-or displays a GUI.
+No command accesses an account endpoint, places orders, or runs a strategy.
 
 ## Build with Alire (recommended)
 
@@ -44,7 +45,7 @@ and put `alr` on your `PATH`. On an x86-64 Debian workstation:
 ```sh
 sudo apt-get update
 sudo apt-get install --no-install-recommends ca-certificates curl git libc6-dev \
-  libcurl4-openssl-dev libsqlite3-dev make python3 unzip
+  libcurl4-openssl-dev libsqlite3-dev libssl-dev make python3 unzip
 (
 set -eu
 alire_download_dir=$(mktemp -d)
@@ -81,6 +82,7 @@ alr exec -- make test
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
+alr exec -- make test-web
 alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 ```
 
@@ -88,7 +90,8 @@ These toolchain versions are also selected in CI. `alr update` resolves the
 dependencies with those selections, including on hosts with a system GNAT.
 Toolchain and dependency installation need network access. Tests use only
 synthetic responses and never need credentials. Python 3 is used by the offline
-provider, storage, and sync tests and the optional qualification verifier, not by any executable.
+provider, storage, sync, and web tests and the optional qualification verifier,
+not by any executable.
 `alr exec -- make test` exposes the selected
 tools to the Makefile; plain `make test` uses tools already on your shell's
 `PATH`. Alire does not globally add its managed toolchains to that path.
@@ -97,6 +100,8 @@ The core and inspector GPRs do not link SQLite, JSON, or HTTP. The collector
 uses Sparrow JSON 1.0.0 and system libcurl (7.85+ with asynchronous DNS and
 system CA certificates). The SQLite library uses Sparrow SQLite 1.0.0 and
 system SQLite 3.37+; the storage CLI uses the offline Alpaca parser, not libcurl.
+The server uses Sparrow HTTP and JSON 1.0.0; it links OpenSSL 3 via Sparrow Crypto,
+but serves plain HTTP only on IPv4 loopback.
 The provider's small C bindings require Linux/glibc and a filesystem supporting
 no-replace rename. See [dependency details](docs/tasks/ALPACA-001.md#dependencies-and-verification).
 A future private application should explicitly `with "market_framework.gpr";` in its
@@ -197,6 +202,18 @@ session calendar to an existing database without writing or using credentials.
 `market-sync sync` with the same options collects and imports only the resulting
 gaps. See the [incremental collection guide](docs/incremental-collection.md) for
 calendar validation, configuration, privacy, and recovery instructions.
+
+## Run the local browser demo
+
+```sh
+alr build
+./build/bin/market-server --port 8080
+```
+
+Open <http://127.0.0.1:8080/>. The page uses the same-origin health and
+synthetic bars APIs. No credentials, private data, or frontend tooling are
+required. See the [web service guide](docs/web-architecture.md) for curl
+examples, limit and security details, and `make test-web` instructions.
 
 ## Dataset contract and current limits
 

@@ -4,7 +4,7 @@
 
 The Ada market-data core and offline fixture CLI are independent of the first
 provider, the Alpaca historical-bars collector. Strategy engines, broker
-execution, dynamic plugin loaders, and GUIs are deferred.
+execution, dynamic plugin loaders, and a trading dashboard are deferred.
 
 The immediate goal is a reproducible path from a small fixture to validated bars
 and useful command-line output. Synthetic fixtures make that path usable without
@@ -64,6 +64,13 @@ import. It needs neither the SQLite backend nor HTTPS. `market_sync_cli.gpr`
 composes it with SQLite and the production HTTPS transport. The plan command
 never invokes the transport. See [incremental collection](incremental-collection.md).
 
+## Local web demo
+
+`market_http.gpr` consumes the core and Sparrow HTTP/JSON, never SQLite, the
+collector, or the sync planner. `market_server.gpr` supplies the standalone
+loopback executable. The browser contract is HTTP/JSON; Ada financial types
+remain independent of transport. See [web architecture](web-architecture.md).
+
 ## Deferred capabilities
 
 Strategy evaluation should consume replayable market events and produce trading
@@ -74,9 +81,9 @@ Paper execution comes before any live execution, as a separate, explicit task.
 The bootstrap has no order submission path. A data-only adapter does not by
 itself reduce the permissions of the credential or broker session it uses.
 
-Defer GUI work until collection and replay are useful. Defer plugin discovery,
-distributed services, and general backtesting machinery until a working example
-demonstrates which interfaces are needed.
+Defer the full dashboard until collection and replay are useful. Defer plugin
+discovery, distributed services, and general backtesting machinery until a
+working example demonstrates which interfaces are needed.
 
 ## Licensing
 
