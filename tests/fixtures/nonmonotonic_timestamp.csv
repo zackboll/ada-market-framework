@@ -1,0 +1,4 @@
+symbol,timestamp,open,high,low,close,volume,source,feed,adjustment
+TESTA,2026-01-05T14:31:00Z,100,101,99,100,1000,synthetic,synthetic,raw
+TESTB,2026-01-05T14:30:00Z,20,21,19,20,500,synthetic,synthetic,raw
+TESTA,2026-01-05T14:30:00Z,100,101,99,100,1000,synthetic,synthetic,raw

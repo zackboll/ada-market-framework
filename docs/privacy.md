@@ -1,0 +1,46 @@
+# Public code and private work
+
+## What belongs where
+
+| Location | Contents |
+| --- | --- |
+| Public framework repository | Reusable code, documentation, synthetic fixtures, and illustrative strategies if added later. |
+| Independent private application repository | Real strategies, tuning, research, and nonsecret application configuration. |
+| Local or deployed runtime storage outside Git | API keys, passwords, session material, account identifiers, downloaded datasets, trade records, and operational logs. |
+
+The private application is a separate repository that depends on the public
+framework. A branch in the public repository is not a privacy boundary. Keep
+private strategy code out of the public repository's history, issues, build
+artifacts, and CI logs as well as its current files.
+
+## Credentials and data
+
+Commit configuration examples with placeholders only. Read actual credentials at
+runtime from an appropriate local secret source; never require them for building
+or running offline checks. An ignored local file is a convenience, not a secure
+store or protection for a file already tracked by Git.
+
+Give a component only the access it needs. Do not assume a provider offers a
+data-only key: verify the selected authentication method's permissions. Keep
+trading credentials and authenticated broker-session access out of public CI.
+
+Downloaded market data is runtime input. Do not put it in public fixtures merely
+because it was easy to obtain. Use synthetic examples unless redistribution
+rights are established. Account state and logs can reveal private information
+even when they contain no authentication secret.
+
+## Publication and CI
+
+Public builds should use public dependencies and synthetic fixtures. They must
+not fetch the private application. Untrusted pull-request jobs must not run on a
+machine or network that exposes private strategies, credentials, or a broker
+session. Keep future credentialed integration work separate from public CI.
+
+Before publishing an existing private repository, examine its full history,
+workflow logs, artifacts, and attachments. Removing a file in the latest commit
+does not remove earlier copies. A secret scanner can help find credentials; it
+cannot decide which trading ideas should remain private.
+
+If a credential is exposed, revoke or rotate it first, then address the affected
+files, logs, and history. Treat published strategy code as disclosed even if a
+later commit removes it.

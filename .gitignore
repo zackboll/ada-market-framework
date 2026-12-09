@@ -1,0 +1,38 @@
+# Build output and local toolchain state
+/build/
+/alire/
+*.o
+*.ali
+*.a
+*.so
+
+# Credentials and local configuration: publish examples with fake values only.
+.env
+.env.*
+!.env.example
+credentials.*
+*.key
+*.pem
+*.p12
+*.pfx
+/config/local.*
+
+# Provider data, research, account records and generated private artifacts.
+/data/
+/runs/
+/logs/
+/private/
+/secrets/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+*.log
+core
+core.*
+
+# Editor state
+.vscode/
+.idea/
+*~
