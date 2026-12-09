@@ -86,6 +86,7 @@ alr exec -- make test-storage
 alr exec -- make test-sync
 alr exec -- make test-web
 alr exec -- make test-https
+alr exec -- make test-filesystem
 alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 ```
 
@@ -110,8 +111,8 @@ The SQLite library uses Sparrow SQLite 1.0.0 and
 system SQLite 3.37+; the storage CLI uses the offline Alpaca parser, not libcurl.
 The server uses Sparrow HTTP and JSON 1.0.0; it links OpenSSL 3 via Sparrow Crypto,
 but serves plain HTTP only on IPv4 loopback.
-The provider's small C bindings require Linux/glibc and a filesystem supporting
-no-replace rename. See [dependency details](docs/tasks/ALPACA-001.md#dependencies-and-verification).
+The shared [filesystem component](docs/filesystem.md) requires Linux/glibc and
+archive publication requires a filesystem supporting no-replace rename.
 A future private application should explicitly `with "market_framework.gpr";` in its
 GPR file. Local toolchain settings and the generated lockfile stay under the
 ignored `alire/` directory. No publication to the Alire community index is

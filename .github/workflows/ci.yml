@@ -72,4 +72,5 @@ jobs:
           TZ=America/New_York alr -n exec -- make test-sync
           alr -n exec -- make test-web
           alr -n exec -- make test-https
+          alr -n exec -- make test-filesystem
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"

@@ -1,7 +1,7 @@
 GPRBUILD ?= gprbuild
 JOBS ?= 0
 
-.PHONY: all build test test-alpaca test-storage test-sync test-web test-https check demo clean
+.PHONY: all build test test-alpaca test-storage test-sync test-web test-https test-filesystem check demo clean
 all: build
 
 build:
@@ -43,6 +43,14 @@ test-https:
 	./build/bin/test_receipt
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/https_tests/resolver.so providers/alpaca/tests/https_resolver.c -ldl
 	python3 -B providers/alpaca/tests/test_https.py
+
+test-filesystem:
+	$(GPRBUILD) -p -j$(JOBS) -P filesystem/tests/filesystem_tests.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P filesystem/tests/storage_lock_tests.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/alpaca_tests.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/filesystem_tests/faults.so filesystem/tests/faults.c -ldl
+	python3 -B filesystem/tests/test_filesystem.py
 
 check: test
 	git diff --check

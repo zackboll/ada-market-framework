@@ -1,0 +1,9 @@
+with "lib_florist.gpr";
+project Probe is
+   for Source_Dirs use (".");
+   for Object_Dir use "obj";
+   for Main use ("probe.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata");
+   end Compiler;
+end Probe;

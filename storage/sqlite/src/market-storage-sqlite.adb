@@ -6,22 +6,17 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Unchecked_Deallocation;
 with GNAT.SHA256;
-with Interfaces.C;
-with System;
 with Market.Storage.SQLite.Exact;
+with Market.Storage.SQLite.Files;
 with Market.Storage.SQLite.Schema;
 
 package body Market.Storage.SQLite is
    package S renames Sparrow.Sqlite;
-   package C renames Interfaces.C;
    subtype Int64 is Interfaces.Integer_64;
    subtype Statement is S.Statement;
-   use type C.int, Int64;
+   use type Int64;
    use type Ada.Containers.Count_Type;
    use type Bars.Data_Source, Bars.Data_Feed, Bars.Price_Adjustment;
-
-   function Private_Path (Path, Resolved : System.Address; Capacity : C.size_t; Create : C.int)
-      return C.int with Import, Convention => C, External_Name => "market_storage_private_path";
 
    procedure Free is new Ada.Unchecked_Deallocation (S.Database, Database_Owner);
 
@@ -177,14 +172,12 @@ package body Market.Storage.SQLite is
    end Validate_Schema;
 
    overriding procedure Open (DB : in out Connection; Path : String; Mode : Open_Mode) is
-      Resolved : C.char_array (0 .. 4095) := [others => C.nul];
-      Name : constant C.char_array := C.To_C (Path);
-      Status : C.int;
+      Created : Boolean;
 
-      procedure Connect (Mode : S.Open_Mode) is
+      procedure Connect (Resolved : String; Mode : S.Open_Mode) is
       begin
          DB.Handle := new S.Database;
-         S.Open (DB.Handle.all, C.To_Ada (Resolved),
+         S.Open (DB.Handle.all, Resolved,
                  (Mode => Mode, Busy_Timeout => 250, Write_Ahead_Log => False, Foreign_Keys => True));
          if Scalar (DB, "SELECT" &
              " CAST(substr(sqlite_version(),1,instr(sqlite_version(),'.')-1) AS INTEGER)*1000" &
@@ -208,20 +201,11 @@ package body Market.Storage.SQLite is
       if DB.Handle /= null then
          raise Invalid_Input with "database_already_open";
       end if;
-      if Path = "" or else (for some Ch of Path => Ch = ASCII.NUL) then
-         raise Unsafe_Path with "unsafe_database_path";
-      end if;
-      Status := Private_Path (Name'Address, Resolved'Address, Resolved'Length,
-                               (if Mode = Initialize then 1 else 0));
-      case Status is
-         when 0 => raise Unsafe_Path with "unsafe_database_path";
-         when -1 => raise Database_Failure with "database_path_unavailable";
-         when -2 => raise Invalid_Database with "unsupported_journal_mode";
-         when others => null;
-      end case;
+      declare
+         Resolved : constant String := Files.Prepare (Path, Create => Mode = Initialize, Created => Created);
       begin
-         if Status = 2 then
-            Connect (S.Read_Write);
+         if Created then
+            Connect (Resolved, S.Read_Write);
             Execute (DB, "PRAGMA synchronous=FULL");
             Execute (DB, "BEGIN IMMEDIATE");
             for SQL of Schema.Objects loop
@@ -234,11 +218,11 @@ package body Market.Storage.SQLite is
          else
             --  Inspect existing databases read-only before opening a writer.
             --  Never initialize or recover an unrelated database.
-            Connect (S.Read_Only);
+            Connect (Resolved, S.Read_Only);
             Validate_Schema (DB);
             if Mode /= Read_Only then
                Close (DB);
-               Connect (S.Read_Write);
+               Connect (Resolved, S.Read_Write);
                Execute (DB, "PRAGMA synchronous=FULL");
                Validate_Schema (DB);
             end if;

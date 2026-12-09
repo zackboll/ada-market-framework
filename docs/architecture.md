@@ -55,6 +55,14 @@ read-only dataset adapter over the existing request and page validators, and
 authentication. See the [storage guide](storage.md) for ownership, schema,
 exact values, and provenance.
 
+## Local filesystem
+
+`market_filesystem.gpr` is shared by the offline Alpaca provider and SQLite
+backend. It owns path resolution, Git exclusion and filesystem privacy checks,
+without provider, HTTP, database or synchronization dependencies. Alpaca owns
+the run layout, cleanup and when to publish; SQLite owns sidecar policy and
+its lock-preserving header inspection. See [filesystem policy](filesystem.md).
+
 ## Incremental collection
 
 `market_collection.gpr` builds the provider-independent `Market.Collection`

@@ -14,6 +14,9 @@ cat "$tmp/diagnostics"
 test -z "$(find "$tmp/failures" -mindepth 1 -print -quit)"
 test "$(find "$tmp/collision" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1
 test -z "$(find "$tmp/collision" -mindepth 2 -print -quit)"
+test "$(find "$tmp/populated" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1
+test "$(find "$tmp/populated" -mindepth 2 | wc -l)" -eq 1
+test "$(cat "$tmp/populated"/run-*/previous)" = "previous archive"
 test -z "$(find "$tmp" -type d -name '.incomplete-*' -print -quit)"
 ! grep -rF 'synthetic-never-save-secret' "$tmp"
 
