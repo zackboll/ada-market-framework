@@ -42,6 +42,16 @@ publication. Its tests inject transport and time without provider credentials
 or network calls. See [ALPACA-001](tasks/ALPACA-001.md) for request and output
 contracts and the integration verification status.
 
+## Historical storage
+
+`market_storage.gpr` depends on the market core and Sparrow SQLite, not on a
+provider. `Market.Storage` defines the backend-independent Ada contract;
+`Market.Storage.SQLite` implements it. `market_storage_alpaca.gpr` adds a
+read-only dataset adapter over the existing request and page validators, and
+`market_storage_cli.gpr` composes them. The CLI does not link Alpaca HTTPS or
+authentication. See the [storage guide](storage.md) for ownership, schema,
+exact values, and provenance.
+
 ## Deferred capabilities
 
 Strategy evaluation should consume replayable market events and produce trading

@@ -30,6 +30,9 @@ package Market.Bars is
    --  Symbols start with A-Z and contain at most 32 A-Z, 0-9, '.', '-'.
    --  Prices must be positive. Volume must be nonnegative. The high/low
    --  must contain both the opening and closing prices.
+   procedure Validate_Symbol (Text : String);
+   procedure Validate_Timestamp (Text : String);
+
    function Create
      (Symbol        : String;
       Timestamp     : String;
@@ -63,6 +66,9 @@ package Market.Bars is
    function Image (Item : Data_Source) return String;
    function Image (Item : Data_Feed) return String;
    function Image (Item : Price_Adjustment) return String;
+   function Parse_Source (Text : String) return Data_Source;
+   function Parse_Feed (Text : String) return Data_Feed;
+   function Parse_Adjustment (Text : String) return Price_Adjustment;
 
 private
    type Bar is record

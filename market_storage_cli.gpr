@@ -1,0 +1,17 @@
+with "market_storage_alpaca.gpr";
+
+project Market_Storage_CLI is
+   for Languages use ("Ada");
+   for Source_Dirs use ("app/storage");
+   for Object_Dir use "build/obj/storage_cli";
+   for Exec_Dir use "build/bin";
+   for Main use ("market_storage_cli.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+   package Builder is
+      for Executable ("market_storage_cli.adb") use "market-storage";
+   end Builder;
+end Market_Storage_CLI;

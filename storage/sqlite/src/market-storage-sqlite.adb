@@ -1,0 +1,558 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+with Ada.Containers;
+with Ada.Exceptions;
+with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Unchecked_Deallocation;
+with GNAT.SHA256;
+with Interfaces.C;
+with System;
+with Market.Storage.SQLite.Exact;
+with Market.Storage.SQLite.Schema;
+
+package body Market.Storage.SQLite is
+   package S renames Sparrow.Sqlite;
+   package C renames Interfaces.C;
+   subtype Int64 is Interfaces.Integer_64;
+   subtype Statement is S.Statement;
+   use type C.int, Int64;
+   use type Ada.Containers.Count_Type;
+   use type Bars.Data_Source, Bars.Data_Feed, Bars.Price_Adjustment;
+
+   function Private_Path (Path, Resolved : System.Address; Capacity : C.size_t; Create : C.int)
+      return C.int with Import, Convention => C, External_Name => "market_storage_private_path";
+
+   procedure Free is new Ada.Unchecked_Deallocation (S.Database, Database_Owner);
+
+   procedure Reraise_SQLite (Occurrence : Ada.Exceptions.Exception_Occurrence) with No_Return;
+   procedure Reraise_SQLite (Occurrence : Ada.Exceptions.Exception_Occurrence) is
+      Message : constant String := Ada.Exceptions.Exception_Message (Occurrence);
+      --  Sparrow 1.0.0 does not expose primary result codes for non-constraint
+      --  failures. Match only whole, known SQLite diagnostics after its prefix;
+      --  do not forward any dependency error text to callers.
+      Colon : constant Natural := Ada.Strings.Fixed.Index (Message, ": ");
+      Detail : constant String := (if Colon > 0 then Message (Colon + 2 .. Message'Last) else "");
+   begin
+      if Detail in "database is locked" | "database table is locked" | "database schema is locked" then
+         raise Busy with "database_busy";
+      elsif Detail in "file is not a database" | "database disk image is malformed" then
+         raise Invalid_Database with "invalid_database";
+      else
+         raise Database_Failure with "sqlite_operation_failed";
+      end if;
+   end Reraise_SQLite;
+
+   function Prepare (DB : Connection; SQL : String) return Statement is
+   begin
+      if DB.Handle = null then
+         raise Invalid_Input with "database_not_open";
+      end if;
+      return Stmt : Statement do
+         S.Prepare (DB.Handle.all, Stmt, SQL);
+      end return;
+   exception
+      when E : S.Database_Error | S.Constraint_Violation => Reraise_SQLite (E);
+   end Prepare;
+
+   function Next (Stmt : in out Statement) return Boolean is
+   begin
+      return S.Next_Row (Stmt);
+   exception
+      when E : S.Database_Error | S.Constraint_Violation => Reraise_SQLite (E);
+   end Next;
+
+   procedure Execute (Stmt : in out Statement) is
+   begin
+      if Next (Stmt) then
+         raise Invalid_Database with "unexpected_sqlite_result";
+      end if;
+   end Execute;
+
+   procedure Execute (DB : Connection; SQL : String) is
+      Stmt : Statement := Prepare (DB, SQL);
+   begin
+      Execute (Stmt);
+   end Execute;
+
+   procedure Bind (Stmt : in out Statement; Slot : Positive; Value : String) is
+   begin
+      S.Bind (Stmt, Slot, Sparrow.UTF8_String (Value));
+   exception
+      when E : S.Database_Error | S.Constraint_Violation => Reraise_SQLite (E);
+   end Bind;
+
+   procedure Bind (Stmt : in out Statement; Slot : Positive; Value : Int64) is
+   begin
+      S.Bind (Stmt, Slot, Long_Long_Integer (Value));
+   exception
+      when E : S.Database_Error | S.Constraint_Violation => Reraise_SQLite (E);
+   end Bind;
+
+   procedure Reset (Stmt : in out Statement) is
+   begin
+      S.Reset (Stmt);
+   exception
+      when E : S.Database_Error | S.Constraint_Violation => Reraise_SQLite (E);
+   end Reset;
+
+   --  All integer reads are from exact STRICT columns or integer expressions.
+   --  Sparrow numbers columns from 1; use zero-based offsets in this body.
+   function Integer_At (Stmt : Statement; Slot : Natural) return Int64 is
+     (Int64 (S.Integer_Value (Stmt, Slot + 1)));
+
+   function Text_At (Stmt : Statement; Slot : Natural) return String is
+      Value : constant String := String (S.Text (Stmt, Slot + 1));
+   begin
+      if S.Is_Null (Stmt, Slot + 1) or else (for some Ch of Value => Ch = ASCII.NUL) then
+         raise Invalid_Database with "invalid_stored_text";
+      end if;
+      return Value;
+   exception
+      when S.Database_Error => raise Invalid_Database with "invalid_stored_text";
+   end Text_At;
+
+   procedure Bind_Manifest (Stmt : in out Statement; Slot : Positive; Value : String) is
+   begin
+      S.Bind_Blob (Stmt, Slot, Value);
+   exception
+      when E : S.Database_Error | S.Constraint_Violation => Reraise_SQLite (E);
+   end Bind_Manifest;
+
+   function Blob_At (Stmt : Statement; Slot : Natural) return String is
+      Value : constant String := S.Bytes (Stmt, Slot + 1);
+   begin
+      if Value'Length not in 1 .. 1_048_576 then
+         raise Invalid_Database with "invalid_manifest_size";
+      end if;
+      return Value;
+   end Blob_At;
+
+   function Scalar (DB : Connection; SQL : String) return Int64 is
+      Stmt : Statement := Prepare (DB, SQL);
+   begin
+      if not Next (Stmt) then
+         raise Invalid_Database with "missing_sqlite_result";
+      end if;
+      return Integer_At (Stmt, 0);
+   end Scalar;
+
+   procedure Validate_Schema (DB : Connection) is
+      Seen : array (Schema.Objects'Range) of Boolean := [others => False];
+   begin
+      if Scalar (DB, "PRAGMA application_id") /= Schema.Application_ID or else
+        Scalar (DB, "PRAGMA user_version") /= Schema.Version
+      then
+         raise Invalid_Database with "unsupported_schema";
+      end if;
+      declare
+         Mode : Statement := Prepare (DB, "PRAGMA journal_mode");
+         Objects : Statement := Prepare
+           (DB, "SELECT sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite!_%' ESCAPE '!'");
+      begin
+         if not Next (Mode) or else Text_At (Mode, 0) /= "delete" then
+            raise Invalid_Database with "unsupported_journal_mode";
+         end if;
+         while Next (Objects) loop
+            declare
+               SQL : constant String := Text_At (Objects, 0);
+               Matched : Boolean := False;
+            begin
+               for I in Schema.Objects'Range loop
+                  if SQL = Schema.Objects (I).all and then not Seen (I) then
+                     Seen (I) := True;
+                     Matched := True;
+                     exit;
+                  end if;
+               end loop;
+               if not Matched then
+                  raise Invalid_Database with "unexpected_schema_object";
+               end if;
+            end;
+         end loop;
+         if (for some Present of Seen => not Present) then
+            raise Invalid_Database with "missing_schema_object";
+         end if;
+      end;
+   end Validate_Schema;
+
+   overriding procedure Open (DB : in out Connection; Path : String; Mode : Open_Mode) is
+      Resolved : C.char_array (0 .. 4095) := [others => C.nul];
+      Name : constant C.char_array := C.To_C (Path);
+      Status : C.int;
+
+      procedure Connect (Mode : S.Open_Mode) is
+      begin
+         DB.Handle := new S.Database;
+         S.Open (DB.Handle.all, C.To_Ada (Resolved),
+                 (Mode => Mode, Busy_Timeout => 250, Write_Ahead_Log => False, Foreign_Keys => True));
+         if Scalar (DB, "SELECT" &
+             " CAST(substr(sqlite_version(),1,instr(sqlite_version(),'.')-1) AS INTEGER)*1000" &
+             "+CAST(substr(sqlite_version(),instr(sqlite_version(),'.')+1) AS INTEGER)") < 3037
+         then
+            raise Database_Failure with "sqlite_3_37_required";
+         end if;
+         Execute (DB, "PRAGMA trusted_schema=OFF");
+         Execute (DB, "PRAGMA foreign_keys=ON");
+         Execute (DB, "PRAGMA temp_store=MEMORY");
+         if Scalar (DB, "PRAGMA foreign_keys") /= 1 then
+            raise Database_Failure with "foreign_keys_unavailable";
+         end if;
+         if Scalar (DB, "PRAGMA busy_timeout") /= 250 then
+            raise Database_Failure with "busy_timeout_unavailable";
+         end if;
+      exception
+         when E : S.Database_Error | S.Constraint_Violation => Reraise_SQLite (E);
+      end Connect;
+   begin
+      if DB.Handle /= null then
+         raise Invalid_Input with "database_already_open";
+      end if;
+      if Path = "" or else (for some Ch of Path => Ch = ASCII.NUL) then
+         raise Unsafe_Path with "unsafe_database_path";
+      end if;
+      Status := Private_Path (Name'Address, Resolved'Address, Resolved'Length,
+                               (if Mode = Initialize then 1 else 0));
+      case Status is
+         when 0 => raise Unsafe_Path with "unsafe_database_path";
+         when -1 => raise Database_Failure with "database_path_unavailable";
+         when -2 => raise Invalid_Database with "unsupported_journal_mode";
+         when others => null;
+      end case;
+      begin
+         if Status = 2 then
+            Connect (S.Read_Write);
+            Execute (DB, "PRAGMA synchronous=FULL");
+            Execute (DB, "BEGIN IMMEDIATE");
+            for SQL of Schema.Objects loop
+               Execute (DB, SQL.all);
+            end loop;
+            Execute (DB, "PRAGMA application_id=1296782419");
+            Execute (DB, "PRAGMA user_version=1");
+            Validate_Schema (DB);
+            Execute (DB, "COMMIT");
+         else
+            --  Inspect existing databases read-only before opening a writer.
+            --  Never initialize or recover an unrelated database.
+            Connect (S.Read_Only);
+            Validate_Schema (DB);
+            if Mode /= Read_Only then
+               Close (DB);
+               Connect (S.Read_Write);
+               Execute (DB, "PRAGMA synchronous=FULL");
+               Validate_Schema (DB);
+            end if;
+         end if;
+         DB.Writable := Mode /= Read_Only;
+      exception
+         when others =>
+            Finalize (DB); --  also rolls back any uncommitted schema changes
+            raise;
+      end;
+   end Open;
+
+   overriding procedure Close (DB : in out Connection) is
+   begin
+      Free (DB.Handle); --  Sparrow finalizes its owning database component.
+      DB.Writable := False;
+   end Close;
+
+   overriding procedure Finalize (DB : in out Connection) is
+   begin
+      Close (DB);
+   end Finalize;
+
+   procedure Validate (Key : Series) is
+      Frame : constant String := To_String (Key.Timeframe);
+      Currency : constant String := To_String (Key.Currency);
+      Asof : constant String := To_String (Key.Asof);
+   begin
+      Bars.Validate_Symbol (To_String (Key.Symbol));
+      if Frame'Length not in 1 .. 16 or else
+        (for some Ch of Frame => Ch not in 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9') or else
+        Currency'Length /= 3 or else (for some Ch of Currency => Ch not in 'A' .. 'Z') or else
+        Asof'Length /= 10 or else
+        not ((Key.Provider = Bars.Alpaca and then Key.Feed in Bars.SIP | Bars.IEX) or else
+             (Key.Provider = Bars.Synthetic and then Key.Feed = Bars.Synthetic_Feed))
+      then
+         raise Invalid_Input with "invalid_series";
+      end if;
+      Bars.Validate_Timestamp (Asof & "T00:00:00Z");
+   exception
+      when Bars.Invalid_Bar => raise Invalid_Input with "invalid_series";
+   end Validate;
+
+   procedure Validate_Range (Start_At, End_At : String) is
+   begin
+      Bars.Validate_Timestamp (Start_At);
+      Bars.Validate_Timestamp (End_At);
+      if Start_At > End_At then
+         raise Invalid_Input with "invalid_timestamp_range";
+      end if;
+   exception
+      when Bars.Invalid_Bar => raise Invalid_Input with "invalid_timestamp_range";
+   end Validate_Range;
+
+   procedure Bind_Key (Stmt : in out Statement; Key : Series) is
+   begin
+      Bind (Stmt, 1, Bars.Image (Key.Provider));
+      Bind (Stmt, 2, To_String (Key.Symbol));
+      Bind (Stmt, 3, Bars.Image (Key.Feed));
+      Bind (Stmt, 4, Bars.Image (Key.Adjustment));
+      Bind (Stmt, 5, To_String (Key.Timeframe));
+      Bind (Stmt, 6, To_String (Key.Currency));
+      Bind (Stmt, 7, To_String (Key.Asof));
+   end Bind_Key;
+
+   function Read_Key (Stmt : Statement) return Series is
+      Key : constant Series :=
+        (Bars.Parse_Source (Text_At (Stmt, 0)), To_Unbounded_String (Text_At (Stmt, 1)),
+         Bars.Parse_Feed (Text_At (Stmt, 2)), Bars.Parse_Adjustment (Text_At (Stmt, 3)),
+         To_Unbounded_String (Text_At (Stmt, 4)), To_Unbounded_String (Text_At (Stmt, 5)),
+         To_Unbounded_String (Text_At (Stmt, 6)));
+   begin
+      Validate (Key);
+      return Key;
+   exception
+      when Bars.Invalid_Bar | Invalid_Input => raise Invalid_Database with "invalid_stored_series";
+   end Read_Key;
+
+   overriding procedure List_Series
+     (DB : Connection; Visit : not null access procedure (Item : Series))
+   is
+      Stmt : Statement := Prepare
+        (DB, "SELECT DISTINCT " & Schema.Series_Fields & " FROM bars ORDER BY " & Schema.Series_Fields);
+   begin
+      while Next (Stmt) loop
+         Visit (Read_Key (Stmt));
+      end loop;
+   end List_Series;
+
+   overriding procedure List_Symbols
+     (DB : Connection; Visit : not null access procedure (Symbol : String))
+   is
+      Stmt : Statement := Prepare (DB, "SELECT DISTINCT symbol FROM bars ORDER BY symbol");
+   begin
+      while Next (Stmt) loop
+         Visit (Text_At (Stmt, 0));
+      end loop;
+   end List_Symbols;
+
+   overriding function Summary (DB : Connection) return Database_Summary is
+      Stmt : Statement := Prepare
+        (DB, "SELECT (SELECT count(*) FROM datasets),(SELECT count(*) FROM bars)," &
+         "(SELECT count(*) FROM (SELECT DISTINCT " & Schema.Series_Fields & " FROM bars))," &
+         "(SELECT count(DISTINCT symbol) FROM bars)");
+   begin
+      if not Next (Stmt) then
+         raise Invalid_Database with "missing_summary";
+      end if;
+      return (Integer_At (Stmt, 0), Integer_At (Stmt, 1), Integer_At (Stmt, 2), Integer_At (Stmt, 3));
+   end Summary;
+
+   Range_Predicate : constant String := Schema.Series_Predicate & " AND timestamp BETWEEN ?8 AND ?9";
+
+   procedure Bind_Range (Stmt : in out Statement; Key : Series; Start_At, End_At : String) is
+   begin
+      Validate (Key);
+      Validate_Range (Start_At, End_At);
+      Bind_Key (Stmt, Key);
+      Bind (Stmt, 8, Start_At);
+      Bind (Stmt, 9, End_At);
+   end Bind_Range;
+
+   overriding procedure Query
+     (DB : Connection; Key : Series; Start_At, End_At : String;
+      Visit : not null access procedure (Item : Bars.Bar))
+   is
+      Stmt : Statement := Prepare
+        (DB, "SELECT timestamp,open,high,low,close,volume FROM bars WHERE " & Range_Predicate & " ORDER BY timestamp");
+
+      function Read_Bar return Bars.Bar is
+      begin
+         return Bars.Create
+           (To_String (Key.Symbol), Text_At (Stmt, 0), Exact.Price (Integer_At (Stmt, 1)),
+            Exact.Price (Integer_At (Stmt, 2)), Exact.Price (Integer_At (Stmt, 3)),
+            Exact.Price (Integer_At (Stmt, 4)), Exact.Volume (Integer_At (Stmt, 5)),
+            Key.Provider, Key.Feed, Key.Adjustment);
+      exception
+         when Bars.Invalid_Bar => raise Invalid_Database with "invalid_stored_bar";
+      end Read_Bar;
+   begin
+      Bind_Range (Stmt, Key, Start_At, End_At);
+      while Next (Stmt) loop
+         Visit (Read_Bar);
+      end loop;
+   end Query;
+
+   overriding function Statistics (DB : Connection; Key : Series; Start_At, End_At : String)
+      return Bar_Statistics
+   is
+      Stmt : Statement := Prepare
+        (DB, "SELECT count(*),min(timestamp),max(timestamp) FROM bars WHERE " & Range_Predicate);
+   begin
+      Bind_Range (Stmt, Key, Start_At, End_At);
+      if not Next (Stmt) then
+         raise Invalid_Database with "missing_statistics";
+      end if;
+      if Integer_At (Stmt, 0) = 0 then
+         return (others => <>);
+      end if;
+      return (Integer_At (Stmt, 0), To_Unbounded_String (Text_At (Stmt, 1)),
+              To_Unbounded_String (Text_At (Stmt, 2)));
+   end Statistics;
+
+   overriding procedure Provenance
+     (DB : Connection; Key : Series; Timestamp : String;
+      Visit : not null access procedure (Item : Dataset_Provenance))
+   is
+      Stmt : Statement := Prepare
+        (DB, "SELECT " & Schema.Dataset_Fields & " FROM datasets WHERE digest IN " &
+         "(SELECT digest FROM dataset_bars WHERE bar_id=" &
+         "(SELECT id FROM bars WHERE " & Schema.Series_Predicate & " AND timestamp=?8)) ORDER BY digest");
+
+      function Read_Dataset return Dataset_Provenance is
+      begin
+         return (Text_At (Stmt, 0),
+           (Bars.Parse_Source (Text_At (Stmt, 1)), To_Unbounded_String (Text_At (Stmt, 2)),
+            To_Unbounded_String (Text_At (Stmt, 3)), To_Unbounded_String (Text_At (Stmt, 4)),
+            Positive (Integer_At (Stmt, 5)), To_Unbounded_String (Text_At (Stmt, 6)),
+            To_Unbounded_String (Text_At (Stmt, 7)), Positive (Integer_At (Stmt, 8)),
+            Positive (Integer_At (Stmt, 9)), To_Unbounded_String (Blob_At (Stmt, 10))));
+      exception
+         when Constraint_Error | Bars.Invalid_Bar => raise Invalid_Database with "invalid_stored_provenance";
+      end Read_Dataset;
+   begin
+      Validate (Key);
+      Validate_Range (Timestamp, Timestamp);
+      Bind_Key (Stmt, Key);
+      Bind (Stmt, 8, Timestamp);
+      while Next (Stmt) loop
+         Visit (Read_Dataset);
+      end loop;
+   end Provenance;
+
+   overriding function Import_Dataset
+     (DB : in out Connection; Metadata : Dataset_Metadata;
+      Feed : Bars.Data_Feed; Adjustment : Bars.Price_Adjustment;
+      Timeframe, Currency, Asof : String; Rows : Fixtures.Bar_Vectors.Vector)
+      return Import_Result
+   is
+      Key : Series := (Metadata.Provider, To_Unbounded_String ("A"), Feed, Adjustment,
+                       To_Unbounded_String (Timeframe), To_Unbounded_String (Currency),
+                       To_Unbounded_String (Asof));
+      Started : constant String := To_String (Metadata.Started_At);
+      Retrieved : constant String := To_String (Metadata.Retrieved_At);
+      New_Bars : Count := 0;
+
+      function Initial_Dataset (Digest, Manifest : String) return Boolean is
+         Stmt : Statement := Prepare
+           (DB, "INSERT INTO datasets(" & Schema.Dataset_Fields & ") VALUES" &
+            "(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11) ON CONFLICT(digest) DO NOTHING");
+      begin
+         Bind (Stmt, 1, Digest);
+         Bind (Stmt, 2, Bars.Image (Metadata.Provider));
+         Bind (Stmt, 3, To_String (Metadata.Run_ID));
+         Bind (Stmt, 4, To_String (Metadata.Parser));
+         Bind (Stmt, 5, To_String (Metadata.Build));
+         Bind (Stmt, 6, Int64 (Metadata.Schema_Version));
+         Bind (Stmt, 7, Started);
+         Bind (Stmt, 8, Retrieved);
+         Bind (Stmt, 9, Int64 (Metadata.Pages));
+         Bind (Stmt, 10, Int64 (Metadata.Rows));
+         Bind_Manifest (Stmt, 11, Manifest);
+         Execute (Stmt);
+         return S.Changes (DB.Handle.all) = 1;
+      end Initial_Dataset;
+
+      procedure Store_Bars (Digest : String) is
+         Insert_Bar : Statement := Prepare
+           (DB, "INSERT INTO bars(" & Schema.Series_Fields & ",timestamp,open,high,low,close,volume) " &
+            "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(" &
+            Schema.Series_Fields & ",timestamp) DO NOTHING");
+         Find_Bar : Statement := Prepare
+           (DB, "SELECT id,open,high,low,close,volume FROM bars WHERE " & Schema.Series_Predicate & " AND timestamp=?8");
+         Associate : Statement := Prepare (DB, "INSERT INTO dataset_bars VALUES(?1,?2)");
+      begin
+         for Item of Rows loop
+            declare
+               Values : constant array (Natural range 0 .. 4) of Int64 :=
+                 [Exact.Scaled (Bars.Open_Price (Item)), Exact.Scaled (Bars.High_Price (Item)),
+                  Exact.Scaled (Bars.Low_Price (Item)), Exact.Scaled (Bars.Close_Price (Item)),
+                  Exact.Scaled (Bars.Trade_Volume (Item))];
+               Stamp : constant String := Bars.Timestamp (Item);
+            begin
+               if Bars.Source (Item) /= Key.Provider or else Bars.Feed (Item) /= Key.Feed or else
+                 Bars.Adjustment (Item) /= Key.Adjustment
+               then
+                  raise Invalid_Input with "inconsistent_bar_provenance";
+               end if;
+               Key.Symbol := To_Unbounded_String (Bars.Symbol (Item));
+               Bind_Key (Insert_Bar, Key);
+               Bind (Insert_Bar, 8, Stamp);
+               for I in Values'Range loop
+                  Bind (Insert_Bar, 9 + I, Values (I));
+               end loop;
+               Execute (Insert_Bar);
+               New_Bars := New_Bars + Int64 (S.Changes (DB.Handle.all));
+               Reset (Insert_Bar);
+
+               Bind_Key (Find_Bar, Key);
+               Bind (Find_Bar, 8, Stamp);
+               if not Next (Find_Bar) then
+                  raise Invalid_Database with "missing_observation";
+               end if;
+               for I in Values'Range loop
+                  if Integer_At (Find_Bar, 1 + I) /= Values (I) then
+                     raise Conflict with "conflicting_observation";
+                  end if;
+               end loop;
+               Bind (Associate, 1, Digest);
+               Bind (Associate, 2, Integer_At (Find_Bar, 0));
+               Reset (Find_Bar);
+               Execute (Associate);
+               Reset (Associate);
+            end;
+         end loop;
+      end Store_Bars;
+   begin
+      if not DB.Writable then
+         raise Invalid_Input with "database_not_writable";
+      end if;
+      Validate (Key);
+      Validate_Range (Started, Retrieved);
+      if Rows.Length /= Ada.Containers.Count_Type (Metadata.Rows) or else
+        Length (Metadata.Manifest) not in 1 .. 1_048_576 or else
+        Length (Metadata.Run_ID) not in 1 .. 256 or else
+        Length (Metadata.Parser) not in 1 .. 256 or else Length (Metadata.Build) not in 1 .. 256
+      then
+         raise Invalid_Input with "invalid_dataset_metadata";
+      end if;
+      declare
+         Manifest : constant String := To_String (Metadata.Manifest);
+         Digest : constant String := GNAT.SHA256.Digest (Manifest);
+      begin
+         Execute (DB, "BEGIN IMMEDIATE");
+         begin
+            if not Initial_Dataset (Digest, Manifest) then
+               Execute (DB, "ROLLBACK");
+               return (Already_Imported, 0);
+            end if;
+            Store_Bars (Digest);
+            Execute (DB, "COMMIT");
+            return (Imported, New_Bars);
+         exception
+            when others =>
+               begin
+                  Execute (DB, "ROLLBACK");
+               exception
+                  when others =>
+                     --  No active statements remain. Closing discards the
+                     --  transaction if an explicit rollback could not run.
+                     Finalize (DB);
+               end;
+               raise;
+         end;
+      end;
+   end Import_Dataset;
+end Market.Storage.SQLite;

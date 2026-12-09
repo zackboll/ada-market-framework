@@ -29,6 +29,11 @@ because it was easy to obtain. Use synthetic examples unless redistribution
 rights are established. Account state and logs can reveal private information
 even when they contain no authentication secret.
 
+Treat SQLite files, transaction journals, backups, query exports and stored
+manifests as private market data too. Use an owner-only, trusted local directory
+outside every Git worktree. Do not share CSV output or manifests from real runs.
+See [storage file requirements](storage.md#private-files-and-archives).
+
 ## Publication and CI
 
 Public builds should use public dependencies and synthetic fixtures. They must

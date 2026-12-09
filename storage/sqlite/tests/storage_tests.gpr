@@ -1,0 +1,13 @@
+with "../../../market_storage.gpr";
+
+project Storage_Tests is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Object_Dir use "../../../build/obj/storage_tests";
+   for Exec_Dir use "../../../build/bin";
+   for Main use ("test_storage.adb", "test_sqlite_dependency.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Storage_Tests;

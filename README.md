@@ -7,8 +7,9 @@ strategy implementation, GUI, or brokerage account.
 
 ## Current status
 
-**The core inspector and bounded Alpaca collector are implemented.** The
-collector is tested offline; an authenticated Alpaca download has not been run.
+**The core inspector, bounded Alpaca collector, and offline SQLite storage are
+implemented.** Zack reported an authenticated Alpaca qualification pass; the
+exact source revision he tested is not yet known. See [ALPACA-002](docs/tasks/ALPACA-002.md).
 
 This repository currently provides:
 
@@ -20,9 +21,11 @@ This repository currently provides:
 - A loader for small datasets that preserves input ordering.
 - A command-line inspector, invented fixtures, and offline regression checks.
 - A separate `market-alpaca` command for historical daily bars and dataset provenance.
+- A reusable SQLite library and separate `market-storage` CLI for verified
+  offline imports and deterministic series queries.
 - Direct Debian and Alire builds that require no provider credentials.
 
-Neither command accesses an account endpoint, places orders, runs a strategy,
+No command accesses an account endpoint, places orders, runs a strategy,
 or displays a GUI.
 
 ## Build with Alire (recommended)
@@ -38,7 +41,7 @@ and put `alr` on your `PATH`. On an x86-64 Debian workstation:
 ```sh
 sudo apt-get update
 sudo apt-get install --no-install-recommends ca-certificates curl git libc6-dev \
-  libcurl4-openssl-dev make python3 unzip
+  libcurl4-openssl-dev libsqlite3-dev make python3 unzip
 (
 set -eu
 alire_download_dir=$(mktemp -d)
@@ -73,6 +76,7 @@ alr update
 alr build
 alr exec -- make test
 alr exec -- make test-alpaca
+alr exec -- make test-storage
 alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 ```
 
@@ -80,14 +84,15 @@ These toolchain versions are also selected in CI. `alr update` resolves the
 dependencies with those selections, including on hosts with a system GNAT.
 Toolchain and dependency installation need network access. Tests use only
 synthetic responses and never need credentials. Python 3 is used by the offline
-provider tests and the optional qualification verifier, not by either executable.
+provider and storage tests and the optional qualification verifier, not by any executable.
 `alr exec -- make test` exposes the selected
 tools to the Makefile; plain `make test` uses tools already on your shell's
 `PATH`. Alire does not globally add its managed toolchains to that path.
 
-The manifest exposes `market_framework.gpr`, `market_cli.gpr`, and
-`market_alpaca.gpr`. Only the provider projects use Sparrow JSON 1.0.0 and
-system libcurl (7.85+ with asynchronous DNS and system CA certificates).
+The core and inspector GPRs do not link SQLite, JSON, or HTTP. The collector
+uses Sparrow JSON 1.0.0 and system libcurl (7.85+ with asynchronous DNS and
+system CA certificates). The SQLite library uses Sparrow SQLite 1.0.0 and
+system SQLite 3.37+; the storage CLI uses the offline Alpaca parser, not libcurl.
 The provider's small C bindings require Linux/glibc and a filesystem supporting
 no-replace rename. See [dependency details](docs/tasks/ALPACA-001.md#dependencies-and-verification).
 A future private application should explicitly `with "market_framework.gpr";` in its
@@ -171,6 +176,15 @@ timestamp ranges, missing symbols, and SHA-256 hashes. No existing run is
 overwritten. Only consume final `run-*` directories with a manifest; a crash
 can leave a hidden `.incomplete-*` directory. Publication is atomic, but
 files/directories are not `fsync`ed and power-loss durability is not guaranteed.
+
+## Store and query historical bars offline
+
+Use `market-storage init`, `import`, `summary`, `series`, and `query` on a
+database in a private local directory outside **every** Git worktree. Import
+validates the completed Alpaca run, its hashes, and raw-to-CSV agreement without
+credentials or network access. Keep the original run archive. Queries emit
+statistics by default; `--csv` explicitly emits normalized prices and volume.
+See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
 ## Dataset contract and current limits
 

@@ -1,0 +1,125 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+with Ada.Command_Line;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Text_IO;
+with Interfaces;
+with Market.Bars; use Market.Bars;
+with Market.Fixtures;
+with Market.Storage; use Market.Storage;
+with Market.Storage.SQLite;
+
+procedure Test_Storage is
+   use type Interfaces.Integer_64;
+   function U (S : String) return Unbounded_String renames To_Unbounded_String;
+   DB : SQLite.Connection;
+   Path : constant String := Ada.Command_Line.Argument (1);
+   First : constant String := "2024-01-02T05:00:00Z";
+   Last : constant String := "2024-01-03T05:00:00Z";
+   Default_Key : constant Series := (Alpaca, U ("SYNTHA"), SIP, Raw, U ("1Day"), U ("USD"), U ("2024-01-03"));
+   Keys : constant array (Positive range <>) of Series :=
+     [Default_Key, (Default_Key with delta Provider => Synthetic, Feed => Synthetic_Feed),
+      (Default_Key with delta Feed => IEX), (Default_Key with delta Adjustment => Split),
+      (Default_Key with delta Timeframe => U ("1Hour")), (Default_Key with delta Currency => U ("CAD")),
+      (Default_Key with delta Asof => U ("2024-01-04"))];
+   Seen_Bars, Seen_Series, Seen_Symbols, Seen_Datasets : Natural := 0;
+   Stop_Iteration : exception;
+
+   function Invent (Key : Series; Stamp : String) return Bar is
+     (Create (To_String (Key.Symbol), Stamp, 0.00000001, Price'Last, 0.00000001, 123.45678912,
+              (if Key = Default_Key and then Stamp = First then 0.0
+               elsif Key.Provider = Synthetic then Volume'Last else 12.34567891),
+              Key.Provider, Key.Feed, Key.Adjustment));
+
+   function Manifest (Key_Number : Positive) return String is
+     ("{""invented_case"":" & Natural'Image (Key_Number) & "}" & ASCII.LF);
+
+   procedure Symbol_Visitor (Symbol : String) is
+   begin
+      pragma Assert (Symbol = "SYNTHA");
+      Seen_Symbols := Seen_Symbols + 1;
+   end Symbol_Visitor;
+
+   procedure Series_Visitor (Key : Series) is
+   begin
+      pragma Assert ((for some Known of Keys => Known = Key));
+      Seen_Series := Seen_Series + 1;
+   end Series_Visitor;
+
+   procedure Dataset_Visitor (Item : Dataset_Provenance) is
+   begin
+      pragma Assert (Item.Metadata.Manifest = Manifest (1) and Item.Metadata.Rows = 2);
+      pragma Assert (Item.Metadata.Run_ID = "run-same00" and then Item.Metadata.Provider = Alpaca);
+      Seen_Datasets := Seen_Datasets + 1;
+   end Dataset_Visitor;
+
+   procedure Stop (Item : Bar) is
+      pragma Unreferenced (Item);
+   begin
+      raise Stop_Iteration;
+   end Stop;
+begin
+   DB.Open (Path, Initialize);
+   pragma Assert (DB.Summary = (0, 0, 0, 0));
+   for I in Keys'Range loop
+      declare
+         Key : Series renames Keys (I);
+         Rows : Market.Fixtures.Bar_Vectors.Vector;
+      begin
+         Rows.Append (Invent (Key, Last));
+         if I = Keys'First then
+            Rows.Append (Invent (Key, First)); --  Deliberately out of query order
+         end if;
+         declare
+            Metadata : constant Dataset_Metadata :=
+              (Key.Provider, U ("run-same00"), U ("test-parser"), U ("test-build"), 1,
+               U (First), U (Last), 1, Positive (Rows.Length), U (Manifest (I)));
+            Result : constant Import_Result := DB.Import_Dataset
+              (Metadata, Key.Feed, Key.Adjustment, To_String (Key.Timeframe), To_String (Key.Currency),
+               To_String (Key.Asof), Rows);
+         begin
+            pragma Assert (Result = (Imported, Market.Storage.Count (Rows.Length)));
+         end;
+      end;
+   end loop;
+   DB.Close;
+   DB.Open (Path, Read_Only);
+   pragma Assert (DB.Summary = (7, 8, 7, 1));
+   for Key of Keys loop
+      declare
+         Expected : constant Boolean := Key = Default_Key;
+         procedure Check (Item : Bar) is
+         begin
+            pragma Assert (Item = Invent (Key, (if Expected and Seen_Bars = 0 then First else Last)));
+            Seen_Bars := Seen_Bars + 1;
+         end Check;
+      begin
+         Seen_Bars := 0;
+         DB.Query (Key, First, Last, Check'Access);
+         pragma Assert (Seen_Bars = (if Expected then 2 else 1));
+         pragma Assert (DB.Statistics (Key, First, Last) =
+           (Market.Storage.Count (Seen_Bars), U (if Expected then First else Last), U (Last)));
+      end;
+   end loop;
+   pragma Assert (DB.Statistics (Keys (2), First, First).Rows = 0);
+   DB.Query (Keys (2), First, First, Stop'Access); --  Must not invoke callback
+   DB.List_Series (Series_Visitor'Access);
+   DB.List_Symbols (Symbol_Visitor'Access);
+   DB.Provenance (Default_Key, Last, Dataset_Visitor'Access);
+   pragma Assert (Seen_Symbols = 1 and Seen_Series = 7 and Seen_Datasets = 1);
+   begin
+      DB.Query (Default_Key, First, Last, Stop'Access);
+      raise Program_Error with "callback exception swallowed";
+   exception
+      when Stop_Iteration => null;
+   end;
+   begin
+      DB.Query (Default_Key, Last, First, Stop'Access);
+      raise Program_Error with "invalid range accepted";
+   exception
+      when Invalid_Input => null;
+   end;
+   DB.Close;
+   DB.Close;
+   Ada.Text_IO.Put_Line ("Ada storage API checks passed");
+end Test_Storage;

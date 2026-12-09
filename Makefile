@@ -1,7 +1,7 @@
 GPRBUILD ?= gprbuild
 JOBS ?= 0
 
-.PHONY: all build test test-alpaca check demo clean
+.PHONY: all build test test-alpaca test-storage check demo clean
 all: build
 
 build:
@@ -18,6 +18,12 @@ test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/receipt_tests.gpr
 	./build/bin/test_receipt
 	sh providers/alpaca/tests/test_datasets.sh
+
+test-storage: build
+	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P storage/sqlite/tests/storage_tests.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/alpaca_tests.gpr
+	python3 storage/sqlite/tests/test_storage.py
 
 check: test
 	git diff --check
