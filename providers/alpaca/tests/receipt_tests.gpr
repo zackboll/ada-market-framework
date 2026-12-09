@@ -1,0 +1,13 @@
+with "../../../market_alpaca_http.gpr";
+
+project Receipt_Tests is
+   for Languages use ("C");
+   for Source_Dirs use (".");
+   for Object_Dir use "../../../build/obj/receipt_tests";
+   for Exec_Dir use "../../../build/bin";
+   for Main use ("test_receipt.c");
+
+   package Compiler is
+      for Default_Switches ("C") use ("-std=c11", "-Wall", "-Wextra", "-Werror");
+   end Compiler;
+end Receipt_Tests;

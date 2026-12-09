@@ -1,0 +1,18 @@
+with "market_alpaca_provider.gpr";
+with "market_alpaca_http.gpr";
+
+project Market_Alpaca is
+   for Languages use ("Ada");
+   for Source_Dirs use ("providers/alpaca/app");
+   for Object_Dir use "build/obj/alpaca_cli";
+   for Exec_Dir use "build/bin";
+   for Main use ("market_alpaca.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+   package Builder is
+      for Executable ("market_alpaca.adb") use "market-alpaca";
+   end Builder;
+end Market_Alpaca;

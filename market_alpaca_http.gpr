@@ -1,0 +1,17 @@
+with "market_alpaca_provider.gpr";
+
+--  Local fixed-purpose binding for Alire's system libcurl (no upstream GPR).
+project Market_Alpaca_HTTP is
+   for Languages use ("Ada", "C");
+   for Source_Dirs use ("providers/alpaca/https");
+   for Object_Dir use "build/obj/alpaca_http";
+   package Linker is
+      for Linker_Options use ("-lcurl");
+   end Linker;
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+      for Default_Switches ("C") use ("-std=c11", "-Wall", "-Wextra", "-Werror");
+   end Compiler;
+end Market_Alpaca_HTTP;
