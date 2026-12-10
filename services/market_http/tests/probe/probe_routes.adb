@@ -9,6 +9,9 @@ package body Probe_Routes is
    begin
       if Requests.Path (Req) = "/" then
          Responses.Send (Res, OK, "<!doctype html><title>Probe</title>", Text_Html);
+      elsif Requests.Path (Req) = "/probe-asset-bound" then
+         --  Exercise the terminal's selected whole-response ceiling without npm.
+         Responses.Send_Bytes (Res, OK, (1 .. 393_215 => 'x') & "!", "text/plain");
       else
          Responses.Begin_Content (Res, OK, Application_Json);
          declare

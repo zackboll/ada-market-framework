@@ -5,6 +5,7 @@ with Ada.Strings.Fixed;
 with Ada.Text_IO;
 with Market.Web.API;
 with Market.Web.Assets;
+with Market.Web.Terminal_Assets;
 with Sparrow.Http;
 with Sparrow.Http.Requests.Market_Local;
 with Sparrow.Http.Responses;
@@ -21,15 +22,44 @@ package body Market.Web.Server is
    Max_Content : constant := 4_096;
    Address : constant String := "127.0.0.1";
 
-   type Endpoint is (Health, Demo_Bars, Home, CSS, JavaScript, Unknown);
-   subtype Known_Endpoint is Endpoint range Health .. JavaScript;
+   type Endpoint is (Health, Demo_Bars, Chart_Bars, Home, CSS, JavaScript,
+                     Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices, Unknown);
+   subtype Known_Endpoint is Endpoint range Health .. Terminal_Notices;
+   subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
    function Route_Path (Destination : Known_Endpoint) return String is
      (case Destination is
          when Health     => "/api/v1/health",
          when Demo_Bars  => "/api/v1/demo/bars",
+         when Chart_Bars => "/api/v1/demo/chart-bars",
          when Home       => "/",
          when CSS        => "/assets/demo.css",
-         when JavaScript => "/assets/demo.js");
+         when JavaScript => "/assets/demo.js",
+         when Terminal   => "/charts",
+         when Terminal_CSS => "/charts-assets/terminal.css",
+         when Terminal_JS => "/charts-assets/terminal.js",
+         when Terminal_Notices => "/charts-assets/notices.txt");
+
+   procedure Send_Terminal (Destination : Terminal_Endpoint; Response : in out Responses.Response) is
+      use Terminal_Assets;
+      Item : constant Asset :=
+        (case Destination is
+           when Terminal         => HTML,
+           when Terminal_CSS     => CSS,
+           when Terminal_JS      => JavaScript,
+           when Terminal_Notices => Notices);
+      Body_Text : constant String := Content (Item);
+      Media_Type : constant String :=
+        (case Item is
+           when HTML       => Text_Html,
+           when CSS        => "text/css; charset=utf-8",
+           when JavaScript => "text/javascript; charset=utf-8",
+           when Notices    => "text/plain; charset=utf-8");
+   begin
+      if Body_Text'Length not in 1 .. Max_Asset then
+         raise Program_Error with "terminal asset budget exceeded";
+      end if;
+      Responses.Send_Bytes (Response, OK, Body_Text, Media_Type);
+   end Send_Terminal;
 
    type Local_Route is new Routers.Route_Handler with record
       Port : Listening_Port;
@@ -39,7 +69,7 @@ package body Market.Web.Server is
    overriding procedure Handle
      (This : Local_Route; Request : Requests.Request; Response : in out Responses.Response);
 
-   procedure Secure (Response : in out Responses.Response) is
+   procedure Secure (Response : in out Responses.Response; Terminal_HTML : Boolean := False) is
       use Responses;
    begin
       Response.Close := True;
@@ -47,6 +77,7 @@ package body Market.Web.Server is
       Set_Header (Response, "X-Frame-Options", "DENY");
       Set_Header (Response, "Content-Security-Policy",
                   "default-src 'none'; script-src 'self'; style-src 'self'; " &
+                  (if Terminal_HTML then "img-src data:; " else "") &
                   "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
       Set_Header (Response, "Cache-Control", "no-store");
    end Secure;
@@ -77,6 +108,7 @@ package body Market.Web.Server is
       Path : constant String := Requests.Path (Request);
       Query : constant String := Requests.Query (Request);
       Has_Query : constant Boolean := Has_Query_Delimiter (Request);
+      Limit : Natural := Max_Content;
    begin
       if not Valid_Authority (Request, This.Port) then
          Error_Response (Response, Bad_Request, "invalid_authority", "Unexpected Host or Origin.");
@@ -94,22 +126,30 @@ package body Market.Web.Server is
       elsif This.Destination = Unknown or else Path /= Route_Path (This.Destination) then
          --  Exact raw paths only, even if upstream matches another spelling.
          Error_Response (Response, Not_Found, "not_found", "No such route.");
-      elsif Has_Query and then This.Destination /= Demo_Bars then
+      elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars then
          Error_Response (Response, Bad_Request, "invalid_query", "This route does not accept query parameters.");
       else
          case This.Destination is
             when Health     => Health (Response);
             when Demo_Bars  => Demo_Bars (Query, Response);
+            when Chart_Bars =>
+               Limit := Max_Chart_Content;
+               Chart_Bars (Query, Response);
             when Home       => Send_Bytes (Response, OK, Assets.HTML, Text_Html);
             when CSS        => Send_Bytes (Response, OK, Assets.CSS, "text/css; charset=utf-8");
             when JavaScript => Send_Bytes (Response, OK, Assets.JS, "text/javascript; charset=utf-8");
+            when Terminal_Endpoint =>
+               Limit := Terminal_Assets.Max_Asset;
+               Send_Terminal (This.Destination, Response);
             when Unknown    => raise Program_Error;
          end case;
       end if;
-      if Response.Content.Length > Max_Content or else Response.Content.Overflowed then
+      if Response.Content.Length > (if Response.Status = OK then Limit else Max_Content)
+        or else Response.Content.Overflowed
+      then
          raise Program_Error with "web response budget exceeded";
       end if;
-      Secure (Response);
+      Secure (Response, Terminal_HTML => This.Destination = Terminal and then Response.Status = OK);
    exception
       when others =>
          Clear (Response);
@@ -131,8 +171,10 @@ package body Market.Web.Server is
       Routes : Routers.Router (Known_Endpoint'Pos (Known_Endpoint'Last) + 1);
    begin
       for Destination in Known_Endpoint loop
-         Routers.Add (Routes, Get, Route_Path (Destination),
-                      Local_Route'(Port, Destination), Run => Routers.On_Reactor);
+         if Destination not in Terminal_Endpoint or else Terminal_Assets.Enabled then
+            Routers.Add (Routes, Get, Route_Path (Destination),
+                         Local_Route'(Port, Destination), Run => Routers.On_Reactor);
+         end if;
       end loop;
       Routers.Set_Fallback (Routes, Local_Route'(Port, Unknown));
       Sparrow.Logs.Configure (Sparrow.Logs.Info, Sparrow.Logs.Text);

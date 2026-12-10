@@ -3,7 +3,12 @@ with "market_http.gpr";
 project Market_Server is
    for Languages use ("Ada");
    for Source_Dirs use ("app/server");
-   for Object_Dir use "build/obj/market_server";
+   case Market_HTTP.Profile is
+      when "demo" =>
+         for Object_Dir use "build/obj/market_server";
+      when "terminal" =>
+         for Object_Dir use "build/obj/terminal_server";
+   end case;
    for Exec_Dir use "build/bin";
    for Main use ("market_server.adb");
 
@@ -12,6 +17,11 @@ project Market_Server is
         ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
    end Compiler;
    package Builder is
-      for Executable ("market_server.adb") use "market-server";
+      case Market_HTTP.Profile is
+         when "demo" =>
+            for Executable ("market_server.adb") use "market-server";
+         when "terminal" =>
+            for Executable ("market_server.adb") use "market-terminal";
+      end case;
    end Builder;
 end Market_Server;

@@ -68,12 +68,12 @@ def raw(port, wire, method="GET"):
             return response.status, response.headers, response.read(4097)
 
 
-def request(port, path, method="GET", headers=None):
+def request(port, path, method="GET", headers=None, read_limit=4097):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
     try:
         connection.request(method, path, headers=headers or {})
         with connection.getresponse() as response:
-            return response.status, response.headers, response.read(4097)
+            return response.status, response.headers, response.read(read_limit)
     finally:
         connection.close()
 
@@ -186,6 +186,10 @@ class WebTests(unittest.TestCase):
                         self.assertEqual((status, headers["Content-Type"]), (200, "application/json"))
                         self.assertEqual(json.loads(body), {"host": authority(port), "origin": origin, "q": "A:B"})
                 self.assertEqual(request(port, "/missing")[0], 404)
+                status, headers, body = request(port, "/probe-asset-bound", read_limit=393_217)
+                self.assertEqual(status, 200)
+                self.assertEqual(int(headers["Content-Length"]), 393_216)
+                self.assertEqual(body, b"x" * 393_215 + b"!")
                 prefix = head(port, "/probe")
                 self.assertEqual(raw(port, prefix + b"X: " + b"x" * 4096 + b"\r\n\r\n")[0], 431)
                 self.assertEqual(raw(port, prefix + b"host: invalid\r\n\r\n")[0], 400)
@@ -231,6 +235,8 @@ class WebTests(unittest.TestCase):
 
     def test_api(self):
         with server() as port:
+            self.error(request(port, "/charts"), 404, "not_found")
+            self.error(request(port, query() + "&limit=3"), 400, "invalid_query")
             health = self.check_json(request(port, HEALTH), 200)
             self.assertEqual(health, dict(status="ok", service="ada-market-framework", api_version=1))
             full = self.check_json(request(port, query()), 200)

@@ -10,7 +10,9 @@ alr build
 ```
 
 Open <http://127.0.0.1:8080/>. The page reports health and displays three
-invented bars. Stop with Ctrl+C or SIGTERM. `--help` and `--version` do not
+invented bars. For the interactive `/charts` terminal, build the optional
+[embedded frontend](frontend.md). Both compositions share the server and APIs.
+Stop with Ctrl+C or SIGTERM. `--help` and `--version` do not
 start a listener. The default port is 8080; use `--port` with a decimal
 number in `1..65535`. There is no bind-address option. Exit status is 0
 after normal shutdown, 1 on startup/service failure, and 2 on invalid CLI
@@ -31,7 +33,9 @@ curl --noproxy '*' -fsS -G 'http://127.0.0.1:8080/api/v1/demo/bars' \
 | --- | --- |
 | `/api/v1/health` | `{"status":"ok","service":"ada-market-framework","api_version":1}`. No query. |
 | `/api/v1/demo/bars` | Required `symbol`, `start`, and `end`, once each, in any order. Only `SYNTHA` is supported. Endpoints are inclusive canonical UTC `YYYY-MM-DDTHH:MM:SSZ`; start must not follow end. |
+| `/api/v1/demo/chart-bars` | Same required fields, with `symbol=SYNTHD`. Optional `limit` once, canonical integer `1..252`, default 252; too many matches return 400 `result_limit`. Available in both compositions. |
 | `/`, `/assets/demo.css`, `/assets/demo.js` | UTF-8 HTML, CSS and JavaScript; no query. |
+| `/charts`, `/charts-assets/terminal.css`, `/charts-assets/terminal.js`, `/charts-assets/notices.txt` | Exact, query-free routes only in `market-terminal`; HTML, CSS, JavaScript and plain text respectively, all UTF-8. |
 
 Query names are exact, case-sensitive ASCII. Values accept percent encoding
 and standard form `+` handling before validation. The parser rejects empty,
@@ -41,7 +45,10 @@ Successful bar responses contain `schema_version: 1`, a `series` object
 `timeframe=1Day`, `currency=USD`) and chronological `bars`. The seed includes
 January 2–5, 2024. A valid range containing no observations returns `bars: []`.
 At most **three bars** are returned; a range matching all four is rejected
-rather than clipped. OHLC and volume are exact decimal fixed-point strings
+rather than clipped. This applies only to `/api/v1/demo/bars`. The chart API
+uses separate, invented `SYNTHD` observations spanning January 2–December 18,
+2024; its response otherwise uses the same metadata fields and v1 shape.
+Both endpoints return OHLC and volume as exact decimal fixed-point strings
 with eight fractional places, not JSON numbers. For example:
 
 ```json
@@ -62,12 +69,16 @@ before application dispatch; these aren't covered by the JSON contract.
 
 - `market_server.gpr` builds the CLI. `market_http.gpr` depends only on the
   market core and Sparrow HTTP/JSON projects, not provider, storage or sync.
+  `MARKET_WEB_PROFILE=terminal` selects an alternate embedded asset body,
+  separate web/CLI object directories, and the `market-terminal` executable.
 - The public entry point is `Market.Web.Server.Run`, with `Listening_Port`,
   `Default_Port`, and `Startup_Failure`. Call it once on the main task of the
   dedicated process. No HTTP types cross this entry point or the core APIs.
 - Private children `Market.Web.API`, `Market.Web.Demo`, and
   `Market.Web.Assets` provide the REST responses, validated `Market.Bars.Bar`
-  values, and byte-exact bundled assets. Routing uses Sparrow; the handler
+  values, and byte-exact bundled assets. `Market.Web.Chart_Data` constructs
+  the chart fixture with `Market.Bars.Create`; `Market.Web.Terminal_Assets`
+  supplies the optional static assets. Routing uses Sparrow; the handler
   additionally compares the original path against the exact allowlist. There
   is no runtime file lookup, writable state or external service access.
 - Sparrow copies the route handler settings. The reactor owns sockets and
@@ -91,7 +102,7 @@ before application dispatch; these aren't covered by the JSON contract.
 | Request target | 512 bytes including `?` and the encoded query; longer parsed targets receive 414. |
 | HTTP request head | 4,096 bytes including request line, headers and terminating CRLF; at most 64 header fields (Sparrow fixed limit). |
 | Body | Zero bytes buffered or streamed. Chunked framing is not accepted by the app even for an empty chunk, and `Expect` is rejected. A single `Content-Length: 0` is accepted. |
-| Response | At most 4,096 body bytes; three rows with known decimal and timestamp field widths and fixed metadata, or a bounded static asset/error. Fixed response headers; no caller-supplied headers are reflected. |
+| Response | 4,096 body bytes for WEB-001 and all application errors, 65,536 for successful chart-data responses, 393,216 per compiled chart asset and 524,288 combined at build time. Fixed response headers; no caller-supplied headers are reflected. |
 | Connections | 16 accepted connection slots, one reactor, one library worker, queue limit 16 (not used by app routes). Sparrow requests a TCP listen backlog of 4,096, capped by the OS; these are not app slots. Every app response closes the connection. |
 | Inactivity | 2 seconds, checked by Sparrow's approximately 1-second sweep; not a wall-clock deadline for a peer that keeps sending bytes. |
 | Shutdown | Sparrow's internal grace is 30 seconds before closing any remaining sockets. The tested idle/partial shutdowns finish within the suite's 6-second deadline. |
@@ -110,7 +121,9 @@ private-type coupling on dependency upgrades.
 The demo uses only relative same-origin URLs and renders values with
 `textContent`. Application responses set `nosniff`, `X-Frame-Options: DENY`,
 `Cache-Control: no-store`, and a CSP that allows only same-origin scripts,
-styles and connections and forbids framing, base URLs and form actions.
+styles and connections and forbids framing, base URLs and form actions. Only
+successful `/charts` HTML adds `img-src data:` for its embedded SVG favicon;
+there is no image URL fetched and no change to the script or style policies.
 There is no CORS, TLS listener, HTTP/2, authentication, brokerage session,
 outbound provider call, or private runtime data. In particular, loopback and
 these browser checks **do not authenticate local processes**. Do not place
@@ -118,8 +131,7 @@ this server behind a proxy or use it to serve private datasets. Additional
 authorization and security qualification are required before private or
 state-changing endpoints are added.
 
-A future TypeScript client should use the HTTP v1 contract, keep authoritative
-decimals as strings (or exact decimal values), and preserve the same-origin
-deployment boundary. `/api/v1/demo/bars` will not silently become a private
-historical endpoint. See [WEB-001](tasks/WEB-001.md) for qualification and
-reproduction steps.
+The terminal's TypeScript client validates the v1 contract and retains decimal
+strings. Only its visual chart data is converted to approximate numbers.
+Neither synthetic endpoint is a private historical endpoint. See
+[WEB-001](tasks/WEB-001.md) and [WEB-002](tasks/WEB-002.md) for qualification.

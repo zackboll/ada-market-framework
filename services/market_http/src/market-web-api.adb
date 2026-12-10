@@ -4,6 +4,7 @@ with Ada.Strings.Fixed;
 with Ada.Text_IO;
 with Market.Bars;
 with Market.Fixtures;
+with Market.Web.Chart_Data;
 with Market.Web.Demo;
 with Sparrow.Encoding;
 with Sparrow.Json.Builders;
@@ -18,10 +19,11 @@ package body Market.Web.API is
    subtype Timestamp is String (1 .. 20);
    type Filter is record
       Start_At, End_At : Timestamp;
+      Limit : Positive;
    end record;
 
-   function Parse (Query : String) return Filter is
-      type Field is (Symbol, Start_At, End_At);
+   function Parse (Query, Expected_Symbol : String; Max_Count : Positive; Accept_Limit : Boolean) return Filter is
+      type Field is (Symbol, Start_At, End_At, Limit);
       Seen : array (Field) of Boolean := (others => False);
       Result : Filter;
 
@@ -41,6 +43,8 @@ package body Market.Web.API is
                Key := Start_At;
             elsif Name = "end" then
                Key := End_At;
+            elsif Accept_Limit and then Name = "limit" then
+               Key := Limit;
             else
                raise Invalid_Query;
             end if;
@@ -65,7 +69,17 @@ package body Market.Web.API is
                case Key is
                   when Symbol =>
                      Bars.Validate_Symbol (Value);
-                     if Value /= Demo.Symbol then
+                     if Value /= Expected_Symbol then
+                        raise Invalid_Query;
+                     end if;
+                  when Limit =>
+                     if Value'Length not in 1 .. 3 or else Value (1) = '0'
+                       or else (for some C of Value => C not in '0' .. '9')
+                     then
+                        raise Invalid_Query;
+                     end if;
+                     Result.Limit := Positive'Value (Value);
+                     if Result.Limit > Max_Count then
                         raise Invalid_Query;
                      end if;
                   when Start_At | End_At =>
@@ -82,6 +96,7 @@ package body Market.Web.API is
 
       First : Positive := Query'First;
    begin
+      Result.Limit := Max_Count;
       for I in Query'Range loop
          if Query (I) = '&' then
             Read_Field (Query (First .. I - 1));
@@ -89,7 +104,7 @@ package body Market.Web.API is
          end if;
       end loop;
       Read_Field (Query (First .. Query'Last));
-      if (for some Present of Seen => not Present)
+      if not (Seen (Symbol) and then Seen (Start_At) and then Seen (End_At))
         or else Result.Start_At > Result.End_At
       then
          raise Invalid_Query;
@@ -151,11 +166,13 @@ package body Market.Web.API is
       Finish (Json);
    end Error_Response;
 
-   procedure Demo_Bars (Query : String; Response : in out Responses.Response) is
+   procedure Serve_Bars (Query : String; Response : in out Responses.Response; Chart : Boolean) is
+      Symbol : constant String := (if Chart then Chart_Data.Symbol else Demo.Symbol);
    begin
       declare
-         Range_Filter : constant Filter := Parse (Query);
-         Rows : constant Market.Fixtures.Bar_Vectors.Vector := Demo.Rows;
+         Range_Filter : constant Filter := Parse
+           (Query, Symbol, (if Chart then Chart_Data.Max_Rows else Max_Rows), Chart);
+         Rows : constant Market.Fixtures.Bar_Vectors.Vector := (if Chart then Chart_Data.Rows else Demo.Rows);
          Count : Natural := 0;
          Previous : Timestamp := (others => ' ');
          Json : Sparrow.Json.Builders.Builder (Response.Content'Access);
@@ -166,7 +183,7 @@ package body Market.Web.API is
          Json.Key ("series");
          Json.Begin_Object;
          Json.Member ("provider", "synthetic");
-         Json.Member ("symbol", Sparrow.UTF8_String (Demo.Symbol));
+         Json.Member ("symbol", Sparrow.UTF8_String (Symbol));
          Json.Member ("feed", "synthetic");
          Json.Member ("adjustment", "raw");
          Json.Member ("timeframe", "1Day");
@@ -183,7 +200,7 @@ package body Market.Web.API is
                end if;
                Previous := Stamp;
                if Stamp >= Range_Filter.Start_At and then Stamp <= Range_Filter.End_At then
-                  if Count = Max_Rows then
+                  if Count = Range_Filter.Limit then
                      Error_Response (Response, Bad_Request, "result_limit", "Choose a narrower range.");
                      return;
                   end if;
@@ -205,7 +222,18 @@ package body Market.Web.API is
       end;
    exception
       when Invalid_Query =>
-         Error_Response (Response, Bad_Request, "invalid_query",
-                         "Supply one supported symbol, start, and end in UTC.");
+         Error_Response (Response, Bad_Request, "invalid_query", (if Chart then
+           "Supply SYNTHD, start and end in UTC, and optionally a valid limit."
+           else "Supply one supported symbol, start, and end in UTC."));
+   end Serve_Bars;
+
+   procedure Demo_Bars (Query : String; Response : in out Responses.Response) is
+   begin
+      Serve_Bars (Query, Response, Chart => False);
    end Demo_Bars;
+
+   procedure Chart_Bars (Query : String; Response : in out Responses.Response) is
+   begin
+      Serve_Bars (Query, Response, Chart => True);
+   end Chart_Bars;
 end Market.Web.API;

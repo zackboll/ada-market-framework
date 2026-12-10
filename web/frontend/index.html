@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ada Market Terminal</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23101a2c' d='M0 0h32v32H0z'/%3E%3Cpath fill='none' stroke='%2336c8a3' stroke-width='3' d='m5 23 7-7 5 3 10-11'/%3E%3C/svg%3E">
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div><p class="eyebrow">ADA MARKET FRAMEWORK / LOCAL DATA VIEWER</p><h1>Ada Market Terminal</h1></div>
+      <p id="connection" data-connected="false">Checking local Ada server…</p>
+    </header>
+    <section class="terminal" aria-labelledby="symbol">
+      <header class="series">
+        <div>
+          <div class="identity"><h2 id="symbol">SYNTHD</h2><span class="badge">SYNTHETIC DATA</span></div>
+          <p id="metadata">Invented daily observations · not exchange sessions</p>
+        </div>
+        <button id="reload" type="button">Reload local data</button>
+      </header>
+      <div class="toolbar">
+        <fieldset id="ranges" disabled>
+          <legend>Visible range</legend>
+          <div class="range-buttons">
+            <button type="button" data-months="1" aria-pressed="false">1 month</button>
+            <button type="button" data-months="3" aria-pressed="false">3 months</button>
+            <button type="button" data-months="6" aria-pressed="false">6 months</button>
+            <button type="button" data-months="12" aria-pressed="false">1 year</button>
+            <button type="button" data-months="all" aria-pressed="false" title="Fit all available observations">All / Fit</button>
+          </div>
+        </fieldset>
+        <label class="volume-control"><input id="volume-toggle" type="checkbox" checked> Volume pane</label>
+      </div>
+      <div class="chart-heading">
+        <p id="status" role="status" data-state="loading">Loading synthetic observations…</p>
+        <p id="visible">No visible dates</p>
+      </div>
+      <div id="chart" aria-label="Interactive price and volume chart; use the observation controls below as a text alternative"></div>
+      <div class="inspection">
+        <div class="inspection-heading">
+          <div><h3 id="inspection-title">Observation inspector</h3><p>Move the crosshair or use the observation buttons.</p></div>
+          <div><button id="previous" type="button" disabled>Previous observation</button>
+            <button id="next" type="button" disabled>Next observation</button></div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="inspection-title">
+          <table aria-labelledby="inspection-title">
+            <thead><tr><th scope="col">UTC label</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead>
+            <tbody id="observation"><tr><td colspan="6">No observation selected</td></tr></tbody>
+          </table>
+        </div>
+        <p id="keyboard-status" class="visually-hidden" aria-live="polite"></p>
+      </div>
+    </section>
+    <footer><span>Invented data only. Chart coordinates are approximate; the inspector shows exact Ada values.</span>
+      <span>TradingView Lightweight Charts™ · Copyright (с) 2025 <a href="https://www.tradingview.com/" rel="noreferrer">TradingView, Inc.</a> · <a href="/charts-assets/notices.txt">Third-party licenses</a></span></footer>
+  </main>
+</body>
+</html>
