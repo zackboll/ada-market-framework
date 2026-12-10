@@ -11,6 +11,11 @@
   datasets, account information, private strategy code, or runtime logs.
 - Public builds and checks must work without secrets or the private application.
   Do not give untrusted CI jobs access to private files or broker sessions.
+- For authenticated market data, agents may use only an operator-installed,
+  explicitly authorized local market-data service under a restricted identity.
+  Never read credentials, modify the installed service or its configuration,
+  access trading APIs, or publish actual datasets. Repository and prompt rules
+  supplement OS enforcement; they do not isolate credentials.
 - Build changed code and run the documented offline checks. Add meaningful
   coverage for changed behavior, especially validation and failure handling;
   avoid tests that merely repeat the implementation.

@@ -74,6 +74,16 @@ import. It needs neither the SQLite backend nor HTTPS. `market_sync_cli.gpr`
 composes it with SQLite and the production HTTPS transport. The plan command
 never invokes the transport. See [incremental collection](incremental-collection.md).
 
+## Credential-isolated data access
+
+`market_data_request.gpr` uses only the core, Sparrow JSON and GNAT.Sockets.
+`market_data_service.gpr` composes the same local protocol with restricted
+admission, the existing collector and HTTPS adapter, and offline archive
+verification. Only the installed service's short-lived worker reads systemd
+credential values; the socket is not connected to the web service. See
+[data access](data-access.md) for the trust model, resource accounting and
+private normalized export policy.
+
 ## Local web demo
 
 `market_http.gpr` consumes the core and Sparrow HTTP/JSON, never SQLite, the

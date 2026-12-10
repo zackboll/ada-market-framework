@@ -25,4 +25,11 @@ package Alpaca.Storage_Import is
      (DB : in out Market.Storage.Database'Class; Directory : String;
       Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null)
       return Result;
+
+   --  Run the same offline verification without storage or returning the
+   --  manifest. Visit receives only the validated request and normalized bars.
+   procedure Verify_Run
+     (Directory : String;
+      Visit : not null access procedure
+        (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector));
 end Alpaca.Storage_Import;

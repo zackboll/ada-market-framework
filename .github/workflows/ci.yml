@@ -73,4 +73,5 @@ jobs:
           alr -n exec -- make test-web
           alr -n exec -- make test-https
           alr -n exec -- make test-filesystem
+          alr -n exec -- make test-data-access
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"

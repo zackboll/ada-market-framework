@@ -23,6 +23,10 @@ store or protection for a file already tracked by Git.
 Give a component only the access it needs. Do not assume a provider offers a
 data-only key: verify the selected authentication method's permissions. Keep
 trading credentials and authenticated broker-session access out of public CI.
+Development agents should use only an explicitly authorized, operator-installed
+[local data service](data-access.md) under a restricted OS identity, not a
+credential-bearing shell. The service's aggregate responses do not disclose
+observations by default; enabling export requires separate data authorization.
 
 Downloaded market data is runtime input. Do not put it in public fixtures merely
 because it was easy to obtain. Use synthetic examples unless redistribution

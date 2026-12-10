@@ -21,6 +21,7 @@ package Alpaca.Requests is
    function Symbols (Config : Request) return Strings.Vector;
    function Start_At (Config : Request) return Times.Timestamp;
    function End_At (Config : Request) return Times.Timestamp;
+   function Mapping_Date (Config : Request) return String;
    function Page_Limit (Config : Request) return Positive;
    function Provenance (Config : Request) return String;
    function Query (Config : Request; Token : String) return String;
@@ -30,6 +31,7 @@ private
    type Request is record
       Selected : Strings.Vector;
       First, Last : Times.Timestamp;
+      Mapping : String (1 .. 10);
       Caps : Limits;
       Limit : Positive;
       Original, Parameters : Unbounded_String;

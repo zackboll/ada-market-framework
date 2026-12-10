@@ -79,6 +79,7 @@ package body Alpaca.Requests is
       begin
          Require (Asof'Length = 10 and then Times.Normalize (Asof & "T00:00:00Z") =
                   Asof & "T00:00:00Z", "asof needs a fixed calendar date");
+         Config.Mapping := Asof;
       end;
 
       List := Field (Doc, Params, "symbols");
@@ -141,6 +142,7 @@ package body Alpaca.Requests is
    function Symbols (Config : Request) return Strings.Vector is (Config.Selected);
    function Start_At (Config : Request) return Times.Timestamp is (Config.First);
    function End_At (Config : Request) return Times.Timestamp is (Config.Last);
+   function Mapping_Date (Config : Request) return String is (Config.Mapping);
    function Page_Limit (Config : Request) return Positive is (Config.Limit);
    function Provenance (Config : Request) return String is (To_String (Config.Original));
    function Query (Config : Request; Token : String) return String is

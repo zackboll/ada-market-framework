@@ -3,6 +3,7 @@
 private package Alpaca.HTTPS_Credentials is
    type Snapshot is limited private;
    procedure Load (Credentials : in out Snapshot);
+   procedure Bind_Values (Credentials : in out Snapshot; Key, Secret : String);
    procedure Check_Key_Logging;
    function Contains (Credentials : Snapshot; Text : String) return Boolean;
    function Safe_Query (Credentials : Snapshot; Query : String) return Boolean;

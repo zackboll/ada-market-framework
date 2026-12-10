@@ -26,6 +26,9 @@ This repository currently provides:
   offline imports and deterministic series queries.
 - A separate `market-sync` CLI for offline, calendar-relative gap planning and
   bounded Alpaca collection into SQLite.
+- A restricted Unix-socket `market-data-service` and unprivileged
+  `market-data-request` CLI, qualified with synthetic data only. See the
+  [data access guide](docs/data-access.md) and administrator deployment notes.
 - A loopback-only `market-server` with a versioned, synthetic REST API and a
   minimal browser demo. It neither reads storage nor contacts Alpaca.
 - An optional **Ada Market Terminal** with interactive candlestick and volume
@@ -89,6 +92,7 @@ alr exec -- make test-sync
 alr exec -- make test-web
 alr exec -- make test-https
 alr exec -- make test-filesystem
+alr exec -- make test-data-access
 alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 ```
 

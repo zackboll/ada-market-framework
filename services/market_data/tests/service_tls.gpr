@@ -1,0 +1,16 @@
+with "../../../market_data_access.gpr";
+with "../../../market_storage_alpaca.gpr";
+
+project Service_TLS extends "../../../market_alpaca_http.gpr" is
+   for Source_Dirs use ("tls", "../src/service", "../../../app/market_data_service");
+   for Object_Dir use "../../../build/obj/data_service_tls";
+   for Exec_Dir use "../../../build/bin";
+   for Main use ("market_data_service.adb");
+   package Builder is
+      for Switches ("market_data_service.adb") use ("-R");
+      for Executable ("market_data_service.adb") use "market-data-service-tls-test";
+   end Builder;
+   package Linker is
+      for Switches ("market_data_service.adb") use ("-Wl,-rpath,/usr/lib");
+   end Linker;
+end Service_TLS;

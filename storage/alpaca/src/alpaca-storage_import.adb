@@ -155,9 +155,9 @@ package body Alpaca.Storage_Import is
          raise;
    end Configuration;
 
-   function Import_Run
-     (DB : in out Market.Storage.Database'Class; Directory : String;
-      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null)
+   function Inspect_Run
+     (DB : access Market.Storage.Database'Class; Directory : String;
+      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector))
       return Result
    is
       use Market.Bars;
@@ -353,7 +353,7 @@ package body Alpaca.Storage_Import is
             if Check /= null then
                Check (Config, Verified);
             end if;
-            if Total = 0 then
+            if Total = 0 or else DB = null then
                return (False, 0, Positive (Page_Count), Natural (Missing.Length));
             end if;
             declare
@@ -371,5 +371,21 @@ package body Alpaca.Storage_Import is
       when Alpaca.Error | Market.Bars.Invalid_Bar => raise Invalid_Dataset with "invalid_dataset_content";
       when D.Name_Error | D.Use_Error | IO.Device_Error | IO.End_Error =>
          raise Invalid_Dataset with "run_unreadable";
-   end Import_Run;
+   end Inspect_Run;
+
+   function Import_Run
+     (DB : in out Market.Storage.Database'Class; Directory : String;
+      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null)
+      return Result is
+     (Inspect_Run (DB'Access, Directory, Check));
+
+   procedure Verify_Run
+     (Directory : String;
+      Visit : not null access procedure
+        (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector)) is
+      Checked : constant Result := Inspect_Run (null, Directory, Visit);
+      pragma Unreferenced (Checked);
+   begin
+      null;
+   end Verify_Run;
 end Alpaca.Storage_Import;

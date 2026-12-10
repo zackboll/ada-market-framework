@@ -6,8 +6,8 @@ website = "https://github.com/zackboll/ada-market-framework"
 tags = ["finance", "market-data"]
 
 # Expose reusable libraries and all CLIs without replacing their GPRs.
-project-files = ["market_framework.gpr", "market_cli.gpr", "market_filesystem.gpr", "market_alpaca.gpr", "market_storage.gpr", "market_storage_cli.gpr", "market_collection.gpr", "market_sync.gpr", "market_sync_cli.gpr", "market_http.gpr", "market_server.gpr"]
-executables = ["market", "market-alpaca", "market-storage", "market-sync", "market-server"]
+project-files = ["market_framework.gpr", "market_cli.gpr", "market_filesystem.gpr", "market_alpaca.gpr", "market_storage.gpr", "market_storage_cli.gpr", "market_collection.gpr", "market_sync.gpr", "market_sync_cli.gpr", "market_http.gpr", "market_server.gpr", "market_data_service.gpr", "market_data_request.gpr"]
+executables = ["market", "market-alpaca", "market-storage", "market-sync", "market-server", "market-data-service", "market-data-request"]
 auto-gpr-with = false
 
 # Existing GPR files own compiler switches and also support standalone builds.

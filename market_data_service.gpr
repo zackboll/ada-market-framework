@@ -1,0 +1,24 @@
+with "market_data_access.gpr";
+with "market_alpaca_http.gpr";
+with "market_storage_alpaca.gpr";
+
+project Market_Data_Service is
+   for Languages use ("Ada", "C");
+   for Source_Dirs use ("app/market_data_service", "services/market_data/src/service");
+   for Object_Dir use "build/obj/data_service";
+   for Exec_Dir use "build/bin";
+   for Main use ("market_data_service.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+      for Default_Switches ("C") use ("-std=c11", "-Wall", "-Wextra", "-Werror");
+   end Compiler;
+   package Builder is
+      for Switches ("market_data_service.adb") use ("-R");
+      for Executable ("market_data_service.adb") use "market-data-service";
+   end Builder;
+   package Linker is
+      --  Override Alire's ambient LD_RUN_PATH with only a trusted system path.
+      for Switches ("market_data_service.adb") use ("-Wl,-rpath,/usr/lib");
+   end Linker;
+end Market_Data_Service;
