@@ -28,6 +28,8 @@ This repository currently provides:
   bounded Alpaca collection into SQLite.
 - A loopback-only `market-server` with a versioned, synthetic REST API and a
   minimal browser demo. It neither reads storage nor contacts Alpaca.
+- An optional **Ada Market Terminal** with interactive candlestick and volume
+  panes, backed by 252 invented daily observations and an exact-value inspector.
 - Direct Debian and Alire builds that require no provider credentials.
 
 No command accesses an account endpoint, places orders, or runs a strategy.
@@ -223,6 +225,21 @@ Open <http://127.0.0.1:8080/>. The page uses the same-origin health and
 synthetic bars APIs. No credentials, private data, or frontend tooling are
 required. See the [web service guide](docs/web-architecture.md) for curl
 examples, limit and security details, and `make test-web` instructions.
+
+## Run the Ada Market Terminal
+
+On Debian 13, complete the [Alire setup](#build-with-alire-recommended) and
+install the [pinned Node.js/npm build tools](docs/frontend.md#debian-13-quick-start):
+
+```sh
+alr exec -- make build-terminal
+./build/bin/market-terminal --port 8080
+```
+
+Open <http://127.0.0.1:8080/charts>. Node.js is needed to build and test the
+frontend, **not** to run the executable. The server embeds the production assets
+and never contacts a market-data provider. See the [frontend guide](docs/frontend.md)
+for chart behavior, setup, and Playwright qualification.
 
 ## Dataset contract and current limits
 

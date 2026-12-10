@@ -10,10 +10,11 @@ with Sparrow.IO.Sockets;
 procedure Sparrow_Probe is
    use Sparrow.Http;
    use Sparrow.IO.Sockets;
-   Routes : Routers.Router (2);
+   Routes : Routers.Router (3);
 begin
    Routers.Add (Routes, Get, "/", Probe_Routes.Show'Access);
    Routers.Add (Routes, Get, "/probe", Probe_Routes.Show'Access);
+   Routers.Add (Routes, Get, "/probe-asset-bound", Probe_Routes.Show'Access);
    Servers.Run
      ((Address => Loopback, Port => Port_Number'Value (Ada.Command_Line.Argument (1)),
        Reactors => 1, Workers => 1, Max_Connections => 4, Idle_Timeout => 1_500,

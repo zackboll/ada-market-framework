@@ -1,6 +1,7 @@
 # Build output and local toolchain state
 /build/
 /alire/
+/web/frontend/node_modules/
 *.o
 *.ali
 *.a

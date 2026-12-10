@@ -1,7 +1,10 @@
 GPRBUILD ?= gprbuild
 JOBS ?= 0
+NPM ?= npm
+FRONTEND := web/frontend
+TERMINAL := build/terminal
 
-.PHONY: all build test test-alpaca test-storage test-sync test-web test-https test-filesystem check demo clean
+.PHONY: all build test test-alpaca test-storage test-sync test-web test-https test-filesystem check demo clean build-frontend build-terminal test-frontend
 all: build
 
 build:
@@ -51,6 +54,22 @@ test-filesystem:
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/alpaca_tests.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/filesystem_tests/faults.so filesystem/tests/faults.c -ldl
 	python3 -B filesystem/tests/test_filesystem.py
+
+build-frontend:
+	rm -f $(TERMINAL)/generated/market-web-terminal_assets.adb $(TERMINAL)/generated/manifest.json
+	cd $(FRONTEND) && $(NPM) ci --no-audit --no-fund && $(NPM) run typecheck && $(NPM) run build
+	python3 $(FRONTEND)/scripts/embed_assets.py
+
+build-terminal:
+	rm -f build/bin/market-terminal
+	$(MAKE) build-frontend
+	python3 $(FRONTEND)/scripts/embed_assets.py --check
+	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr -XMARKET_WEB_PROFILE=terminal
+
+test-frontend: build-terminal
+	cd $(FRONTEND) && $(NPM) run test:unit
+	python3 -B services/market_http/tests/test_terminal.py
+	cd $(FRONTEND) && $(NPM) run test:browser
 
 check: test
 	git diff --check
