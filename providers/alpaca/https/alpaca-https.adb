@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 with Ada.Real_Time;
+with Ada.Streams.Stream_IO;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Alpaca.HTTPS_Destination;
 with GNAT.OS_Lib;
@@ -57,6 +58,34 @@ package body Alpaca.HTTPS is
                not Policy.Contains (Connection.Credentials, GNAT.OS_Lib.Normalize_Pathname (Output_Path)),
                "credential material in request or output path");
    end Check_Environment;
+
+   procedure Load_Files (Connection : in out Client; Key_Path, Secret_Path : String) is
+      use Ada.Streams;
+      package IO renames Stream_IO;
+      use type IO.Count;
+      function Read (Path : String) return String is
+         File : IO.File_Type;
+         Bytes : Stream_Element_Array (1 .. 256);
+         Last : Stream_Element_Offset;
+      begin
+         IO.Open (File, IO.In_File, Path);
+         Require (IO.Size (File) in 1 .. 255, "invalid credential file");
+         IO.Read (File, Bytes, Last);
+         Require (Last in 1 .. 255 and then IO.End_Of_File (File), "invalid credential file");
+         IO.Close (File);
+         return Value : String (1 .. Natural (Last)) do
+            for I in Value'Range loop
+               Value (I) := Character'Val (Bytes (Stream_Element_Offset (I)));
+            end loop;
+         end return;
+      exception
+         when IO.Name_Error | IO.Use_Error | IO.Device_Error | IO.End_Error =>
+            raise Error with "credential file unavailable";
+      end Read;
+   begin
+      Policy.Check_Key_Logging;
+      Policy.Bind_Values (Connection.Credentials, Read (Key_Path), Read (Secret_Path));
+   end Load_Files;
 
    overriding procedure Get
      (Connection : in out Client; Query : String; Timeout : Duration;

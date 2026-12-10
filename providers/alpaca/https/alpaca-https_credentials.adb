@@ -17,6 +17,16 @@ package body Alpaca.HTTPS_Credentials is
       Require (not Env.Exists ("SSLKEYLOGFILE"), "unset SSLKEYLOGFILE before collecting");
    end Check_Key_Logging;
 
+   procedure Bind_Values (Credentials : in out Snapshot; Key, Secret : String) is
+   begin
+      Require (Credentials.Key_Length = 0 and then Valid (Key) and then Valid (Secret),
+               "invalid credential snapshot");
+      Credentials.Key (1 .. Key'Length) := Key;
+      Credentials.Secret (1 .. Secret'Length) := Secret;
+      Credentials.Key_Length := Key'Length;
+      Credentials.Secret_Length := Secret'Length;
+   end Bind_Values;
+
    procedure Load (Credentials : in out Snapshot) is
    begin
       Check_Key_Logging;
@@ -27,10 +37,7 @@ package body Alpaca.HTTPS_Credentials is
          begin
             Require (Valid (Key) and then Valid (Secret),
                      "configure valid APCA_API_KEY_ID and APCA_API_SECRET_KEY environment variables");
-            Credentials.Key (1 .. Key'Length) := Key;
-            Credentials.Secret (1 .. Secret'Length) := Secret;
-            Credentials.Key_Length := Key'Length;
-            Credentials.Secret_Length := Secret'Length;
+            Bind_Values (Credentials, Key, Secret);
          end;
       end if;
    end Load;

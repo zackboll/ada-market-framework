@@ -1,0 +1,42 @@
+[Unit]
+Description=Restricted local historical market-data collector
+After=network.target
+
+[Service]
+Type=exec
+User=marketdata
+# Shared only for socket access. State and credential directories remain private.
+Group=marketdata-clients
+ExecStart=/usr/local/libexec/market-data-service
+WorkingDirectory=/
+RuntimeDirectory=marketdata
+RuntimeDirectoryMode=0750
+StateDirectory=marketdata
+StateDirectoryMode=0700
+UMask=0077
+LoadCredentialEncrypted=alpaca-key:/etc/marketdata/credentials/alpaca-key.cred
+LoadCredentialEncrypted=alpaca-secret:/etc/marketdata/credentials/alpaca-secret.cred
+UnsetEnvironment=APCA_API_KEY_ID APCA_API_SECRET_KEY SSLKEYLOGFILE
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LimitCORE=0
+LimitNOFILE=128
+MemoryMax=256M
+TasksMax=32
+TimeoutStopSec=5s
+KillMode=control-group
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

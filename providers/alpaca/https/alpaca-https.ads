@@ -9,6 +9,9 @@ package Alpaca.HTTPS is
    --  Preflight and bind the credential snapshot to this collection/sync
    --  client. Use a fresh client for a new operation or credential rotation.
    procedure Check_Environment (Connection : in out Client; Provenance, Output_Path : String);
+   --  Bind a fresh client from two bounded credential files in a trusted
+   --  directory. Values never enter the process environment.
+   procedure Load_Files (Connection : in out Client; Key_Path, Secret_Path : String);
 
    overriding procedure Get
      (Connection : in out Client; Query : String; Timeout : Duration;
