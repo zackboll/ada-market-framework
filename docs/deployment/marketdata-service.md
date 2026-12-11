@@ -1,57 +1,185 @@
 # Administrator installation and rollback (Debian 13)
 
-This is a manual deployment guide, not authorization to deploy under
-DATA-ACCESS-001. **Do not run the production collector with real credentials
-until the operator approves the reviewed deployment under DATA-ACCESS-002.**
-Do not use a credential-bearing workstation as a public CI runner.
+This is an **operator-only** runbook. See the [DATA-ACCESS-002 qualification
+record](../tasks/DATA-ACCESS-002.md) for the current gate. Candidate artifacts
+are not trusted installation inputs. Installation, provisioning, and the first
+authenticated collection are separate decisions. Do not enable at boot during
+acceptance or use a credential-bearing workstation as a public CI runner.
+
+## Preflight: choose and record the development trust model
+
+- For a **restricted deployment**, verify the effective UID, groups and
+  privileges of the editor, extension host, terminal and agent, not just the
+  login shell. Check delegated administration, service-account access,
+  capabilities, privileged containers/VMs, host-management sockets and editor
+  integrations. Ensure none can act for the administrator. A container needs
+  demonstrated UID, mount, socket and control-plane isolation; rootless Docker
+  alone is not evidence. Use a non-client identity as a negative control.
+- DATA-ACCESS-002 explicitly accepts continued engineering under the shared
+  operator identity (`OPERATOR_ACCEPTED_SHARED_DEVELOPMENT_IDENTITY`). This is
+  **not** a restricted-identity pass and does not authorize agent use of the
+  authenticated service. The same UID cannot distinguish the operator from an
+  agent. Do not grant socket membership just for candidate work. Pause agent
+  execution and keep operator build/admin sessions and the provisioning
+  channel outside the editor and agent terminal. This is procedural separation,
+  not containment of a malicious or compromised agent.
+- In either model check direct unprivileged read/write denial on the specified
+  private and trusted paths (including ancestors, symlinks, ACLs and mounts).
+  A permissions check does not rule out delegated administrative access. Do
+  not inspect credential contents or process environments to test denial.
+  Confirm hosted jobs remain synthetic and have no credential-bearing runner,
+  files or session. Report only pass/fail/not-run, not host security details.
 
 ## Review and stage
 
-1. Select and record the independently reviewed Git commit (`git rev-parse
-   HEAD`) and verify a clean tree. Build as a nonprivileged builder in a trusted
-   checkout with the pinned [Alire tools](../../README.md#build-with-alire-recommended).
-   Run `alr exec -- make test-data-access`. Build `market_data_service.gpr`
-   and `market_data_request.gpr` (or `alr build`). **Never** install the TLS test
-   executable or copy artifacts from an agent-writable tree without separately
-   reviewing and verifying the artifacts. Inspect `readelf -d` and `ldd` in the
-   trusted build (the only embedded library search path is `/usr/lib`); no
-   libraries, RPATH/RUNPATH directories, CA files, DNS/NSS
-   configuration, or loader environment may be writable by the agent.
-2. Record SHA-256 of both binaries, selected policy and unit (`sha256sum`
-   on the trusted build artifacts); verify the same hashes after copying.
-   Record the dependencies and unit drop-ins too. Keep the prior reviewed
-   artifacts and hashes for rollback. Neither binaries nor configuration may
-   live under an agent-writable path or depend on the checkout at runtime.
-3. As administrator, provision a dedicated `marketdata` UID with no usable
-   login and a dedicated `marketdata-clients` GID. Set `User=marketdata` and
-   `Group=marketdata-clients` in the service as in the template. Add only the
-   approved **restricted** development identity to the client group; refresh
-   its group membership on next login/restart. It must have no service UID,
-   privileged groups, credential-store access, root, unrestricted sudo, or
-   privileged container/socket control. Service `/home` is hidden by systemd;
-   do not run development from trusted system/runtime directories.
-4. From a root shell, use `install` to place the verified artifacts at
-   `/usr/local/libexec/market-data-service` and `/usr/local/bin/market-data-request`
-   (`root:root`, `0755`), [unit](../../deploy/systemd/marketdata.service) at
-   `/etc/systemd/system/marketdata.service` (`root:root`, `0644`), and
-   [policy](../../deploy/systemd/policy.json) at `/etc/marketdata/policy.json`
-   (`root:root`, `0644`). The containing directories must be root-controlled.
-   `/etc/marketdata/credentials` is root-owned `0700`. systemd creates
-   `/run/marketdata` (`0750`, service UID/client-access GID) and
-   `/var/lib/marketdata` (`0700`, service UID). Archive files are owner-only;
-   the fact that the unit's primary GID is the client group grants no access
-   to state or to files in systemd's private credential mount. Do not stage
-   private data in Git, `/tmp`, shared mounts or a development home.
+1. Independently review and select the commit. Use fresh build outputs in an
+   operator-controlled checkout that is not agent-writable, with reviewed build
+   inputs (toolchain, dependency cache, configuration and search paths). The
+   candidate workflow needs no second development checkout or toolchain; the
+   operator must independently control the trusted build. Build as an
+   unprivileged trusted builder in a clean, credential-free environment. Use
+   the pinned [Alire tools](../../README.md#build-with-alire-recommended), confirm
+   the effective GNAT/GPRbuild paths and dependency solution, and record:
 
-## Credentials
+   ```sh
+   git status --porcelain
+   git rev-parse HEAD 'HEAD^{tree}'
+   alr --version
+   alr toolchain
+   alr show --solve
+   alr exec -- gnat --version
+   alr exec -- gprbuild --version
+   ```
+
+   Run the [full regression matrix](../tasks/DATA-ACCESS-002.md#candidate-regression)
+   using synthetic inputs. Build the three production executables via `alr
+   build`; the separate data-access test target also builds the loopback fixture.
+   **Never** install that fixture, its CA, its test-only provider destination,
+   or its unit drop-in on the workstation.
+
+2. After the storage suite builds its fixture binaries, relink `market-storage`
+   for trusted use. The normal Alire/GPR link can embed checkout and Alire
+   cache directories even when `ldd` currently resolves only system libraries.
+
+   ```sh
+   alr exec -- env -u LD_RUN_PATH gprbuild -p -l -f -R -P market_storage_cli.gpr -largs -Wl,-rpath,/usr/lib
+   python3 -B storage/sqlite/tests/test_storage.py
+   for name in market-data-service market-data-request market-storage; do
+     exe="build/bin/$name"
+     readelf -l "$exe"
+     readelf -d "$exe"
+     env -i PATH=/usr/bin:/bin LC_ALL=C ldd "$exe"
+   done
+   sha256sum build/bin/market-data-service build/bin/market-data-request \
+     build/bin/market-storage deploy/systemd/marketdata.service deploy/systemd/policy.json
+   ```
+
+   Require `/usr/lib` as the sole embedded loader path on these builds; reject
+   `$ORIGIN` paths into work trees, Alire caches, and any unexpected runtime
+   dependency or interpreter. Use `ldd` only on independently trusted binaries.
+   Check resolved library targets, their parents, default and configured loader
+   directories/cache, NSS/DNS configuration, CA stores, and effective service
+   configuration for root control and unprivileged write denial. Check the
+   effective unit/drop-ins for unexpected loader or TLS overrides (including
+   preload, library paths, and CA overrides). No executable should depend on the
+   checkout at runtime. Recheck the hashes if another build runs afterward.
+   Keep a private operator record of the commit/tree, versions, hashes,
+   dependency resolutions, unit/drop-ins, and acceptance results. Candidate
+   hashes are not a substitute for checking the independently built artifacts.
+
+3. Before real credentials, qualify the selected build and unit in a disposable
+   Debian 13 systemd guest with **no network except loopback**. Follow
+   [the guest harness instructions](../tasks/DATA-ACCESS-001.md#reproduce-the-synthetic-checks)
+   with invented values. It checks production encrypted-credential startup and
+   status (no collect), then the test-only loopback composition with plaintext
+   credential loading, DAC and systemd hardening. The harness uses a default-only
+   policy and switches compositions between starts. Supplement it with the exact
+   reviewed policy and artifact hash checks (including the installed client),
+   client immutability denial, and a same-binary stop/start check for ready status,
+   socket recreation, and state preservation. Run this only in the guest and
+   discard it afterward. Prior guest results and candidate loopback checks do
+   not establish workstation acceptance.
+
+## Install (operator only)
+
+1. Provision a dedicated, non-login `marketdata` UID and `marketdata-clients`
+   GID. Confirm `User=marketdata` and `Group=marketdata-clients`; grant ordinary
+   client membership only to specifically approved principals and refresh
+   their session group lists. Membership permits collection as well as status;
+   there is no separate status-only group. Do not make the service identity
+   available to development processes.
+2. Stop any prior unit, confirm its workers are gone, and retain a reviewed
+   rollback set and hashes. As administrator use `install` to stage the verified
+   files at the following paths. Keep the containing system directories and
+   drop-ins root-controlled. Do not install from the agent's candidate outputs.
+
+   | Component | Location | Owner and mode |
+   | --- | --- | --- |
+   | Production service | `/usr/local/libexec/market-data-service` | `root:root` `0755` |
+   | Client | `/usr/local/bin/market-data-request` | `root:root` `0755` |
+   | [Policy](../../deploy/systemd/policy.json) | `/etc/marketdata/policy.json` | `root:root` `0644` |
+   | [Unit](../../deploy/systemd/marketdata.service) | `/etc/systemd/system/marketdata.service` | `root:root` `0644` |
+   | Credential source directory | `/etc/marketdata/credentials` | `root:root` `0700` |
+   | Runtime directory | `/run/marketdata` | service UID/client GID `0750` |
+   | Socket | `/run/marketdata/request.sock` | service UID/client GID `0660` |
+   | State | `/var/lib/marketdata` | service UID `0700` |
+   | Completed archives | `/var/lib/marketdata/archives` | service UID; directories `0700`, files `0600` |
+
+   systemd creates runtime and state directories; the service creates the
+   socket and archive directories. Keep `market-storage` in the protected
+   operator tooling area, not in the unit, with stable root-controlled executable
+   and library paths. Keep private data out of Git, development homes, shared
+   mounts, and general temporary directories.
+3. Verify installed executable, policy, and unit hashes against the trusted
+   record, and verify effective loader resolution at the installed paths. Keep
+   the policy at `{"v":1,"export":false}` for initial deployment: built-in
+   limits remain 10 symbols, 366 inclusive days, 3,000 observations, 10 attempts
+   per collection and per rolling minute, 1 MiB/page, 10 s/attempt, 120 s/collection
+   and 512 MiB archive capacity. Do not reset the rate ledger, relax sandbox
+   settings, or set a test endpoint. Check root ownership, modes, effective ACLs,
+   and reviewed unit/drop-ins; run `systemd-analyze verify
+   /etc/systemd/system/marketdata.service` and `systemctl daemon-reload`. Leave
+   the unit disabled. If any check fails, leave it stopped and fix or roll back.
+
+## Workstation acceptance before real credentials (operator only)
+
+1. After the guest checks and installation verification, keep the workstation
+   service disabled and block provider egress for this check. Use invented
+   systemd credentials and the installed production composition only. Do not
+   issue a collection request or install the guest fixture. Stop if production
+   egress cannot be excluded for the synthetic startup check.
+2. `systemctl start marketdata.service`; wait for the socket and verify ready
+   status with `/usr/local/bin/market-data-request status` as the approved
+   ordinary client, including `export_enabled=false`. `Type=exec` alone does
+   not establish readiness: startup validates credentials before listening.
+   Confirm correct executable identity, unit UID/GID, effective hardening
+   settings and limits, and socket/state ownership and modes. Compare the
+   effective sandbox, cgroup limits, and stop/restart settings to the template,
+   not just to a `systemd-analyze security` score. An outside
+   identity must be denied socket access; an allowed client must not be able to
+   read private credential/state/archive files or modify executables or
+   configuration. Use permission tests, not credential or environment dumps.
+   If there is no completed archive yet, verify state/archive directory denial
+   now and verify completed archive permissions privately after collection.
+   Do not misreport these direct checks as an administrative isolation pass
+   under the shared-identity exception.
+3. `systemctl stop marketdata.service`; confirm no worker, no socket, and no
+   loss of existing archives or ledger. Start once more to confirm socket
+   recreation and readiness using the same build and policy, then stop again.
+   Keep synthetic and production data separate: never reset or repoint an
+   existing production ledger for these checks. Remove the invented credential
+   material under operator control before provisioning the real pair.
+
+## Credentials (operator only)
 
 Use dedicated **paper account** credentials for eventual qualification and
 confirm entitlement to historical SIP. Paper keys are **not assumed to be
 data-only**; compromise may confer broader provider permissions. Do not reuse
-other credentials. Values must be 1–255 ASCII bytes in `[A-Za-z0-9._~-]` with
-no newline or BOM. Use an operator-controlled secret manager or provisioning
-channel; never use environment files, shell tracing/history, arguments, repo
-files or CI secrets. The broker values must never be visible to the agent.
+other credentials or install live keys. Values must be 1–255 ASCII bytes in
+`[A-Za-z0-9._~-]` with no newline or BOM. Use an operator-controlled secret
+manager or provisioning channel outside the editor/agent session. Never put
+values in environments, shell arguments or history, tracing, agent-visible
+output, Git, chat, CI or public logs.
 
 - Preferred: feed each value directly from the trusted provisioning channel
   (on stdin) to `systemd-creds encrypt --name=alpaca-key - OUTPUT` and similarly
@@ -60,9 +188,10 @@ files or CI secrets. The broker values must never be visible to the agent.
   and `alpaca-secret.cred`, root-only `0600`. Back up encrypted material and
   host binding according to local security policy. Encrypted setup is not
   portable across hosts by default.
-- Fallback: provision root-only `0600` files `alpaca-key` and `alpaca-secret`
-  under that same directory, and add this root-owned unit drop-in. Do not use a
-  service-readable plaintext source as a replacement for systemd isolation.
+- Separately reviewed fallback: provision root-only `0600` files `alpaca-key`
+  and `alpaca-secret` under that same directory, and add this root-owned unit
+  drop-in. Do not use a service-readable plaintext source as a replacement for
+  systemd isolation.
 
   ```ini
   [Service]
@@ -78,14 +207,14 @@ exposure; neither protects against a privileged administrator, kernel or host,
 nor promises memory wiping. Disable unwanted crash capture and manage swap and
 backups according to the operator's security policy.
 
-## Start, rotate, and roll back
+## Start with real credentials, rotate, and roll back (operator only)
 
-After independent review and separate operator authorization, use
-`systemd-analyze verify /etc/systemd/system/marketdata.service`,
-`systemctl daemon-reload`, and `systemctl start marketdata.service`. Check
-`systemctl status marketdata.service` and request `status` as the restricted
-client. Test that unauthorized identities cannot connect or read private state.
-Do not enable at boot before verification. Protect local NSS, DNS and CA
+After workstation acceptance and private provisioning, reverify artifacts and
+unit/drop-ins, reload systemd if needed, and start manually with only the
+approved access in place. Confirm ready status with export disabled. Stop at
+`OPERATOR_AUTHORIZATION_REQUIRED` until explicit authorization for the
+[single authenticated check](../tasks/DATA-ACCESS-002.md#operator-only-authenticated-acceptance).
+Keep boot startup disabled until acceptance passes. Protect local NSS, DNS and CA
 configuration. This template allows `AF_UNIX` for IPC/NSS, `AF_INET` and
 `AF_INET6` for DNS/HTTPS, and `AF_NETLINK` for resolver/interface discovery.
 It is not a destination firewall: the reviewed adapter fixes the request host
@@ -102,9 +231,12 @@ revoke the keys at Alpaca, remove the provisioning material and client-group
 membership, and handle private state per the operator's retention policy.
 Never delete credential or archive files automatically from the service.
 
-For upgrade/rollback: stop the unit and ensure its workers are gone, back up
-private state securely, replace reviewed binaries/unit/config together, verify
-hashes, reload systemd and restart. **Preserve the rate ledger and archives**;
+For upgrade/rollback: stop the unit and ensure its workers and socket are gone.
+If there is no prior reviewed installation, leave the unit stopped and disabled.
+Otherwise back up private state securely, restore the reviewed executables,
+unit/drop-ins and policy as a set, verify hashes and permissions, reverify the
+unit, reload systemd and repeat manual acceptance before resuming collection.
+**Preserve the rate ledger and archives**;
 do not restore a stale ledger or change state directories to reset rate limits.
 If state integrity is in doubt, keep the service offline until at least a
 minute after the last possible attempt, then recover under administrator
