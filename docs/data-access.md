@@ -1,9 +1,9 @@
 # Credential-isolated local market data
 
 `market-data-request` uses a filesystem Unix socket, not Alpaca, environment
-credentials, or a network API. An operator must separately authorize deployment
-and authenticated operation under DATA-ACCESS-002. These examples describe the
-interface; do not use them to initiate an authenticated qualification for this task.
+credentials, or a network API. An operator must separately authorize deployment,
+authenticated collection, and any export. These are interface examples, not
+authorization. See [DATA-ACCESS-002](tasks/DATA-ACCESS-002.md) for the gates.
 
 ```sh
 market-data-request status
@@ -34,6 +34,17 @@ the service account, its executable, loader, config, or trust store defeats
 isolation.** No editor, Git, or prompt rule is an access control. The group is
 a single authorization cohort, with no per-user quota, ownership or audit.
 Authorized clients can deny availability to one another within the bounds.
+
+The shared-development-identity exception in DATA-ACCESS-002 applies to
+engineering preparation, not to authenticated agent use. The service's separate
+UID and root-controlled files still matter, but do not isolate the administrator
+from a malicious or compromised same-UID agent. The operator performs the first
+authenticated acceptance outside agent execution. For future authenticated
+agent use, require a separately verified restricted execution boundary and
+explicit scope/authorization. Use only the installed client and approved socket;
+no direct provider CLI or sync, credentials, trading, state/archive access,
+runtime modification, automatic fallbacks, or unapproved exports. The service
+provides bounded collection, not authenticated `market-sync` orchestration.
 
 The only provider operation is the existing verified-TLS HTTPS `GET` to
 `data.alpaca.markets/v2/stocks/bars`, for US stocks/ETFs with `1Day`, SIP, raw,
@@ -147,18 +158,41 @@ exact decimal strings; no binary floating-point conversion is needed. There
 is no index, private manifest, raw page, or access to staging.
 
 Copy approved responses only to an isolated, owner-only development directory
-outside Git. For an offline Ada adapter, bound the response, validate its
-version, profile, decimal text and mapping date, parse its CSV with
-`Market.Fixtures`/`Market.Bars`, and use `Market.Storage.Database.Import_Dataset`
-with the full series identity. Use adapter-specific provenance describing the
-authorized export (e.g. canonical normalized payload and metadata), not a
-fabricated Alpaca v1 archive manifest. `market-storage import --dataset` is
-only for complete original collector archives; it cannot import this export.
-Use `Market.Storage.SQLite` with its existing owner-only policy. See
-[storage](storage.md) for backend semantics and conflict handling.
+outside Git. `market-storage import --dataset` requires an original verified
+collector archive. The normalized response lacks collection/retrieval times,
+page count, collector/parser build information and exact original manifest
+bytes required by `Market.Storage.Dataset_Metadata`. Do not manufacture those
+fields or use a normalized CSV digest as an original manifest digest.
+
+### Proposed normalized-export provenance v1 (follow-up, not implemented)
+
+Use a distinct, versioned document and storage provenance kind. This proposal
+does not change the current local wire protocol or SQLite schema:
+
+| Record | Meaning |
+| --- | --- |
+| Acquisition | Provider, full series profile and mapping `asof`, opaque source-run reference scoped to the issuing service. Original acquisition times, page count or manifest digest may be included only if verified and explicitly approved for disclosure; otherwise absent. `asof` is not acquisition time. |
+| Verification/export | Service identity scoped to the deployment, verifier/build and verification profile, actual verification/export time if recorded, and approved export scope. Service verification is an assertion, not a provider signature. A digest alone does not authenticate the issuer. |
+| Normalized payload | Profile/version and encoding, row/symbol counts, sorted unique full observation keys, exact decimal CSV, and SHA-256 of the decoded canonical CSV bytes. Bind provider/feed/adjustment/timeframe/currency/`asof` to the CSV digest in a separate, domain-separated payload identity so identical rows from different series profiles are not conflated. Specify the canonical metadata encoding and LF CSV format, including the final newline. |
+| Development import | Adapter/schema version, actual import time and import disposition, linked to the verified payload and its export provenance. Do not use import/export time as retrieval time or transient response IDs as stable identities. |
+
+An adapter must fail closed on unknown versions, duplicate metadata fields,
+over-budget bytes/rows/symbols/line lengths, invalid types and profile, hash or
+count mismatch, or duplicate `(series, timestamp)` keys. Apply the current wire
+ceiling (1 MiB) and observation ceiling (3,000) or tighter bounds **before**
+expansion/allocation. Parse with `Market.Fixtures`/`Market.Bars` as appropriate;
+validate CSV provenance against metadata and preserve exact decimal OHLCV with
+the existing fixed-point/scaled-integer model. Authenticate provenance through
+an approved channel or an operator-reviewed attestation scheme if files leave
+that channel. Treat the same payload and provenance as idempotent, separate
+distinct approved export attestations from deduplicated observations, and
+atomically roll back all changes on conflicting OHLCV for the same full key.
+Use a separate import contract and SQLite schema/version or migration that
+preserves both provenance kinds without fake mandatory acquisition fields. See
+[storage](storage.md) for owner-only policy and existing conflict semantics.
 
 **Once data is disclosed, the service cannot stop an agent from copying or
 transmitting it.** Verify provider data-use restrictions and authorize the
 data scope before enabling export; leave it off otherwise. See the
 [administrator guide](deployment/marketdata-service.md) for deployment and the
-[qualification record](tasks/DATA-ACCESS-001.md) for evidence and limitations.
+[qualification record](tasks/DATA-ACCESS-002.md) for current evidence and gates.
