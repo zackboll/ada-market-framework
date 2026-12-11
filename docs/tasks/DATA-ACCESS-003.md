@@ -2,8 +2,9 @@
 
 - Starting commit: `937df42aea225687c66330454354f1f8e0e29209` (reviewed `origin/main`).
 - Starting tree: `f698d98951ecc6e9f8fd24ee009bef1ba4318f27`, clean.
-- Previous documentation and operator qualification preserved in the separate
-  [DATA-ACCESS-002 documentation PR](https://github.com/zackboll/ada-market-framework/pull/12).
+- Previous documentation and operator qualification preserved in the merged
+  [DATA-ACCESS-002 documentation PR](https://github.com/zackboll/ada-market-framework/pull/12)
+  and its [operator acceptance record](DATA-ACCESS-002.md#operator-only-authenticated-acceptance).
   The operator reported three historical SIP symbols, twelve exact observations,
   one HTTP attempt, original archive validation, repeat import, and post-reboot
   unprivileged access. No private archive or qualification database was opened
@@ -88,3 +89,21 @@ See the [administrator upgrade/rollback checklist](../deployment/marketdata-serv
   resolved to system libraries. Only the service linked libcurl; only the
   storage CLI linked SQLite. Operators must repeat the trusted build, hash and
   dependency checks on their actual installation.
+
+## R1 — Integration with the DATA-ACCESS-002 documentation
+
+R1 merges reviewed `main` at `4cd140fbda547e63dce125cb4131185e5603e129`
+(PR #12) into the published feature branch without rewriting prior HEAD
+`88469d705b7e5a849f62bb498d8c9c2eec2c96be`. The only unmerged file was
+`docs/data-access.md`: the accepted shared-identity limitations and authorization
+rules were retained, and the earlier proposal was replaced by the implemented
+normalized export contract. The administrator guide retains the trusted upgrade
+and rollback steps and now audits the normal linker output, without a manual
+storage-only relink. The DATA-ACCESS-002 record distinguishes historical build
+evidence from the later export implementation and retains the operator's result.
+
+All tracked paths outside these four documentation files are identical to the
+previously qualified HEAD. The full local regression matrix above passed again,
+including both data-access targets, actual baseline binary compatibility, and
+Chromium. The final HEAD/tree, guest requalification and hosted checks are
+recorded on [PR #13](https://github.com/zackboll/ada-market-framework/pull/13).

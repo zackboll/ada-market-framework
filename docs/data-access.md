@@ -1,9 +1,9 @@
 # Credential-isolated local market data
 
 `market-data-request` uses a filesystem Unix socket, not Alpaca, environment
-credentials, or a network API. An operator must separately authorize deployment
-and authenticated operation under DATA-ACCESS-002. These examples describe the
-interface; do not use them to initiate an authenticated qualification for this task.
+credentials, or a network API. An operator must separately authorize deployment,
+authenticated collection, and any export. These are interface examples, not
+authorization. See [DATA-ACCESS-002](tasks/DATA-ACCESS-002.md) for the gates.
 
 ```sh
 market-data-request status
@@ -35,10 +35,17 @@ isolation.** No editor, Git, or prompt rule is an access control. The group is
 a single authorization cohort, with no per-user quota, ownership or audit.
 Authorized clients can deny availability to one another within the bounds.
 
-`OPERATOR_ACCEPTED_SHARED_DEVELOPMENT_IDENTITY` permits engineering under the
-operator identity, not claiming enforced separation or using the authenticated
-service without separate authorization. A malicious or compromised agent with
-the operator's administrative privileges is not isolated by service DAC.
+The DATA-ACCESS-002 `OPERATOR_ACCEPTED_SHARED_DEVELOPMENT_IDENTITY` exception
+applies to engineering preparation, not to authenticated agent use. The service's
+separate UID and root-controlled files still matter, but do not isolate the
+administrator from a malicious or compromised same-UID agent. The operator
+reported completing authenticated acceptance outside agent execution. For future
+authenticated agent use, require a separately verified restricted execution
+boundary and explicit scope/authorization. Use only reviewed local clients and
+the approved socket; no direct provider CLI or sync, credentials, trading,
+state/archive access, runtime modification, automatic fallbacks, or unapproved
+exports. The service provides bounded collection, not authenticated `market-sync`
+orchestration.
 
 The only provider operation is the existing verified-TLS HTTPS `GET` to
 `data.alpaca.markets/v2/stocks/bars`, for US stocks/ETFs with `1Day`, SIP, raw,
@@ -144,9 +151,9 @@ or quota. Native blocking filesystem calls are not hard real-time.
 ## Optional normalized export
 
 When explicitly enabled, every authorized client with a completed opaque ID
-can request that run. The ID is not an authorization token or a path. The
-service only reads its private published run namespace, applies the existing
-offline manifest/hash and raw-to-normalized verification, and emits `csv`,
+can request that run. The ID is not an authorization token or a path. The service
+only reads its private published run namespace and checks the manifest, hashes,
+and raw-to-normalized agreement. Legacy `export` emits `csv`,
 `observations`, and fixed series fields `provider`, `feed`, `adjustment`,
 `timeframe`, `currency`, `asof`. The CSV includes symbol, UTC timestamp, and
 exact decimal strings; no binary floating-point conversion is needed. There
@@ -202,10 +209,14 @@ and envelope overhead. Both the 3,000-row and 1 MiB wire limits are unchanged.
 Use [`market-storage import-export`](storage.md#import-an-authorized-normalized-export)
 for direct in-memory validation and atomic import. Do not print or save real
 responses to inspect them. `market-storage import --dataset` remains exclusively
-for complete original archives and does not read export replies.
+for complete original archives and does not read export replies. Legacy
+`export` lacks the acquisition fields needed for import; do not invent them.
+Keep imported data in the owner-only development database outside Git.
 
 **Once data is disclosed, the service cannot stop an agent from copying or
 transmitting it.** Verify provider data-use restrictions and authorize the
 data scope before enabling export; leave it off otherwise. See the
 [administrator guide](deployment/marketdata-service.md) for deployment and the
-[qualification record](tasks/DATA-ACCESS-001.md) for evidence and limitations.
+[DATA-ACCESS-002](tasks/DATA-ACCESS-002.md) for the operator's acceptance record.
+The [DATA-ACCESS-003 synthetic qualification](tasks/DATA-ACCESS-003.md) is not
+authorization to deploy or enable export.
