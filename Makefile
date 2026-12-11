@@ -4,7 +4,7 @@ NPM ?= npm
 FRONTEND := web/frontend
 TERMINAL := build/terminal
 
-.PHONY: all build test test-alpaca test-storage test-sync test-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend
+.PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend
 all: build
 
 build:
@@ -39,6 +39,12 @@ test-web:
 	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_http/tests/web_fault_server.gpr
 	python3 services/market_http/tests/test_web.py
+
+test-history-web:
+	$(GPRBUILD) -p -j$(JOBS) -P market_history_server.gpr -XMARKET_WEB_PROFILE=demo
+	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/market_history_server/history_audit.so services/market_history/tests/history_audit.c -ldl -lsqlite3
+	python3 -B services/market_history/tests/test_history.py
 
 test-https:
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/https/https_tests.gpr

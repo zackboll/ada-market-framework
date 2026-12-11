@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Test-only interposer: check SQLite ownership and hold the first discovery
+ * statement until the test releases it. No production hooks or switches. */
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <sqlite3.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+static sqlite3 *connection;
+static long owner;
+static int opened, held;
+
+static void check(int ok)
+{
+    if (!ok) _exit(90);
+}
+
+static void event(char code)
+{
+    int fd = atoi(getenv("HISTORY_AUDIT_EVENTS"));
+    ssize_t n;
+    do { n = write(fd, &code, 1); } while (n < 0 && errno == EINTR);
+    check(n == 1);
+}
+
+int sqlite3_open_v2(const char *path, sqlite3 **db, int flags, const char *vfs)
+{
+    int (*real_open)(const char *, sqlite3 **, int, const char *) = dlsym(RTLD_NEXT, "sqlite3_open_v2");
+    owner = syscall(SYS_gettid);
+    check(!opened++ && owner != getpid() && (flags & 7) == SQLITE_OPEN_READONLY);
+    int rc = real_open(path, db, flags, vfs);
+    check(rc == SQLITE_OK && sqlite3_db_readonly(*db, "main") == 1);
+    connection = *db;
+    return rc;
+}
+
+int sqlite3_prepare_v3(sqlite3 *db, const char *sql, int n, unsigned flags, sqlite3_stmt **stmt, const char **tail)
+{
+    int (*real_prepare)(sqlite3 *, const char *, int, unsigned, sqlite3_stmt **, const char **) =
+        dlsym(RTLD_NEXT, "sqlite3_prepare_v3");
+    check(syscall(SYS_gettid) == owner && db == connection);
+    if (!held && strncmp(sql, "SELECT DISTINCT symbol ", 23) == 0) {
+        held = 1;
+        event('H');
+        int fd = atoi(getenv("HISTORY_AUDIT_RELEASE"));
+        char signal;
+        ssize_t bytes;
+        do { bytes = read(fd, &signal, 1); } while (bytes < 0 && errno == EINTR);
+        check(bytes == 1 && signal == 'G');
+    }
+    return real_prepare(db, sql, n, flags, stmt, tail);
+}
+
+int sqlite3_close_v2(sqlite3 *db)
+{
+    int (*real_close)(sqlite3 *) = dlsym(RTLD_NEXT, "sqlite3_close_v2");
+    check(syscall(SYS_gettid) == owner && db == connection);
+    int rc = real_close(db);
+    check(rc == SQLITE_OK);
+    event('C');
+    return rc;
+}
+
+int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen)
+{
+    (void)sockfd;
+    (void)addr;
+    (void)addrlen;
+    _exit(91);  /* No outbound connections, including the local data service. */
+}

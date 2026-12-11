@@ -71,6 +71,7 @@ jobs:
           alr -n exec -- make test-storage
           TZ=America/New_York alr -n exec -- make test-sync
           alr -n exec -- make test-web
+          alr -n exec -- make test-history-web
           alr -n exec -- make test-https
           alr -n exec -- make test-filesystem
           alr -n exec -- make test-data-access

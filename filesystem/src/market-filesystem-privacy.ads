@@ -10,6 +10,11 @@ package Market.Filesystem.Privacy is
    --  Final symlinks (including dangling), extra hard links, other owners
    --  and group/other access all count as Unsafe. I/O failures raise Unavailable.
 
+   --  Snapshot up to Buffer'Length bytes; Last is the number read. Refuse
+   --  oversized files rather than truncate. Check policy on the opened fd.
+   --  The caller must resolve the path and check the containing directory.
+   procedure Read_Private_File (Path : String; Buffer : out String; Last : out Natural);
+
    function Reserve_Private_File (Path : String) return Boolean;
    --  True: created exactly 0600 and closed. False: already exists (untouched).
 

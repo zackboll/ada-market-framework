@@ -44,6 +44,16 @@ The [local web demo](web-architecture.md) serves only compiled-in assets and
 invented data. Do not add private datasets or broker/session configuration to
 its assets or run it as a proxy. Loopback is not an authentication boundary.
 
+The separately invoked [historical server](historical-api.md) reads only the
+operator-selected private database and requires a dedicated bearer token. Keep
+that token in an owner-only file outside Git, never in URLs, command-line
+arguments, logs, cookies, bundled scripts or browser storage. It is not a broker
+credential. Local authorization does not protect against a privileged or
+compromised same-UID process or prevent authorized clients from copying data.
+The shared development identity disposition is unchanged. Only synthetic
+qualification is in scope; production selection and disclosure are separate
+operator decisions.
+
 ## Publication and CI
 
 Public builds should use public dependencies and synthetic fixtures. They must

@@ -246,37 +246,6 @@ package body Market.Storage.SQLite is
       Close (DB);
    end Finalize;
 
-   procedure Validate (Key : Series) is
-      Frame : constant String := To_String (Key.Timeframe);
-      Currency : constant String := To_String (Key.Currency);
-      Asof : constant String := To_String (Key.Asof);
-   begin
-      Bars.Validate_Symbol (To_String (Key.Symbol));
-      if Frame'Length not in 1 .. 16 or else
-        (for some Ch of Frame => Ch not in 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9') or else
-        Currency'Length /= 3 or else (for some Ch of Currency => Ch not in 'A' .. 'Z') or else
-        Asof'Length /= 10 or else
-        not ((Key.Provider = Bars.Alpaca and then Key.Feed in Bars.SIP | Bars.IEX) or else
-             (Key.Provider = Bars.Synthetic and then Key.Feed = Bars.Synthetic_Feed))
-      then
-         raise Invalid_Input with "invalid_series";
-      end if;
-      Bars.Validate_Timestamp (Asof & "T00:00:00Z");
-   exception
-      when Bars.Invalid_Bar => raise Invalid_Input with "invalid_series";
-   end Validate;
-
-   procedure Validate_Range (Start_At, End_At : String) is
-   begin
-      Bars.Validate_Timestamp (Start_At);
-      Bars.Validate_Timestamp (End_At);
-      if Start_At > End_At then
-         raise Invalid_Input with "invalid_timestamp_range";
-      end if;
-   exception
-      when Bars.Invalid_Bar => raise Invalid_Input with "invalid_timestamp_range";
-   end Validate_Range;
-
    procedure Bind_Key (Stmt : in out Statement; Key : Series) is
    begin
       Bind (Stmt, 1, Bars.Image (Key.Provider));
@@ -322,6 +291,62 @@ package body Market.Storage.SQLite is
       end loop;
    end List_Symbols;
 
+   overriding procedure List_Symbols
+     (DB : Connection; After : String; Limit : Positive;
+      Visit : not null access procedure (Symbol : String))
+   is
+      Stmt : Statement := Prepare
+        (DB, "SELECT DISTINCT symbol FROM bars WHERE symbol>?1 ORDER BY symbol LIMIT ?2");
+   begin
+      if After /= "" then
+         Bars.Validate_Symbol (After);
+      end if;
+      Bind (Stmt, 1, After);
+      Bind (Stmt, 2, Int64 (Limit));
+      while Next (Stmt) loop
+         declare
+            Symbol : constant String := Text_At (Stmt, 0);
+         begin
+            Bars.Validate_Symbol (Symbol);
+            Visit (Symbol);
+         end;
+      end loop;
+   end List_Symbols;
+
+   overriding procedure List_Series
+     (DB : Connection; Symbol : String; After : access constant Series;
+      Limit : Positive; Visit : not null access procedure (Item : Series))
+   is
+      --  The provider set is exhaustive under the v1 CHECK constraint. With
+      --  it, SQLite can seek (provider,symbol) in the existing observation
+      --  index and produce DISTINCT ordered keys without a temp sort.
+      Stmt : Statement := Prepare
+        (DB, "SELECT DISTINCT " & Schema.Series_Fields &
+         " FROM bars WHERE provider IN ('alpaca','synthetic') AND symbol=?1" &
+         (if After = null then "" else
+            " AND (provider,feed,adjustment,timeframe,currency,asof)>(?3,?4,?5,?6,?7,?8)") &
+         " ORDER BY " & Schema.Series_Fields & " LIMIT ?2");
+   begin
+      Bars.Validate_Symbol (Symbol);
+      Bind (Stmt, 1, Symbol);
+      Bind (Stmt, 2, Int64 (Limit));
+      if After /= null then
+         Validate (After.all);
+         if After.Symbol /= To_Unbounded_String (Symbol) then
+            raise Invalid_Input with "cursor_symbol_mismatch";
+         end if;
+         Bind (Stmt, 3, Bars.Image (After.Provider));
+         Bind (Stmt, 4, Bars.Image (After.Feed));
+         Bind (Stmt, 5, Bars.Image (After.Adjustment));
+         Bind (Stmt, 6, To_String (After.Timeframe));
+         Bind (Stmt, 7, To_String (After.Currency));
+         Bind (Stmt, 8, To_String (After.Asof));
+      end if;
+      while Next (Stmt) loop
+         Visit (Read_Key (Stmt));
+      end loop;
+   end List_Series;
+
    overriding function Summary (DB : Connection) return Database_Summary is
       Stmt : Statement := Prepare
         (DB, "SELECT (SELECT count(*) FROM datasets),(SELECT count(*) FROM bars)," &
@@ -345,12 +370,13 @@ package body Market.Storage.SQLite is
       Bind (Stmt, 9, End_At);
    end Bind_Range;
 
-   overriding procedure Query
-     (DB : Connection; Key : Series; Start_At, End_At : String;
+   procedure Query_Rows
+     (DB : Connection; Key : Series; Start_At, End_At : String; Limit : Natural;
       Visit : not null access procedure (Item : Bars.Bar))
    is
       Stmt : Statement := Prepare
-        (DB, "SELECT timestamp,open,high,low,close,volume FROM bars WHERE " & Range_Predicate & " ORDER BY timestamp");
+        (DB, "SELECT timestamp,open,high,low,close,volume FROM bars WHERE " & Range_Predicate &
+         " ORDER BY timestamp" & (if Limit = 0 then "" else " LIMIT ?10"));
 
       function Read_Bar return Bars.Bar is
       begin
@@ -364,9 +390,26 @@ package body Market.Storage.SQLite is
       end Read_Bar;
    begin
       Bind_Range (Stmt, Key, Start_At, End_At);
+      if Limit /= 0 then
+         Bind (Stmt, 10, Int64 (Limit));
+      end if;
       while Next (Stmt) loop
          Visit (Read_Bar);
       end loop;
+   end Query_Rows;
+
+   overriding procedure Query
+     (DB : Connection; Key : Series; Start_At, End_At : String;
+      Visit : not null access procedure (Item : Bars.Bar)) is
+   begin
+      Query_Rows (DB, Key, Start_At, End_At, 0, Visit);
+   end Query;
+
+   overriding procedure Query
+     (DB : Connection; Key : Series; Start_At, End_At : String; Limit : Positive;
+      Visit : not null access procedure (Item : Bars.Bar)) is
+   begin
+      Query_Rows (DB, Key, Start_At, End_At, Limit, Visit);
    end Query;
 
    overriding function Statistics (DB : Connection; Key : Series; Start_At, End_At : String)

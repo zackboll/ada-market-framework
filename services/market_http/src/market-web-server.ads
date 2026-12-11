@@ -1,5 +1,9 @@
 --  SPDX-License-Identifier: Apache-2.0
 
+private with Sparrow.Http.Requests;
+private with Sparrow.Http.Responses;
+private with Sparrow.Http.Servers;
+
 package Market.Web.Server is
    type Listening_Port is range 1 .. 65_535;
    Default_Port : constant Listening_Port := 8080;
@@ -9,4 +13,13 @@ package Market.Web.Server is
    --  Binds only 127.0.0.1; blocks until shutdown and releases the listener.
    --  Invoke once, on the main task, in the standalone server process.
    procedure Run (Port : Listening_Port := Default_Port);
+
+private
+   type History_Route is (Symbols, Series, Observations);
+   type History_Handler is access procedure
+     (Route : History_Route; Request : Sparrow.Http.Requests.Request;
+      Response : in out Sparrow.Http.Responses.Response);
+   procedure Run_Server
+     (Port : Listening_Port; History : History_Handler;
+      Hooks : Sparrow.Http.Servers.Worker_Hooks);
 end Market.Web.Server;

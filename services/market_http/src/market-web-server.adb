@@ -23,9 +23,11 @@ package body Market.Web.Server is
    Address : constant String := "127.0.0.1";
 
    type Endpoint is (Health, Demo_Bars, Chart_Bars, Home, CSS, JavaScript,
-                     Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices, Unknown);
-   subtype Known_Endpoint is Endpoint range Health .. Terminal_Notices;
+                     Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices,
+                     History_Symbols, History_Series, History_Bars, Unknown);
+   subtype Known_Endpoint is Endpoint range Health .. History_Bars;
    subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
+   subtype History_Endpoint is Endpoint range History_Symbols .. History_Bars;
    function Route_Path (Destination : Known_Endpoint) return String is
      (case Destination is
          when Health     => "/api/v1/health",
@@ -37,7 +39,10 @@ package body Market.Web.Server is
          when Terminal   => "/charts",
          when Terminal_CSS => "/charts-assets/terminal.css",
          when Terminal_JS => "/charts-assets/terminal.js",
-         when Terminal_Notices => "/charts-assets/notices.txt");
+         when Terminal_Notices => "/charts-assets/notices.txt",
+         when History_Symbols => "/api/v1/history/symbols",
+         when History_Series  => "/api/v1/history/series",
+         when History_Bars    => "/api/v1/history/bars");
 
    procedure Send_Terminal (Destination : Terminal_Endpoint; Response : in out Responses.Response) is
       use Terminal_Assets;
@@ -64,6 +69,7 @@ package body Market.Web.Server is
    type Local_Route is new Routers.Route_Handler with record
       Port : Listening_Port;
       Destination : Endpoint;
+      Historical : History_Handler;
    end record;
 
    overriding procedure Handle
@@ -126,7 +132,7 @@ package body Market.Web.Server is
       elsif This.Destination = Unknown or else Path /= Route_Path (This.Destination) then
          --  Exact raw paths only, even if upstream matches another spelling.
          Error_Response (Response, Not_Found, "not_found", "No such route.");
-      elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars then
+       elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars | History_Endpoint then
          Error_Response (Response, Bad_Request, "invalid_query", "This route does not accept query parameters.");
       else
          case This.Destination is
@@ -141,6 +147,12 @@ package body Market.Web.Server is
             when Terminal_Endpoint =>
                Limit := Terminal_Assets.Max_Asset;
                Send_Terminal (This.Destination, Response);
+             when History_Endpoint =>
+                Limit := 256 * 1024;
+                This.Historical
+                  ((case History_Endpoint (This.Destination) is
+                       when History_Symbols => Symbols, when History_Series => Series,
+                       when History_Bars => Observations), Request, Response);
             when Unknown    => raise Program_Error;
          end case;
       end if;
@@ -157,37 +169,55 @@ package body Market.Web.Server is
          Secure (Response);
    end Handle;
 
-   procedure Log_Readiness (Line : String) is
+   procedure Log_Readiness (Line, Service : String) is
    begin
       --  Sparrow emits this on the main task after bind/listen and worker startup.
       --  Do not forward library diagnostics: they can carry request/exception text.
       if Ada.Strings.Fixed.Index (Line, "INFO    server started address=" & Address & " port=") /= 0 then
-         Ada.Text_IO.Put_Line ("market-server: ready");
+         Ada.Text_IO.Put_Line (Service & ": ready");
          Ada.Text_IO.Flush;
       end if;
    end Log_Readiness;
 
-   procedure Run (Port : Listening_Port := Default_Port) is
+   procedure Log_Demo (Line : String) is
+   begin
+      Log_Readiness (Line, "market-server");
+   end Log_Demo;
+
+   procedure Log_History (Line : String) is
+   begin
+      Log_Readiness (Line, "market-history-server");
+   end Log_History;
+
+   procedure Run_Server
+     (Port : Listening_Port; History : History_Handler; Hooks : Servers.Worker_Hooks)
+   is
       Routes : Routers.Router (Known_Endpoint'Pos (Known_Endpoint'Last) + 1);
    begin
       for Destination in Known_Endpoint loop
-         if Destination not in Terminal_Endpoint or else Terminal_Assets.Enabled then
+         if Destination = Health
+           or else (if History /= null then Destination in History_Endpoint
+                    else Destination not in History_Endpoint and then
+                      (Destination not in Terminal_Endpoint or else Terminal_Assets.Enabled))
+         then
             Routers.Add (Routes, Get, Route_Path (Destination),
-                         Local_Route'(Port, Destination), Run => Routers.On_Reactor);
+                         Local_Route'(Port, Destination, History),
+                         Run => (if Destination in History_Endpoint then Routers.On_Worker else Routers.On_Reactor));
          end if;
       end loop;
-      Routers.Set_Fallback (Routes, Local_Route'(Port, Unknown));
+       Routers.Set_Fallback (Routes, Local_Route'(Port, Unknown, null));
       Sparrow.Logs.Configure (Sparrow.Logs.Info, Sparrow.Logs.Text);
-      Sparrow.Logs.Set_Sink (Log_Readiness'Access);
+       Sparrow.Logs.Set_Sink (if History = null then Log_Demo'Access else Log_History'Access);
       Servers.Run
         ((Address => Sparrow.IO.Sockets.Loopback,
           Port => Sparrow.IO.Sockets.Port_Number (Port),
           Reactors => 1, Workers => 1, Max_Connections => 16, Idle_Timeout => 2_000,
-          Queue_Limit => 16, Catch_Signals => True, Access_Log => False, Trust_Trace => False,
+           Queue_Limit => (if History = null then 16 else 4),
+           Catch_Signals => True, Access_Log => False, Trust_Trace => False,
           Behind_Proxy => False, Http_2 => False, Compression => False,
           Limits => (Max_Head_Length => 4_096, Max_Body_Length => 0, Max_Streamed_Length => 0),
           others => <>),
-         Routes);
+          Routes, Hooks);
       Routers.Free (Routes);
       Sparrow.Logs.Set_Sink (null);
    exception
@@ -198,5 +228,10 @@ package body Market.Web.Server is
             raise Startup_Failure;
          end if;
          raise;
+   end Run_Server;
+
+   procedure Run (Port : Listening_Port := Default_Port) is
+   begin
+      Run_Server (Port, null, Servers.No_Hooks);
    end Run;
 end Market.Web.Server;

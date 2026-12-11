@@ -24,6 +24,28 @@ package Market.Storage is
       Timeframe, Currency, Asof : Text;
    end record;
 
+   procedure Validate (Key : Series);
+   procedure Validate_Range (Start_At, End_At : String);
+
+   --  Optional bounded read capability, independent of the write interface.
+   --  Each operation visits at most Limit results, in binary/ASCII key order
+   --  (timestamp order for bars), from one statement snapshot. A caller can
+   --  request one extra row to detect continuation/overflow without a count.
+   --  Same synchronous, non-reentrant callback contract as Database below.
+   type Bounded_Reader is limited interface;
+   procedure List_Symbols
+     (DB : Bounded_Reader; After : String; Limit : Positive;
+      Visit : not null access procedure (Symbol : String)) is abstract;
+   --  An empty After starts at the beginning. Series After, when supplied,
+   --  must be a complete, valid identity for Symbol. Cursors are exclusive
+   --  boundaries and need not still exist.
+   procedure List_Series
+     (DB : Bounded_Reader; Symbol : String; After : access constant Series;
+      Limit : Positive; Visit : not null access procedure (Item : Series)) is abstract;
+   procedure Query
+     (DB : Bounded_Reader; Key : Series; Start_At, End_At : String; Limit : Positive;
+      Visit : not null access procedure (Item : Bars.Bar)) is abstract;
+
    type Bar_Statistics is record
       Rows : Count := 0;
       First_Timestamp, Last_Timestamp : Text; --  Empty if Rows = 0

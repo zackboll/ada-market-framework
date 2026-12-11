@@ -97,6 +97,13 @@ collector, or the sync planner. `market_server.gpr` supplies the standalone
 loopback executable. The browser contract is HTTP/JSON; Ada financial types
 remain independent of transport. See [web architecture](web-architecture.md).
 
+`market_history_server.gpr` explicitly composes the shared HTTP server and SQLite
+backend; no new profile adds storage to the demo or terminal. The history layer
+consumes `Market.Storage.Bounded_Reader` and selects SQLite at composition time.
+Its one persistent connection belongs to a Sparrow worker from validated startup
+through shutdown. This process does not depend on provider HTTPS, credentials,
+the installed data service or the frontend build. See [historical API](historical-api.md).
+
 ## Deferred capabilities
 
 Strategy evaluation should consume replayable market events and produce trading
