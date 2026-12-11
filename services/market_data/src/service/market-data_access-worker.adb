@@ -9,8 +9,10 @@ with Alpaca.Collector;
 with Alpaca.HTTPS;
 with Alpaca.Requests;
 with Alpaca.Storage_Import;
+with Alpaca.Times;
 with Interfaces;
 with Market.Bars;
+with Market.Data_Access.Exports;
 with Market.Data_Access.Files;
 with Market.Data_Access.Native;
 with Market.Data_Access.Protocol; use Market.Data_Access.Protocol;
@@ -153,7 +155,7 @@ package body Market.Data_Access.Worker is
                      elsif Transport.Ledger_Failure then "rate_unavailable" else "collection_failed"));
       end Collect;
 
-      procedure Export (ID : String) is
+       procedure Export (ID : String; Versioned : Boolean) is
          Client : Alpaca.HTTPS.Client;
          JSON : Unbounded_String;
          procedure Visit (Request : Alpaca.Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) is
@@ -171,10 +173,33 @@ package body Market.Data_Access.Worker is
                """currency"":""USD"",""asof"":" & Quote (Alpaca.Requests.Mapping_Date (Request)) &
                ",""observations"":" & Image (Natural (Rows.Length)) & ",""csv"":" & Quote (To_String (CSV)) & "}");
          end Visit;
+          procedure Dataset_View
+            (Request : Alpaca.Requests.Request; Source : Alpaca.Storage_Import.Acquisition; CSV : String) is
+          begin
+             if Source.Observations not in 1 .. Max_Bars then
+                raise Invalid_Message;
+             end if;
+             JSON := To_Unbounded_String (Exports.Encode
+               ((Run_ID          => To_Unbounded_String (ID),
+                 Manifest_SHA256 => To_Unbounded_String (Source.Manifest_SHA256),
+                 Source_Parser   => Source.Parser,
+                 Build           => Source.Build,
+                 Manifest_Schema => Source.Manifest_Schema_Version,
+                 Started_At      => To_Unbounded_String (Source.Started_At),
+                 Retrieved_At    => To_Unbounded_String (Source.Retrieved_At),
+                 Asof            => To_Unbounded_String (Alpaca.Requests.Mapping_Date (Request)),
+                 Pages           => Source.Pages,
+                 Observations    => Source.Observations),
+                CSV, Alpaca.Times.UTC_Image (Ada.Calendar.Clock)));
+          end Dataset_View;
          Path : constant String := Policy.Archives (Config) & "/run-" & ID;
       begin
-         Market.Filesystem.Privacy.Require_Private_Directory (Path);
-         Alpaca.Storage_Import.Verify_Run (Path, Visit'Access);
+          if Versioned then
+             Alpaca.Storage_Import.Verify_Private_Run (Path, Dataset_View'Access);
+          else
+             Market.Filesystem.Privacy.Require_Private_Directory (Path);
+             Alpaca.Storage_Import.Verify_Run (Path, Visit'Access);
+          end if;
          Load (Client);
          Alpaca.HTTPS.Check_Environment (Client, To_String (JSON), Path);
          Reply (To_String (JSON));
@@ -191,8 +216,8 @@ package body Market.Data_Access.Worker is
       begin
          if Text (1) = 'C' then
             Collect (Alpaca.Requests.Parse (Text (2 .. Text'Last)));
-         elsif Text (1) = 'E' and then Config.Export_Enabled and then Valid_Run_ID (Text (2 .. Text'Last)) then
-            Export (Text (2 .. Text'Last));
+          elsif Text (1) in 'E' | 'D' and then Config.Export_Enabled and then Valid_Run_ID (Text (2 .. Text'Last)) then
+             Export (Text (2 .. Text'Last), Text (1) = 'D');
          else
             raise Invalid_Message;
          end if;

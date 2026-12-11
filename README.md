@@ -27,7 +27,8 @@ This repository currently provides:
 - A separate `market-sync` CLI for offline, calendar-relative gap planning and
   bounded Alpaca collection into SQLite.
 - A restricted Unix-socket `market-data-service` and unprivileged
-  `market-data-request` CLI, qualified with synthetic data only. See the
+  `market-data-request` CLI, and `market-storage import-export` for authorized
+  normalized history with exact values and acquisition provenance. See the
   [data access guide](docs/data-access.md) and administrator deployment notes.
 - A loopback-only `market-server` with a versioned, synthetic REST API and a
   minimal browser demo. It neither reads storage nor contacts Alpaca.
@@ -93,6 +94,7 @@ alr exec -- make test-web
 alr exec -- make test-https
 alr exec -- make test-filesystem
 alr exec -- make test-data-access
+alr exec -- make test-export-import
 alr run market --args="inspect tests/fixtures/synthetic_bars.csv"
 ```
 
@@ -209,6 +211,13 @@ validates the completed Alpaca run, its hashes, and raw-to-CSV agreement without
 credentials or network access. Keep the original run archive. Queries emit
 statistics by default; `--csv` explicitly emits normalized prices and volume.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
+
+For authorized data from a compatible installed local service, use
+[`market-storage import-export --db DATABASE --run-id ABC123`](docs/storage.md#import-an-authorized-normalized-export).
+It validates and imports directly into an existing private database without
+credentials, raw archive access, or a plaintext CSV file. Export is disabled by
+default. See [data access](docs/data-access.md#normalized-dataset-export-schema-1)
+and the [administrator upgrade guide](docs/deployment/marketdata-service.md#upgrade-for-normalized-dataset-export).
 
 ## Collect missing eligible daily bars
 

@@ -166,7 +166,7 @@ package body Market.Data_Access.Service is
                   (if Child > 0 then "true" else "false") & ",""export_enabled"":" &
                   (if Config.Export_Enabled then "true" else "false") & "}");
             return;
-         elsif Item.Op = Export and then not Config.Export_Enabled then
+          elsif Item.Op in Export | Export_Dataset and then not Config.Export_Enabled then
             Fail (Peer, Serial, "export_disabled");
             return;
          elsif Child > 0 then
@@ -200,7 +200,7 @@ package body Market.Data_Access.Service is
                end if;
             end;
          else
-            Input := To_Unbounded_String ('E' & To_String (Item.Run_ID));
+             Input := To_Unbounded_String ((if Item.Op = Export then 'E' else 'D') & To_String (Item.Run_ID));
          end if;
 
          Privacy.Create_Private_Directory (Stage);

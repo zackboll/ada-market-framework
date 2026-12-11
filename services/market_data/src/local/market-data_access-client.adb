@@ -27,6 +27,9 @@ package body Market.Data_Access.Client is
          Wire.Close (Socket);
       end return;
    exception
+      when Invalid_Message =>
+         Wire.Close (Socket);
+         raise;
       when others =>
          Wire.Close (Socket);
          raise Unavailable;

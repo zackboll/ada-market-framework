@@ -33,4 +33,11 @@ package Market.Fixtures is
    --  path and, for row errors, the line number.
    function Load (Path : String) return Bar_Vectors.Vector;
    function Inspect (Path : String) return Summary;
+
+   --  In-memory canonical CSV (To_CSV rows, LF including the final newline).
+   --  The caller bounds Content; rows and distinct symbols are also bounded
+   --  before they are stored. Diagnostics do not include input bytes.
+   procedure Parse
+     (Content : String; Max_Rows, Max_Symbols : Positive;
+      Rows : out Bar_Vectors.Vector; Result : out Summary);
 end Market.Fixtures;

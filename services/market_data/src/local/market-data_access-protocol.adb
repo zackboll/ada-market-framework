@@ -91,18 +91,19 @@ package body Market.Data_Access.Protocol is
          raise Invalid_Message;
       end if;
       declare
-         Op : constant String := Value (Field ("op"), 1, 7);
+         Op : constant String := Value (Field ("op"), 1, 14);
       begin
          if Op = "status" and then Count = 2 then
             return (Op => Status);
-         elsif Op = "export" and then Count = 3 then
+         elsif Op in "export" | "export_dataset" and then Count = 3 then
             declare
                ID : constant String := Value (Field ("run_id"), 6, 6);
             begin
                if not Valid_Run_ID (ID) then
                   raise Invalid_Message;
                end if;
-               return (Export, To_Unbounded_String (ID));
+                return (if Op = "export" then (Export, To_Unbounded_String (ID))
+                        else (Export_Dataset, To_Unbounded_String (ID)));
             end;
          elsif Op = "collect" and then Count = 6 then
             declare
@@ -133,7 +134,9 @@ package body Market.Data_Access.Protocol is
    begin
       case Item.Op is
          when Status => return Prefix & """status""}";
-         when Export => return Prefix & """export"",""run_id"":" & Quote (To_String (Item.Run_ID)) & "}";
+          when Export | Export_Dataset =>
+             return Prefix & Quote (if Item.Op = Export then "export" else "export_dataset") &
+               ",""run_id"":" & Quote (To_String (Item.Run_ID)) & "}";
          when Collect =>
             for Symbol of Item.Symbols loop
                if Length (List) > 0 then

@@ -111,3 +111,47 @@ minute after the last possible attempt, then recover under administrator
 control. Keep `/var/lib/marketdata` on a private filesystem with appropriate
 capacity; use a hard quota if required. Keep staging and archives on the same
 filesystem. There is no automatic retention cleanup.
+
+## Upgrade for normalized dataset export
+
+This is an administrator checklist, **not** permission to deploy or disclose
+data. The DATA-ACCESS-002 operator qualification covered the original service;
+it does not qualify a new installed binary. Keep `export:false` until separate
+operator approval of the intended principals, runs and data-use conditions.
+
+1. After independent review, record `git rev-parse HEAD 'HEAD^{tree}'` and
+   confirm a clean tree. Use a fresh, credential-free build in a checkout,
+   toolchain and dependency cache controlled by a trusted, unprivileged builder.
+   Confirm the pinned Alire/GNAT/GPRbuild versions and dependency resolution.
+   Run `alr build`, `alr exec -- make test-data-access`, and
+   `alr exec -- make test-export-import`; repeat the synthetic systemd guest
+   harness for the exact selected build. Include `market-storage` with the
+   harness; do not install the test-only TLS binary, CA or overrides on the host.
+2. Record SHA-256 of `market-data-service`, `market-data-request`,
+   `market-storage`, and the selected unit/policy. Audit `readelf -l`,
+   `readelf -d`, and clean-environment `ldd` on independently trusted artifacts.
+   Require only `/usr/lib` in embedded library paths. Reject any unexpected
+   loader, dependency, preload, `$ORIGIN`, checkout or Alire-cache resolution.
+   Verify root control of the actual library targets and their ancestors,
+   loader configuration/cache, NSS/DNS, trust stores and unit/drop-ins. Hashes
+   identify bytes; they do not substitute for independently controlled builds.
+3. Stop the unit; verify that the previous service and workers have exited and
+   the socket is gone. Retain the reviewed rollback executables, unit/drop-ins,
+   policy and hashes. Securely back up private state but **preserve the live
+   archives and current rate ledger** in place. Do not change credential loading,
+   the state location, archive permissions or resource budgets. Install only
+   the audited executables under root control as above; `market-storage` is
+   client tooling, never part of the credential-bearing service unit.
+4. Verify installed hashes, modes, dependencies and effective configuration.
+   Verify the unit, reload systemd if needed, and start it. Confirm ready status
+   and `export_enabled=false` with the ordinary authorized client. Check that
+   the new `import-export` receives `export_disabled` without disclosing data
+   (use an invented valid ID and disposable private destination). On a previous
+   service the same CLI instead reports `unsupported_export_contract`; it never
+   requests legacy export. Check old-client status, then stop/start to confirm
+   socket recreation and preserved state. Do not collect or disclose real data
+   as part of these compatibility checks.
+5. If any acceptance check fails, stop and restore the prior reviewed set,
+   recheck hashes/permissions, reload and repeat readiness checks. Do not
+   restore a stale ledger or reset limits. SQLite schema v1 and archive layout
+   did not change, so rollback requires no data migration.

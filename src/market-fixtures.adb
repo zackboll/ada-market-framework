@@ -27,13 +27,16 @@ package body Market.Fixtures is
       return Line;
    end Without_CR;
 
-   procedure Read_File
+   procedure Read_Rows
      (Path      : String;
+      More      : not null access function return Boolean;
+      Line      : not null access function return String;
+      Canonical : Boolean;
+      Max_Rows, Max_Symbols : Positive;
       Keep_Rows : Boolean;
       Rows      : out Bar_Vectors.Vector;
       Result    : out Summary)
    is
-      File : Ada.Text_IO.File_Type;
       Line_Number : Natural := 0;
       Last_Seen : Timestamp_Maps.Map;
 
@@ -46,30 +49,37 @@ package body Market.Fixtures is
    begin
       Rows.Clear;
       Result := (others => <>);
-      Ada.Text_IO.Open (File, Ada.Text_IO.In_File, Path);
-      if Ada.Text_IO.End_Of_File (File) then
+      if not More.all then
          Fail ("empty file");
       end if;
       Line_Number := 1;
-      if Without_CR (Ada.Text_IO.Get_Line (File)) /= Market.Bars.CSV_Header then
+      if Line.all /= Market.Bars.CSV_Header then
          Fail ("unexpected CSV header");
       end if;
 
-      while not Ada.Text_IO.End_Of_File (File) loop
+      while More.all loop
+         if Result.Count = Max_Rows then
+            Fail ("too many rows");
+         end if;
          Line_Number := Line_Number + 1;
          begin
             --  The handler must enclose elaboration of Item: parsing can
             --  fail before the inner block reaches its begin statement.
             declare
-               Item : constant Market.Bars.Bar :=
-                 Market.Bars.Parse_CSV_Row (Without_CR (Ada.Text_IO.Get_Line (File)));
+                Text : constant String := Line.all;
+                Item : constant Market.Bars.Bar := Market.Bars.Parse_CSV_Row (Text);
                Symbol : constant String := Market.Bars.Symbol (Item);
                Timestamp : constant String := Market.Bars.Timestamp (Item);
             begin
-               if Last_Seen.Contains (Symbol) and then
-                 Timestamp <= Last_Seen.Element (Symbol)
-               then
-                  Fail ("duplicate or non-increasing timestamp for " & Symbol);
+                if Canonical and then Text /= Market.Bars.To_CSV (Item) then
+                   Fail ("noncanonical row");
+                end if;
+                if Last_Seen.Contains (Symbol) then
+                   if Timestamp <= Last_Seen.Element (Symbol) then
+                      Fail ("duplicate or non-increasing timestamp");
+                   end if;
+                elsif Natural (Last_Seen.Length) = Max_Symbols then
+                   Fail ("too many symbols");
                end if;
                Last_Seen.Include (Symbol, Timestamp);
 
@@ -100,13 +110,23 @@ package body Market.Fixtures is
             end;
          exception
             when E : Market.Bars.Invalid_Bar =>
-               Fail (Ada.Exceptions.Exception_Message (E));
+                Fail (if Canonical then "invalid bar" else Ada.Exceptions.Exception_Message (E));
          end;
       end loop;
       if Result.Count = 0 then
          Fail ("fixture has no bars");
       end if;
       Result.Symbol_Count := Natural (Last_Seen.Length);
+   end Read_Rows;
+
+   procedure Read_File
+     (Path : String; Keep_Rows : Boolean; Rows : out Bar_Vectors.Vector; Result : out Summary) is
+      File : Ada.Text_IO.File_Type;
+      function More return Boolean is (not Ada.Text_IO.End_Of_File (File));
+      function Line return String is (Without_CR (Ada.Text_IO.Get_Line (File)));
+   begin
+      Ada.Text_IO.Open (File, Ada.Text_IO.In_File, Path);
+      Read_Rows (Path, More'Access, Line'Access, False, Positive'Last, Positive'Last, Keep_Rows, Rows, Result);
       Ada.Text_IO.Close (File);
    exception
       when E : others =>
@@ -118,6 +138,27 @@ package body Market.Fixtures is
          end if;
          raise Invalid_Fixture with Path & ": " & Ada.Exceptions.Exception_Message (E);
    end Read_File;
+
+   procedure Parse
+     (Content : String; Max_Rows, Max_Symbols : Positive;
+      Rows : out Bar_Vectors.Vector; Result : out Summary) is
+      Offset : Positive := Content'First;
+      function More return Boolean is (Offset <= Content'Last);
+      function Line return String is
+         --  Bound the scan and the slice before calling the shared row parser.
+         Last : constant Positive := Offset + Natural'Min (256, Content'Last - Offset);
+         Stop : constant Natural := Ada.Strings.Fixed.Index (Content (Offset .. Last), (1 => ASCII.LF));
+      begin
+         if Stop <= Offset then
+            raise Invalid_Fixture with "invalid canonical CSV line";
+         end if;
+         return Text : constant String := Content (Offset .. Stop - 1) do
+            Offset := Stop + 1;
+         end return;
+      end Line;
+   begin
+      Read_Rows ("CSV", More'Access, Line'Access, True, Max_Rows, Max_Symbols, True, Rows, Result);
+   end Parse;
 
    function Load (Path : String) return Bar_Vectors.Vector is
       Rows : Bar_Vectors.Vector;

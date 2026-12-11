@@ -39,8 +39,10 @@ package Market.Storage is
       Schema_Version : Positive;
       Started_At, Retrieved_At : Text;
       Pages, Rows : Positive;
-      --  Exact original bytes. Contains request, symbol summaries and file
-      --  hashes. Adapters must validate these before calling Import_Dataset.
+      --  Exact adapter provenance document bytes, hashed for dataset identity.
+      --  Original archive adapters retain the original manifest; normalized
+      --  export uses its own identified format, not an archive manifest.
+      --  Adapters must validate provenance and rows before Import_Dataset.
       Manifest : Text;
    end record;
 
