@@ -1,0 +1,203 @@
+# Local historical market data REST API
+
+`market-history-server` is a separate, read-only Ada executable. It serves an
+explicitly selected SQLite v1 database. It has no collector, provider login,
+browser UI, filesystem download route, or installed market-data service client.
+`market-server` and `market-terminal` still serve invented data only.
+
+## Provision and run
+
+Build with the [pinned Alire environment](../README.md#build-with-alire-recommended):
+
+```sh
+alr exec -- gprbuild -p -P market_history_server.gpr -XMARKET_WEB_PROFILE=demo
+```
+
+Select an **existing** database you are authorized to disclose to the intended
+local clients. Keep it on a trusted local filesystem in a `0700` directory,
+owned by the server's effective user, outside every Git checkout. The DB must
+be a single-link, owner-only regular file (for example `0600` or `0400`), with
+the exact supported storage schema and DELETE rollback journal mode. Both the
+supplied route and resolved ancestors are checked for Git markers. Final
+symlinks, hard links, unsafe journals and WAL/SHM are refused. Keep directories,
+ownership, modes, schema, journal mode and file identity stable. Startup never
+creates, migrates, repairs or replaces the database. A hot rollback journal
+may prevent read-only startup; recover it separately with trusted tooling.
+
+Provision a dedicated 256-bit token. Run the commands locally outside Git;
+the directory in this example must already be private, owned by you and trusted.
+`noclobber` avoids replacing a token accidentally. Use a new filename when
+rotating and restart with the new path.
+
+```sh
+( umask 077; set -C; openssl rand -hex 32 > /absolute/private/history-token )
+./build/bin/market-history-server \
+  --db /absolute/private/history.sqlite3 \
+  --token-file /absolute/private/history-token \
+  --port 8080
+```
+
+The token file follows the same directory and owner-only regular file policy.
+Its contents are exactly 64 ASCII hex characters with an optional final LF;
+case is preserved and significant. The server checks the opened file descriptor
+and snapshots the bytes before starting the listener. Both path options are
+required; port defaults to 8080. `--help` does not listen. Configuration,
+validation and listener failures exit 1 with fixed diagnostics; CLI syntax
+errors exit 2. Wait for HTTP health on `127.0.0.1:<port>` after startup. The
+worker validates the DB before the public health route becomes serviceable.
+SIGINT and SIGTERM request graceful shutdown.
+
+### Authorization and deployment boundary
+
+All historical GET requests require exactly one `Authorization` header whose
+parsed value is `Bearer ` (literal scheme and one ASCII space) followed by the
+exact 64 hex bytes. Header names are case-insensitive; HTTP's outer field
+whitespace is stripped by Sparrow. Duplicate fields, combined credentials and
+wrong values are rejected. The server compares all 64 bytes of a well-formed
+token without exiting on the first mismatch; this is not an end-to-end timing
+guarantee. Rejected authorization does not access historical data.
+
+Use a client that reads the token privately into memory. Do not put it in a URL,
+command-line argument, shell history, logs, cookies, local storage or embedded
+JavaScript. A browser terminal using private history is **not** part of this task.
+There is no session, account, TLS, proxy trust or remote access. The listener
+binds numeric IPv4 loopback only and requires one exact `Host` and, if sent, one
+exact same-origin `Origin` (`http://127.0.0.1:<port>`; the port may be omitted
+at port 80). There is no CORS permission. Do not expose the port via a proxy or
+tunnel. Application responses are non-cacheable and retain the demo's framing
+and CSP protections.
+
+Loopback HTTP and bearer authorization are meant to prevent unintended local
+application and browser-origin access. They do **not** isolate a privileged
+or compromised same-UID process that can read the token, database, or process
+memory, or otherwise observe local traffic. All token holders can read the
+same database; there is no per-user authorization or availability protection.
+The [shared development identity disposition](data-access.md#trust-and-authority)
+is unchanged. Synthetic qualification is not authorization for production use
+or actual market-data disclosure.
+
+## API v1
+
+Only exact raw paths and `GET` are accepted. No body, transfer encoding, or
+`Expect`; one `Content-Length: 0` is allowed. Query names are exact and may
+appear once in any order. Values can be percent-encoded (`+` decodes to space).
+Unknown names, empty or invalid values, and a bare `?` are rejected. Limits
+are canonical decimal integers without signs or leading zeroes.
+
+| Path | Query | Success fields beyond `schema_version: 1` |
+| --- | --- | --- |
+| `/api/v1/health` | None; no token required | Public, fixed `{"status":"ok","service":"ada-market-framework","api_version":1}` instead of `schema_version`. Does not probe the DB. |
+| `/api/v1/history/symbols` | Optional `limit` (1–256, default 100), `after` (exclusive symbol) | `symbols` array of unique `Market.Bars` symbols; `next_after` string or null. |
+| `/api/v1/history/series` | Required `symbol`; optional `limit` (1–128, default 100), `after` (exclusive series cursor) | `series` array of full identities for that symbol; `next_after` string or null. Discovery may include non-daily identities. |
+| `/api/v1/history/bars` | Required `provider,symbol,feed,adjustment,timeframe,currency,asof,start,end`; optional `limit` (1–1,000, default 252) | `series` is the exact requested identity. `bars` is the chronological array within the inclusive range, or an error if over limit (no partial success). |
+
+Discovery uses binary order (ascending ASCII for valid keys). Series are ordered
+lexicographically by `provider,symbol,feed,adjustment,timeframe,currency,asof`.
+Pass `next_after` back verbatim as `after` with the same `symbol` on a series
+request. The cursor is the last full identity joined by `~` in that field order,
+e.g. `alpaca~SYNTHA~sip~raw~1Day~USD~2024-12-31`. It is validated, bounded query
+state, not a token; the referenced row need not exist. A null cursor signals
+the end. Empty results have empty arrays. Each page uses an independent SQLite
+statement snapshot; pages do not form a frozen catalog through external commits.
+
+`provider` and `feed` must be a supported pair (`alpaca` with `sip` or `iex`,
+or `synthetic` with `synthetic`). Adjustment is `raw`, `split`, `dividend` or
+`all`; symbol is up to 32 ASCII bytes per `Market.Bars`; timeframe is 1–16 ASCII
+alphanumerics; currency is three uppercase ASCII letters. Bars support only
+`1Day`. `asof` is a Gregorian `YYYY-MM-DD` mapping date. `start` and `end` are
+canonical Gregorian UTC `YYYY-MM-DDTHH:MM:SSZ` labels, with start not after end.
+An unknown valid complete daily identity and a known identity with no rows in
+range both return `bars: []`.
+
+Invented example request target:
+
+```text
+/api/v1/history/bars?provider=alpaca&symbol=SYNTHA&feed=sip&adjustment=raw&timeframe=1Day&currency=USD&asof=2024-12-31&start=2024-01-01T00:00:00Z&end=2024-01-05T23:59:59Z&limit=252
+```
+
+Invented example success (the same `series` object format is used in discovery):
+
+```json
+{
+  "schema_version": 1,
+  "series": {
+    "provider": "alpaca", "symbol": "SYNTHA", "feed": "sip",
+    "adjustment": "raw", "timeframe": "1Day", "currency": "USD", "asof": "2024-12-31"
+  },
+  "bars": [{
+    "timestamp": "2024-01-02T05:00:00Z",
+    "open": "100.00000000", "high": "105.00000000", "low": "99.00000000",
+    "close": "103.00000000", "volume": "1234567.00000000"
+  }]
+}
+```
+
+OHLC and volume are exact strings with eight fractional digits, converted
+from stored scaled integers through Ada decimal types without binary floating
+point. No gaps are filled and no resampling, adjustment or feed fallback takes
+place. A range contains observation **labels**, not retrieval times or the
+time a completed bar became available. `asof` fixes symbol mapping; it is not
+historical vintage or a point-in-time availability cutoff. Provenance and
+retrieval times are not returned.
+
+### Errors and resource bounds
+
+Application errors use `{"error":{"code":"result_limit","message":"Choose a narrower historical range."}}`.
+They never echo inputs, paths, headers, credentials, SQL or exception details.
+
+| HTTP | Application code / outcome |
+| --- | --- |
+| 400 | `invalid_authority`, `unexpected_body`, `invalid_query`, `result_limit` |
+| 401 | `unauthorized` (`WWW-Authenticate: Bearer`) |
+| 404 | `not_found` |
+| 405 | `method_not_allowed` (`Allow: GET`; no response body for HEAD) |
+| 414 | `target_too_long` |
+| 422 | `unsupported_series` (non-`1Day` bars query with otherwise valid identity and range) |
+| 500 | `database_failure` for storage/read failures; `internal_error` for unexpected application failures |
+| 503 | `database_busy` or `worker_unavailable` for an application worker-context failure; a full Sparrow queue is a pre-handler 503 with fixed plain-text `Service Unavailable` |
+
+Sparrow can reject malformed, excessive or overloaded requests before invoking
+the handler. Those replies are not application JSON and do not carry the app's
+response headers; the queue-full reply contains no private data. At connection
+capacity new connections can be closed without a response. A request rejected
+by transport/authority/method checks need not receive 401.
+
+The listener has 16 connections, one reactor, one storage worker, and four
+pending worker requests. The smaller queue sheds work before occupying all
+connections under pure historical load; health is not an admission reservation.
+The request head is at most 4,096 bytes and the raw target at most 512. Even
+percent-encoding every value byte gives conservative maxima of 142 bytes for
+symbol discovery, 428 for series discovery (including the full 93-byte cursor),
+and 495 for bars (459 for `1Day`). Names, delimiters and paths are included.
+
+The application caps historical success bodies at 256 KiB, and errors at 4 KiB.
+A compact bar object takes at most 183 bytes, plus a comma per row. Each identity
+is under 200 bytes with all validated widths. The 1,000-row array plus envelope
+is under 185,000 bytes; series pages (128 identities plus one cursor) are below
+26 KiB and symbol pages (256 × 35 bytes plus envelope/cursor) below 10 KiB.
+There are no escape expansions for the allowed characters in these values.
+
+## Worker and storage details
+
+Sparrow 1.0.0 worker start/stop hooks open and close one persistent SQLite
+connection in the same worker task that prepares and executes all historical
+queries. The reactor handles health without SQLite. Sparrow owns request and
+response lifetimes from queue through dispatch and drops results for closed
+connections; the application retains neither object nor callback. A disconnect
+does not cancel a running query. The v1 lock-preserving header check happens
+once, in startup: the waited child only performs async-signal-safe file reads
+and `_exit`, so its descriptor close does not remove parent SQLite locks.
+No per-request open, fork, write, collection or DB reconfiguration occurs.
+
+Queries bind all caller values. SQL `LIMIT` is the requested page/row size plus
+one; the extra result determines continuation or overflow. Each statement
+releases its snapshot on return or failure. Standard compatible external
+rollback-journal transactions are allowed; do not replace or reconfigure a
+live DB. SQLite's existing 250 ms busy policy applies per lock acquisition.
+A row-count limit does not bound execution time: DISTINCT can visit multiple
+index entries per returned row and disk operations can block. No hard deadlines
+or resource isolation against a hostile local peer are claimed.
+
+`alr exec -- make test-history-web` uses invented rows and temporary private
+databases only. See the [qualification record](tasks/WEB-003.md) for query
+plans, worker/lock evidence and the regression matrix.

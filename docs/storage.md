@@ -30,6 +30,15 @@ timestamp, and visits all associated datasets in digest order with the exact
 manifest. `Import_Dataset` is the storage boundary for **already validated**
 datasets; use the adapter for unverified collector files.
 
+SQLite also implements the optional backend-neutral `Market.Storage.Bounded_Reader`
+interface, without changing the legacy `Database` operations. Its symbol and
+symbol-filtered series reads take exclusive keyset cursors; its bar iterator
+takes the same full identity and range as `Query`. Each binds an explicit SQL
+limit and produces ordered results in one statement snapshot. The historical
+HTTP layer fetches one extra result to detect continuation or reject overflow.
+Counts are bounded, execution time is not: even indexed `DISTINCT` can visit
+many observation entries for one key. See the [query plan record](tasks/WEB-003.md).
+
 ## Schema v1
 
 SQLite identifies the database with `application_id=0x4D4B5453` (`MKTS`) and

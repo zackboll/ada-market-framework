@@ -2,12 +2,10 @@
 
 with Ada.Strings.Fixed;
 with Ada.Text_IO;
-with Market.Bars;
 with Market.Fixtures;
 with Market.Web.Chart_Data;
 with Market.Web.Demo;
-with Sparrow.Encoding;
-with Sparrow.Json.Builders;
+with Market.Web.Queries; use Market.Web.Queries;
 
 package body Market.Web.API is
    use Sparrow.Http;
@@ -15,7 +13,6 @@ package body Market.Web.API is
    use Ada.Strings.Fixed;
 
    Max_Rows : constant := 3;
-   Invalid_Query : exception;
    subtype Timestamp is String (1 .. 20);
    type Filter is record
       Start_At, End_At : Timestamp;
@@ -27,83 +24,44 @@ package body Market.Web.API is
       Seen : array (Field) of Boolean := (others => False);
       Result : Filter;
 
-      procedure Read_Field (Pair : String) is
-         Equals : constant Natural := Index (Pair, "=");
+      procedure Read_Field (Name, Value : String) is
          Key : Field;
       begin
-         if Equals = 0 then
+         if Name = "symbol" then
+            Key := Symbol;
+         elsif Name = "start" then
+            Key := Start_At;
+         elsif Name = "end" then
+            Key := End_At;
+         elsif Accept_Limit and then Name = "limit" then
+            Key := Limit;
+         else
             raise Invalid_Query;
          end if;
-         declare
-            Name : constant String := Pair (Pair'First .. Equals - 1);
-         begin
-            if Name = "symbol" then
-               Key := Symbol;
-            elsif Name = "start" then
-               Key := Start_At;
-            elsif Name = "end" then
-               Key := End_At;
-            elsif Accept_Limit and then Name = "limit" then
-               Key := Limit;
-            else
-               raise Invalid_Query;
-            end if;
-         end;
          if Seen (Key) then
             raise Invalid_Query;
          end if;
          Seen (Key) := True;
-         declare
-            Encoded : constant String := Pair (Equals + 1 .. Pair'Last);
-            Decoded : String (1 .. Encoded'Length);
-            Last : Natural;
-            Valid : Boolean;
-         begin
-            Sparrow.Encoding.Percent_Decode (Encoded, Decoded, Last, Valid, Plus_Is_Space => True);
-            if not Valid then
-               raise Invalid_Query;
-            end if;
-            declare
-               Value : constant String := Decoded (1 .. Last);
-            begin
-               case Key is
-                  when Symbol =>
-                     Bars.Validate_Symbol (Value);
-                     if Value /= Expected_Symbol then
-                        raise Invalid_Query;
-                     end if;
-                  when Limit =>
-                     if Value'Length not in 1 .. 3 or else Value (1) = '0'
-                       or else (for some C of Value => C not in '0' .. '9')
-                     then
-                        raise Invalid_Query;
-                     end if;
-                     Result.Limit := Positive'Value (Value);
-                     if Result.Limit > Max_Count then
-                        raise Invalid_Query;
-                     end if;
-                  when Start_At | End_At =>
-                     Bars.Validate_Timestamp (Value);
-                     if Key = Start_At then
-                        Result.Start_At := Value;
-                     else
-                        Result.End_At := Value;
-                     end if;
-               end case;
-            end;
-         end;
+         case Key is
+            when Symbol =>
+               Bars.Validate_Symbol (Value);
+               if Value /= Expected_Symbol then
+                  raise Invalid_Query;
+               end if;
+            when Limit => Result.Limit := Limit_Value (Value, Max_Count);
+            when Start_At | End_At =>
+               Bars.Validate_Timestamp (Value);
+               if Key = Start_At then
+                  Result.Start_At := Value;
+               else
+                  Result.End_At := Value;
+               end if;
+         end case;
       end Read_Field;
 
-      First : Positive := Query'First;
    begin
       Result.Limit := Max_Count;
-      for I in Query'Range loop
-         if Query (I) = '&' then
-            Read_Field (Query (First .. I - 1));
-            First := I + 1;
-         end if;
-      end loop;
-      Read_Field (Query (First .. Query'Last));
+      Read (Query, Read_Field'Access);
       if not (Seen (Symbol) and then Seen (Start_At) and then Seen (End_At))
         or else Result.Start_At > Result.End_At
       then
@@ -129,6 +87,18 @@ package body Market.Web.API is
       IO.Put (Buffer, Value, Aft => 8, Exp => 0);
       return Sparrow.UTF8_String (Trim (Buffer, Ada.Strings.Both));
    end Volume_Image;
+
+   procedure Write_Bar (Json : in out Sparrow.Json.Builders.Builder; Item : Bars.Bar) is
+   begin
+      Json.Begin_Object;
+      Json.Member ("timestamp", Sparrow.UTF8_String (Bars.Timestamp (Item)));
+      Json.Member ("open", Price_Image (Bars.Open_Price (Item)));
+      Json.Member ("high", Price_Image (Bars.High_Price (Item)));
+      Json.Member ("low", Price_Image (Bars.Low_Price (Item)));
+      Json.Member ("close", Price_Image (Bars.Close_Price (Item)));
+      Json.Member ("volume", Volume_Image (Bars.Trade_Volume (Item)));
+      Json.End_Object;
+   end Write_Bar;
 
    procedure Finish (Json : Sparrow.Json.Builders.Builder) is
    begin
@@ -205,14 +175,7 @@ package body Market.Web.API is
                      return;
                   end if;
                   Count := Count + 1;
-                  Json.Begin_Object;
-                  Json.Member ("timestamp", Sparrow.UTF8_String (Stamp));
-                  Json.Member ("open", Price_Image (Bars.Open_Price (Item)));
-                  Json.Member ("high", Price_Image (Bars.High_Price (Item)));
-                  Json.Member ("low", Price_Image (Bars.Low_Price (Item)));
-                  Json.Member ("close", Price_Image (Bars.Close_Price (Item)));
-                  Json.Member ("volume", Volume_Image (Bars.Trade_Volume (Item)));
-                  Json.End_Object;
+                  Write_Bar (Json, Item);
                end if;
             end;
          end loop;

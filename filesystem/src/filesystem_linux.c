@@ -61,6 +61,37 @@ int market_fs_reserve(const char *path)
     return -1;
 }
 
+int market_fs_read_private(const char *path, char *data, size_t capacity)
+{
+    if (capacity > INT_MAX) return -2;
+    int fd;
+    do { fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK); }
+    while (fd < 0 && errno == EINTR);
+    if (fd < 0) return -1;
+
+    struct stat st;
+    int result = -1;
+    if (fstat(fd, &st) == 0) {
+        result = -2;
+        if (S_ISREG(st.st_mode) && st.st_uid == geteuid() && st.st_nlink == 1 &&
+            !(st.st_mode & 0077) && st.st_size >= 0 && (size_t)st.st_size <= capacity) {
+            size_t used = 0;
+            char extra;
+            for (;;) {
+                ssize_t n = read(fd, used < capacity ? data + used : &extra,
+                                 used < capacity ? capacity - used : 1);
+                if (n < 0 && errno == EINTR) continue;
+                if (n < 0) { result = -1; break; }
+                if (n == 0) { result = (int)used; break; }
+                if (used == capacity) break;  /* One probe byte; refuse overflow. */
+                used += (size_t)n;
+            }
+        }
+    }
+    if (close(fd) < 0 && result >= 0) return -1;
+    return result;
+}
+
 int market_fs_rename(const char *source, const char *destination)
 {
     return renameat2(AT_FDCWD, source, AT_FDCWD, destination, RENAME_NOREPLACE) == 0 ? 0 : status();

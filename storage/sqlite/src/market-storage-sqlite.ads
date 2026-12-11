@@ -4,7 +4,7 @@ private with Ada.Finalization;
 private with Sparrow.Sqlite;
 
 package Market.Storage.SQLite is
-   type Connection is limited new Database with private;
+   type Connection is limited new Database and Bounded_Reader with private;
 
    --  Initialize reserves a new private file or validates an existing v1
    --  database. Other modes require a pre-existing database. All modes check
@@ -30,9 +30,19 @@ package Market.Storage.SQLite is
      (DB : Connection; Key : Series; Timestamp : String;
       Visit : not null access procedure (Item : Dataset_Provenance));
 
+   overriding procedure List_Symbols
+     (DB : Connection; After : String; Limit : Positive;
+      Visit : not null access procedure (Symbol : String));
+   overriding procedure List_Series
+     (DB : Connection; Symbol : String; After : access constant Series;
+      Limit : Positive; Visit : not null access procedure (Item : Series));
+   overriding procedure Query
+     (DB : Connection; Key : Series; Start_At, End_At : String; Limit : Positive;
+      Visit : not null access procedure (Item : Bars.Bar));
+
 private
    type Database_Owner is access Sparrow.Sqlite.Database;
-   type Connection is limited new Ada.Finalization.Limited_Controlled and Database with record
+   type Connection is limited new Ada.Finalization.Limited_Controlled and Database and Bounded_Reader with record
       Handle : Database_Owner;
       Writable : Boolean := False;
    end record;

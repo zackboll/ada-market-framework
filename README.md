@@ -34,6 +34,8 @@ This repository currently provides:
   minimal browser demo. It neither reads storage nor contacts Alpaca.
 - An optional **Ada Market Terminal** with interactive candlestick and volume
   panes, backed by 252 invented daily observations and an exact-value inspector.
+- A separate, bearer-authorized `market-history-server` for bounded series
+  discovery and exact daily bars from an explicitly selected read-only SQLite DB.
 - Direct Debian and Alire builds that require no provider credentials.
 
 No command accesses an account endpoint, places orders, or runs a strategy.
@@ -91,6 +93,7 @@ alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
 alr exec -- make test-web
+alr exec -- make test-history-web
 alr exec -- make test-https
 alr exec -- make test-filesystem
 alr exec -- make test-data-access
@@ -253,6 +256,15 @@ Open <http://127.0.0.1:8080/charts>. Node.js is needed to build and test the
 frontend, **not** to run the executable. The server embeds the production assets
 and never contacts a market-data provider. See the [frontend guide](docs/frontend.md)
 for chart behavior, setup, and Playwright qualification.
+
+## Serve local historical data (operator only)
+
+`market-history-server --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH [--port PORT]`
+validates an existing private storage v1 database before serving loopback HTTP.
+It does not open the market-data service socket, collect observations or modify
+the DB. No Node.js or Python is needed at runtime. Before selecting any private
+data, read the [historical API and token provisioning guide](docs/historical-api.md).
+`make test-history-web` uses only invented observations and temporary databases.
 
 ## Dataset contract and current limits
 

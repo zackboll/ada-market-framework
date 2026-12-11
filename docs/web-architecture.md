@@ -1,5 +1,10 @@
 # Local HTTP service and browser demo
 
+This guide describes the **synthetic** compositions. The separately built
+[`market-history-server`](historical-api.md) shares authority, request bounds,
+error encoding and response protections, but serves only health and authenticated
+history routes. Its SQLite queries run on a dedicated Sparrow worker.
+
 ## Quick start
 
 Install the [Alire toolchain and native prerequisites](../README.md#build-with-alire-recommended), then:

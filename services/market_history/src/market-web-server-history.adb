@@ -1,0 +1,332 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+with Ada.Directories;
+with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Task_Identification; use Ada.Task_Identification;
+with Interfaces; use type Interfaces.Unsigned_8;
+with Market.Bars;
+with Market.Filesystem.Paths;
+with Market.Filesystem.Privacy;
+with Market.Storage; use Market.Storage;
+with Market.Storage.SQLite;
+with Market.Web.API; use Market.Web.API;
+with Market.Web.Queries; use Market.Web.Queries;
+with Sparrow.Http; use Sparrow.Http;
+with Sparrow.Http.Requests; use Sparrow.Http.Requests;
+with Sparrow.Http.Requests.Market_Local;
+with Sparrow.Http.Responses; use Sparrow.Http.Responses;
+with Sparrow.Json.Builders; use Sparrow.Json.Builders;
+
+package body Market.Web.Server.History is
+   subtype Token_Text is String (1 .. 64);
+   Token : Token_Text := (others => ASCII.NUL);
+   DB_Path : Unbounded_String;
+
+   --  Written only by the sole worker, in its own startup/shutdown hooks.
+   --  No reactor or caller accesses the connection; the main task does not
+   --  update the startup snapshot until Servers.Run has joined the worker.
+   DB : Storage.SQLite.Connection;
+   Owner : Task_Id := Null_Task_Id;
+
+   function Is_Hex (Ch : Character) return Boolean is (Ch in '0' .. '9' | 'a' .. 'f' | 'A' .. 'F');
+
+   function Read_Token (Path : String) return Token_Text is
+      Resolved : constant String := Filesystem.Paths.Outside_Git_File (Path);
+      Buffer : String (1 .. 65);
+      Last : Natural;
+   begin
+      Filesystem.Privacy.Require_Private_Directory (Ada.Directories.Containing_Directory (Resolved));
+      Filesystem.Privacy.Read_Private_File (Resolved, Buffer, Last);
+      if (Last /= 64 and then (Last /= 65 or else Buffer (65) /= ASCII.LF))
+        or else (for some Ch of Buffer (1 .. 64) => not Is_Hex (Ch))
+      then
+         raise Startup_Failure;
+      end if;
+      return Buffer (1 .. 64);
+   end Read_Token;
+
+   function Authorized (Req : Request) return Boolean is
+      use Requests.Market_Local;
+      Scheme : constant String := "Bearer ";
+      Value : constant String := Header (Req, "Authorization");
+      First : constant Positive := Value'First + Scheme'Length;
+      Difference : Interfaces.Unsigned_8 := 0 with Volatile;
+   begin
+      if Header_Count (Req, "Authorization") /= 1 or else Value'Length /= Scheme'Length + Token'Length
+        or else Value (Value'First .. First - 1) /= Scheme
+        or else (for some Ch of Value (First .. Value'Last) => not Is_Hex (Ch))
+      then
+         return False;
+      end if;
+      --  Always compare all 64 bytes of well-formed credentials. This is
+      --  not a claim about end-to-end timing of the HTTP stack or machine.
+      for I in Token'Range loop
+         Difference := Difference or
+           (Character'Pos (Value (First + I - 1)) xor Character'Pos (Token (I)));
+      end loop;
+      return Difference = 0;
+   end Authorized;
+
+   procedure Open_Worker (Worker : Worker_Id) is
+   begin
+      if Worker /= 1 then
+         raise Program_Error;
+      end if;
+      DB.Open (To_String (DB_Path), Read_Only);
+      Owner := Current_Task;
+   end Open_Worker;
+
+   procedure Close_Worker (Worker : Worker_Id) is
+   begin
+      pragma Assert (Worker = 1 and then Current_Task = Owner);
+      DB.Close;
+      Owner := Null_Task_Id;
+   end Close_Worker;
+
+   type Field is (Provider_F, Symbol_F, Feed_F, Adjustment_F, Timeframe_F, Currency_F, Asof_F,
+                  Start_F, End_F, Limit_F, After_F);
+   subtype Key_Field is Field range Provider_F .. Asof_F;
+   type Fields is array (Field) of Unbounded_String;
+   Max_Length : constant array (Field) of Positive := [9, 32, 9, 8, 16, 3, 10, 20, 20, 4, 93];
+   Cursor_Separator : constant Character := '~';  --  Unreserved URI character, not present in keys.
+
+   function Name (F : Field) return String is
+     (case F is when Provider_F => "provider", when Symbol_F => "symbol", when Feed_F => "feed",
+        when Adjustment_F => "adjustment", when Timeframe_F => "timeframe", when Currency_F => "currency",
+        when Asof_F => "asof", when Start_F => "start", when End_F => "end", when Limit_F => "limit",
+        when After_F => "after");
+
+   function Key_Value (Key : Storage.Series; F : Key_Field) return String is
+     (case F is when Provider_F => Bars.Image (Key.Provider), when Symbol_F => To_String (Key.Symbol),
+        when Feed_F => Bars.Image (Key.Feed), when Adjustment_F => Bars.Image (Key.Adjustment),
+        when Timeframe_F => To_String (Key.Timeframe), when Currency_F => To_String (Key.Currency),
+        when Asof_F => To_String (Key.Asof));
+
+   function Parse_Key (Values : Fields) return Storage.Series is
+      Key : constant Storage.Series :=
+        (Bars.Parse_Source (To_String (Values (Provider_F))), Values (Symbol_F),
+         Bars.Parse_Feed (To_String (Values (Feed_F))), Bars.Parse_Adjustment (To_String (Values (Adjustment_F))),
+         Values (Timeframe_F), Values (Currency_F), Values (Asof_F));
+   begin
+      Validate (Key);
+      return Key;
+   end Parse_Key;
+
+   function Parse_Cursor (Value, Symbol : String) return Storage.Series is
+      use Ada.Strings.Fixed;
+      Values : Fields;
+      First : Positive := Value'First;
+      Next : Natural;
+   begin
+      for F in Key_Field loop
+         Next := Index (Value (First .. Value'Last), String'(1 => Cursor_Separator));
+         if F = Key_Field'Last and then Next = 0 then
+            Next := Value'Last + 1;
+         elsif Next = 0 or else F = Key_Field'Last then
+            raise Invalid_Query;
+         end if;
+         if Next - First not in 1 .. Max_Length (F) then
+            raise Invalid_Query;
+         end if;
+         Values (F) := To_Unbounded_String (Value (First .. Next - 1));
+         First := Next + 1;
+      end loop;
+      if To_String (Values (Symbol_F)) /= Symbol then
+         raise Invalid_Query;
+      end if;
+      return Parse_Key (Values);
+   end Parse_Cursor;
+
+   function Cursor (Key : Storage.Series) return String is
+      Value : Unbounded_String;
+   begin
+      for F in Key_Field loop
+         if F /= Key_Field'First then
+            Append (Value, Cursor_Separator);
+         end if;
+         Append (Value, Key_Value (Key, F));
+      end loop;
+      return To_String (Value);
+   end Cursor;
+
+   procedure Write_Key (Json : in out Builder; Key : Storage.Series) is
+   begin
+      Json.Begin_Object;
+      for F in Key_Field loop
+         Json.Member (Sparrow.UTF8_String (Name (F)), Sparrow.UTF8_String (Key_Value (Key, F)));
+      end loop;
+      Json.End_Object;
+   end Write_Key;
+
+   type Filter is record
+      Limit : Positive;
+      Symbol, After, Start_At, End_At : Unbounded_String;
+      Key, After_Key : Storage.Series := (Bars.Synthetic, Null_Unbounded_String, Bars.Synthetic_Feed,
+                                           Bars.Raw, others => <>);
+   end record;
+
+   function Parse (Route : History_Route; Query : String; Has_Query : Boolean) return Filter is
+      Maximum : constant Positive := (case Route is when Symbols => 256, when Series => 128,
+                                     when Observations => 1_000);
+      Values : Fields;
+      Result : Filter :=
+        (Limit => (case Route is when Symbols | Series => 100, when Observations => 252), others => <>);
+
+      procedure Read_Field (Key, Value : String) is
+      begin
+         for F in Field loop
+            if Key = Name (F) then
+               if Length (Values (F)) /= 0 or else Value'Length > Max_Length (F) or else
+                 not (case Route is when Symbols => F in Limit_F | After_F,
+                       when Series => F in Symbol_F | Limit_F | After_F,
+                       when Observations => F /= After_F)
+               then
+                  raise Invalid_Query;
+               end if;
+               Values (F) := To_Unbounded_String (Value);
+               return;
+            end if;
+         end loop;
+         raise Invalid_Query;
+      end Read_Field;
+   begin
+      if Has_Query then
+         Read (Query, Read_Field'Access);
+      end if;
+      if Length (Values (Limit_F)) /= 0 then
+         Result.Limit := Limit_Value (To_String (Values (Limit_F)), Maximum);
+      end if;
+      Result.Symbol := Values (Symbol_F);
+      Result.After := Values (After_F);
+      case Route is
+         when Symbols =>
+            if Length (Result.After) /= 0 then
+               Market.Bars.Validate_Symbol (To_String (Result.After));
+            end if;
+         when Series =>
+            Market.Bars.Validate_Symbol (To_String (Result.Symbol));
+            if Length (Result.After) /= 0 then
+               Result.After_Key := Parse_Cursor (To_String (Result.After), To_String (Result.Symbol));
+            end if;
+         when Observations =>
+            Result.Key := Parse_Key (Values);
+            Result.Start_At := Values (Start_F);
+            Result.End_At := Values (End_F);
+            Validate_Range (To_String (Result.Start_At), To_String (Result.End_At));
+      end case;
+      return Result;
+   exception
+      when Market.Bars.Invalid_Bar | Invalid_Input => raise Invalid_Query;
+   end Parse;
+
+   procedure Serve
+     (Reader : Bounded_Reader'Class; Route : History_Route; Selection : Filter; Response : in out Responses.Response)
+   is
+      Json : Builder (Response.Content'Access);
+      Seen : Natural := 0;
+      Last : Unbounded_String;
+      Page_End : aliased constant Storage.Series := Selection.After_Key;
+
+      procedure Symbol_Row (Item : String) is
+      begin
+         Seen := Seen + 1;
+         if Seen <= Selection.Limit then
+            Json.Value (Sparrow.UTF8_String (Item));
+            Last := To_Unbounded_String (Item);
+         end if;
+      end Symbol_Row;
+
+      procedure Series_Row (Item : Storage.Series) is
+      begin
+         Seen := Seen + 1;
+         if Seen <= Selection.Limit then
+            Write_Key (Json, Item);
+            Last := To_Unbounded_String (Cursor (Item));
+         end if;
+      end Series_Row;
+
+      procedure Bar_Row (Item : Market.Bars.Bar) is
+      begin
+         Seen := Seen + 1;
+         if Seen <= Selection.Limit then
+            Write_Bar (Json, Item);
+         end if;
+      end Bar_Row;
+   begin
+      Begin_Content (Response, OK, Application_Json);
+      Json.Begin_Object;
+      Json.Member ("schema_version", Long_Long_Integer'(1));
+      if Route = Observations then
+         Json.Key ("series");
+         Write_Key (Json, Selection.Key);
+      end if;
+      Json.Key (case Route is when Symbols => "symbols", when Series => "series", when Observations => "bars");
+      Json.Begin_Array;
+      case Route is
+         when Symbols =>
+            Reader.List_Symbols (To_String (Selection.After), Selection.Limit + 1, Symbol_Row'Access);
+         when Series =>
+            Reader.List_Series (To_String (Selection.Symbol),
+              (if Length (Selection.After) = 0 then null else Page_End'Access), Selection.Limit + 1,
+              Series_Row'Access);
+         when Observations =>
+            Reader.Query (Selection.Key, To_String (Selection.Start_At), To_String (Selection.End_At),
+                          Selection.Limit + 1, Bar_Row'Access);
+      end case;
+      Json.End_Array;
+      if Route /= Observations then
+         if Seen > Selection.Limit then
+            Json.Member ("next_after", Sparrow.UTF8_String (To_String (Last)));
+         else
+            Json.Null_Member ("next_after");
+         end if;
+      elsif Seen > Selection.Limit then
+         Error_Response (Response, Bad_Request, "result_limit", "Choose a narrower historical range.");
+         return;
+      end if;
+      Json.End_Object;
+      Finish (Json);
+   end Serve;
+
+   procedure Handle (Route : History_Route; Req : Request; Response : in out Responses.Response) is
+   begin
+      if not Authorized (Req) then
+         Error_Response (Response, Unauthorized, "unauthorized", "A valid bearer token is required.");
+         Set_Header (Response, "WWW-Authenticate", "Bearer");
+      elsif Worker (Req) /= 1 or else Current_Task /= Owner then
+         Error_Response (Response, Service_Unavailable, "worker_unavailable", "Historical worker unavailable.");
+      else
+         declare
+            Selection : constant Filter := Parse (Route, Query (Req), Requests.Market_Local.Has_Query_Delimiter (Req));
+         begin
+            if Route = Observations and then To_String (Selection.Key.Timeframe) /= "1Day" then
+               Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Day bars are supported.");
+            else
+               Serve (DB, Route, Selection, Response);
+            end if;
+         end;
+      end if;
+   exception
+      when Invalid_Query =>
+         Error_Response (Response, Bad_Request, "invalid_query", "Invalid historical query.");
+      when Busy =>
+         Error_Response (Response, Service_Unavailable, "database_busy", "Historical database is busy.");
+      when Invalid_Database | Database_Failure | Invalid_Input | Market.Bars.Invalid_Bar =>
+         Error_Response (Response, Internal_Server_Error, "database_failure", "Historical database read failed.");
+   end Handle;
+
+   procedure Run (Database_Path, Token_Path : String; Port : Listening_Port := Default_Port) is
+   begin
+      if Database_Path = "" or else Database_Path (Database_Path'First) /= '/'
+        or else Token_Path = "" or else Token_Path (Token_Path'First) /= '/'
+      then
+         raise Startup_Failure;
+      end if;
+      Token := Read_Token (Token_Path);
+      DB_Path := To_Unbounded_String (Database_Path);
+      Run_Server (Port, Handle'Access, (Open_Worker'Access, Close_Worker'Access));
+   exception
+      when Filesystem.Unsafe_Path | Filesystem.Unavailable => raise Startup_Failure;
+   end Run;
+end Market.Web.Server.History;
