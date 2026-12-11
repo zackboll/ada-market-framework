@@ -7,14 +7,14 @@ with Sparrow.Json;
 package Market.Data_Access.Protocol is
    package J renames Sparrow.Json;
    package Strings is new Ada.Containers.Indefinite_Vectors (Positive, String);
-   type Operation is (Status, Collect, Export);
+   type Operation is (Status, Collect, Export, Export_Dataset);
    type Request (Op : Operation := Status) is record
       case Op is
          when Status => null;
          when Collect =>
             Symbols : Strings.Vector;
             First, Last, Asof : Unbounded_String;
-         when Export =>
+         when Export | Export_Dataset =>
             Run_ID : Unbounded_String;
       end case;
    end record;

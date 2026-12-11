@@ -18,7 +18,7 @@ execution. Future authenticated agent use still needs a separately verified
 restricted execution boundary and explicit authorization.
 
 See the [administrator checklist](../deployment/marketdata-service.md) and the
-[client contract and export follow-up](../data-access.md). Hosted CI remains
+[client contract](../data-access.md). Hosted CI remains
 synthetic and credential-free; the deployment workstation is not a CI runner.
 
 ## Source and build identity
@@ -44,7 +44,13 @@ synthetic and credential-free; the deployment workstation is not a CI runner.
 | `deploy/systemd/marketdata.service` | `9b58d2d88eef98159c42dbccff0d5d9b0e9175b66113d33ed655897bc5a65f28` |
 | `deploy/systemd/policy.json` | `3d88be83933394959e94c21fbec2265de039c7a451e641babd55df9a00751f94` |
 
-### Candidate runtime dependency audit
+### Historical candidate runtime dependency audit
+
+This audit and the hashes above describe the DATA-ACCESS-002 candidate. For
+DATA-ACCESS-003 builds the permanent storage CLI linker configuration
+supersedes the manual relink. Follow the current
+[review and staging procedure](../deployment/marketdata-service.md#review-and-stage)
+and audit the normally linked artifacts.
 
 All three x86-64 ELF candidates use `/lib64/ld-linux-x86-64.so.2` and embed only
 `DT_RPATH=/usr/lib` after the documented storage-only relink. The default
@@ -110,8 +116,9 @@ git diff --check
   That is separate from this candidate run. The operator must run guest checks
   for the selected trusted build before real provisioning, including the
   exact policy/client identity and restart checks in the administrator guide.
-- **Workstation acceptance not run.** No installed credentials, binaries, unit,
-  archives or rate ledger were inspected or changed as part of this task.
+- **No agent-run workstation acceptance.** The candidate engineering checks
+  did not inspect or change installed credentials, binaries, the unit, archives
+  or rate ledger. The separate operator-reported result is recorded below.
 
 ## Operator-only authenticated acceptance
 
@@ -173,5 +180,7 @@ Service restart and post-reboot unprivileged client access also passed. The
 agent did not inspect the private run, qualification database or credentials.
 Authenticated incremental synchronization remains deferred. Keep normalized
 export disabled until the operator separately authorizes the data scope and
-confirms provider data-use conditions. A versioned normalized export importer
-is a separate follow-up.
+confirms provider data-use conditions. The later
+[DATA-ACCESS-003 importer](DATA-ACCESS-003.md) was qualified synthetically and
+requires a separately accepted service upgrade; it was not part of this
+authenticated qualification.

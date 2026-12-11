@@ -1,5 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 
+with Ada.Strings.Unbounded;
 with Alpaca.Requests;
 with Market.Fixtures;
 with Market.Storage;
@@ -32,4 +33,20 @@ package Alpaca.Storage_Import is
      (Directory : String;
       Visit : not null access procedure
         (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector));
+
+   type Acquisition is record
+      Manifest_SHA256 : String (1 .. 64);
+      Manifest_Schema_Version : Positive;
+      Parser, Build : Ada.Strings.Unbounded.Unbounded_String;
+      Started_At, Retrieved_At : String (1 .. 20);
+      Pages : Positive;
+      Observations : Natural;
+   end record;
+
+   --  Service export view: owner-only archive, exact checked CSV bytes, and
+   --  selected acquisition fields. Never returns raw pages or manifest bytes.
+   procedure Verify_Private_Run
+     (Directory : String;
+      Visit : not null access procedure
+        (Config : Requests.Request; Source : Acquisition; CSV : String));
 end Alpaca.Storage_Import;

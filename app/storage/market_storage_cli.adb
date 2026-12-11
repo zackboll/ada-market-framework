@@ -8,23 +8,31 @@ with Ada.Text_IO; use Ada.Text_IO;
 with Alpaca.Storage_Import;
 with Interfaces;
 with Market.Bars;
+with Market.Data_Access;
+with Market.Data_Access.Client;
+with Market.Data_Access.Exports;
+with Market.Data_Access.Protocol;
+with Market.Data_Access.Storage_Import;
 with Market.Storage; use Market.Storage;
 with Market.Storage.SQLite;
 
 procedure Market_Storage_CLI is
    package Bars renames Market.Bars;
    package Adapter renames Alpaca.Storage_Import;
+   package Local renames Market.Data_Access;
+   package Exports renames Local.Exports;
    subtype Count is Market.Storage.Count;
    use type Interfaces.Integer_64;
 
    Syntax_Error : exception;
    type Option is (DB_Path, Dataset, Provider, Symbol, Feed, Adjustment, Timeframe, Currency, Asof,
-                   Start_At, End_At, CSV);
+                   Start_At, End_At, CSV, Run_ID, Socket);
    Names : constant array (Option) of Unbounded_String :=
      [To_Unbounded_String ("--db"), To_Unbounded_String ("--dataset"), To_Unbounded_String ("--provider"),
       To_Unbounded_String ("--symbol"), To_Unbounded_String ("--feed"), To_Unbounded_String ("--adjustment"),
       To_Unbounded_String ("--timeframe"), To_Unbounded_String ("--currency"), To_Unbounded_String ("--asof"),
-      To_Unbounded_String ("--start"), To_Unbounded_String ("--end"), To_Unbounded_String ("--csv")];
+      To_Unbounded_String ("--start"), To_Unbounded_String ("--end"), To_Unbounded_String ("--csv"),
+      To_Unbounded_String ("--run-id"), To_Unbounded_String ("--socket")];
    Values : array (Option) of Unbounded_String;
    Present : array (Option) of Boolean := [others => False];
    DB : SQLite.Connection;
@@ -37,11 +45,14 @@ procedure Market_Storage_CLI is
    begin
       Put_Line ("Usage: market-storage init|summary|series --db DATABASE");
       Put_Line ("       market-storage import --db DATABASE --dataset RUN_DIRECTORY");
+      Put_Line ("       market-storage import-export --db DATABASE --run-id RUN_ID [--socket PATH]");
       Put_Line ("       market-storage query --db DATABASE --provider PROVIDER --symbol SYMBOL");
       Put_Line ("         --feed FEED --adjustment MODE --timeframe FRAME --currency CURRENCY");
       Put_Line ("         --asof YYYY-MM-DD --start UTC_TIMESTAMP --end UTC_TIMESTAMP [--csv]");
       Put_Line ("Queries default to counts and timestamp ranges. --csv prints private normalized values.");
       Put_Line ("Exit status: 0 success; 1 database/dataset error; 2 invalid arguments; 3 conflict; 4 busy.");
+      Put_Line ("Import-export also uses 5 service unavailable; 6 export disabled; 7 invalid export;");
+      Put_Line ("  8 incompatible service/export version; 9 run or export worker unavailable.");
    end Help;
 
    procedure Fail (Category : String; Status : Exit_Status) is
@@ -84,8 +95,9 @@ procedure Market_Storage_CLI is
          end;
       end loop;
       for Key in Option loop
-         if Key /= CSV and then Present (Key) /=
+         if Key not in CSV | Socket and then Present (Key) /=
            (Key = DB_Path or else (Command = "import" and then Key = Dataset) or else
+            (Command = "import-export" and then Key = Run_ID) or else
             (Command = "query" and then Key in Provider .. End_At))
          then
             raise Syntax_Error;
@@ -94,7 +106,32 @@ procedure Market_Storage_CLI is
       if Present (CSV) and then Command /= "query" then
          raise Syntax_Error;
       end if;
+      if Present (Socket) and then Command /= "import-export" then
+         raise Syntax_Error;
+      end if;
    end Parse_Options;
+
+   procedure Run_Export_Import is
+      Path : constant String := (if Present (Socket) then Arg (Socket) else Local.Default_Socket);
+   begin
+      if not Local.Protocol.Valid_Run_ID (Arg (Run_ID)) or else Path'Length not in 2 .. 107 or else
+        Path (Path'First) /= '/'
+      then
+         raise Syntax_Error;
+      end if;
+      declare
+         Reply : constant String := Local.Client.Exchange ((Local.Protocol.Export_Dataset, Values (Run_ID)), Path);
+         Dataset : constant Exports.Dataset := Exports.Decode (Reply, Arg (Run_ID));
+         Result : Import_Result;
+      begin
+         DB.Open (Arg (DB_Path), Read_Write);
+         Result := Local.Storage_Import.Import_Dataset (DB, Dataset);
+         DB.Close;
+         Put_Line ("disposition=" & (if Result.Disposition = Imported then "imported" else "already_imported") &
+                   " bars=" & Image (Count (Exports.Source (Dataset).Observations)) &
+                   " new_bars=" & Image (Result.New_Bars));
+      end;
+   end Run_Export_Import;
 
    procedure Print_Series (Item : Series) is
    begin
@@ -154,10 +191,14 @@ begin
    declare
       Command : constant String := Argument (1);
    begin
-      if Command not in "init" | "import" | "summary" | "series" | "query" then
+       if Command not in "init" | "import" | "import-export" | "summary" | "series" | "query" then
          raise Syntax_Error;
       end if;
       Parse_Options (Command);
+       if Command = "import-export" then
+          Run_Export_Import;
+          return;
+       end if;
       DB.Open (Arg (DB_Path), (if Command = "init" then Initialize
                                elsif Command = "import" then Read_Write else Read_Only));
       if Command = "init" then
@@ -191,6 +232,12 @@ exception
    when Syntax_Error | Invalid_Input | Bars.Invalid_Bar => Fail ("invalid_arguments (see --help)", 2);
    when Conflict => Fail ("conflicting_observation", 3);
    when Busy => Fail ("database_busy", 4);
+   when Exports.Service_Busy => Fail ("service_busy", 4);
+   when Local.Client.Unavailable => Fail ("service_unavailable", 5);
+   when Exports.Export_Denied => Fail ("export_disabled", 6);
+   when Local.Invalid_Message => Fail ("invalid_export", 7);
+   when Exports.Unsupported_Export => Fail ("unsupported_export_contract (service upgrade may be required)", 8);
+   when Exports.Export_Failed => Fail ("export_unavailable", 9);
    when Unsafe_Path => Fail ("unsafe_database_path", 1);
    when Invalid_Database => Fail ("invalid_or_unsupported_database", 1);
    when Database_Failure => Fail ("database_operation_failed", 1);

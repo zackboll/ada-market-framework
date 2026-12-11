@@ -8,6 +8,7 @@
 | `market_storage_interface.gpr` | Backend-independent `Market.Storage` contract; depends only on the core. |
 | `market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core, shared filesystem, and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
 | `market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
+| `market_storage_export.gpr` | `Market.Data_Access.Storage_Import` over a `Database'Class`. Takes the opaque `Market.Data_Access.Exports.Dataset` produced by strict envelope and CSV validation. Does not need SQLite or the provider. |
 | `market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
 
 Build with the [README Alire toolchain](../README.md#build-with-alire-recommended)
@@ -39,7 +40,7 @@ connection. The v1 DDL lives in [`Market.Storage.SQLite.Schema`](../storage/sqli
 
 | Table | Identity and contents |
 | --- | --- |
-| `datasets` | Primary key: lowercase SHA-256 of the exact manifest bytes. Stores original run ID, provider/parser/build/manifest schema, start/retrieval timestamps, page/row counts, and the exact manifest BLOB. The BLOB retains request parameters and bounds, requested/returned/missing symbols, per-symbol summaries, and all original CSV and response hashes. Short run IDs are not unique. |
+| `datasets` | Primary key: lowercase SHA-256 of the exact provenance BLOB. An archive import stores the original manifest (with request, symbol summaries and original file hashes). A normalized export import stores the canonical `market-normalized-export` document (with original manifest hash, original parser, normalized CSV hash and full profile). Columns retain original run ID, provider, collector build, acquisition times and actual page/row counts; parser and manifest schema describe the stored document. Short run IDs are not unique. |
 | `bars` | Integer row ID and unique key `(provider, symbol, feed, adjustment, timeframe, currency, asof, timestamp)`. Stores OHLC and volume as signed 64-bit integers in units of 0.00000001. |
 | `dataset_bars` | Composite primary key `(digest, bar_id)` and foreign keys to both parent tables. Stores each dataset/observation association exactly once. |
 
@@ -99,6 +100,13 @@ volume conflict rolls back the whole attempted import. There is no `REPLACE`,
 last-writer-wins behavior, historical revision selection, or correction policy.
 SQLite uses a 250 ms busy timeout per lock acquisition and `synchronous=FULL`
 with the rollback journal. No indefinite retry or lock bypass is attempted.
+
+An original archive and its normalized export have different digests. In either
+import order the same full-key observations are reused, both valid provenance
+associations remain, and a conflict rejects the entire attempted dataset. A
+repeat export of the unchanged source archive uses the existing export digest
+and adds nothing. The `manifest` column is reused as the adapter provenance
+BLOB, not as a fabricated original manifest. SQLite schema remains version 1.
 
 `market-sync` can publish a fully received, valid **zero-row** archive. The
 offline importer verifies it normally, reports `no_observations`, and does not
@@ -165,3 +173,42 @@ shows syntax. Exit statuses: `0` success (including empty queries and repeat
 imports), `1` database/path/dataset failure, `2` invalid arguments, `3` conflict,
 and `4` busy. Import summaries and failure categories omit source paths,
 payloads, manifest text, prices, and tokens.
+
+## Import an authorized normalized export
+
+Only after separate authorization and service upgrade, explicitly select an
+existing private development database. For a **new** destination, first create
+its owner-only directory outside all Git worktrees and run `market-storage init`
+yourself. Do not repurpose a service-owned database. For example:
+
+```sh
+market-storage import-export \
+  --db "$HOME/private-market-data/development/history.sqlite3" --run-id ABC123
+```
+
+The command sends only the opaque run ID and operation to the approved local
+socket, makes one attempt, and needs neither credentials nor raw archives. It
+does not create the database or a temporary export file. `--socket PATH`
+selects a different absolute local socket (e.g. a private synthetic fixture);
+never point it at an untrusted peer. The entire bounded response is checked
+before the database is opened. Output is aggregate only, e.g.
+`disposition=imported bars=12 new_bars=12` or, on repeat,
+`disposition=already_imported bars=12 new_bars=0`. A new provenance linked to
+existing identical bars reports `imported` with `new_bars=0`.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Imported or already imported |
+| 1 | Database/path failure (including missing, unsafe or not writable) |
+| 2 | Invalid arguments |
+| 3 | Conflicting observation; transaction rolled back |
+| 4 | Busy database or service |
+| 5 | Service unavailable or transport interrupted |
+| 6 | Export disabled by administrator |
+| 7 | Invalid frame or export response |
+| 8 | Unsupported protocol/export schema or old service |
+| 9 | Run unavailable, archive rejected, or worker unable to export |
+
+Keep the database, journals, backups, and query output private. In-memory
+transfer reduces disclosure, but an authorized agent with access to its DB can
+subsequently read or transmit it. The service and digests cannot prevent that.

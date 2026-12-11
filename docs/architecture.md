@@ -79,7 +79,13 @@ never invokes the transport. See [incremental collection](incremental-collection
 `market_data_request.gpr` uses only the core, Sparrow JSON and GNAT.Sockets.
 `market_data_service.gpr` composes the same local protocol with restricted
 admission, the existing collector and HTTPS adapter, and offline archive
-verification. Only the installed service's short-lived worker reads systemd
+verification. `Market.Data_Access.Exports` owns normalized export encoding,
+identity and validation independent of socket transport and persistence. The
+verifier's service view supplies selected acquisition metadata and exact checked
+CSV bytes without disclosing the manifest or raw pages. `market_storage_export.gpr`
+maps a validated dataset to `Market.Storage.Database`; the service does not link
+SQLite and the import CLI does not link the provider transport. Only the
+installed service's short-lived worker reads systemd
 credential values; the socket is not connected to the web service. See
 [data access](data-access.md) for the trust model, resource accounting and
 private normalized export policy.

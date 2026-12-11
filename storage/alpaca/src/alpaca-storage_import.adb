@@ -14,6 +14,7 @@ with Alpaca.Requests;
 with GNAT.OS_Lib;
 with GNAT.SHA256;
 with Market.Bars;
+with Market.Filesystem.Privacy;
 with Market.Fixtures;
 with Sparrow.Buffers;
 with Sparrow.Json.Builders;
@@ -157,11 +158,14 @@ package body Alpaca.Storage_Import is
 
    function Inspect_Run
      (DB : access Market.Storage.Database'Class; Directory : String;
-      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector))
+      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector);
+      Export_View : access procedure (Config : Requests.Request; Source : Acquisition; CSV : String) := null)
       return Result
    is
       use Market.Bars;
       use Pages.Symbol_Bars;
+      package Privacy renames Market.Filesystem.Privacy;
+      use type Privacy.File_Status;
 
       function Run_Path return String is
          Last : Natural := Directory'Last;
@@ -178,9 +182,21 @@ package body Alpaca.Storage_Import is
       Run_ID : constant String := D.Simple_Name (Root);
       Raw_Dir : constant String := Root & "/raw";
 
+      function Read_File (Relative : String; Cap : Positive) return String is
+         Path : constant String := Root & '/' & Relative;
+      begin
+         if Export_View /= null then
+            Expect (Privacy.Inspect_File (Path) = Privacy.Owner_Only_Regular, "invalid_run_file");
+         end if;
+         return Read (Path, Cap);
+      end Read_File;
+
       function Manifest_Bytes return String is
          Expected : Names.Set;
       begin
+         if Export_View /= null then
+            Privacy.Require_Private_Directory (Root);
+         end if;
          Expect (Run_ID'Length = 10 and then Run_ID (1 .. 4) = "run-" and then
                  (for all Ch of Run_ID (5 .. 10) => Ch in 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9'),
                  "invalid_run_name");
@@ -188,7 +204,7 @@ package body Alpaca.Storage_Import is
          Expected.Insert ("bars.csv");
          Expected.Insert ("raw");
          Inventory (Root, Expected);
-         return Read (Root & "/manifest.json", Datasets.Max_Manifest_Bytes);
+         return Read_File ("manifest.json", Datasets.Max_Manifest_Bytes);
       end Manifest_Bytes;
 
       Bytes : constant String := Manifest_Bytes;
@@ -219,7 +235,7 @@ package body Alpaca.Storage_Import is
       end Match;
 
       function Checked_File (Relative : String; Cap : Positive) return String is
-         Data : constant String := Read (Root & '/' & Relative, Cap);
+         Data : constant String := Read_File (Relative, Cap);
       begin
          Expect (GNAT.SHA256.Digest (Data) = Text (Doc, Field (Doc, Member ("sha256"), Relative)),
                  "sha256_mismatch");
@@ -319,6 +335,9 @@ package body Alpaca.Storage_Import is
          for I in 1 .. Natural (Page_Count) loop
             Expected_Files.Insert (D.Simple_Name (Datasets.Page_Path (I)));
          end loop;
+         if Export_View /= null then
+            Privacy.Require_Private_Directory (Raw_Dir);
+         end if;
          Inventory (Raw_Dir, Expected_Files);
          for Symbol of Requested loop
             Rows.Insert (Symbol, Market.Fixtures.Bar_Vectors.Empty_Vector);
@@ -347,14 +366,19 @@ package body Alpaca.Storage_Import is
                   else Kind (Doc, Member ("returned_currency")) = J.Null_Kind), "invalid_returned_currency");
          Check_Summary (Requested);
          declare
-            Verified : constant Market.Fixtures.Bar_Vectors.Vector :=
-              Check_CSV (Checked_File ("bars.csv", 256 * Caps.Bars + 128));
+            CSV : constant String := Checked_File ("bars.csv", 256 * Caps.Bars + 128);
+            Verified : constant Market.Fixtures.Bar_Vectors.Vector := Check_CSV (CSV);
          begin
             if Check /= null then
                Check (Config, Verified);
             end if;
+            if Export_View /= null then
+               Export_View (Config, (GNAT.SHA256.Digest (Bytes), 1,
+                 To_Unbounded_String (String_Field ("parser")), To_Unbounded_String (String_Field ("build")),
+                 Started, Retrieved, Positive (Page_Count), Total), CSV);
+            end if;
             if Total = 0 or else DB = null then
-               return (False, 0, Positive (Page_Count), Natural (Missing.Length));
+               return (False, Total, Positive (Page_Count), Natural (Missing.Length));
             end if;
             declare
                Metadata : constant Market.Storage.Dataset_Metadata :=
@@ -388,4 +412,14 @@ package body Alpaca.Storage_Import is
    begin
       null;
    end Verify_Run;
+
+   procedure Verify_Private_Run
+     (Directory : String;
+      Visit : not null access procedure
+        (Config : Requests.Request; Source : Acquisition; CSV : String)) is
+      Checked : constant Result := Inspect_Run (null, Directory, null, Visit);
+      pragma Unreferenced (Checked);
+   begin
+      null;
+   end Verify_Private_Run;
 end Alpaca.Storage_Import;

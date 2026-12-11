@@ -51,7 +51,8 @@ guest with systemd PID 1** and only loopback. After building the tests, copy
 only the following paths (preserving relative layout) into the guest:
 
 - `build/bin/market-data-service`, `build/bin/market-data-request`,
-  `build/bin/market-data-service-tls-test`;
+  `build/bin/market-data-service-tls-test` (and `build/bin/market-storage` for
+  the updated [DATA-ACCESS-003 harness](DATA-ACCESS-003.md#reproduce-synthetic-checks));
 - `deploy/systemd/marketdata.service`;
 - `services/market_data/tests/test_systemd.py`, `services/market_data/tests/test_data_access.py`,
   `providers/alpaca/tests/https_fixture.py`.

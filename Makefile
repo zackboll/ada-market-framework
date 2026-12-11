@@ -4,7 +4,7 @@ NPM ?= npm
 FRONTEND := web/frontend
 TERMINAL := build/terminal
 
-.PHONY: all build test test-alpaca test-storage test-sync test-web test-https test-filesystem test-data-access check demo clean build-frontend build-terminal test-frontend
+.PHONY: all build test test-alpaca test-storage test-sync test-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend
 all: build
 
 build:
@@ -55,11 +55,17 @@ test-filesystem:
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/filesystem_tests/faults.so filesystem/tests/faults.c -ldl
 	python3 -B filesystem/tests/test_filesystem.py
 
-test-data-access:
+build-data-access:
 	$(GPRBUILD) -p -j$(JOBS) -P market_data_request.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P market_data_service.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_data/tests/service_tls.gpr
+
+test-data-access: build-data-access
 	python3 -B services/market_data/tests/test_data_access.py
+
+test-export-import: build-data-access
+	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	python3 -B services/market_data/tests/test_export_import.py
 
 build-frontend:
 	rm -f $(TERMINAL)/generated/market-web-terminal_assets.adb $(TERMINAL)/generated/manifest.json

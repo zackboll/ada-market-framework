@@ -1,5 +1,6 @@
 with "market_storage_alpaca.gpr";
 with "market_storage.gpr";
+with "market_storage_export.gpr";
 
 project Market_Storage_CLI is
    for Languages use ("Ada");
@@ -13,6 +14,10 @@ project Market_Storage_CLI is
         ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
    end Compiler;
    package Builder is
+      for Switches ("market_storage_cli.adb") use ("-R");
       for Executable ("market_storage_cli.adb") use "market-storage";
    end Builder;
+   package Linker is
+      for Switches ("market_storage_cli.adb") use ("-Wl,-rpath,/usr/lib");
+   end Linker;
 end Market_Storage_CLI;

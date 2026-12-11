@@ -35,16 +35,17 @@ isolation.** No editor, Git, or prompt rule is an access control. The group is
 a single authorization cohort, with no per-user quota, ownership or audit.
 Authorized clients can deny availability to one another within the bounds.
 
-The shared-development-identity exception in DATA-ACCESS-002 applies to
-engineering preparation, not to authenticated agent use. The service's separate
-UID and root-controlled files still matter, but do not isolate the administrator
-from a malicious or compromised same-UID agent. The operator performs the first
-authenticated acceptance outside agent execution. For future authenticated
-agent use, require a separately verified restricted execution boundary and
-explicit scope/authorization. Use only the installed client and approved socket;
-no direct provider CLI or sync, credentials, trading, state/archive access,
-runtime modification, automatic fallbacks, or unapproved exports. The service
-provides bounded collection, not authenticated `market-sync` orchestration.
+The DATA-ACCESS-002 `OPERATOR_ACCEPTED_SHARED_DEVELOPMENT_IDENTITY` exception
+applies to engineering preparation, not to authenticated agent use. The service's
+separate UID and root-controlled files still matter, but do not isolate the
+administrator from a malicious or compromised same-UID agent. The operator
+reported completing authenticated acceptance outside agent execution. For future
+authenticated agent use, require a separately verified restricted execution
+boundary and explicit scope/authorization. Use only reviewed local clients and
+the approved socket; no direct provider CLI or sync, credentials, trading,
+state/archive access, runtime modification, automatic fallbacks, or unapproved
+exports. The service provides bounded collection, not authenticated `market-sync`
+orchestration.
 
 The only provider operation is the existing verified-TLS HTTPS `GET` to
 `data.alpaca.markets/v2/stocks/bars`, for US stocks/ETFs with `1Day`, SIP, raw,
@@ -73,12 +74,13 @@ Exact request objects (no unknown or duplicate decoded names):
 {"v":1,"op":"status"}
 {"v":1,"op":"collect","symbols":["SYNTHA","SYNTHB"],"start":"2024-01-02","end":"2024-01-02","asof":"2024-12-31"}
 {"v":1,"op":"export","run_id":"ABC123"}
+{"v":1,"op":"export_dataset","run_id":"ABC123"}
 ```
 
 Dates are valid `YYYY-MM-DD` Gregorian dates in the collector's supported
 calendar range (1901–2399). Symbols follow `Market.Bars` and must be unique.
 Responses have `v`, `request_id` (process-local sequence, reset on restart),
-`ok` and `disposition` (`ready`, `completed`, `exported`, or `failed`). Status
+`ok` and `disposition` (`ready`, `completed`, `exported`, `dataset_exported`, or `failed`). Status
 includes `busy` and `export_enabled`. Completion includes `requested_symbols`,
 `received_symbols`, `missing_symbols`, `observations`, `http_attempts`,
 `elapsed_ms`, and an opaque `run_id`. Diagnostics never include exception
@@ -149,50 +151,72 @@ or quota. Native blocking filesystem calls are not hard real-time.
 ## Optional normalized export
 
 When explicitly enabled, every authorized client with a completed opaque ID
-can request that run. The ID is not an authorization token or a path. The
-service only reads its private published run namespace, applies the existing
-offline manifest/hash and raw-to-normalized verification, and emits `csv`,
+can request that run. The ID is not an authorization token or a path. The service
+only reads its private published run namespace and checks the manifest, hashes,
+and raw-to-normalized agreement. Legacy `export` emits `csv`,
 `observations`, and fixed series fields `provider`, `feed`, `adjustment`,
 `timeframe`, `currency`, `asof`. The CSV includes symbol, UTC timestamp, and
 exact decimal strings; no binary floating-point conversion is needed. There
 is no index, private manifest, raw page, or access to staging.
 
-Copy approved responses only to an isolated, owner-only development directory
-outside Git. `market-storage import --dataset` requires an original verified
-collector archive. The normalized response lacks collection/retrieval times,
-page count, collector/parser build information and exact original manifest
-bytes required by `Market.Storage.Dataset_Metadata`. Do not manufacture those
-fields or use a normalized CSV digest as an original manifest digest.
+### Normalized dataset export schema 1
 
-### Proposed normalized-export provenance v1 (follow-up, not implemented)
+`export_dataset` is a distinct protocol-v1 operation. It has the same explicit
+administrator opt-in as legacy `export` (default off). Status, collect, and
+legacy export requests and replies are unchanged. Older services return
+`invalid_request` for the new operation; the import CLI reports incompatibility
+without falling back to legacy export. The worker does no provider request or
+rate-ledger reservation. It requires owner-only directories and single-linked
+owner-only files, verifies the original inventory, manifest, hashes, decoded
+raw pages and their exact agreement with CSV, and takes acquisition metadata and
+the CSV from those checked buffers. No raw body, original manifest, HTTP header,
+token, credential, or private path is part of the contract.
 
-Use a distinct, versioned document and storage provenance kind. This proposal
-does not change the current local wire protocol or SQLite schema:
+On success the exact envelope is `v:1`, positive integer `request_id`,
+`ok:true`, `disposition:"dataset_exported"`, `verified_at` (actual verification
+time in canonical UTC), `dataset_sha256` (lowercase hex), `dataset` (object),
+and `csv` (string). Failure uses the common five-field error envelope. The
+`dataset` fields below are listed in canonical byte order:
 
-| Record | Meaning |
+| Field(s) | Type and meaning |
 | --- | --- |
-| Acquisition | Provider, full series profile and mapping `asof`, opaque source-run reference scoped to the issuing service. Original acquisition times, page count or manifest digest may be included only if verified and explicitly approved for disclosure; otherwise absent. `asof` is not acquisition time. |
-| Verification/export | Service identity scoped to the deployment, verifier/build and verification profile, actual verification/export time if recorded, and approved export scope. Service verification is an assertion, not a provider signature. A digest alone does not authenticate the issuer. |
-| Normalized payload | Profile/version and encoding, row/symbol counts, sorted unique full observation keys, exact decimal CSV, and SHA-256 of the decoded canonical CSV bytes. Bind provider/feed/adjustment/timeframe/currency/`asof` to the CSV digest in a separate, domain-separated payload identity so identical rows from different series profiles are not conflated. Specify the canonical metadata encoding and LF CSV format, including the final newline. |
-| Development import | Adapter/schema version, actual import time and import disposition, linked to the verified payload and its export provenance. Do not use import/export time as retrieval time or transient response IDs as stable identities. |
+| `kind`, `export_schema_version`, `export_parser` | String `market-normalized-export`, integer `1`, string `market-normalized-export/1+sparrow_json/1.0.0` |
+| `provider`, `source_run_id` | String `alpaca`; six-character case-sensitive ASCII alphanumeric opaque ID |
+| `source_manifest_sha256`, `source_manifest_schema_version` | Lowercase hex SHA-256 of exact verified original manifest bytes; integer `1` |
+| `source_parser`, `source_build` | Verified original parser (`alpaca-stock-bars/1+sparrow_json/1.0.0`) and build (`market-alpaca/` followed by ASCII letters, digits, `.`, `_`, `+` or `-`, at most 256 bytes total) |
+| `started_at`, `retrieved_at` | Actual acquisition times, strings `YYYY-MM-DDTHH:MM:SSZ`; start is not after retrieval |
+| `page_count`, `observation_count` | Actual verified response pages (1–10) and normalized rows (1–3,000), JSON integers |
+| `feed`, `adjustment`, `timeframe`, `currency`, `asof` | Strings `sip`, `raw`, `1Day`, `USD` and valid mapping date `YYYY-MM-DD` (1901–2399) |
+| `normalized_csv_sha256` | Lowercase hex SHA-256 of exact decoded CSV bytes |
 
-An adapter must fail closed on unknown versions, duplicate metadata fields,
-over-budget bytes/rows/symbols/line lengths, invalid types and profile, hash or
-count mismatch, or duplicate `(series, timestamp)` keys. Apply the current wire
-ceiling (1 MiB) and observation ceiling (3,000) or tighter bounds **before**
-expansion/allocation. Parse with `Market.Fixtures`/`Market.Bars` as appropriate;
-validate CSV provenance against metadata and preserve exact decimal OHLCV with
-the existing fixed-point/scaled-integer model. Authenticate provenance through
-an approved channel or an operator-reviewed attestation scheme if files leave
-that channel. Treat the same payload and provenance as idempotent, separate
-distinct approved export attestations from deduplicated observations, and
-atomically roll back all changes on conflicting OHLCV for the same full key.
-Use a separate import contract and SQLite schema/version or migration that
-preserves both provenance kinds without fake mandatory acquisition fields. See
-[storage](storage.md) for owner-only policy and existing conflict semantics.
+The dataset identity is lowercase SHA-256 of the `dataset` object canonically
+encoded as compact ASCII JSON in the listed order, with no whitespace or final
+newline, standard double-quoted strings and decimal integers. The explicit
+`kind` separates this digest from the original archive manifest digest. JSON
+member order, response ID, service restart and verification/import times do not
+change identity. Verification time is transient; neither it nor development
+import time is persisted or substituted for the source retrieval time. SHA-256
+checks integrity and identity, **not provider authenticity or a signature**;
+trust the operator-approved local service and socket, not arbitrary JSON peers.
+
+CSV is the exact collector CSV with the `Market.Bars` header and canonical
+rows ordered by symbol and increasing UTC timestamp, with LF after each line.
+There are at most ten symbols. Maximum-length valid rows use 169 decoded bytes
+including LF (32 symbol, 20 timestamp, five 19-byte decimals, 12 profile, nine
+commas, one LF). Escaping adds one byte per LF; 4,096 extra bytes bound metadata
+and envelope overhead. Both the 3,000-row and 1 MiB wire limits are unchanged.
+
+Use [`market-storage import-export`](storage.md#import-an-authorized-normalized-export)
+for direct in-memory validation and atomic import. Do not print or save real
+responses to inspect them. `market-storage import --dataset` remains exclusively
+for complete original archives and does not read export replies. Legacy
+`export` lacks the acquisition fields needed for import; do not invent them.
+Keep imported data in the owner-only development database outside Git.
 
 **Once data is disclosed, the service cannot stop an agent from copying or
 transmitting it.** Verify provider data-use restrictions and authorize the
 data scope before enabling export; leave it off otherwise. See the
 [administrator guide](deployment/marketdata-service.md) for deployment and the
-[qualification record](tasks/DATA-ACCESS-002.md) for current evidence and gates.
+[DATA-ACCESS-002](tasks/DATA-ACCESS-002.md) for the operator's acceptance record.
+The [DATA-ACCESS-003 synthetic qualification](tasks/DATA-ACCESS-003.md) is not
+authorization to deploy or enable export.

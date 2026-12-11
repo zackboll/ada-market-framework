@@ -1,10 +1,11 @@
 # Administrator installation and rollback (Debian 13)
 
-This is an **operator-only** runbook. See the [DATA-ACCESS-002 qualification
-record](../tasks/DATA-ACCESS-002.md) for the current gate. Candidate artifacts
-are not trusted installation inputs. Installation, provisioning, and the first
-authenticated collection are separate decisions. Do not enable at boot during
-acceptance or use a credential-bearing workstation as a public CI runner.
+This is an **operator-only** runbook. The [DATA-ACCESS-002 qualification
+record](../tasks/DATA-ACCESS-002.md) covers the earlier installed service, not
+acceptance of a new build. Candidate artifacts are not trusted installation
+inputs. Installation, provisioning, authenticated collection, and normalized
+disclosure are separate decisions. Do not enable at boot during acceptance or
+use a credential-bearing workstation as a public CI runner.
 
 ## Preflight: choose and record the development trust model
 
@@ -51,19 +52,20 @@ acceptance or use a credential-bearing workstation as a public CI runner.
    alr exec -- gprbuild --version
    ```
 
-   Run the [full regression matrix](../tasks/DATA-ACCESS-002.md#candidate-regression)
+   Run the [full regression matrix](../tasks/DATA-ACCESS-003.md#reproduce-synthetic-checks)
    using synthetic inputs. Build the three production executables via `alr
    build`; the separate data-access test target also builds the loopback fixture.
    **Never** install that fixture, its CA, its test-only provider destination,
    or its unit drop-in on the workstation.
 
-2. After the storage suite builds its fixture binaries, relink `market-storage`
-   for trusted use. The normal Alire/GPR link can embed checkout and Alire
-   cache directories even when `ldd` currently resolves only system libraries.
+2. Audit the binaries from the normal trusted build. The DATA-ACCESS-003
+   `market_storage_cli.gpr` suppresses the ambient runtime path with `-R` and
+   sets `/usr/lib` explicitly, like the service and request CLI projects. This
+   supersedes the manual storage-only relink used for the DATA-ACCESS-002
+   candidate. Verify the actual ELF search paths even if `ldd` resolves only
+   system libraries.
 
    ```sh
-   alr exec -- env -u LD_RUN_PATH gprbuild -p -l -f -R -P market_storage_cli.gpr -largs -Wl,-rpath,/usr/lib
-   python3 -B storage/sqlite/tests/test_storage.py
    for name in market-data-service market-data-request market-storage; do
      exe="build/bin/$name"
      readelf -l "$exe"
@@ -92,13 +94,14 @@ acceptance or use a credential-bearing workstation as a public CI runner.
    [the guest harness instructions](../tasks/DATA-ACCESS-001.md#reproduce-the-synthetic-checks)
    with invented values. It checks production encrypted-credential startup and
    status (no collect), then the test-only loopback composition with plaintext
-   credential loading, DAC and systemd hardening. The harness uses a default-only
-   policy and switches compositions between starts. Supplement it with the exact
-   reviewed policy and artifact hash checks (including the installed client),
-   client immutability denial, and a same-binary stop/start check for ready status,
-   socket recreation, and state preservation. Run this only in the guest and
-   discard it afterward. Prior guest results and candidate loopback checks do
-   not establish workstation acceptance.
+   credential loading, DAC and systemd hardening. The harness checks export
+   denial before explicitly enabling it for the invented run in the guest,
+   then checks import and repeat import across a service restart. Supplement
+   the harness with the exact reviewed policy and artifact hash checks
+   (including the installed client), and a same-binary stop/start check for
+   ready status, socket recreation, and state preservation. Run this only in
+   the guest and discard it afterward. Prior guest results and candidate
+   loopback checks do not establish workstation acceptance.
 
 ## Install (operator only)
 
@@ -128,8 +131,11 @@ acceptance or use a credential-bearing workstation as a public CI runner.
    systemd creates runtime and state directories; the service creates the
    socket and archive directories. Keep `market-storage` in the protected
    operator tooling area, not in the unit, with stable root-controlled executable
-   and library paths. Keep private data out of Git, development homes, shared
-   mounts, and general temporary directories.
+   and library paths. Keep private service archives out of Git, development
+   homes, shared mounts, and general temporary directories. An authorized
+   export goes only into a separately owned
+   [private development database](../storage.md#import-an-authorized-normalized-export),
+   never the service's archive or qualification database.
 3. Verify installed executable, policy, and unit hashes against the trusted
    record, and verify effective loader resolution at the installed paths. Keep
    the policy at `{"v":1,"export":false}` for initial deployment: built-in
@@ -243,3 +249,37 @@ minute after the last possible attempt, then recover under administrator
 control. Keep `/var/lib/marketdata` on a private filesystem with appropriate
 capacity; use a hard quota if required. Keep staging and archives on the same
 filesystem. There is no automatic retention cleanup.
+
+## Upgrade for normalized dataset export
+
+This is an administrator checklist, **not** permission to deploy or disclose
+data. The DATA-ACCESS-002 operator qualification covered the original service;
+it does not qualify a new installed binary. Keep `export:false` until separate
+operator approval of the intended principals, runs and data-use conditions.
+
+1. Follow [Review and stage](#review-and-stage) for the exact selected build:
+   record commit/tree, confirm pinned tools and dependencies, build normally,
+   run the synthetic matrix (including `test-data-access` and
+   `test-export-import`), audit and hash the artifacts, and repeat the systemd
+   guest harness with `market-storage`. Do not install the test-only TLS binary,
+   CA or overrides on the host.
+2. Stop the unit; verify that the previous service and workers have exited and
+   the socket is gone. Retain the reviewed rollback executables, unit/drop-ins,
+   policy and hashes. Securely back up private state but **preserve the live
+   archives and current rate ledger** in place. Do not change credential loading,
+   the state location, archive permissions or resource budgets. Install only
+   the audited executables under root control as above; `market-storage` is
+   client tooling, never part of the credential-bearing service unit.
+3. Verify installed hashes, modes, dependencies and effective configuration.
+   Verify the unit, reload systemd if needed, and start it. Confirm ready status
+   and `export_enabled=false` with the ordinary authorized client. Check that
+   the new `import-export` receives `export_disabled` without disclosing data
+   (use an invented valid ID and disposable private destination). On a previous
+   service the same CLI instead reports `unsupported_export_contract`; it never
+   requests legacy export. Check old-client status, then stop/start to confirm
+   socket recreation and preserved state. Do not collect or disclose real data
+   as part of these compatibility checks.
+4. If any acceptance check fails, stop and restore the prior reviewed set,
+   recheck hashes/permissions, reload and repeat readiness checks. Do not
+   restore a stale ledger or reset limits. SQLite schema v1 and archive layout
+   did not change, so rollback requires no data migration.
