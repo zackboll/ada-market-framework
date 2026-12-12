@@ -8,10 +8,12 @@ with Market.Web.Server.History.Collection; use Market.Web.Server;
 
 procedure Market_Collection_Terminal is
    Name : constant String := "market-collection-terminal";
-   type Option is (Database, History_Token, Collection_Token, Socket, HTTP_Port);
+   type Option is (Database, History_Token, Collection_Token, Socket, HTTP_Port, Calendar, Seconds, Attempts);
    Paths : array (Option) of Unbounded_String;
    Seen : array (Option) of Boolean := (others => False);
    Port : Listening_Port := Default_Port;
+   Batch_Seconds : Positive := 3_600;
+   Batch_Attempts : Positive := 640;
    Invalid_Arguments : exception;
 
    function Key (Flag : String) return Option is
@@ -21,15 +23,19 @@ procedure Market_Collection_Terminal is
       elsif Flag = "--collection-token-file" then return Collection_Token;
       elsif Flag = "--socket" then return Socket;
       elsif Flag = "--port" then return HTTP_Port;
+      elsif Flag = "--calendar" then return Calendar;
+      elsif Flag = "--batch-seconds" then return Seconds;
+      elsif Flag = "--batch-attempts" then return Attempts;
       else raise Invalid_Arguments;
       end if;
    end Key;
 begin
    if Argument_Count = 1 and then Argument (1) = "--help" then
       Put_Line ("Usage: " & Name & " --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH " &
-                "--collection-token-file ABSOLUTE_PATH [--socket ABSOLUTE_PATH] [--port PORT]");
+                "--collection-token-file ABSOLUTE_PATH [--socket ABSOLUTE_PATH] [--port PORT] [--calendar ABSOLUTE_PATH] " &
+                "[--batch-seconds 1..3600] [--batch-attempts 10..640]");
       return;
-   elsif Argument_Count not in 6 | 8 | 10 then
+   elsif Argument_Count not in 6 | 8 | 10 | 12 | 14 | 16 then
       raise Invalid_Arguments;
    end if;
    Paths (Socket) := To_Unbounded_String (Market.Data_Access.Default_Socket);
@@ -42,11 +48,16 @@ begin
             raise Invalid_Arguments;
          end if;
          Seen (Item) := True;
-         if Item = HTTP_Port then
+         if Item in HTTP_Port | Seconds | Attempts then
             if Value'Length not in 1 .. 5 or else (for some C of Value => C not in '0' .. '9') then
                raise Invalid_Arguments;
             end if;
-            Port := Listening_Port'Value (Value);
+            case Item is
+               when HTTP_Port => Port := Listening_Port'Value (Value);
+               when Seconds => Batch_Seconds := Positive'Value (Value);
+               when Attempts => Batch_Attempts := Positive'Value (Value);
+               when others => raise Program_Error;
+            end case;
          else
             if Value = "" or else Value (Value'First) /= '/' then
                raise Invalid_Arguments;
@@ -61,7 +72,8 @@ begin
       raise Invalid_Arguments;
    end if;
    History.Collection.Run (To_String (Paths (Database)), To_String (Paths (History_Token)),
-                           To_String (Paths (Collection_Token)), To_String (Paths (Socket)), Port);
+                           To_String (Paths (Collection_Token)), To_String (Paths (Socket)), Port,
+                           To_String (Paths (Calendar)), Batch_Seconds, Batch_Attempts);
    Put_Line (Name & ": stopped");
 exception
    when Invalid_Arguments =>

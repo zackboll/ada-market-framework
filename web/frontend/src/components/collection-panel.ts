@@ -3,6 +3,7 @@ import { discard, mediaType, readJson } from '../api/client.ts';
 import { calendarDate, record } from '../api/contracts.ts';
 import { validToken } from '../api/history-client.ts';
 import { symbol } from '../api/history-contracts.ts';
+import { mountSynchronization } from './synchronization-panel.ts';
 
 const phases = {
   accepted: 'Accepted', collecting: 'Collecting', collection_completed: 'Collection completed · ready to import if authorized',
@@ -13,7 +14,7 @@ const phases = {
 type Phase = keyof typeof phases;
 type Job = { id: string; state: Phase; category: string; elapsed: number; requested: number; received: number;
   missing: number; observations: number; attempts: number; newBars: number; repeat: boolean };
-type Snapshot = { job: Job | null; service: string; policy: string; checking: boolean };
+type Snapshot = { job: Job | null; service: string; policy: string; checking: boolean; syncConfigured: boolean; calendarError: boolean };
 type Submission = { schema_version: 1; submission_id: string; symbols: string[]; start: string; end: string; asof: string };
 const active = (job: Job | null | undefined) => !!job &&
   ['accepted', 'collecting', 'import_accepted', 'importing'].includes(job.state);
@@ -29,9 +30,11 @@ function count(value: unknown, max: number): number {
 function decode(value: unknown): Snapshot {
   const data = record(value);
   if (data.schema_version !== 1 || data.destination !== target || typeof data.checking_service !== 'boolean'
+    || typeof data.synchronization_configured !== 'boolean' || typeof data.calendar_error !== 'boolean'
     || typeof data.service !== 'string' || !['unchecked', 'available', 'busy', 'unavailable'].includes(data.service)
     || typeof data.export_policy !== 'string' || !['unchecked', 'enabled', 'disabled'].includes(data.export_policy)) throw new Error();
-  const snapshot = { job: null, service: data.service, policy: data.export_policy, checking: data.checking_service };
+  const snapshot = { job: null, service: data.service, policy: data.export_policy, checking: data.checking_service,
+    syncConfigured: data.synchronization_configured, calendarError: data.calendar_error };
   if (data.job === null) return snapshot;
   const job = record(data.job);
   if (typeof job.submission_id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(job.submission_id)
@@ -100,6 +103,7 @@ export function mountCollection(imported: () => void, lifetime: AbortSignal) {
   let controller: AbortController | undefined, timer: ReturnType<typeof setTimeout> | undefined;
   let refreshed = '';
   let submissionUnconfirmed = false;
+  const sync = mountSynchronization(panel, () => token, imported, () => lock('Collection authorization rejected.'), lifetime);
   const notice = (message: string) => { el('notice').textContent = message; };
   const cancelReview = () => {
     pending = undefined;
@@ -132,6 +136,7 @@ export function mountCollection(imported: () => void, lifetime: AbortSignal) {
     clearTimeout(timer);
     controller?.abort(); controller = undefined;
     token = ''; snapshot = undefined; refreshed = '';
+    sync.lock();
     submissionUnconfirmed = false;
     for (const field of [input('token'), ...fields]) field.value = '';
     cancelReview();
@@ -156,7 +161,7 @@ export function mountCollection(imported: () => void, lifetime: AbortSignal) {
       if (!response.ok || mediaType(response) !== 'application/json') { discard(response); throw new Rejected(response.status); }
       const next = decode(await readJson(response, 4_096));
       if (controller !== current || current.signal.aborted) return;
-      if (candidate) token = candidate;
+      if (candidate) { token = candidate; sync.unlock(next.syncConfigured, next.calendarError); }
       snapshot = next;
       submissionUnconfirmed = false;
       notice('');

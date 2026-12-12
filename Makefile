@@ -7,7 +7,7 @@ HISTORY_TERMINAL := build/history-terminal
 COLLECTION_TERMINAL := build/collection-terminal
 
 .PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend build-history-terminal test-history-terminal
-.PHONY: build-collection-terminal test-collection-terminal
+.PHONY: build-collection-terminal test-collection-terminal test-synchronization-terminal build-collection-audit
 all: build
 
 build:
@@ -118,9 +118,20 @@ test-collection-terminal: build-collection-terminal
 	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P market_history_server.gpr -XMARKET_WEB_PROFILE=demo
 	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr -XMARKET_WEB_PROFILE=demo
-	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/market_collection_terminal/collection_audit.so services/market_collection/tests/collection_audit.c -ldl -lsqlite3
+	$(MAKE) build-collection-audit
 	python3 -B services/market_collection/tests/test_collection.py
 	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.collection.config.ts
+
+build-collection-audit:
+	mkdir -p build/obj/market_collection_terminal
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/market_collection_terminal/collection_audit.so services/market_collection/tests/collection_audit.c -ldl -lsqlite3
+
+test-synchronization-terminal: build-collection-terminal
+	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P services/market_data/tests/service_tls.gpr
+	$(MAKE) build-collection-audit
+	python3 -B services/market_collection/tests/test_synchronization.py
+	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.synchronization.config.ts
 
 check: test
 	git diff --check

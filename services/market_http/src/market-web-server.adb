@@ -27,12 +27,15 @@ package body Market.Web.Server is
                      Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices,
                      History_Symbols, History_Series, History_Bars, History_Availability,
                      Collection_Status, Collection_Job, Collection_Submit, Collection_Import,
-                     Collection_Acknowledge, Collection_Check, Unknown);
-   subtype Known_Endpoint is Endpoint range Health .. Collection_Check;
+                     Collection_Acknowledge, Collection_Check, Synchronization_Status, Synchronization_Windows,
+                     Synchronization_Plan, Synchronization_Execute, Synchronization_Stop,
+                     Synchronization_Retry, Synchronization_Ack, Unknown);
+   subtype Known_Endpoint is Endpoint range Health .. Synchronization_Ack;
    subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
    subtype History_Endpoint is Endpoint range History_Symbols .. History_Availability;
-   subtype Operation_Endpoint is Endpoint range Collection_Status .. Collection_Check;
-   subtype Mutation_Endpoint is Endpoint range Collection_Submit .. Collection_Check;
+   subtype Operation_Endpoint is Endpoint range Collection_Status .. Synchronization_Ack;
+   function Is_Mutation (Item : Endpoint) return Boolean is
+     (Item in Collection_Submit .. Collection_Check | Synchronization_Plan .. Synchronization_Ack);
    function Route_Path (Destination : Known_Endpoint) return String is
      (case Destination is
          when Health     => "/api/v1/health",
@@ -55,7 +58,14 @@ package body Market.Web.Server is
          when Collection_Submit => "/api/v1/collection/jobs",
          when Collection_Import => "/api/v1/collection/import",
          when Collection_Acknowledge => "/api/v1/collection/acknowledge",
-         when Collection_Check => "/api/v1/collection/check-service");
+         when Collection_Check => "/api/v1/collection/check-service",
+         when Synchronization_Status => "/api/v1/sync/status",
+         when Synchronization_Windows => "/api/v1/sync/windows",
+         when Synchronization_Plan => "/api/v1/sync/plan",
+         when Synchronization_Execute => "/api/v1/sync/execute",
+         when Synchronization_Stop => "/api/v1/sync/stop",
+         when Synchronization_Retry => "/api/v1/sync/retry-import",
+         when Synchronization_Ack => "/api/v1/sync/acknowledge");
 
    procedure Send_Terminal (Destination : Terminal_Endpoint; Response : in out Responses.Response) is
       use Terminal_Assets;
@@ -146,7 +156,7 @@ package body Market.Web.Server is
       Path : constant String := Requests.Path (Request);
       Query : constant String := Requests.Query (Request);
       Has_Query : constant Boolean := Has_Query_Delimiter (Request);
-      Mutation : constant Boolean := This.Destination in Mutation_Endpoint;
+      Mutation : constant Boolean := Is_Mutation (This.Destination);
       Limit : Natural := Max_Content;
    begin
       if not Valid_Authority (Request, This.Port, Mutation) then
@@ -161,7 +171,8 @@ package body Market.Web.Server is
       elsif This.Destination = Unknown or else Path /= Route_Path (This.Destination) then
          --  Exact raw paths only, even if upstream matches another spelling.
          Error_Response (Response, Not_Found, "not_found", "No such route.");
-      elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars | History_Endpoint then
+      elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars | History_Endpoint |
+                                                        Synchronization_Windows then
          Error_Response (Response, Bad_Request, "invalid_query", "This route does not accept query parameters.");
       elsif Mutation and then (Header_Count (Request, "Content-Type") /= 1
         or else Header (Request, "Content-Type") /= "application/json"
@@ -192,7 +203,11 @@ package body Market.Web.Server is
                  ((case Operation_Endpoint (This.Destination) is
                     when Collection_Status => Status, when Collection_Job => Job,
                     when Collection_Submit => Submit, when Collection_Import => Import_Data,
-                    when Collection_Acknowledge => Acknowledge, when Collection_Check => Check_Service),
+                    when Collection_Acknowledge => Acknowledge, when Collection_Check => Check_Service,
+                    when Synchronization_Status => Sync_Status, when Synchronization_Windows => Sync_Windows,
+                    when Synchronization_Plan => Sync_Plan, when Synchronization_Execute => Sync_Execute,
+                    when Synchronization_Stop => Sync_Stop, when Synchronization_Retry => Sync_Retry,
+                    when Synchronization_Ack => Sync_Ack),
                   Request, Response);
             when Unknown    => raise Program_Error;
          end case;
@@ -259,7 +274,7 @@ package body Market.Web.Server is
             elsif Destination in Operation_Endpoint then Operations /= null
             else History = null)
          then
-            Routers.Add (Routes, (if Destination in Mutation_Endpoint then Post else Get), Route_Path (Destination),
+            Routers.Add (Routes, (if Is_Mutation (Destination) then Post else Get), Route_Path (Destination),
                          Local_Route'(Port, Destination, History, Operations),
                          Run => (if Destination in History_Endpoint then Routers.On_Worker else Routers.On_Reactor));
          end if;

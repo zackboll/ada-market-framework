@@ -4,6 +4,7 @@ with Ada.Directories;
 with Ada.Streams.Stream_IO;
 with Alpaca.JSON;
 with GNAT.OS_Lib;
+with Market.Collection.Calendars;
 
 separate (Alpaca.Sync)
 function Load (Path : String) return Settings is
@@ -67,35 +68,6 @@ function Load (Path : String) return Settings is
       return Natural (Value);
    end Bounded;
 
-   function Calendar_From (Name : String; Session_Limit : Positive;
-                           From_Date, Through_Date : Planning.Date) return Planning.Session_Calendar is
-      Data : constant String := Read (Name, 524_288);
-      --  Root + six fields, plus one object and three fields per session.
-      Doc : Document (J.Node_Index (7 + 4 * Session_Limit), Data'Length);
-      Sessions : Planning.Session_Lists.Vector;
-      First_Date, Last_Date : Planning.Date;
-      List, Item : Node;
-   begin
-      Parse (Doc, Data);
-      Object_Size (Doc, J.Root, 6);
-      Require_Config (Bounded (Doc, J.Root, "schema_version", 1, 1) = 1);
-      First_Date := Field_Text (Doc, J.Root, "from_date");
-      Last_Date := Field_Text (Doc, J.Root, "through_date");
-      Require_Config (From_Date >= First_Date and then Through_Date <= Last_Date);
-      List := Field (Doc, J.Root, "sessions");
-      Require_Config (Kind (Doc, List) = J.Array_Kind and then Size (Doc, List) <= Session_Limit);
-      Item := First (Doc, List);
-      while Item /= J.No_Node loop
-         Object_Size (Doc, Item, 3);
-         Sessions.Append (Planning.Session'(Field_Text (Doc, Item, "date"),
-                                           Field_Text (Doc, Item, "label_utc"),
-                                           Field_Text (Doc, Item, "eligible_utc")));
-         Item := Next (Doc, Item);
-      end loop;
-      return Planning.Create_Calendar (Field_Text (Doc, J.Root, "calendar_id"),
-                Field_Text (Doc, J.Root, "timezone"), First_Date, Last_Date, Sessions, Session_Limit);
-   end Calendar_From;
-
    Data : constant String := Read (Path, 16_384);
    Doc : Document (Nodes_For (Data'Length), Data'Length);
    Result : Settings;
@@ -157,13 +129,21 @@ begin
       Ref : constant String := Field_Text (Doc, J.Root, "session_calendar");
    begin
       Require_Config (Safe_Path (Ref));
-      Result.Calendar := Calendar_From
-        ((if GNAT.OS_Lib.Is_Absolute_Path (Ref) then Ref else D.Containing_Directory (D.Full_Name (Path)) & '/' & Ref),
-         Session_Limit, Result.From_Date, Result.Through_Date);
+      declare
+         Name : constant String := (if GNAT.OS_Lib.Is_Absolute_Path (Ref) then Ref
+                                    else D.Containing_Directory (D.Full_Name (Path)) & '/' & Ref);
+         Loaded : constant Market.Collection.Calendars.Snapshot := Market.Collection.Calendars.Decode
+           (Read (Name, Market.Collection.Calendars.Max_Bytes), Session_Limit);
+      begin
+         Result.Calendar := Loaded.Calendar;
+         Require_Config (Result.From_Date >= Planning.First_Date (Result.Calendar) and then
+                         Result.Through_Date <= Planning.Last_Date (Result.Calendar));
+      end;
    end;
    return Result;
 exception
-   when Error | Planning.Invalid_Input | Constraint_Error | IO.Name_Error | IO.Use_Error | IO.Device_Error |
+   when Error | Planning.Invalid_Input | Market.Collection.Calendars.Invalid_Calendar |
+        Constraint_Error | IO.Name_Error | IO.Use_Error | IO.Device_Error |
         IO.End_Error =>
       raise Invalid_Configuration;
 end Load;

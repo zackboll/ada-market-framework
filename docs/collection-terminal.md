@@ -38,6 +38,11 @@ no path enters the browser. `--socket ABSOLUTE_PATH` is a trusted startup
 override for an operator-approved local service (e.g. an isolated fixture). The
 default is `/run/marketdata/request.sock`. Keep both destinations, all path
 components and permissions stable. No browser field can change them.
+An optional `--calendar ABSOLUTE_PRIVATE_PATH` enables the separate
+[historical synchronization panel](synchronization-terminal.md). It shares the
+same operation admission slot and worker; retire its retained plan before
+starting another manual job. Its confirmed batch can collect and import several
+exact reviewed windows; the single-request workflow below is unchanged.
 
 Open `http://127.0.0.1:8080/history`. Use the historical token for charts and
 the distinct collection token for operations. Neither substitutes for the

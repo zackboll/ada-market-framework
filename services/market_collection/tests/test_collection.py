@@ -360,13 +360,17 @@ class CollectionTests(unittest.TestCase):
             with Terminal(self.root, self.term.sock, viewing=name).running() as t:
                 self.assertEqual(t.http(PREFIX + "status")[0], 404)
                 self.assertEqual(t.http(PREFIX + "jobs", SUBMISSION)[0], 413)
+                self.assertEqual(t.http("/api/v1/sync/status")[0], 404)
+                self.assertEqual(t.http("/api/v1/sync/plan", SUBMISSION)[0], 413)
         for name in (EXE.name, "market-history-server", "market-history-terminal", "market-server", "market-terminal"):
             symbols = subprocess.check_output(["nm", str(BIN / name)])
             elf = subprocess.check_output(["readelf", "-d", str(BIN / name)])
             self.assertNotIn(b"libcurl", elf)
-            for forbidden in (b"alpaca__https", b"data_access__worker", b"data_access__service", b"alpaca__collector"):
+            for forbidden in (b"alpaca__https", b"data_access__worker", b"data_access__service", b"alpaca__collector",
+                              b"alpaca__sync", b"alpaca__credentials"):
                 self.assertNotIn(forbidden, symbols)
             self.assertEqual(b"data_access__client__exchange" in symbols, name == EXE.name)
+            self.assertEqual(b"market__collection__build" in symbols, name == EXE.name)
 
     def test_reader_snapshot_during_same_process_writer_open(self):
         events, notify = os.pipe()
