@@ -1,6 +1,6 @@
 --  Inherit the production adapter and C bridge, substituting only the body
 --  of Alpaca.HTTPS_Destination. This project is not in the production graph.
-project HTTPS_Tests extends "../../../../market_alpaca_http.gpr" is
+project HTTPS_Tests extends "../../../../gpr/market_alpaca_http.gpr" is
    for Source_Dirs use (".");
    for Object_Dir use "../../../../build/obj/https_tests";
    for Exec_Dir use "../../../../build/bin";

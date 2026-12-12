@@ -3,8 +3,8 @@ with "market_alpaca_provider.gpr";
 --  Local fixed-purpose binding for Alire's system libcurl (no upstream GPR).
 project Market_Alpaca_HTTP is
    for Languages use ("Ada", "C");
-   for Source_Dirs use ("providers/alpaca/https");
-   for Object_Dir use "build/obj/alpaca_http";
+   for Source_Dirs use ("../providers/alpaca/https");
+   for Object_Dir use "../build/obj/alpaca_http";
    package Linker is
       for Linker_Options use ("-lcurl");
    end Linker;

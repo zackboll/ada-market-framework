@@ -1,5 +1,5 @@
-with "../../market_sync.gpr";
-with "../../market_storage.gpr";
+with "../../gpr/market_sync.gpr";
+with "../../gpr/market_storage.gpr";
 
 project Sync_Tests is
    for Languages use ("Ada");

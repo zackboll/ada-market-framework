@@ -76,7 +76,7 @@ before application dispatch; these aren't covered by the JSON contract.
 
 ## Ada architecture and lifecycle
 
-- `market_server.gpr` builds the CLI. `market_http.gpr` depends only on the
+- `gpr/market_server.gpr` builds the CLI. `gpr/market_http.gpr` depends only on the
   market core and Sparrow HTTP/JSON projects, not provider, storage or sync.
   `MARKET_WEB_PROFILE=terminal` selects an alternate embedded asset body,
   separate web/CLI object directories, and the `market-terminal` executable.

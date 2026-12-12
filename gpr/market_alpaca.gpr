@@ -3,9 +3,9 @@ with "market_alpaca_http.gpr";
 
 project Market_Alpaca is
    for Languages use ("Ada");
-   for Source_Dirs use ("providers/alpaca/app");
-   for Object_Dir use "build/obj/alpaca_cli";
-   for Exec_Dir use "build/bin";
+   for Source_Dirs use ("../providers/alpaca/app");
+   for Object_Dir use "../build/obj/alpaca_cli";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_alpaca.adb");
 
    package Compiler is

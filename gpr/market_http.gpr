@@ -1,0 +1,28 @@
+with "market_framework.gpr";
+with "sparrow_http.gpr";
+with "sparrow_json.gpr";
+
+project Market_HTTP is
+   type Profile_Kind is ("demo", "terminal", "history_terminal", "collection_terminal");
+   Profile : Profile_Kind := external ("MARKET_WEB_PROFILE", "demo");
+   for Languages use ("Ada");
+   case Profile is
+      when "demo" =>
+         for Source_Dirs use ("../services/market_http/src", "../web/demo", "../web/demo/stub");
+         for Object_Dir use "../build/obj/market_http";
+      when "terminal" =>
+         for Source_Dirs use ("../services/market_http/src", "../web/demo", "../build/terminal/generated");
+         for Object_Dir use "../build/obj/terminal_http";
+      when "history_terminal" =>
+         for Source_Dirs use ("../services/market_http/src", "../web/demo", "../build/history-terminal/generated");
+         for Object_Dir use "../build/obj/history_terminal_http";
+      when "collection_terminal" =>
+         for Source_Dirs use ("../services/market_http/src", "../web/demo", "../build/collection-terminal/generated");
+         for Object_Dir use "../build/obj/collection_terminal_http";
+   end case;
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Market_HTTP;

@@ -2,9 +2,9 @@ with "market_framework.gpr";
 
 library project Market_Filesystem is
    for Languages use ("Ada", "C");
-   for Source_Dirs use ("filesystem/src");
-   for Object_Dir use "build/obj/filesystem";
-   for Library_Dir use "build/lib";
+   for Source_Dirs use ("../filesystem/src");
+   for Object_Dir use "../build/obj/filesystem";
+   for Library_Dir use "../build/lib";
    for Library_Name use "market_filesystem";
    for Library_Kind use "static";
 

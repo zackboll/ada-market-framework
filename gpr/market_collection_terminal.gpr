@@ -4,9 +4,9 @@ with "market_session_calendar.gpr";
 
 project Market_Collection_Terminal is
    for Languages use ("Ada");
-   for Source_Dirs use ("services/market_collection/src", "app/collection_terminal");
-   for Object_Dir use "build/obj/market_collection_terminal";
-   for Exec_Dir use "build/bin";
+   for Source_Dirs use ("../services/market_collection/src", "../app/collection_terminal");
+   for Object_Dir use "../build/obj/market_collection_terminal";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_collection_terminal.adb");
 
    package Compiler is

@@ -1,9 +1,9 @@
 with "market_data_access.gpr";
 
 project Market_Data_Request is
-   for Source_Dirs use ("app/market_data_request");
-   for Object_Dir use "build/obj/data_request";
-   for Exec_Dir use "build/bin";
+   for Source_Dirs use ("../app/market_data_request");
+   for Object_Dir use "../build/obj/data_request";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_data_request.adb");
    package Compiler is
       for Default_Switches ("Ada") use

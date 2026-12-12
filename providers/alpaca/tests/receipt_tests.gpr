@@ -1,4 +1,4 @@
-with "../../../market_alpaca_http.gpr";
+with "../../../gpr/market_alpaca_http.gpr";
 
 project Receipt_Tests is
    for Languages use ("C");

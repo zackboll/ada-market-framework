@@ -59,7 +59,7 @@ use a credential-bearing workstation as a public CI runner.
    or its unit drop-in on the workstation.
 
 2. Audit the binaries from the normal trusted build. The DATA-ACCESS-003
-   `market_storage_cli.gpr` suppresses the ambient runtime path with `-R` and
+   `gpr/market_storage_cli.gpr` suppresses the ambient runtime path with `-R` and
    sets `/usr/lib` explicitly, like the service and request CLI projects. This
    supersedes the manual storage-only relink used for the DATA-ACCESS-002
    candidate. Verify the actual ELF search paths even if `ldd` resolves only

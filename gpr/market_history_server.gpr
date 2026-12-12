@@ -3,18 +3,18 @@ with "market_storage.gpr";
 
 project Market_History_Server is
    for Languages use ("Ada");
-   for Source_Dirs use ("services/market_history/src", "app/history_server");
+   for Source_Dirs use ("../services/market_history/src", "../app/history_server");
    case Market_HTTP.Profile is
       when "demo" =>
-         for Object_Dir use "build/obj/market_history_server";
+         for Object_Dir use "../build/obj/market_history_server";
       when "terminal" =>
-         for Object_Dir use "build/obj/market_history_with_synthetic_assets";
+         for Object_Dir use "../build/obj/market_history_with_synthetic_assets";
       when "history_terminal" =>
-         for Object_Dir use "build/obj/market_history_terminal";
+         for Object_Dir use "../build/obj/market_history_terminal";
       when "collection_terminal" =>
-         for Object_Dir use "build/obj/collection_terminal_history";
+         for Object_Dir use "../build/obj/collection_terminal_history";
    end case;
-   for Exec_Dir use "build/bin";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_history_server.adb");
 
    package Compiler is

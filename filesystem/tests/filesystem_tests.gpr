@@ -1,4 +1,4 @@
-with "../../market_filesystem.gpr";
+with "../../gpr/market_filesystem.gpr";
 
 project Filesystem_Tests is
    for Source_Dirs use ("common");

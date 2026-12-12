@@ -2,9 +2,9 @@ with "market_framework.gpr";
 
 project Market_CLI is
    for Languages use ("Ada");
-   for Source_Dirs use ("app");
-   for Object_Dir use "build/obj/cli";
-   for Exec_Dir use "build/bin";
+   for Source_Dirs use ("../app");
+   for Object_Dir use "../build/obj/cli";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_cli.adb");
 
    package Compiler is

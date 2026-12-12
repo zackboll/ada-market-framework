@@ -1,6 +1,6 @@
 # Local filesystem policy
 
-`market_filesystem.gpr` provides `Market.Filesystem.Paths` and
+`gpr/market_filesystem.gpr` provides `Market.Filesystem.Paths` and
 `Market.Filesystem.Privacy`. It uses only the core (for the `Market` parent),
 the Ada/GNAT runtime and Linux/glibc. Neither SQLite nor the collector dictates
 its policy or links into it. There are no new production Alire dependencies.

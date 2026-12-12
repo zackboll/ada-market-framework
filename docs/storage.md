@@ -4,12 +4,12 @@
 
 | Project | Interface and dependencies |
 | --- | --- |
-| `market_framework.gpr`, `market_cli.gpr` | Core bars/fixtures and inspector, independent of SQLite, HTTP and JSON. |
-| `market_storage_interface.gpr` | Backend-independent `Market.Storage` contract; depends only on the core. |
-| `market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core, shared filesystem, and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
-| `market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
-| `market_storage_export.gpr` | `Market.Data_Access.Storage_Import` over a `Database'Class`. Takes the opaque `Market.Data_Access.Exports.Dataset` produced by strict envelope and CSV validation. Does not need SQLite or the provider. |
-| `market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
+| `gpr/market_framework.gpr`, `gpr/market_cli.gpr` | Core bars/fixtures and inspector, independent of SQLite, HTTP and JSON. |
+| `gpr/market_storage_interface.gpr` | Backend-independent `Market.Storage` contract; depends only on the core. |
+| `gpr/market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core, shared filesystem, and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
+| `gpr/market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
+| `gpr/market_storage_export.gpr` | `Market.Data_Access.Storage_Import` over a `Database'Class`. Takes the opaque `Market.Data_Access.Exports.Dataset` produced by strict envelope and CSV validation. Does not need SQLite or the provider. |
+| `gpr/market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
 
 Build with the [README Alire toolchain](../README.md#build-with-alire-recommended)
 and Linux/glibc with `libsqlite3-dev` **3.37+**. SQLite 3.46.1 was tested on Debian

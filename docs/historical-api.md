@@ -12,7 +12,7 @@ and a same-origin `/history` dashboard from one executable.
 Build with the [pinned Alire environment](../README.md#build-with-alire-recommended):
 
 ```sh
-alr exec -- gprbuild -p -P market_history_server.gpr -XMARKET_WEB_PROFILE=demo
+alr exec -- gprbuild -p -P gpr/market_history_server.gpr -XMARKET_WEB_PROFILE=demo
 ```
 
 Select an **existing** database you are authorized to disclose to the intended

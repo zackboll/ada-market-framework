@@ -67,8 +67,8 @@ development server is not part of this workflow or the qualified deployment.
 
 ### Embedded asset profile
 
-The `MARKET_WEB_PROFILE=terminal` scenario in `market_http.gpr` and
-`market_server.gpr` selects the generated `Market.Web.Terminal_Assets` body
+The `MARKET_WEB_PROFILE=terminal` scenario in `gpr/market_http.gpr` and
+`gpr/market_server.gpr` selects the generated `Market.Web.Terminal_Assets` body
 instead of the Ada-only stub. Both use the same `Market.Web.Server.Run`,
 handler and CLI source. Terminal web and CLI object directories are separate
 (`build/obj/terminal_http`, `build/obj/terminal_server`); the core is shared.

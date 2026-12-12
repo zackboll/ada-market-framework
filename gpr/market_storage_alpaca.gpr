@@ -1,12 +1,13 @@
 with "market_storage_interface.gpr";
+with "market_alpaca_provider.gpr";
 
-project Market_Collection is
+project Market_Storage_Alpaca is
    for Languages use ("Ada");
-   for Source_Dirs use ("sync/planner");
-   for Object_Dir use "build/obj/collection";
+   for Source_Dirs use ("../storage/alpaca/src");
+   for Object_Dir use "../build/obj/storage_alpaca";
 
    package Compiler is
       for Default_Switches ("Ada") use
         ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
    end Compiler;
-end Market_Collection;
+end Market_Storage_Alpaca;

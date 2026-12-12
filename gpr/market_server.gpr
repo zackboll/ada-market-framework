@@ -2,16 +2,16 @@ with "market_http.gpr";
 
 project Market_Server is
    for Languages use ("Ada");
-   for Source_Dirs use ("app/server");
+   for Source_Dirs use ("../app/server");
    case Market_HTTP.Profile is
       when "demo" =>
-         for Object_Dir use "build/obj/market_server";
+         for Object_Dir use "../build/obj/market_server";
       when "terminal" =>
-         for Object_Dir use "build/obj/terminal_server";
+         for Object_Dir use "../build/obj/terminal_server";
       when "history_terminal" | "collection_terminal" =>
-         for Object_Dir use "build/obj/history_profile_server";
+         for Object_Dir use "../build/obj/history_profile_server";
    end case;
-   for Exec_Dir use "build/bin";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_server.adb");
 
    package Compiler is

@@ -22,6 +22,10 @@ The private application will consume a pinned framework version. The framework
 must build and run its offline checks independently of private code or services.
 Keep it as a normal Ada project; add process boundaries only for a concrete need.
 
+The framework, library, and executable GPR files named below live in `gpr/`.
+Sibling projects import each other by filename; component test and dependency
+probe projects live alongside their tests.
+
 ## Alpaca data collection
 
 The separate, read-only `market-alpaca` command:

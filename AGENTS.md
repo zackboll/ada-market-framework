@@ -19,6 +19,9 @@
 - Build changed code and run the documented offline checks. Add meaningful
   coverage for changed behavior, especially validation and failure handling;
   avoid tests that merely repeat the implementation.
+- Run Make and Alire from the repository root. Use `gpr/` paths for direct
+  invocations of shared GNAT projects; keep test and dependency-probe GPRs with
+  their components and build output under root `build/`.
 - Keep changes focused. Document observable behavior and any verification that
   could not be completed. Do not claim a collector or broker integration works
   without evidence.
