@@ -29,7 +29,10 @@ package Market.Collection is
    function Timezone (Calendar : Session_Calendar) return String;
    function First_Date (Calendar : Session_Calendar) return Date;
    function Last_Date (Calendar : Session_Calendar) return Date;
+   function Session_Count (Calendar : Session_Calendar) return Natural;
    function Session_At (Calendar : Session_Calendar; Index : Positive) return Session;
+   --  Digest of admitted decoder bytes; empty for a programmatically created calendar.
+   function Exact_Byte_Digest (Calendar : Session_Calendar) return String;
 
    package Series_Lists is new Ada.Containers.Vectors
      (Positive, Storage.Series, Storage."=");
@@ -80,5 +83,6 @@ private
       ID, Zone : Storage.Text;
       First, Last : Date := (others => ' ');
       Sessions : Session_Lists.Vector;
+      Byte_Digest : String (1 .. 64) := (others => ' ');
    end record;
 end Market.Collection;

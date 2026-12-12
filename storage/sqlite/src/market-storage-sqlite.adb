@@ -246,6 +246,19 @@ package body Market.Storage.SQLite is
       Close (DB);
    end Finalize;
 
+   procedure With_Read_Snapshot
+     (Path : String; Work : not null access procedure (Reader : Bounded_Reader'Class))
+   is
+      DB : Connection;
+   begin
+      Open (DB, Path, Read_Only);
+      Execute (DB, "BEGIN DEFERRED");
+      Work (DB);
+      Execute (DB, "COMMIT");
+      --  Finalization closes the handle, implicitly rolling back on failure.
+      --  In particular a raising row visitor unwinds its statement first.
+   end With_Read_Snapshot;
+
    procedure Bind_Key (Stmt : in out Statement; Key : Series) is
    begin
       Bind (Stmt, 1, Bars.Image (Key.Provider));

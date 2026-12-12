@@ -49,6 +49,16 @@ extent and recommendation consistent. A subsequent bar query sees an independent
 snapshot. No new schema, index, cached counters, or writes are needed. See the
 [query plan records](tasks/WEB-005A.md) and [WEB-003](tasks/WEB-003.md).
 
+`Market.Storage.SQLite.With_Read_Snapshot` runs synchronous bounded reads on
+one newly admitted read-only connection in a deferred transaction. The first
+database read inside the transaction establishes the snapshot; the DELETE
+journal's shared read lock prevents a compatible writer from committing until
+it ends. The callback may not retain the reader or reenter SQLite from a row
+visitor. Statements finalize on return or unwinding; the transaction commits
+only on success and closing the connection rolls it back otherwise. Replay
+uses this scope for capture only. Terminal reads still use their existing
+statement boundaries. See [replay](replay.md#sqlite-capture).
+
 ## Schema v1
 
 SQLite identifies the database with `application_id=0x4D4B5453` (`MKTS`) and

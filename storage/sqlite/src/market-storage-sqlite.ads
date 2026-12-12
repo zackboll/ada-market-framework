@@ -11,6 +11,12 @@ package Market.Storage.SQLite is
    --  the filesystem policy and the schema. Finalization also closes DB.
    overriding procedure Open (DB : in out Connection; Path : String; Mode : Open_Mode);
    overriding procedure Close (DB : in out Connection);
+
+   --  Own one admitted read-only connection and one deferred read transaction
+   --  for Work. All statements must finish inside Work. Use only the supplied
+   --  bounded reader; do not retain it. Scope exit closes even on failure.
+   procedure With_Read_Snapshot
+     (Path : String; Work : not null access procedure (Reader : Bounded_Reader'Class));
    overriding function Import_Dataset
      (DB : in out Connection; Metadata : Dataset_Metadata;
       Feed : Bars.Data_Feed; Adjustment : Bars.Price_Adjustment;
