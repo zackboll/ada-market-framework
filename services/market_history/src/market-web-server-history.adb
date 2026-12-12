@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 with Ada.Directories;
+with Ada.Strings;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Task_Identification; use Ada.Task_Identification;
@@ -28,6 +29,7 @@ package body Market.Web.Server.History is
    --  update the startup snapshot until Servers.Run has joined the worker.
    DB : Storage.SQLite.Connection;
    Owner : Task_Id := Null_Task_Id;
+   Max_Observations : constant := 1_000;
 
    function Is_Hex (Ch : Character) return Boolean is (Ch in '0' .. '9' | 'a' .. 'f' | 'A' .. 'F');
 
@@ -167,20 +169,23 @@ package body Market.Web.Server.History is
    end record;
 
    function Parse (Route : History_Route; Query : String; Has_Query : Boolean) return Filter is
-      Maximum : constant Positive := (case Route is when Symbols => 256, when Series => 128,
-                                     when Observations => 1_000);
+      Maximum : constant Positive :=
+        (case Route is when Symbols => 256, when Series => 128, when Observations | Availability => Max_Observations);
       Values : Fields;
       Result : Filter :=
-        (Limit => (case Route is when Symbols | Series => 100, when Observations => 252), others => <>);
+        (Limit => (case Route is when Symbols | Series => 100, when Observations => 252,
+                                when Availability => Max_Observations), others => <>);
 
       procedure Read_Field (Key, Value : String) is
       begin
          for F in Field loop
             if Key = Name (F) then
                if Length (Values (F)) /= 0 or else Value'Length > Max_Length (F) or else
-                 not (case Route is when Symbols => F in Limit_F | After_F,
-                       when Series => F in Symbol_F | Limit_F | After_F,
-                       when Observations => F /= After_F)
+                 not (case Route is
+                         when Symbols => F in Limit_F | After_F,
+                         when Series => F in Symbol_F | Limit_F | After_F,
+                         when Observations => F /= After_F,
+                         when Availability => F in Key_Field)
                then
                   raise Invalid_Query;
                end if;
@@ -209,19 +214,59 @@ package body Market.Web.Server.History is
             if Length (Result.After) /= 0 then
                Result.After_Key := Parse_Cursor (To_String (Result.After), To_String (Result.Symbol));
             end if;
-         when Observations =>
+         when Observations | Availability =>
             Result.Key := Parse_Key (Values);
-            Result.Start_At := Values (Start_F);
-            Result.End_At := Values (End_F);
-            Validate_Range (To_String (Result.Start_At), To_String (Result.End_At));
+            if Route = Observations then
+               Result.Start_At := Values (Start_F);
+               Result.End_At := Values (End_F);
+               Validate_Range (To_String (Result.Start_At), To_String (Result.End_At));
+            end if;
       end case;
       return Result;
    exception
       when Market.Bars.Invalid_Bar | Invalid_Input => raise Invalid_Query;
    end Parse;
 
+   procedure Serve_Availability
+     (Reader : Bounded_Reader'Class; Selection : Filter; Response : in out Responses.Response)
+   is
+      Info : constant Series_Availability := Reader.Availability (Selection.Key, Selection.Limit);
+      Json : Builder (Response.Content'Access);
+      procedure Timestamp_Member (Name : Sparrow.UTF8_String; Label : Unbounded_String) is
+      begin
+         if Length (Label) = 0 then
+            Json.Null_Member (Name);
+         else
+            Json.Member (Name, Sparrow.UTF8_String (To_String (Label)));
+         end if;
+      end Timestamp_Member;
+   begin
+      Begin_Content (Response, OK, Application_Json);
+      Json.Begin_Object;
+      Json.Member ("schema_version", Long_Long_Integer'(1));
+      Json.Key ("series");
+      Write_Key (Json, Selection.Key);
+      Json.Member ("observation_count", Sparrow.UTF8_String
+        (Ada.Strings.Fixed.Trim (Storage.Count'Image (Info.Stored.Rows), Ada.Strings.Left)));
+      Timestamp_Member ("first_timestamp", Info.Stored.First_Timestamp);
+      Timestamp_Member ("last_timestamp", Info.Stored.Last_Timestamp);
+      if Length (Info.Suggested_Start) = 0 then
+         Json.Null_Member ("suggested_range");
+      else
+         Json.Key ("suggested_range");
+         Json.Begin_Object;
+         Timestamp_Member ("start", Info.Suggested_Start);
+         Timestamp_Member ("end", Info.Suggested_End);
+         Json.End_Object;
+      end if;
+      Json.End_Object;
+      Finish (Json);
+   end Serve_Availability;
+
+   subtype Page_Route is History_Route range Symbols .. Observations;
+
    procedure Serve
-     (Reader : Bounded_Reader'Class; Route : History_Route; Selection : Filter; Response : in out Responses.Response)
+     (Reader : Bounded_Reader'Class; Route : Page_Route; Selection : Filter; Response : in out Responses.Response)
    is
       Json : Builder (Response.Content'Access);
       Seen : Natural := 0;
@@ -300,8 +345,10 @@ package body Market.Web.Server.History is
          declare
             Selection : constant Filter := Parse (Route, Query (Req), Requests.Market_Local.Has_Query_Delimiter (Req));
          begin
-            if Route = Observations and then To_String (Selection.Key.Timeframe) /= "1Day" then
+            if Route in Observations | Availability and then To_String (Selection.Key.Timeframe) /= "1Day" then
                Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Day bars are supported.");
+            elsif Route = Availability then
+               Serve_Availability (DB, Selection, Response);
             else
                Serve (DB, Route, Selection, Response);
             end if;

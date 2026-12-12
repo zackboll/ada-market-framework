@@ -2,9 +2,10 @@
 import { createHistoricalClient, validToken } from './api/history-client.ts';
 import type { HistoricalFailure, HistoricalResult } from './api/history-client.ts';
 import { supportsChart, utcRange } from './api/history-contracts.ts';
-import type { SeriesIdentity, SeriesPage, SymbolPage } from './api/history-contracts.ts';
+import type { HistoricalAvailability, SeriesIdentity, SeriesPage, SymbolPage } from './api/history-contracts.ts';
 import { bindChartPanel, element } from './components/chart-panel.ts';
-import { subtractMonths } from './components/range.ts';
+import { queryDates } from './components/query-range.ts';
+import type { QueryPreset } from './components/query-range.ts';
 import './styles.css';
 
 const lifetime = new AbortController();
@@ -24,10 +25,15 @@ const seriesFirst = element('series-first', 'button');
 const seriesNext = element('series-next', 'button');
 const startDate = element('start', 'input');
 const endDate = element('end', 'input');
+const load = element('load', 'button');
+const retryAvailability = element('retry-availability', 'button');
+const presets = (['month', 'year', 'bounded', 'all'] as const).map(preset =>
+  [preset, element(`preset-${preset}`, 'button')] as const);
 const status = element('status', 'p');
 const connection = element('connection', 'p');
 const title = element('symbol', 'h2');
 const metadata = element('metadata', 'p');
+const stored = element('availability', 'p');
 const extent = element('extent', 'p');
 
 const lockedMessage = 'Locked. Enter the local history token to continue.';
@@ -51,6 +57,8 @@ let seriesPage: SeriesPage | undefined;
 let symbolPageNumber = 0;
 let seriesPageNumber = 0;
 let selected: SeriesIdentity | undefined;
+let availability: HistoricalAvailability | undefined;
+let manualRange = false;
 
 function announce(text: string, kind: 'loading' | 'error' | 'success' | 'idle' = 'idle') {
   status.dataset.state = kind;
@@ -77,6 +85,12 @@ function clearObservations() {
 
 function selectSeries(item?: SeriesIdentity) {
   selected = item;
+  availability = undefined;
+  manualRange = false;
+  startDate.value = endDate.value = '';
+  stored.textContent = '';
+  retryAvailability.hidden = true;
+  updateQueryControls();
   clearObservations();
   query.disabled = !item || !supportsChart(item);
   title.textContent = item?.symbol ?? 'No series selected';
@@ -97,8 +111,6 @@ function locked(failure?: HistoricalFailure) {
   client.lock();
   authorized = admitting = false;
   tokenInput.value = '';
-  endDate.value = new Date().toISOString().slice(0, 10);
-  startDate.value = subtractMonths(endDate.value, 12);
   symbolPage = undefined;
   symbolPageNumber = 0;
   resetOptions(symbols, 'Select a symbol');
@@ -187,8 +199,49 @@ async function loadSeries(next: boolean) {
   seriesButtons(false);
 }
 
-async function loadBars() {
+function updateQueryControls() {
+  load.disabled = !startDate.value || !endDate.value || availability?.observation_count === '0';
+  for (const [preset, control] of presets) control.disabled = !availability || !queryDates(availability, preset);
+}
+
+function populateDates(preset: QueryPreset) {
+  const dates = availability && queryDates(availability, preset);
+  if (!dates) return false;
+  startDate.value = dates.start;
+  endDate.value = dates.end;
+  updateQueryControls();
+  return true;
+}
+
+async function loadAvailability() {
   if (!authorized || !selected || !supportsChart(selected)) return;
+  const id = ++generation;
+  clearObservations();
+  retryAvailability.hidden = true;
+  announce('Checking stored availability…', 'loading');
+  const info = complete(id, await client.availability(selected));
+  if (generation !== id) return;
+  if (!info) { retryAvailability.hidden = false; return; }
+  authorization();
+  availability = info;
+  updateQueryControls();
+  if (info.observation_count === '0') {
+    stored.textContent = 'Stored availability: 0 observations.';
+    announce('This series contains no stored observations.');
+    return;
+  }
+  stored.textContent = `Stored availability: ${info.observation_count} observations · ${info.first_timestamp} — ${info.last_timestamp}`;
+  if (!info.suggested_range) {
+    announce('No bounded range of whole UTC dates ending on the latest stored day fits the limit. Choose dates manually.');
+  } else if (!manualRange && populateDates('bounded')) {
+    await loadBars();
+  } else {
+    announce('Stored availability loaded. Load historical data to apply your query dates.');
+  }
+}
+
+async function loadBars() {
+  if (!authorized || !selected || !supportsChart(selected) || load.disabled) return;
   const id = ++generation;
   client.cancel();
   clearObservations();
@@ -254,16 +307,24 @@ series.addEventListener('change', () => {
   selectSeries(series.value === '' ? undefined : seriesPage?.series[Number(series.value)]);
   if (!selected) announce('Select a complete stored series.');
   else if (!supportsChart(selected)) announce(diagnostics.unsupported_series, 'error');
-  else announce('Choose a database query range and load historical data.');
+  else void loadAvailability();
 }, { signal });
-for (const date of [startDate, endDate]) date.addEventListener('input', () => {
+function rangeEdited() {
   if (query.disabled) return;
   ++generation;
   client.cancel();
+  manualRange = true;
+  if (!availability) retryAvailability.hidden = false;
+  updateQueryControls();
   clearObservations();
   announce('Query range changed. Load historical data to apply it.');
+}
+for (const date of [startDate, endDate]) date.addEventListener('input', rangeEdited, { signal });
+for (const [preset, control] of presets) control.addEventListener('click', () => {
+  if (populateDates(preset)) rangeEdited();
 }, { signal });
-element('load', 'button').addEventListener('click', () => void loadBars(), { signal });
+retryAvailability.addEventListener('click', () => void loadAvailability(), { signal });
+load.addEventListener('click', () => void loadBars(), { signal });
 window.addEventListener('pagehide', event => {
   locked();
   if (!event.persisted) { lifetime.abort(); chart.dispose(); }

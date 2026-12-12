@@ -291,7 +291,7 @@ class WebTests(unittest.TestCase):
                 self.assertIn(marker, body)
                 self.assertNotIn(SECRET.encode(), body)
                 self.assertNotRegex(body, rb"https?://|\bsrc=['\"]//|\bhref=['\"]//")
-            for path in ("/missing", "/api/v2/health", "/api/v1/bars", "/assets", "/assets/",
+            for path in ("/missing", "/api/v2/health", "/api/v1/bars", "/api/v1/history/availability", "/assets", "/assets/",
                          "/README.md", "/.env", "/alire.toml", "/settings.json", "/.git/config",
                          "/example.sqlite3", "/runs/raw/page-000001.json", "/assets/../.env",
                          "/assets/%2e%2e/.env", "/assets/%252e%252e/.env", "/assets/%2e%2e%2f.env",

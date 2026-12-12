@@ -35,6 +35,9 @@ def populate(db):
             add(conn, WIDE_KEY, stamp, MAX, MAX, MAX, MAX, MAX)
         for stamp in ("2024-01-01T00:00:00Z", "2024-01-01T23:59:59Z"):
             add(conn, BASE | {"symbol": "DAYCLASH"}, stamp, 2, 4, 1, 3, 0)
+        for i in range(1001):
+            add(conn, BASE | {"symbol": "DAYCLASH", "adjustment": "split"},
+                f"2024-01-01T00:{i // 60:02d}:{i % 60:02d}Z", 2, 4, 1, 3, 0)
         for stamp in ("0001-01-01T00:00:00Z", "1901-01-01T00:00:00Z"):
             add(conn, BASE | {"symbol": "DATEEDGE"}, stamp, 2, 4, 1, 3, 0)
         conn.execute("COMMIT")

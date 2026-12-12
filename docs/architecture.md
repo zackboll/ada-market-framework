@@ -102,9 +102,14 @@ backend; the synthetic demo and terminal still have no storage dependency. The h
 consumes `Market.Storage.Bounded_Reader` and selects SQLite at composition time.
 Its one persistent connection belongs to a Sparrow worker from validated startup
 through shutdown. This process does not depend on provider HTTPS, credentials,
-the installed data service. The default headless build has no frontend build
+or the installed data service. The default headless build has no frontend build
 dependency. Its optional `history_terminal` profile adds only embedded UI assets
 and the same-origin `/history` shell; the REST and storage paths are unchanged.
+
+Availability for a complete series uses one indexed statement on the same worker
+as discovery and bars. The browser requests it only on explicit series selection
+or retry, and uses its whole-day recommendation to load the chart from a separate
+read snapshot. Database query presets do not replace client-only viewport controls.
 See [historical API](historical-api.md) and [historical terminal](historical-terminal.md).
 
 ## Deferred capabilities
