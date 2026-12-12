@@ -5,6 +5,11 @@ database. Coverage is relative to a local operator-supplied calendar and an
 exact series key. It does not establish complete exchange data, final bars, or
 point-in-time backtest correctness. Eligibility is only a scheduling gate.
 
+The [synchronization terminal](synchronization-terminal.md) uses the same v1
+calendar decoder and planner but confirms immutable, service-compatible batches.
+Unlike the direct CLI documented below, it uses typed local IPC and does not
+load provider credentials or replan its confirmed scope.
+
 ## Offline plan, then local synchronization
 
 Build with Alire as in the [README](../README.md#build-with-alire-recommended).
@@ -106,6 +111,9 @@ The planner queries actual timestamps, ignores off-calendar rows for coverage,
 and groups adjacent missing entries in the expected-session sequence. A
 holiday between two missing trading sessions does not split their window.
 Covered sessions and the configured max sessions per window split windows.
+The terminal additionally splits before a window exceeds 366 inclusive
+Gregorian days, regardless of session density. This does not change the
+offline CLI's configured session-based partitioning.
 Series sort by symbol and remaining key fields; windows within a series sort
 chronologically. Each request has one symbol and inclusive first/last labels.
 

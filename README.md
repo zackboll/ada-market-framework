@@ -291,6 +291,10 @@ For the optional operator-only workflow, see the [collection terminal guide](doc
 `alr exec -- make build-collection-terminal` enables that composition only;
 the historical terminal remains read-only. A separate collection token and
 administrator export policy are required for their respective operations.
+With a private v1 session calendar supplied via `--calendar`, the same terminal
+also offers [multi-year synchronization](docs/synchronization-terminal.md): an
+offline coverage plan, exact batch review, and explicitly authorized local IPC
+collection and normalized import. No calendar is required for manual collection.
 
 ## Dataset contract and current limits
 

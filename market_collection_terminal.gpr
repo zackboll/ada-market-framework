@@ -1,5 +1,6 @@
 with "market_history_server.gpr";
 with "market_storage_export.gpr";
+with "market_session_calendar.gpr";
 
 project Market_Collection_Terminal is
    for Languages use ("Ada");

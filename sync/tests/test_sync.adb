@@ -359,6 +359,39 @@ procedure Test_Sync is
       end;
       Cases := Cases + 1;
    end Series_Separation;
+
+   procedure Calendar_Day_Partition is
+      DB : SQLite.Connection;
+      Config : constant Settings := Config_For ("calendar-days");
+      Sessions : Session_Lists.Vector;
+      function Session_On (Day : Planning.Date) return Session is
+        (Day, Day & "T05:00:00Z", Day & "T22:00:00Z");
+   begin
+      DB.Open (Root & "/calendar-days.db", Initialize);
+      Sessions.Append (Session_On ("2016-02-29"));
+      Sessions.Append (Session_On ("2017-02-28")); -- 366 inclusive days from start
+      Sessions.Append (Session_On ("2017-03-01")); -- 367 inclusive days
+      Sessions.Append (Session_On ("2024-07-05")); -- a long exchange-calendar gap
+      declare
+         Calendar : constant Session_Calendar :=
+           Create_Calendar ("invented-ten-years/v1", "UTC", "2015-01-01", "2024-12-31", Sessions, Max_Sessions);
+         P : constant Planning.Plan := Build (DB, Calendar, Config.Targets, "2015-01-01", "2024-12-31",
+                                              Now_UTC, (10, 10, 3_000), Days_Per_Window => 366);
+      begin
+         Check (P.Totals = (3, 0, 3, 1) and then Natural (P.Windows.Length) = 2 and then
+                P.Windows (1) = (Key, 1, 2) and then P.Windows (2) = (Key, 3, 3), "inclusive leap-day partition");
+         Check (P.By_Series.First_Element.Counts = P.Totals and then P.By_Series.First_Element.Windows = 2,
+                "per-series partition coverage");
+         Check (Includes (Calendar, P.Windows (1), "2017-02-28T05:00:00Z", Now_UTC) and then
+                not Includes (Calendar, P.Windows (1), "2017-02-28T06:00:00Z", Now_UTC) and then
+                not Includes (Calendar, (Key, 4, 4), "2024-07-05T05:00:00Z", Now_UTC),
+                "exact eligible label matching");
+         Check (Count_Missing (DB, Calendar, P.Windows (1)) = 2, "empty-window recheck");
+         Seed (DB, Key, "2017-02-28T05:00:00Z");
+         Check (Count_Missing (DB, Calendar, P.Windows (1)) = 1, "partially covered recheck");
+      end;
+      Cases := Cases + 1;
+   end Calendar_Day_Partition;
 begin
    Backfill_And_Extend;
    Gaps_And_Recovery;
@@ -367,5 +400,6 @@ begin
    Partial_Response;
    Limits_And_Eligibility;
    Series_Separation;
+   Calendar_Day_Partition;
    Put_Line ("PASS: " & Alpaca.Image (Checks) & " Ada sync checks across " & Alpaca.Image (Cases) & " scenarios");
 end Test_Sync;

@@ -27,6 +27,8 @@ package Market.Collection is
       Sessions : Session_Lists.Vector; Session_Limit : Positive) return Session_Calendar;
    function Identity (Calendar : Session_Calendar) return String;
    function Timezone (Calendar : Session_Calendar) return String;
+   function First_Date (Calendar : Session_Calendar) return Date;
+   function Last_Date (Calendar : Session_Calendar) return Date;
    function Session_At (Calendar : Session_Calendar; Index : Positive) return Session;
 
    package Series_Lists is new Ada.Containers.Vectors
@@ -43,8 +45,15 @@ package Market.Collection is
    type Coverage is record
       Expected, Existing, Missing, Deferred : Natural := 0;
    end record;
+   type Series_Coverage is record
+      Key : Storage.Series;
+      Counts : Coverage;
+      Windows : Natural := 0;
+   end record;
+   package Coverage_Lists is new Ada.Containers.Vectors (Positive, Series_Coverage);
    type Plan is record
       Totals : Coverage;
+      By_Series : Coverage_Lists.Vector;
       Windows : Window_Lists.Vector;
    end record;
 
@@ -56,10 +65,12 @@ package Market.Collection is
    function Build
      (DB : Storage.Database'Class; Calendar : Session_Calendar; Targets : Series_Lists.Vector;
       From_Date, Through_Date : Date; Now_UTC : Timestamp; Limits : Bounds;
-      Checkpoint : access procedure := null) return Plan;
+      Checkpoint : access procedure := null; Days_Per_Window : Positive := Positive'Last) return Plan;
 
    function Includes
      (Calendar : Session_Calendar; Item : Window; Label_UTC : Timestamp) return Boolean;
+   function Includes
+     (Calendar : Session_Calendar; Item : Window; Label_UTC, Now_UTC : Timestamp) return Boolean;
    function Count_Missing
      (DB : Storage.Database'Class; Calendar : Session_Calendar; Item : Window;
       Checkpoint : access procedure := null) return Natural;

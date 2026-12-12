@@ -73,6 +73,8 @@ to existing Alpaca requests, shared collector work limits, and validated offline
 import. It needs neither the SQLite backend nor HTTPS. `market_sync_cli.gpr`
 composes it with SQLite and the production HTTPS transport. The plan command
 never invokes the transport. See [incremental collection](incremental-collection.md).
+`market_session_calendar.gpr` shares the v1 calendar decoder between the CLI and
+collection terminal, without linking the direct Alpaca synchronization adapter.
 
 ## Credential-isolated data access
 
@@ -118,8 +120,11 @@ adapter and `Market.Data_Access.Coordinator` to the historical reader and shared
 HTTP infrastructure. Only that composition registers operation routes and
 selects buffered JSON POST support. One protected job slot and a dedicated
 worker separate service IPC and the short-lived import writer from the reactor
-and the historical SQLite reader. Neither the service nor the protocol changes.
-See the [collection terminal guide](collection-terminal.md).
+and the historical SQLite reader. With a trusted calendar, the same operation
+slot and worker own offline planning, bounded reviewed batches and import-only
+recovery. Planning reads use a separate read-only connection. Neither the
+service nor the protocol changes. See the [collection terminal](collection-terminal.md)
+and [synchronization terminal](synchronization-terminal.md) guides.
 
 ## Deferred capabilities
 

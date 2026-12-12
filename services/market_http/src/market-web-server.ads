@@ -19,7 +19,8 @@ private
    type History_Handler is access procedure
      (Route : History_Route; Request : Sparrow.Http.Requests.Request;
       Response : in out Sparrow.Http.Responses.Response);
-   type Operation_Route is (Status, Job, Submit, Import_Data, Acknowledge, Check_Service);
+   type Operation_Route is (Status, Job, Submit, Import_Data, Acknowledge, Check_Service,
+                            Sync_Status, Sync_Windows, Sync_Plan, Sync_Execute, Sync_Stop, Sync_Retry, Sync_Ack);
    type Operation_Handler is access procedure
      (Route : Operation_Route; Request : Sparrow.Http.Requests.Request;
       Response : in out Sparrow.Http.Responses.Response);

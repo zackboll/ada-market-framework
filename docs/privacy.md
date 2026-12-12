@@ -69,6 +69,11 @@ but do not cancel accepted work. An authorized import discloses normalized data
 to the configured development database, not to a browser export route. Actual
 deployment, authenticated collection, disclosure and remote access are separate
 operator decisions; the shared-UID engineering exception does not grant them.
+Synchronization adds a private startup calendar and process-local coverage
+plans. The collection bearer exposes bounded calendar metadata and plan details,
+not paths or raw archives. Lock does not cancel a confirmed synchronization
+batch. Keep real plan details, usage counts and screenshots private; publish
+only invented calendar and coverage examples.
 
 ## Publication and CI
 

@@ -57,6 +57,8 @@ package body Market.Collection is
 
    function Identity (Calendar : Session_Calendar) return String is (To_String (Calendar.ID));
    function Timezone (Calendar : Session_Calendar) return String is (To_String (Calendar.Zone));
+   function First_Date (Calendar : Session_Calendar) return Date is (Calendar.First);
+   function Last_Date (Calendar : Session_Calendar) return Date is (Calendar.Last);
    function Session_At (Calendar : Session_Calendar; Index : Positive) return Session is
      (Calendar.Sessions (Index));
 
@@ -95,12 +97,35 @@ package body Market.Collection is
       return Locate (Calendar, Item.First, Item.Last, Label_UTC) /= 0;
    end Includes;
 
+   function Includes
+     (Calendar : Session_Calendar; Item : Window; Label_UTC, Now_UTC : Timestamp) return Boolean
+   is
+      Index : Natural;
+   begin
+      Check_Window (Calendar, Item);
+      Index := Locate (Calendar, Item.First, Item.Last, Label_UTC);
+      return Index /= 0 and then Calendar.Sessions (Index).Eligible_UTC <= Now_UTC;
+   end Includes;
+
+   --  Ordinal in the proleptic Gregorian calendar (valid Day required).
+   function Ordinal (Day : Date) return Natural is
+      Y : constant Natural := Natural'Value (Day (1 .. 4)) - 1;
+      M : constant Positive := Positive'Value (Day (6 .. 7));
+      Prior : constant array (1 .. 12) of Natural := (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334);
+      Leap : constant Boolean := (Y + 1) mod 4 = 0 and then ((Y + 1) mod 100 /= 0 or else (Y + 1) mod 400 = 0);
+   begin
+      return 365 * Y + Y / 4 - Y / 100 + Y / 400 + Prior (M) + Natural'Value (Day (9 .. 10)) +
+        (if M > 2 and then Leap then 1 else 0);
+   end Ordinal;
+
    type Presence is array (Positive range <>) of Boolean;
 
    function Observed
      (DB : Storage.Database'Class; Calendar : Session_Calendar; Item : Window;
       Checkpoint : access procedure) return Presence
    is
+      First : constant Timestamp := Calendar.Sessions (Item.First).Label_UTC;
+      Last : constant Timestamp := Calendar.Sessions (Item.Last).Label_UTC;
       Seen : Presence (Item.First .. Item.Last) := (others => False);
       Rows : Natural := 0;
       procedure Mark (Bar : Bars.Bar) is
@@ -121,8 +146,11 @@ package body Market.Collection is
       if Checkpoint /= null then
          Checkpoint.all;
       end if;
-      DB.Query (Item.Key, Calendar.Sessions (Item.First).Label_UTC, Calendar.Sessions (Item.Last).Label_UTC,
-                Mark'Access);
+      if DB in Storage.Bounded_Reader'Class then
+         Storage.Bounded_Reader'Class (DB).Query (Item.Key, First, Last, Max_Query_Rows + 1, Mark'Access);
+      else
+         DB.Query (Item.Key, First, Last, Mark'Access);
+      end if;
       return Seen;
    end Observed;
 
@@ -154,7 +182,7 @@ package body Market.Collection is
    function Build
      (DB : Storage.Database'Class; Calendar : Session_Calendar; Targets : Series_Lists.Vector;
       From_Date, Through_Date : Date; Now_UTC : Timestamp; Limits : Bounds;
-      Checkpoint : access procedure := null) return Plan
+      Checkpoint : access procedure := null; Days_Per_Window : Positive := Positive'Last) return Plan
    is
       First, Last : Natural := 0;
       Deferred : Natural := 0;
@@ -195,35 +223,43 @@ package body Market.Collection is
             Check (I = Ordered.First_Index or else Ordered (I - 1) /= Ordered (I));
             Bars.Validate_Symbol (To_String (Ordered (I).Symbol));
          end loop;
-         if First = 0 then
-            return Result;
-         end if;
-
          for Key of Ordered loop
             declare
-               Have : constant Presence := Observed (DB, Calendar, (Key, First, Last), Checkpoint);
+               Have : constant Presence := (if First = 0 then (1 .. 0 => False)
+                                            else Observed (DB, Calendar, (Key, First, Last), Checkpoint));
+               Detail : Series_Coverage := (Key, (Deferred => Deferred, others => 0), 0);
                Start : Natural := 0;
+               Start_Day : Natural := 0;
                procedure Close_Window (Stop : Positive) is
                begin
                   if Natural (Result.Windows.Length) >= Limits.Window_Limit then
                      raise Limit_Exceeded;
                   end if;
                   Result.Windows.Append (Window'(Key, Start, Stop));
+                  Detail.Windows := Detail.Windows + 1;
                   Start := 0;
                end Close_Window;
             begin
                for I in Have'Range loop
-                  Result.Totals.Expected := Result.Totals.Expected + 1;
+                  Detail.Counts.Expected := Detail.Counts.Expected + 1;
                   if Have (I) then
-                     Result.Totals.Existing := Result.Totals.Existing + 1;
+                     Detail.Counts.Existing := Detail.Counts.Existing + 1;
                      if Start /= 0 then
                         Close_Window (I - 1);
                      end if;
                   else
-                     Result.Totals.Missing := Result.Totals.Missing + 1;
-                     if Start = 0 then
-                        Start := I;
-                     end if;
+                     Detail.Counts.Missing := Detail.Counts.Missing + 1;
+                     declare
+                        Day : constant Natural := Ordinal (Calendar.Sessions (I).Day);
+                     begin
+                        if Start /= 0 and then Day - Start_Day >= Days_Per_Window then
+                           Close_Window (I - 1);
+                        end if;
+                        if Start = 0 then
+                           Start := I;
+                           Start_Day := Day;
+                        end if;
+                     end;
                      if I - Start + 1 = Limits.Sessions_Per_Window then
                         Close_Window (I);
                      end if;
@@ -232,6 +268,10 @@ package body Market.Collection is
                if Start /= 0 then
                   Close_Window (Last);
                end if;
+               Result.By_Series.Append (Detail);
+               Result.Totals.Expected := Result.Totals.Expected + Detail.Counts.Expected;
+               Result.Totals.Existing := Result.Totals.Existing + Detail.Counts.Existing;
+               Result.Totals.Missing := Result.Totals.Missing + Detail.Counts.Missing;
             end;
          end loop;
       end;

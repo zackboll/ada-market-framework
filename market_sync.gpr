@@ -1,4 +1,4 @@
-with "market_collection.gpr";
+with "market_session_calendar.gpr";
 with "market_storage_alpaca.gpr";
 
 project Market_Sync is

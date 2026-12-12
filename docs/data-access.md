@@ -24,9 +24,11 @@ symbols or all exchange sessions. A completely empty result is a failure.
 
 The optional [collection terminal](collection-terminal.md) uses this same
 protocol and requires separate browser operation authorization. It retains one
-job and submits `export_dataset` only on explicit import. The terminal cannot
-enable export or inspect original archives. Ordinary browser polls do not call
-the service.
+job and submits `export_dataset` only on explicit import authorization, which
+may be included in an exact [synchronization batch](synchronization-terminal.md).
+Offline planning and ordinary browser polls do not call the service. The
+terminal cannot enable export or inspect original archives, and the service's
+persistent rate limits and other administrator policies apply to every window.
 
 ## Trust and authority
 

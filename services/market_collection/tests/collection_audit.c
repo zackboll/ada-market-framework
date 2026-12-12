@@ -10,7 +10,7 @@
 
 static sqlite3 *reader, *writer;
 static long reader_thread, writer_thread;
-static int held;
+static int held, plan_held, commit_held;
 
 static void check(int condition)
 {
@@ -20,6 +20,12 @@ static void check(int condition)
 static void notify(char code)
 {
     check(write(atoi(getenv("COLLECTION_AUDIT_EVENTS")), &code, 1) == 1);
+}
+
+static void hold(const char *name)
+{
+    char go;
+    check(read(atoi(getenv(name)), &go, 1) == 1 && go == 'G');
 }
 
 int sqlite3_open_v2(const char *path, sqlite3 **db, int flags, const char *vfs)
@@ -50,14 +56,26 @@ int sqlite3_step(sqlite3_stmt *statement)
     if (self == reader_thread) check(db == reader);
     else check(self == writer_thread && db == writer);
     const char *sql = sqlite3_sql(statement);
-    if (db != reader && sql && !strcmp(sql, "COMMIT")) notify('M');
+    if (db != reader && sql && !strcmp(sql, "COMMIT")) {
+        notify('M');
+        if (!commit_held && getenv("SYNC_AUDIT_COMMIT")) {
+            commit_held = 1;
+            hold("SYNC_AUDIT_COMMIT");
+        }
+    }
     int rc = original(statement);
-    if (db == reader && rc == SQLITE_ROW && !held && sql && !strncmp(sql, prefix, sizeof prefix - 1)) {
+    if (db != reader && !plan_held && getenv("SYNC_AUDIT_PLAN") && sql && strstr(sql, "FROM bars WHERE provider=")) {
         check(sqlite3_stmt_readonly(statement));
-        char go;
+        plan_held = 1;
+        notify('P');
+        hold("SYNC_AUDIT_PLAN");
+    }
+    if (db == reader && rc == SQLITE_ROW && !held && !getenv("SYNC_AUDIT_NO_READER_HOLD") &&
+        sql && !strncmp(sql, prefix, sizeof prefix - 1)) {
+        check(sqlite3_stmt_readonly(statement));
         held = 1;
         notify('H');
-        check(read(atoi(getenv("COLLECTION_AUDIT_RELEASE")), &go, 1) == 1 && go == 'G');
+        hold("COLLECTION_AUDIT_RELEASE");
     }
     return rc;
 }
