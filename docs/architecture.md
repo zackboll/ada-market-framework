@@ -37,6 +37,16 @@ use the same updates; there is no look-ahead, gap filling, or trading logic.
 Exact bar representation and serialization remain in the core.
 See [indicator conventions and qualification](indicators.md).
 
+`market_analysis.gpr` composes that library with `market_storage_interface.gpr`.
+`Market.Analysis.Evaluate` takes a `Bounded_Reader`, full daily key, display
+interval, ordered typed settings and optional lower bound. It collects one
+bounded statement snapshot, releases the read lock, then feeds the selected
+states chronologically. Only display rows and their aligned samples leave the
+component. It has no HTTP or SQLite dependency. The history composition owns
+the wire grammar, derived-number formatting and JSON; the collection terminal
+inherits this route without a second reader. The synthetic executable does
+not link analysis. See [terminal semantics](indicator-terminal.md).
+
 ## Alpaca data collection
 
 The separate, read-only `market-alpaca` command:

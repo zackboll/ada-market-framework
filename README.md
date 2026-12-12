@@ -115,6 +115,7 @@ alr exec -- make test-storage
 alr exec -- make test-sync
 alr exec -- make test-web
 alr exec -- make test-history-web
+alr exec -- make test-indicator-web
 alr exec -- make test-https
 alr exec -- make test-filesystem
 alr exec -- make test-data-access
@@ -322,6 +323,12 @@ count and timestamp extent and automatically loads the recommended bounded UTC
 date range. Edit the dates or use a query preset to request a different range. See the
 [historical terminal guide](docs/historical-terminal.md) for operator workflow,
 limits, and `make test-history-terminal`. The headless build still needs no Node.js.
+
+Both database terminals support [historical indicators](docs/indicator-terminal.md).
+Choose **Technical indicators**, add price overlays or separate RSI, MACD and
+ATR panes, then **Apply indicators**. Ada computes a single bars-and-samples
+snapshot, normally initialized from the first stored observation. These are
+visualization settings, not trading recommendations.
 
 For the optional operator-only workflow, see the [collection terminal guide](docs/collection-terminal.md).
 `alr exec -- make build-collection-terminal` enables that composition only;

@@ -191,6 +191,7 @@ class CollectionTests(unittest.TestCase):
                 t.op("jobs", SUBMISSION, status=401, token=key)
                 t.op("import", {"schema_version": 1, "submission_id": "invented-1"}, status=401, token=key)
             self.assertEqual(t.http("/api/v1/history/symbols")[0], 401)
+            self.assertEqual(t.http("/api/v1/history/analysis", token=TOKEN)[0], 401)
             for headers in ({"Origin": ""}, {"Origin": "http://localhost"}, {"Host": "localhost"}):
                 t.op("jobs", SUBMISSION, status=400, headers=headers)
             t.op(headers={"Origin": "http://localhost"}, status=400)

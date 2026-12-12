@@ -41,6 +41,13 @@ h3 { font-size: 1rem; }
 .control-note, .page-controls span { font-size: .83rem; color: var(--muted); }
 .control-note, .page-controls { margin-top: 4px; }
 .history-series { overflow-wrap: anywhere; }
+#studies { margin-top: 8px; }
+#studies summary { cursor: pointer; color: #87ddda; }
+#parameters input { width: 6em; }
+#study-list > div { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 6px; padding-left: 6px; }
+#derived { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr)); gap: 5px; font-size: .84rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#derived span { display: block; color: var(--muted); }
+#legend { font-size: .85rem; gap: 12px; }
 .collection-panel { margin-top: 12px; }
 #collection-confirmation { margin-top: 8px; padding: 9px; border: 1px solid #61cfc4; border-radius: 6px; }
 #collection-summary { overflow-wrap: anywhere; margin-bottom: 6px; }

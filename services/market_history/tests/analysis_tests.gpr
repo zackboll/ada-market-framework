@@ -1,0 +1,11 @@
+with "../../../gpr/market_analysis.gpr";
+
+project Analysis_Tests is
+   for Source_Dirs use (".", "../../../indicators/tests");
+   for Object_Dir use "../../../build/obj/analysis_tests";
+   for Exec_Dir use "../../../build/bin";
+   for Main use ("test_analysis.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Analysis_Tests;

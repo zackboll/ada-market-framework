@@ -25,7 +25,7 @@ package body Market.Web.Server is
 
    type Endpoint is (Health, Demo_Bars, Chart_Bars, Home, CSS, JavaScript,
                      Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices,
-                     History_Symbols, History_Series, History_Bars, History_Availability,
+                     History_Symbols, History_Series, History_Bars, History_Analysis, History_Availability,
                      Collection_Status, Collection_Job, Collection_Submit, Collection_Import,
                      Collection_Acknowledge, Collection_Check, Synchronization_Status, Synchronization_Windows,
                      Synchronization_Plan, Synchronization_Execute, Synchronization_Stop,
@@ -52,6 +52,7 @@ package body Market.Web.Server is
          when History_Symbols => "/api/v1/history/symbols",
          when History_Series  => "/api/v1/history/series",
          when History_Bars    => "/api/v1/history/bars",
+         when History_Analysis => "/api/v1/history/analysis",
          when History_Availability => "/api/v1/history/availability",
          when Collection_Status => "/api/v1/collection/status",
          when Collection_Job => "/api/v1/collection/job",
@@ -193,10 +194,12 @@ package body Market.Web.Server is
                Limit := Terminal_Assets.Max_Asset;
                Send_Terminal (This.Destination, Response);
             when History_Endpoint =>
-               Limit := (if This.Destination = History_Availability then Max_Content else 256 * 1_024);
+               Limit := (if This.Destination = History_Availability then Max_Content
+                         elsif This.Destination = History_Analysis then 1_024 * 1_024 else 256 * 1_024);
                This.Historical
                   ((case History_Endpoint (This.Destination) is
                        when History_Symbols => Symbols, when History_Series => Series,
+                       when History_Analysis => Analyze,
                        when History_Bars => Observations, when History_Availability => Availability), Request, Response);
             when Operation_Endpoint =>
                This.Operations

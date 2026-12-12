@@ -5,9 +5,11 @@ import { availabilityBytes, decodeAvailability, decodeHistoricalBars, decodeSeri
   DuplicateChartDay, historicalBytes, historicalRows, seriesAfter, seriesPageSize,
   supportsChart, symbol, symbolPageSize } from './history-contracts.ts';
 import type { HistoricalQuery, SeriesIdentity } from './history-contracts.ts';
+import { analysisBytes, decodeAnalysis, validateAnalysis } from './analysis.ts';
+import type { AnalysisQuery } from './analysis.ts';
 
 export type HistoricalFailure = 'unauthorized' | 'unavailable' | 'timeout' | 'malformed' | 'duplicate_day'
-  | 'result_limit' | 'unsupported_series' | 'database_busy' | 'overload';
+  | 'result_limit' | 'history_limit' | 'numerical_error' | 'unsupported_series' | 'database_busy' | 'overload';
 export type HistoricalResult<T> = { kind: 'success'; data: T }
   | { kind: 'error'; failure: HistoricalFailure } | { kind: 'obsolete' };
 
@@ -40,6 +42,8 @@ async function checkStatus(response: Response) {
   if (Object.keys(data).length !== 1 || Object.keys(error).length !== 2
       || typeof error.code !== 'string' || typeof error.message !== 'string') throw new Failure('malformed');
   if (response.status === 400 && error.code === 'result_limit') throw new Failure('result_limit');
+  if (response.status === 400 && error.code === 'history_limit') throw new Failure('history_limit');
+  if (response.status === 500 && error.code === 'numerical_error') throw new Failure('numerical_error');
   if (response.status === 422 && error.code === 'unsupported_series') throw new Failure('unsupported_series');
   if (response.status === 503 && error.code === 'database_busy') throw new Failure('database_busy');
   throw new Failure(response.status >= 500 ? 'unavailable' : 'malformed');
@@ -58,7 +62,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
 
   function lock() { token = undefined; cancel(); }
 
-  async function request<T>(endpoint: 'symbols' | 'series' | 'bars' | 'availability', params: URLSearchParams,
+  async function request<T>(endpoint: 'symbols' | 'series' | 'bars' | 'availability' | 'analysis', params: URLSearchParams,
     decode: (value: unknown) => T, candidate?: string): Promise<HistoricalResult<T>> {
     cancel();
     const bearer = candidate ?? token;
@@ -74,7 +78,8 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       });
       if (active !== controller || signal.aborted) { discard(response); signal.throwIfAborted(); return { kind: 'obsolete' }; }
       await checkStatus(response);
-      const data = decode(await readJson(response, endpoint === 'availability' ? availabilityBytes : historicalBytes));
+      const limit = endpoint === 'availability' ? availabilityBytes : endpoint === 'analysis' ? analysisBytes : historicalBytes;
+      const data = decode(await readJson(response, limit));
       if (active !== controller) return { kind: 'obsolete' };
       signal.throwIfAborted();
       if (candidate !== undefined) token = candidate;
@@ -115,6 +120,15 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       const series = decodeSeriesIdentity(identity);
       if (!supportsChart(series)) return Promise.resolve({ kind: 'error', failure: 'unsupported_series' } as const);
       return request('availability', new URLSearchParams({ ...series }), value => decodeAvailability(value, series));
+    },
+    analysis({ series: identity, start, end, configs, from }: AnalysisQuery) {
+      const series = decodeSeriesIdentity(identity);
+      if (!supportsChart(series)) return Promise.resolve({ kind: 'error', failure: 'unsupported_series' } as const);
+      const query = { series, start, end, configs: [...configs], from };
+      validateAnalysis(query);
+      const params = new URLSearchParams({ ...series, start, end, indicators: configs.join('-') });
+      if (from) params.set('from', from);
+      return request('analysis', params, value => decodeAnalysis(value, query));
     },
     bars({ series: identity, start, end }: HistoricalQuery) {
       const series = decodeSeriesIdentity(identity);

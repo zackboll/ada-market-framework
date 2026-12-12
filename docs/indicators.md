@@ -8,6 +8,11 @@ linked. The existing full Alire crate still resolves the dependencies of its
 other projects; use the standalone GPR or `make build-indicators` when only
 the Ada toolchain and core are wanted.
 
+For historical visualization, [Market.Analysis and the terminals](indicator-terminal.md)
+consume these same updates. The optional HTTP adapter restricts multiplier
+syntax and work, not the library. It serializes approximate samples separately
+from exact quotes; the browser does not implement indicator algorithms.
+
 ## Interface and stream contract
 
 `Market.Indicators` defines the distinct floating-point `Value`, `Sample`,

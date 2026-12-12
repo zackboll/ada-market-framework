@@ -1,5 +1,6 @@
 with "market_http.gpr";
 with "market_storage.gpr";
+with "market_analysis.gpr";
 
 project Market_History_Server is
    for Languages use ("Ada");

@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, createChart } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, createChart } from 'lightweight-charts';
 import type { HistogramData, ISeriesApi, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts';
 import { chartDate, compareDecimal } from '../api/contracts.ts';
 import type { Bar } from '../api/contracts.ts';
+import type { Indicator } from '../api/analysis.ts';
 import { chartNumber } from './chart-values.ts';
 
 const rising = '#36c8a3';
 const falling = '#f47b84';
 const panel = '#101a2c';
+const averages = ['#ffd166', '#6ad5ff', '#ff8cca', '#bcf077'];
+
+export function studyColors(study: Indicator, all: readonly Indicator[]) {
+  switch (study.kind) {
+    case 'b': return ['#bf9aff', '#b399ff', '#988ae8'];
+    case 'r': return ['#d2a1ff'];
+    case 'a': return ['#65dec7'];
+    case 'm': return ['#6ad5ff', '#ffba65', '#718aaf'];
+    default: return [averages[all.filter(s => s.kind === 's' || s.kind === 'e').indexOf(study)]!];
+  }
+}
 
 function dateKey(time: Time): string {
   return typeof time === 'number' ? new Date(time * 1000).toISOString().slice(0, 10) : '';
@@ -44,20 +56,70 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
   let volume: ISeriesApi<'Histogram'> | undefined;
   let volumes: HistogramData[] = [];
   let volumeHeight: number | undefined;
+  let studies: readonly Indicator[] = [];
+  const plotted = new Map<string, (ISeriesApi<'Line'> | ISeriesApi<'Histogram'>)[]>();
+
+  function sizePanes() {
+    const count = chart.panes().length;
+    host.style.minHeight = count > 2 ? `${300 + (count - 1) * 140}px` : '';
+  }
 
   function setVolume(visible: boolean) {
     if (visible && !volume) {
       volume = chart.addSeries(HistogramSeries, {
         priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false,
-      }, 1);
+      }, chart.panes().length);
+      const pane = volume.getPane();
+      const afterPrice = price.getPane().paneIndex() + 1;
+      if (pane.paneIndex() !== afterPrice) pane.moveTo(afterPrice);
       volume.setData(volumes);
       volume.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: 0.04 } });
-      chart.panes()[1]?.setHeight(volumeHeight ?? Math.round(host.clientHeight * 0.27));
+      pane.setHeight(volumeHeight ?? Math.round(host.clientHeight * 0.27));
     } else if (!visible && volume) {
-      volumeHeight = chart.panes()[1]?.getHeight();
+      volumeHeight = volume.getPane().getHeight();
       chart.removeSeries(volume); // Removes the now-empty pane; the price series survives.
       volume = undefined;
     }
+    sizePanes();
+  }
+
+  function showStudy(code: string, visible: boolean) {
+    const active = plotted.get(code);
+    const study = studies.find(s => s.code === code);
+    if (active && !visible) {
+      for (const series of active) chart.removeSeries(series);
+      plotted.delete(code);
+    } else if (visible && !active && study) {
+      const { kind, outputs } = study;
+      const separate = kind === 'm' || kind === 'r' || kind === 'a';
+      const index = separate ? chart.panes().length : price.getPane().paneIndex();
+      const colors = studyColors(study, studies);
+      const group: (ISeriesApi<'Line'> | ISeriesApi<'Histogram'>)[] = [];
+      for (const [i, output] of outputs.entries()) {
+        if (output.name === 'standard_deviation') continue; // Inspector only, not a price.
+        const options = { color: colors[i]!, lastValueVisible: false, priceLineVisible: false, priceScaleId: 'right' };
+        const series = output.name === 'histogram' ? chart.addSeries(HistogramSeries, options, index)
+          : chart.addSeries(LineSeries, { ...options, lineWidth: kind === 'b' ? 1 : 2,
+            lineStyle: output.name === 'middle' ? 2 : 0,
+            ...(kind === 'r' ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}),
+          }, index);
+        group.push(series);
+        series.setData(rows.map((bar, j) => {
+          const time = dayCoordinate(bar);
+          const sample = output.values[j];
+          return sample == null ? { time } : { time, value: Number(sample) };
+        }));
+        if (i === 0 && separate) {
+          series.getPane().setStretchFactor(price.getPane().getStretchFactor() * 0.42);
+          series.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
+          for (const level of kind === 'r' ? [30, 70] : kind === 'm' ? [0] : []) {
+            series.createPriceLine({ price: level, color: '#8999ae', lineWidth: 1, lineStyle: 2, axisLabelVisible: true });
+          }
+        }
+      }
+      plotted.set(code, group);
+    }
+    sizePanes();
   }
 
   function inspect(event: MouseEventParams) {
@@ -73,7 +135,9 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
     else onRange('', '');
   }
 
-  function setBars(bars: readonly Bar[]) {
+  function setBars(bars: readonly Bar[], indicators: readonly Indicator[], hidden: ReadonlySet<string>) {
+    for (const code of plotted.keys()) showStudy(code, false);
+    studies = indicators;
     rows = bars;
     byDate = new Map(bars.map(bar => [chartDate(bar.timestamp), bar]));
     volumes = bars.map(bar => ({
@@ -85,6 +149,7 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
       low: chartNumber(bar.low, true), close: chartNumber(bar.close, true),
     })));
     volume?.setData(volumes);
+    for (const study of studies) if (!hidden.has(study.code)) showStudy(study.code, true);
     if (bars.length) time.fitContent();
     reportRange();
   }
@@ -101,7 +166,7 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
   time.subscribeVisibleLogicalRangeChange(reportRange);
   setVolume(true);
   return {
-    setBars, showRange, setVolume,
+    setBars, showRange, setVolume, showStudy,
     dispose() {
       time.unsubscribeVisibleLogicalRangeChange(reportRange);
       chart.unsubscribeCrosshairMove(inspect);

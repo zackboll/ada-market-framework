@@ -584,7 +584,8 @@ class HistoricalTests(unittest.TestCase):
                     queued.append(client)
                     client.sendall(wire)
                 self.app(self.get(port, HEALTH, {}), 200)
-                rep = self.get(port, target, AUTH | {"Connection": "close"})
+                analysis = bars().replace(BARS, "/api/v1/history/analysis") + "&indicators=s2"
+                rep = self.get(port, analysis, AUTH | {"Connection": "close"})
                 self.assertEqual(rep[0], 503)
                 self.assertEqual(rep[2], b"Service Unavailable\n")
                 self.assertIsNone(rep[1].get("Access-Control-Allow-Origin"))

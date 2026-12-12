@@ -9,6 +9,7 @@ tags = ["finance", "market-data"]
 project-files = [
     "gpr/market_framework.gpr",
     "gpr/market_indicators.gpr",
+    "gpr/market_analysis.gpr",
     "gpr/market_cli.gpr",
     "gpr/market_filesystem.gpr",
     "gpr/market_alpaca.gpr",

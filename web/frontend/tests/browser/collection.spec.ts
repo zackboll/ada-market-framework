@@ -125,9 +125,16 @@ test('actual collection terminal: explicit admission, lock, denied export, atomi
     await page.locator('#collection-import').click();
     await expect(job).toContainText('database_busy');
     await command('release-db');
+    await page.locator('#studies summary').click();
+    await page.getByLabel('Period', { exact: true }).fill('3');
+    await page.locator('#add-study').click();
+    await page.locator('#apply-studies').click();
+    await expect(page.locator('#derived')).toContainText('Not ready');
     await page.locator('#collection-import').click();
     await expect(job).toHaveText('Import completed');
     await expect(page.locator('#status')).toHaveText('3 historical observations loaded');
+    await expect(page.locator('#derived')).toContainText('≈');
+    await expect(page.locator('#calculation')).toContainText('3 processed');
     await expect(page.locator('#symbols option[value="SYNTHB"]')).toHaveCount(1);
     await expect(page.locator('#metadata')).toContainText('Asof 2024-12-31');
     await expect(page.locator('#availability')).toContainText('3 observations');
