@@ -191,8 +191,12 @@ def run_gnatdoc(gnatdoc: str, project: str, api: Path, log: Path) -> str:
                             stderr=subprocess.STDOUT, text=True, timeout=900)
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(result.stdout, encoding="utf-8")
-    if result.returncode != 0 or FATAL.search(result.stdout) or not (api / "index.html").is_file():
-        raise DocsError(f"GNATdoc failed with status {result.returncode}; see {log}")
+    fatal = [line for line in result.stdout.splitlines() if FATAL.search(line)]
+    if result.returncode != 0 or fatal or not (api / "index.html").is_file():
+        shown = fatal or result.stdout.splitlines()[-10:]
+        raise DocsError(f"GNATdoc failed with status {result.returncode}"
+                        f"{'' if (api / 'index.html').is_file() else ' and no index.html'}; "
+                        f"see {log.relative_to(ROOT)}:\n    " + "\n    ".join(shown[:20]))
     return result.stdout
 
 
