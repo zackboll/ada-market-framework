@@ -8,6 +8,7 @@ tags = ["finance", "market-data"]
 # Expose reusable libraries and all CLIs without replacing their GPRs.
 project-files = [
     "gpr/market_framework.gpr",
+    "gpr/market_indicators.gpr",
     "gpr/market_cli.gpr",
     "gpr/market_filesystem.gpr",
     "gpr/market_alpaca.gpr",
