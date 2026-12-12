@@ -38,6 +38,8 @@ This repository currently provides:
   discovery and exact daily bars from an explicitly selected read-only SQLite DB.
 - An optional `market-history-terminal` for same-origin browsing of that API,
   with an in-memory unlock, paginated discovery, and exact OHLCV inspection.
+- A separately built `market-collection-terminal` for explicitly authorized
+  local collection and normalized import into an existing development database.
 - Direct Debian and Alire builds that require no provider credentials.
 
 No command accesses an account endpoint, places orders, or runs a strategy.
@@ -284,6 +286,11 @@ count and timestamp extent and automatically loads the recommended bounded UTC
 date range. Edit the dates or use a query preset to request a different range. See the
 [historical terminal guide](docs/historical-terminal.md) for operator workflow,
 limits, and `make test-history-terminal`. The headless build still needs no Node.js.
+
+For the optional operator-only workflow, see the [collection terminal guide](docs/collection-terminal.md).
+`alr exec -- make build-collection-terminal` enables that composition only;
+the historical terminal remains read-only. A separate collection token and
+administrator export policy are required for their respective operations.
 
 ## Dataset contract and current limits
 

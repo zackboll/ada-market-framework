@@ -1,0 +1,76 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+with Ada.Command_Line; use Ada.Command_Line;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Text_IO; use Ada.Text_IO;
+with Market.Data_Access;
+with Market.Web.Server.History.Collection; use Market.Web.Server;
+
+procedure Market_Collection_Terminal is
+   Name : constant String := "market-collection-terminal";
+   type Option is (Database, History_Token, Collection_Token, Socket, HTTP_Port);
+   Paths : array (Option) of Unbounded_String;
+   Seen : array (Option) of Boolean := (others => False);
+   Port : Listening_Port := Default_Port;
+   Invalid_Arguments : exception;
+
+   function Key (Flag : String) return Option is
+   begin
+      if Flag = "--db" then return Database;
+      elsif Flag = "--token-file" then return History_Token;
+      elsif Flag = "--collection-token-file" then return Collection_Token;
+      elsif Flag = "--socket" then return Socket;
+      elsif Flag = "--port" then return HTTP_Port;
+      else raise Invalid_Arguments;
+      end if;
+   end Key;
+begin
+   if Argument_Count = 1 and then Argument (1) = "--help" then
+      Put_Line ("Usage: " & Name & " --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH " &
+                "--collection-token-file ABSOLUTE_PATH [--socket ABSOLUTE_PATH] [--port PORT]");
+      return;
+   elsif Argument_Count not in 6 | 8 | 10 then
+      raise Invalid_Arguments;
+   end if;
+   Paths (Socket) := To_Unbounded_String (Market.Data_Access.Default_Socket);
+   for Pair in 1 .. Argument_Count / 2 loop
+      declare
+         Item : constant Option := Key (Argument (2 * Pair - 1));
+         Value : constant String := Argument (2 * Pair);
+      begin
+         if Seen (Item) then
+            raise Invalid_Arguments;
+         end if;
+         Seen (Item) := True;
+         if Item = HTTP_Port then
+            if Value'Length not in 1 .. 5 or else (for some C of Value => C not in '0' .. '9') then
+               raise Invalid_Arguments;
+            end if;
+            Port := Listening_Port'Value (Value);
+         else
+            if Value = "" or else Value (Value'First) /= '/' then
+               raise Invalid_Arguments;
+            end if;
+            Paths (Item) := To_Unbounded_String (Value);
+         end if;
+      exception
+         when Constraint_Error => raise Invalid_Arguments;
+      end;
+   end loop;
+   if not (Seen (Database) and Seen (History_Token) and Seen (Collection_Token)) then
+      raise Invalid_Arguments;
+   end if;
+   History.Collection.Run (To_String (Paths (Database)), To_String (Paths (History_Token)),
+                           To_String (Paths (Collection_Token)), To_String (Paths (Socket)), Port);
+   Put_Line (Name & ": stopped");
+exception
+   when Invalid_Arguments =>
+      Put_Line (Standard_Error, Name & ": invalid arguments (see --help)");
+      Set_Exit_Status (2);
+   when Startup_Failure =>
+      Put_Line (Standard_Error, Name & ": startup failed (configuration, database, or listener)");
+      Set_Exit_Status (Failure);
+   when others =>
+      Put_Line (Standard_Error, Name & ": unexpected service failure");
+      Set_Exit_Status (Failure);
+end Market_Collection_Terminal;

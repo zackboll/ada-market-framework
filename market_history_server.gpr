@@ -11,6 +11,8 @@ project Market_History_Server is
          for Object_Dir use "build/obj/market_history_with_synthetic_assets";
       when "history_terminal" =>
          for Object_Dir use "build/obj/market_history_terminal";
+      when "collection_terminal" =>
+         for Object_Dir use "build/obj/collection_terminal_history";
    end case;
    for Exec_Dir use "build/bin";
    for Main use ("market_history_server.adb");
@@ -25,6 +27,8 @@ project Market_History_Server is
             for Executable ("market_history_server.adb") use "market-history-server";
          when "history_terminal" =>
             for Executable ("market_history_server.adb") use "market-history-terminal";
+         when "collection_terminal" =>
+            for Executable ("market_history_server.adb") use "market-history-collection-assets";
       end case;
    end Builder;
 end Market_History_Server;

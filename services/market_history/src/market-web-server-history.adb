@@ -20,7 +20,6 @@ with Sparrow.Http.Responses; use Sparrow.Http.Responses;
 with Sparrow.Json.Builders; use Sparrow.Json.Builders;
 
 package body Market.Web.Server.History is
-   subtype Token_Text is String (1 .. 64);
    Token : Token_Text := (others => ASCII.NUL);
    DB_Path : Unbounded_String;
 
@@ -34,28 +33,33 @@ package body Market.Web.Server.History is
    function Is_Hex (Ch : Character) return Boolean is (Ch in '0' .. '9' | 'a' .. 'f' | 'A' .. 'F');
 
    function Read_Token (Path : String) return Token_Text is
-      Resolved : constant String := Filesystem.Paths.Outside_Git_File (Path);
-      Buffer : String (1 .. 65);
-      Last : Natural;
    begin
-      Filesystem.Privacy.Require_Private_Directory (Ada.Directories.Containing_Directory (Resolved));
-      Filesystem.Privacy.Read_Private_File (Resolved, Buffer, Last);
-      if (Last /= 64 and then (Last /= 65 or else Buffer (65) /= ASCII.LF))
-        or else (for some Ch of Buffer (1 .. 64) => not Is_Hex (Ch))
-      then
-         raise Startup_Failure;
-      end if;
-      return Buffer (1 .. 64);
+      declare
+         Resolved : constant String := Filesystem.Paths.Outside_Git_File (Path);
+         Buffer : String (1 .. 65);
+         Last : Natural;
+      begin
+         Filesystem.Privacy.Require_Private_Directory (Ada.Directories.Containing_Directory (Resolved));
+         Filesystem.Privacy.Read_Private_File (Resolved, Buffer, Last);
+         if (Last /= 64 and then (Last /= 65 or else Buffer (65) /= ASCII.LF))
+           or else (for some Ch of Buffer (1 .. 64) => not Is_Hex (Ch))
+         then
+            raise Startup_Failure;
+         end if;
+         return Buffer (1 .. 64);
+      end;
+   exception
+      when Filesystem.Unsafe_Path | Filesystem.Unavailable => raise Startup_Failure;
    end Read_Token;
 
-   function Authorized (Req : Request) return Boolean is
+   function Authorized (Req : Request; Key : Token_Text) return Boolean is
       use Requests.Market_Local;
       Scheme : constant String := "Bearer ";
       Value : constant String := Header (Req, "Authorization");
       First : constant Positive := Value'First + Scheme'Length;
       Difference : Interfaces.Unsigned_8 := 0 with Volatile;
    begin
-      if Header_Count (Req, "Authorization") /= 1 or else Value'Length /= Scheme'Length + Token'Length
+      if Header_Count (Req, "Authorization") /= 1 or else Value'Length /= Scheme'Length + Key'Length
         or else Value (Value'First .. First - 1) /= Scheme
         or else (for some Ch of Value (First .. Value'Last) => not Is_Hex (Ch))
       then
@@ -63,9 +67,9 @@ package body Market.Web.Server.History is
       end if;
       --  Always compare all 64 bytes of well-formed credentials. This is
       --  not a claim about end-to-end timing of the HTTP stack or machine.
-      for I in Token'Range loop
+      for I in Key'Range loop
          Difference := Difference or
-           (Character'Pos (Value (First + I - 1)) xor Character'Pos (Token (I)));
+           (Character'Pos (Value (First + I - 1)) xor Character'Pos (Key (I)));
       end loop;
       return Difference = 0;
    end Authorized;
@@ -336,7 +340,7 @@ package body Market.Web.Server.History is
 
    procedure Handle (Route : History_Route; Req : Request; Response : in out Responses.Response) is
    begin
-      if not Authorized (Req) then
+      if not Authorized (Req, Token) then
          Error_Response (Response, Unauthorized, "unauthorized", "A valid bearer token is required.");
          Set_Header (Response, "WWW-Authenticate", "Bearer");
       elsif Worker (Req) /= 1 or else Current_Task /= Owner then
@@ -372,10 +376,17 @@ package body Market.Web.Server.History is
       then
          raise Startup_Failure;
       end if;
-      Token := Read_Token (Token_Path);
-      DB_Path := To_Unbounded_String (Database_Path);
-      Run_Server (Port, Handle'Access, (Open_Worker'Access, Close_Worker'Access));
-   exception
-      when Filesystem.Unsafe_Path | Filesystem.Unavailable => raise Startup_Failure;
+      Run_With_Operations (Database_Path, Read_Token (Token_Path), Port, null);
    end Run;
+
+   procedure Run_With_Operations
+     (Database_Path : String; Key : Token_Text; Port : Listening_Port; Operations : Operation_Handler) is
+   begin
+      if Database_Path = "" or else Database_Path (Database_Path'First) /= '/' then
+         raise Startup_Failure;
+      end if;
+      Token := Key;
+      DB_Path := To_Unbounded_String (Database_Path);
+      Run_Server (Port, Handle'Access, (Open_Worker'Access, Close_Worker'Access), Operations);
+   end Run_With_Operations;
 end Market.Web.Server.History;

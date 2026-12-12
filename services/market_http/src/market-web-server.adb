@@ -25,10 +25,14 @@ package body Market.Web.Server is
 
    type Endpoint is (Health, Demo_Bars, Chart_Bars, Home, CSS, JavaScript,
                      Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices,
-                     History_Symbols, History_Series, History_Bars, History_Availability, Unknown);
-   subtype Known_Endpoint is Endpoint range Health .. History_Availability;
+                     History_Symbols, History_Series, History_Bars, History_Availability,
+                     Collection_Status, Collection_Job, Collection_Submit, Collection_Import,
+                     Collection_Acknowledge, Collection_Check, Unknown);
+   subtype Known_Endpoint is Endpoint range Health .. Collection_Check;
    subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
    subtype History_Endpoint is Endpoint range History_Symbols .. History_Availability;
+   subtype Operation_Endpoint is Endpoint range Collection_Status .. Collection_Check;
+   subtype Mutation_Endpoint is Endpoint range Collection_Submit .. Collection_Check;
    function Route_Path (Destination : Known_Endpoint) return String is
      (case Destination is
          when Health     => "/api/v1/health",
@@ -37,7 +41,7 @@ package body Market.Web.Server is
          when Home       => "/",
          when CSS        => "/assets/demo.css",
          when JavaScript => "/assets/demo.js",
-         when Terminal   => (if Terminal_Assets.Embedded_Profile = Terminal_Assets.Historical
+         when Terminal   => (if Terminal_Assets.Embedded_Profile in Terminal_Assets.Historical | Terminal_Assets.Collection
                              then "/history" else "/charts"),
          when Terminal_CSS => "/charts-assets/terminal.css",
          when Terminal_JS => "/charts-assets/terminal.js",
@@ -45,7 +49,13 @@ package body Market.Web.Server is
          when History_Symbols => "/api/v1/history/symbols",
          when History_Series  => "/api/v1/history/series",
          when History_Bars    => "/api/v1/history/bars",
-         when History_Availability => "/api/v1/history/availability");
+         when History_Availability => "/api/v1/history/availability",
+         when Collection_Status => "/api/v1/collection/status",
+         when Collection_Job => "/api/v1/collection/job",
+         when Collection_Submit => "/api/v1/collection/jobs",
+         when Collection_Import => "/api/v1/collection/import",
+         when Collection_Acknowledge => "/api/v1/collection/acknowledge",
+         when Collection_Check => "/api/v1/collection/check-service");
 
    procedure Send_Terminal (Destination : Terminal_Endpoint; Response : in out Responses.Response) is
       use Terminal_Assets;
@@ -73,6 +83,7 @@ package body Market.Web.Server is
       Port : Listening_Port;
       Destination : Endpoint;
       Historical : History_Handler;
+      Operations : Operation_Handler;
    end record;
 
    overriding procedure Handle
@@ -91,7 +102,8 @@ package body Market.Web.Server is
       Set_Header (Response, "Cache-Control", "no-store");
    end Secure;
 
-   function Valid_Authority (Request : Requests.Request; Port : Listening_Port) return Boolean is
+   function Valid_Authority (Request : Requests.Request; Port : Listening_Port;
+                             Require_Origin : Boolean) return Boolean is
       use Requests;
       use Requests.Market_Local;
       Explicit : constant String := Address & ":" & Ada.Strings.Fixed.Trim (Port'Image, Ada.Strings.Both);
@@ -101,11 +113,28 @@ package body Market.Web.Server is
       return Header_Count (Request, "Host") = 1
         and then (Host = Explicit or else (Port = 80 and then Host = Address))
         and then (case Header_Count (Request, "Origin") is
-                    when 0 => True,
-                    when 1 => Origin = "http://" & Explicit
-                      or else (Port = 80 and then Origin = "http://" & Address),
+                    when 0 => not Require_Origin,
+                    when 1 => (if Require_Origin then Origin = "http://" & Host
+                               else Origin = "http://" & Explicit
+                                 or else (Port = 80 and then Origin = "http://" & Address)),
                     when others => False);
    end Valid_Authority;
+
+   function Valid_Body (Request : Requests.Request; Mutation : Boolean) return Boolean is
+      use Requests, Requests.Market_Local;
+      Content : constant String := Requests.Content (Request);
+      Length : constant String := Header (Request, "Content-Length");
+      Image : constant String := Content'Length'Image;
+   begin
+      return not Has_Header (Request, "Transfer-Encoding") and then not Has_Header (Request, "Expect")
+        and then not Body_Streamed (Request)
+        and then (if Mutation then
+                     Content'Length in 1 .. Max_Operation_Body
+                       and then Header_Count (Request, "Content-Length") = 1
+                       and then Length = Image (Image'First + 1 .. Image'Last)
+                  else Content = "" and then Header_Count (Request, "Content-Length") <= 1
+                    and then (not Has_Header (Request, "Content-Length") or else Length = "0"));
+   end Valid_Body;
 
    overriding procedure Handle
      (This : Local_Route; Request : Requests.Request; Response : in out Responses.Response)
@@ -117,26 +146,28 @@ package body Market.Web.Server is
       Path : constant String := Requests.Path (Request);
       Query : constant String := Requests.Query (Request);
       Has_Query : constant Boolean := Has_Query_Delimiter (Request);
+      Mutation : constant Boolean := This.Destination in Mutation_Endpoint;
       Limit : Natural := Max_Content;
    begin
-      if not Valid_Authority (Request, This.Port) then
+      if not Valid_Authority (Request, This.Port, Mutation) then
          Error_Response (Response, Bad_Request, "invalid_authority", "Unexpected Host or Origin.");
       elsif Path'Length + Query'Length + Boolean'Pos (Has_Query) > Max_Target then
          Error_Response (Response, 414, "target_too_long", "Request target exceeds 512 bytes.");
-      elsif Has_Header (Request, "Transfer-Encoding") or else Has_Header (Request, "Expect")
-        or else Header_Count (Request, "Content-Length") > 1
-        or else (Has_Header (Request, "Content-Length") and then Header (Request, "Content-Length") /= "0")
-        or else Requests.Content (Request) /= ""
-      then
-         Error_Response (Response, Bad_Request, "unexpected_body", "Request bodies are not supported.");
-      elsif Verb (Request) /= Get then
+      elsif not Valid_Body (Request, Mutation) then
+         Error_Response (Response, Bad_Request, "unexpected_body", "Unexpected request body or framing.");
+      elsif Verb (Request) /= (if Mutation then Post else Get) then
          Error_Response (Response, Method_Not_Allowed, "method_not_allowed", "Only GET is supported.");
          Set_Header (Response, "Allow", "GET");
       elsif This.Destination = Unknown or else Path /= Route_Path (This.Destination) then
          --  Exact raw paths only, even if upstream matches another spelling.
          Error_Response (Response, Not_Found, "not_found", "No such route.");
-       elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars | History_Endpoint then
+      elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars | History_Endpoint then
          Error_Response (Response, Bad_Request, "invalid_query", "This route does not accept query parameters.");
+      elsif Mutation and then (Header_Count (Request, "Content-Type") /= 1
+        or else Header (Request, "Content-Type") /= "application/json"
+        or else Has_Header (Request, "Content-Encoding"))
+      then
+         Error_Response (Response, Unsupported_Media_Type, "invalid_content_type", "Expected application/json.");
       else
          case This.Destination is
             when Health     => Health (Response);
@@ -156,6 +187,13 @@ package body Market.Web.Server is
                   ((case History_Endpoint (This.Destination) is
                        when History_Symbols => Symbols, when History_Series => Series,
                        when History_Bars => Observations, when History_Availability => Availability), Request, Response);
+            when Operation_Endpoint =>
+               This.Operations
+                 ((case Operation_Endpoint (This.Destination) is
+                    when Collection_Status => Status, when Collection_Job => Job,
+                    when Collection_Submit => Submit, when Collection_Import => Import_Data,
+                    when Collection_Acknowledge => Acknowledge, when Collection_Check => Check_Service),
+                  Request, Response);
             when Unknown    => raise Program_Error;
          end case;
       end if;
@@ -195,27 +233,41 @@ package body Market.Web.Server is
       Log_Readiness (Line, History_Program_Name);
    end Log_History;
 
+   procedure Log_Collection (Line : String) is
+   begin
+      Log_Readiness (Line, "market-collection-terminal");
+   end Log_Collection;
+
    procedure Run_Server
-     (Port : Listening_Port; History : History_Handler; Hooks : Servers.Worker_Hooks)
+     (Port : Listening_Port; History : History_Handler; Hooks : Servers.Worker_Hooks;
+      Operations : Operation_Handler := null)
    is
       Routes : Routers.Router (Known_Endpoint'Pos (Known_Endpoint'Last) + 1);
    begin
+      if Operations /= null and then
+        (History = null or else Terminal_Assets.Embedded_Profile /= Terminal_Assets.Collection)
+      then
+         raise Startup_Failure;
+      end if;
       for Destination in Known_Endpoint loop
          if Destination = Health or else
            (if Destination in Terminal_Endpoint then
               Terminal_Assets.Embedded_Profile =
-                (if History = null then Terminal_Assets.Synthetic else Terminal_Assets.Historical)
+                (if Operations /= null then Terminal_Assets.Collection
+                 elsif History = null then Terminal_Assets.Synthetic else Terminal_Assets.Historical)
             elsif Destination in History_Endpoint then History /= null
+            elsif Destination in Operation_Endpoint then Operations /= null
             else History = null)
          then
-            Routers.Add (Routes, Get, Route_Path (Destination),
-                         Local_Route'(Port, Destination, History),
+            Routers.Add (Routes, (if Destination in Mutation_Endpoint then Post else Get), Route_Path (Destination),
+                         Local_Route'(Port, Destination, History, Operations),
                          Run => (if Destination in History_Endpoint then Routers.On_Worker else Routers.On_Reactor));
          end if;
       end loop;
-       Routers.Set_Fallback (Routes, Local_Route'(Port, Unknown, null));
+      Routers.Set_Fallback (Routes, Local_Route'(Port, Unknown, null, null));
       Sparrow.Logs.Configure (Sparrow.Logs.Info, Sparrow.Logs.Text);
-       Sparrow.Logs.Set_Sink (if History = null then Log_Demo'Access else Log_History'Access);
+      Sparrow.Logs.Set_Sink (if Operations /= null then Log_Collection'Access
+                            elsif History = null then Log_Demo'Access else Log_History'Access);
       Servers.Run
         ((Address => Sparrow.IO.Sockets.Loopback,
           Port => Sparrow.IO.Sockets.Port_Number (Port),
@@ -223,7 +275,9 @@ package body Market.Web.Server is
            Queue_Limit => (if History = null then 16 else 4),
            Catch_Signals => True, Access_Log => False, Trust_Trace => False,
           Behind_Proxy => False, Http_2 => False, Compression => False,
-          Limits => (Max_Head_Length => 4_096, Max_Body_Length => 0, Max_Streamed_Length => 0),
+          Limits => (Max_Head_Length => 4_096,
+                     Max_Body_Length => (if Operations = null then 0 else Max_Operation_Body),
+                     Max_Streamed_Length => 0),
           others => <>),
           Routes, Hooks);
       Routers.Free (Routes);

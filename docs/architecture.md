@@ -86,7 +86,8 @@ CSV bytes without disclosing the manifest or raw pages. `market_storage_export.g
 maps a validated dataset to `Market.Storage.Database`; the service does not link
 SQLite and the import CLI does not link the provider transport. Only the
 installed service's short-lived worker reads systemd
-credential values; the socket is not connected to the web service. See
+credential values; only the explicit collection terminal web composition uses
+the socket, as an unprivileged client. See
 [data access](data-access.md) for the trust model, resource accounting and
 private normalized export policy.
 
@@ -111,6 +112,14 @@ as discovery and bars. The browser requests it only on explicit series selection
 or retry, and uses its whole-day recommendation to load the chart from a separate
 read snapshot. Database query presets do not replace client-only viewport controls.
 See [historical API](historical-api.md) and [historical terminal](historical-terminal.md).
+
+`market_collection_terminal.gpr` adds the typed IPC client, normalized storage
+adapter and `Market.Data_Access.Coordinator` to the historical reader and shared
+HTTP infrastructure. Only that composition registers operation routes and
+selects buffered JSON POST support. One protected job slot and a dedicated
+worker separate service IPC and the short-lived import writer from the reactor
+and the historical SQLite reader. Neither the service nor the protocol changes.
+See the [collection terminal guide](collection-terminal.md).
 
 ## Deferred capabilities
 

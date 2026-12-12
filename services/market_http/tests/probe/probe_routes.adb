@@ -12,6 +12,8 @@ package body Probe_Routes is
       elsif Requests.Path (Req) = "/probe-asset-bound" then
          --  Exercise the terminal's selected whole-response ceiling without npm.
          Responses.Send_Bytes (Res, OK, (1 .. 393_215 => 'x') & "!", "text/plain");
+      elsif Requests.Path (Req) = "/probe-body" then
+         Responses.Send_Bytes (Res, OK, Requests.Content (Req), "text/plain");
       else
          Responses.Begin_Content (Res, OK, Application_Json);
          declare

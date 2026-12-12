@@ -202,6 +202,25 @@ class WebTests(unittest.TestCase):
                     self.assertEqual(idle.recv(1), b"")
                 self.assertEqual(request(port, "/probe")[0], 200)
 
+    def test_pinned_buffered_post_dispatch(self):
+        with server("sparrow_probe") as port:
+            for method, fields, body, status in (
+                ("POST", "Content-Length: 2", "{}", 200),
+                ("POST", "Content-Length: 2049", "", 413),
+                ("POST", "Content-Length: 2\r\nContent-Length: 3", "{}", 400),
+                ("POST", "Content-Length: 2\r\nContent-Length: 2", "{}", 200),
+                ("POST", "Transfer-Encoding: chunked", "2\r\n{}\r\n0\r\n\r\n", 200),
+                ("GET", "", "", 405), ("HEAD", "", "", 405),
+            ):
+                wire = (f"{method} /probe-body HTTP/1.1\r\nHost: {authority(port)}\r\nConnection: close\r\n"
+                        + (fields + "\r\n" if fields else "") + "\r\n" + body)
+                actual, _, content = raw(port, wire.encode(), method)
+                self.assertEqual(actual, status)
+                if status == 200:
+                    self.assertEqual(content, b"{}")
+                if method == "HEAD":
+                    self.assertEqual(content, b"")
+
     def test_cli_and_collision(self):
         def run(*args):
             return subprocess.run([BIN / "market-server", *args], capture_output=True, timeout=TIMEOUT)

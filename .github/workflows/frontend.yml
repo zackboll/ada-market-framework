@@ -52,6 +52,7 @@ jobs:
         run: |
           alr -n exec -- make test-frontend
           alr -n exec -- make test-history-terminal
+          alr -n exec -- make test-collection-terminal
       - name: Upload synthetic chart screenshots
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -60,5 +61,6 @@ jobs:
           path: |
             build/terminal/browser-results/**/*.png
             build/history-terminal/browser-results/**/*.png
+            build/collection-terminal/browser-results/**/*.png
           if-no-files-found: error
           retention-days: 14

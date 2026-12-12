@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHistoricalClient, validToken } from './api/history-client.ts';
 import type { HistoricalFailure, HistoricalResult } from './api/history-client.ts';
-import { supportsChart, utcRange } from './api/history-contracts.ts';
+import { sameSeries, supportsChart, utcRange } from './api/history-contracts.ts';
 import type { HistoricalAvailability, SeriesIdentity, SeriesPage, SymbolPage } from './api/history-contracts.ts';
 import { bindChartPanel, element } from './components/chart-panel.ts';
+import { mountCollection } from './components/collection-panel.ts';
 import { queryDates } from './components/query-range.ts';
 import type { QueryPreset } from './components/query-range.ts';
 import './styles.css';
@@ -59,6 +60,7 @@ let seriesPageNumber = 0;
 let selected: SeriesIdentity | undefined;
 let availability: HistoricalAvailability | undefined;
 let manualRange = false;
+const collection = import.meta.env.MODE === 'collection' ? mountCollection(() => void refreshAfterImport(), signal) : undefined;
 
 function announce(text: string, kind: 'loading' | 'error' | 'success' | 'idle' = 'idle') {
   status.dataset.state = kind;
@@ -107,6 +109,7 @@ function clearSeries() {
 }
 
 function locked(failure?: HistoricalFailure) {
+  collection?.lock();
   ++generation;
   client.lock();
   authorized = admitting = false;
@@ -197,6 +200,40 @@ async function loadSeries(next: boolean) {
     announce(page.series.length ? 'Select a complete stored series.' : 'No stored series returned on this page.');
   }
   seriesButtons(false);
+}
+
+async function refreshAfterImport() {
+  if (!authorized) return;
+  const id = ++generation;
+  const name = symbols.value;
+  const key = selected;
+  symbolButtons(true);
+  seriesButtons(true);
+  const names = complete(id, await client.symbols());
+  if (generation !== id) return;
+  if (!names) { symbolButtons(false); seriesButtons(false); return; }
+  publishSymbols(names, false);
+  if (name) {
+    // A retained selection can be beyond the refreshed first page.
+    if (!names.symbols.includes(name)) symbols.add(new Option(`${name} (selected)`, name));
+    symbols.value = name;
+    const page = complete(id, await client.series(name));
+    if (generation !== id) return;
+    if (page) {
+      const choices = [...page.series];
+      if (key && !choices.some(item => sameSeries(item, key))) choices.push(key);
+      seriesPage = { ...page, series: choices };
+      seriesPageNumber = 1;
+      resetOptions(series, 'Select a series');
+      choices.forEach((item, index) => series.add(new Option(description(item)
+        + (supportsChart(item) ? '' : ' (unsupported timeframe)'), String(index))));
+      element('series-page', 'span').textContent = `Page 1 · ${page.series.length} series`;
+      if (key) series.value = String(choices.findIndex(item => sameSeries(item, key)));
+    }
+  }
+  symbolButtons(false);
+  seriesButtons(false);
+  if (key) { manualRange = false; await loadAvailability(); }
 }
 
 function updateQueryControls() {
