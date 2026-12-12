@@ -72,10 +72,20 @@ limitation is not permission for authenticated agent use.
    Busy and other import failures also retain the completed collection. No
    collection is retried, scheduled or subdivided by the terminal. Existing
    service pagination and bounded provider retry policy are unchanged.
-5. Successful import refreshes symbols, the selected symbol's series catalog,
-   and the selected full identity's availability/automatic chart. New identities
-   are discoverable through normal pagination, not selected or blended by
-   matching only the symbol. Acknowledge and retire the job when finished.
+5. Successful import refreshes the first page of symbols and, if a symbol is
+   selected, the first page of its series. If either catalog request fails,
+   the previous catalog remains usable. Editing query dates or explicitly
+   loading a chart supersedes any pending refresh without locking the terminal
+   or undoing the import. A current history 401 still locks both panels.
+6. An uninterrupted refresh checks availability for the same complete series
+   identity. Automatic ranges reload the chart; manual dates and any loaded
+   chart for those dates stay in place until you explicitly load again.
+   If the selected symbol or exact series is absent from its refreshed first
+   page, the terminal appends at most one labeled **retained selection** per
+   list to the up-to-100 server entries. It does not search subsequent pages,
+   change the page count or cursor, or substitute a different identity. Normal
+   catalog paging replaces the list and clears its selection as usual.
+   Acknowledge and retire the job when finished.
 
 Hard limits: 10 distinct `Market.Bars` symbols, 366 inclusive Gregorian days
 within 1901–2399, up to 3,000 normalized observations, 10 provider attempts per

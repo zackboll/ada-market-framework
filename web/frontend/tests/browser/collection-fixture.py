@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """One disposable TLS service and embedded terminal for browser qualification."""
 from contextlib import ExitStack, closing
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import sqlite3
@@ -11,6 +12,18 @@ import threading
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "services/market_collection/tests"))
 from test_collection import Fixture, Terminal, PAGE, certificates, response, server, values
+from test_history import BASE, add, writable
+
+
+def fill_first_pages(path):
+    """Move the already selected symbol and series beyond their first pages."""
+    with writable(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        for i in range(100):
+            asof = (date(2023, 1, 1) + timedelta(days=i)).isoformat()
+            for key in (BASE | {"symbol": f"PAGE{i:03d}"}, BASE | {"asof": asof}):
+                add(db, key, "2024-01-01T05:00:00Z", 1, 1, 1, 1, 1)
+        db.execute("COMMIT")
 
 
 def main():
@@ -58,6 +71,8 @@ def main():
                     holder = None
                 elif action == "attempts":
                     result = len(tls.requests)
+                elif action == "fill-first-pages":
+                    fill_first_pages(term.db)
                 elif action == "values":
                     result = values(term.db)
                     with closing(sqlite3.connect(term.db)) as db:

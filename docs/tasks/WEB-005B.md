@@ -82,3 +82,25 @@ deployment, actual collection/disclosure and remote access are not qualified.
   (largest 199,301), below the existing 524,288/393,216-byte budgets.
 - [Invented workflow screenshot](../images/web-005b-collection-terminal.png).
   The delivery PR records the final commit/tree and hosted checks.
+
+## R1 — Post-import refresh cancellation
+
+On reviewed HEAD `dfa6143c0f9a5050302621489bcaab3792d16b6a`, with only the
+new Playwright reproduction added, both Chromium and Firefox reproduced both
+races. The tests held a real catalog response from the isolated terminal after
+a fixture import. During the symbols request, editing Start updated the query
+status but `#symbols` stayed disabled. During the series request, an explicit
+chart load succeeded, but `#symbols` stayed disabled even after releasing the
+old response. Both assertions timed out waiting for the select to reenable.
+The existing generation guard rejected old results but also skipped cleanup.
+
+Catalog requests now own the disabled state explicitly. A newer historical
+action relinquishes or replaces that owner immediately; a settled request can
+release only its own state. Generation and client request identity still guard
+responses. R1 browser coverage includes both cancellation points, a newer
+catalog owner, both catalog failure points, Lock, navigation, obsolete versus
+current 401, and off-page retention with subsequent selection and paging. A
+catalog failure or cancellation leaves the last published pages available.
+An uninterrupted refresh preserves manual dates and the exact selected series,
+retaining at most one off-page option per list without changing server cursors.
+The collection tests still use only invented data and isolated services.

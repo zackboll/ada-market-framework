@@ -53,6 +53,7 @@ const diagnostics: Record<HistoricalFailure, string> = {
 let authorized = false;
 let admitting = false;
 let generation = 0;
+let catalogOwner: { id: number; scope: 'catalog' | 'series' } | undefined;
 let symbolPage: SymbolPage | undefined;
 let seriesPage: SeriesPage | undefined;
 let symbolPageNumber = 0;
@@ -104,22 +105,20 @@ function clearSeries() {
   seriesPageNumber = 0;
   resetOptions(series, 'Select a series');
   selectSeries();
-  series.disabled = seriesFirst.disabled = seriesNext.disabled = true;
   element('series-page', 'span').textContent = '';
 }
 
 function locked(failure?: HistoricalFailure) {
   collection?.lock();
-  ++generation;
   client.lock();
   authorized = admitting = false;
   tokenInput.value = '';
   symbolPage = undefined;
   symbolPageNumber = 0;
   resetOptions(symbols, 'Select a symbol');
-  symbolsNext.disabled = true;
   element('symbols-page', 'span').textContent = '';
   clearSeries();
+  beginHistoryAction();
   authorization();
   announce(failure ? diagnostics[failure] : lockedMessage, failure ? 'error' : 'idle');
 }
@@ -137,44 +136,75 @@ function complete<T>(id: number, result: HistoricalResult<T>): T | undefined {
   }
 }
 
-function publishSymbols(page: SymbolPage, next: boolean) {
+function publishSymbols(page: SymbolPage, next: boolean, retained = '') {
   symbolPage = page;
   symbolPageNumber = next ? symbolPageNumber + 1 : 1;
   resetOptions(symbols, 'Select a symbol');
   for (const name of page.symbols) symbols.add(new Option(name, name));
+  if (retained && !page.symbols.includes(retained)) symbols.add(new Option(`${retained} (retained selection)`, retained));
+  symbols.value = retained;
   element('symbols-page', 'span').textContent = `Page ${symbolPageNumber} · ${page.symbols.length} symbols`;
   announce(page.symbols.length ? 'Select a symbol to discover its stored series.'
     : next ? 'No further symbols on this page.' : 'No symbols: the database contains no stored observations.');
 }
 
-function symbolButtons(loading: boolean) {
-  symbols.disabled = symbolsFirst.disabled = loading;
-  symbolsNext.disabled = loading || !symbolPage?.next_after;
+function renderCatalogControls() {
+  const symbolsBusy = !authorized || catalogOwner?.scope === 'catalog';
+  const seriesBusy = !authorized || catalogOwner !== undefined;
+  symbols.disabled = symbolsFirst.disabled = symbolsBusy;
+  symbolsNext.disabled = symbolsBusy || !symbolPage?.next_after;
+  series.disabled = seriesBusy || !seriesPage?.series.length;
+  seriesFirst.disabled = seriesBusy || !symbols.value;
+  seriesNext.disabled = seriesBusy || !seriesPage?.next_after;
+}
+
+// Freshness and control ownership share an ID but have distinct lifetimes.
+// A new action immediately relinquishes the old owner, even without a fetch.
+function beginHistoryAction(scope?: 'catalog' | 'series') {
+  const id = ++generation;
+  client.cancel();
+  catalogOwner = scope ? { id, scope } : undefined;
+  renderCatalogControls();
+  return id;
+}
+
+function endCatalogAction(id: number) {
+  if (catalogOwner?.id !== id) return;
+  catalogOwner = undefined;
+  renderCatalogControls();
 }
 
 async function loadSymbols(next: boolean) {
   if (!authorized) return;
   const after = next ? symbolPage?.next_after : undefined;
   if (next && !after) return;
-  const id = ++generation;
   symbols.value = '';
   clearSeries();
-  symbolButtons(true);
+  const id = beginHistoryAction('catalog');
   announce('Loading symbols…', 'loading');
-  const page = complete(id, await client.symbols(after ?? undefined));
-  if (generation !== id) return;
-  if (page) { authorization(); publishSymbols(page, next); }
-  symbolButtons(false);
+  try {
+    const page = complete(id, await client.symbols(after ?? undefined));
+    if (page) { authorization(); publishSymbols(page, next); }
+  } finally { endCatalogAction(id); }
 }
 
 function description(item: SeriesIdentity) {
   return `${item.provider} | ${item.symbol} | ${item.feed} | ${item.adjustment} | ${item.timeframe} | ${item.currency} | Asof ${item.asof}`;
 }
 
-function seriesButtons(loading: boolean) {
-  series.disabled = loading || !seriesPage?.series.length;
-  seriesFirst.disabled = loading || !symbols.value;
-  seriesNext.disabled = loading || !seriesPage?.next_after;
+function publishSeries(page: SeriesPage, next: boolean, retained?: SeriesIdentity) {
+  const retainedIndex = retained ? page.series.findIndex(item => sameSeries(item, retained)) : -1;
+  const extra = retained !== undefined && retainedIndex < 0;
+  const choices = extra ? [...page.series, retained] : page.series;
+  seriesPage = { ...page, series: choices };
+  seriesPageNumber = next ? seriesPageNumber + 1 : 1;
+  resetOptions(series, 'Select a series');
+  choices.forEach((item, index) => series.add(new Option(description(item)
+    + (supportsChart(item) ? '' : ' (unsupported timeframe)')
+    + (extra && index === page.series.length ? ' (retained selection)' : ''), String(index))));
+  if (retained) series.value = String(extra ? page.series.length : retainedIndex);
+  element('series-page', 'span').textContent = `Page ${seriesPageNumber} · ${page.series.length} series`;
+  announce(page.series.length ? 'Select a complete stored series.' : 'No stored series returned on this page.');
 }
 
 async function loadSeries(next: boolean) {
@@ -182,58 +212,37 @@ async function loadSeries(next: boolean) {
   if (!authorized || !name) return;
   const after = next ? seriesPage?.next_after : undefined;
   if (next && !after) return;
-  const id = ++generation;
   series.value = '';
   selectSeries();
-  seriesButtons(true);
+  const id = beginHistoryAction('series');
   announce('Loading series…', 'loading');
-  const page = complete(id, await client.series(name, after ?? undefined));
-  if (generation !== id) return;
-  if (page) {
-    authorization();
-    seriesPage = page;
-    seriesPageNumber = next ? seriesPageNumber + 1 : 1;
-    resetOptions(series, 'Select a series');
-    page.series.forEach((item, index) => series.add(new Option(description(item)
-      + (supportsChart(item) ? '' : ' (unsupported timeframe)'), String(index))));
-    element('series-page', 'span').textContent = `Page ${seriesPageNumber} · ${page.series.length} series`;
-    announce(page.series.length ? 'Select a complete stored series.' : 'No stored series returned on this page.');
-  }
-  seriesButtons(false);
+  try {
+    const page = complete(id, await client.series(name, after ?? undefined));
+    if (page) { authorization(); publishSeries(page, next); }
+  } finally { endCatalogAction(id); }
 }
 
 async function refreshAfterImport() {
   if (!authorized) return;
-  const id = ++generation;
+  const id = beginHistoryAction('catalog');
   const name = symbols.value;
   const key = selected;
-  symbolButtons(true);
-  seriesButtons(true);
-  const names = complete(id, await client.symbols());
-  if (generation !== id) return;
-  if (!names) { symbolButtons(false); seriesButtons(false); return; }
-  publishSymbols(names, false);
-  if (name) {
-    // A retained selection can be beyond the refreshed first page.
-    if (!names.symbols.includes(name)) symbols.add(new Option(`${name} (selected)`, name));
-    symbols.value = name;
-    const page = complete(id, await client.series(name));
-    if (generation !== id) return;
-    if (page) {
-      const choices = [...page.series];
-      if (key && !choices.some(item => sameSeries(item, key))) choices.push(key);
-      seriesPage = { ...page, series: choices };
-      seriesPageNumber = 1;
-      resetOptions(series, 'Select a series');
-      choices.forEach((item, index) => series.add(new Option(description(item)
-        + (supportsChart(item) ? '' : ' (unsupported timeframe)'), String(index))));
-      element('series-page', 'span').textContent = `Page 1 · ${page.series.length} series`;
-      if (key) series.value = String(choices.findIndex(item => sameSeries(item, key)));
+  announce('Refreshing stored catalogs after import…', 'loading');
+  try {
+    const names = complete(id, await client.symbols());
+    if (!names) return;
+    if (name) {
+      const page = complete(id, await client.series(name));
+      if (!page) return;
+      // Do not publish a partial refresh or replace the selected full identity.
+      publishSymbols(names, false, name);
+      publishSeries(page, false, key);
+    } else {
+      publishSymbols(names, false);
     }
-  }
-  symbolButtons(false);
-  seriesButtons(false);
-  if (key) { manualRange = false; await loadAvailability(); }
+    authorization();
+  } finally { endCatalogAction(id); }
+  if (key) await loadAvailability(true);
 }
 
 function updateQueryControls() {
@@ -250,10 +259,10 @@ function populateDates(preset: QueryPreset) {
   return true;
 }
 
-async function loadAvailability() {
+async function loadAvailability(afterImport = false) {
   if (!authorized || !selected || !supportsChart(selected)) return;
-  const id = ++generation;
-  clearObservations();
+  const id = beginHistoryAction();
+  if (!afterImport || !manualRange) clearObservations();
   retryAvailability.hidden = true;
   announce('Checking stored availability…', 'loading');
   const info = complete(id, await client.availability(selected));
@@ -279,8 +288,7 @@ async function loadAvailability() {
 
 async function loadBars() {
   if (!authorized || !selected || !supportsChart(selected) || load.disabled) return;
-  const id = ++generation;
-  client.cancel();
+  const id = beginHistoryAction();
   clearObservations();
   let range;
   try { range = utcRange(startDate.value, endDate.value); }
@@ -310,7 +318,7 @@ element('unlock-form', 'form').addEventListener('submit', async event => {
     announce('Enter exactly 64 hexadecimal characters. Case matters.', 'error');
     return;
   }
-  const id = ++generation;
+  const id = beginHistoryAction();
   admitting = true;
   authorization();
   announce('Authorizing and loading symbols…', 'loading');
@@ -322,7 +330,7 @@ element('unlock-form', 'form').addEventListener('submit', async event => {
   authorized = true;
   authorization();
   publishSymbols(page, false);
-  symbolButtons(false);
+  renderCatalogControls();
   lock.focus();
 }, { signal });
 
@@ -332,24 +340,24 @@ symbolsNext.addEventListener('click', () => void loadSymbols(true), { signal });
 seriesFirst.addEventListener('click', () => void loadSeries(false), { signal });
 seriesNext.addEventListener('click', () => void loadSeries(true), { signal });
 symbols.addEventListener('change', () => {
-  ++generation;
-  client.cancel();
   clearSeries();
   if (symbols.value) void loadSeries(false);
-  else announce('Select a symbol to discover its stored series.');
+  else {
+    beginHistoryAction();
+    announce('Select a symbol to discover its stored series.');
+  }
 }, { signal });
 series.addEventListener('change', () => {
-  ++generation;
-  client.cancel();
   selectSeries(series.value === '' ? undefined : seriesPage?.series[Number(series.value)]);
-  if (!selected) announce('Select a complete stored series.');
-  else if (!supportsChart(selected)) announce(diagnostics.unsupported_series, 'error');
-  else void loadAvailability();
+  if (selected && supportsChart(selected)) void loadAvailability();
+  else {
+    beginHistoryAction();
+    announce(selected ? diagnostics.unsupported_series : 'Select a complete stored series.', selected ? 'error' : 'idle');
+  }
 }, { signal });
 function rangeEdited() {
   if (query.disabled) return;
-  ++generation;
-  client.cancel();
+  beginHistoryAction();
   manualRange = true;
   if (!availability) retryAvailability.hidden = false;
   updateQueryControls();
