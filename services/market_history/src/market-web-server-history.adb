@@ -316,6 +316,8 @@ package body Market.Web.Server.History is
          Error_Response (Response, Internal_Server_Error, "database_failure", "Historical database read failed.");
    end Handle;
 
+   function Program_Name return String is (History_Program_Name);
+
    procedure Run (Database_Path, Token_Path : String; Port : Listening_Port := Default_Port) is
    begin
       if Database_Path = "" or else Database_Path (Database_Path'First) /= '/'

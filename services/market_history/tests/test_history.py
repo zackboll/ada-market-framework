@@ -159,6 +159,7 @@ class HistoricalTests(unittest.TestCase):
     def app(self, response, status):
         code, headers, data = response
         self.assertEqual(code, status, data[:200])
+        self.assertEqual(headers.get_all("Content-Type"), ["application/json"])
         self.assertLessEqual(len(data), 256 * 1024 if status == 200 else 4096)
         self.assertEqual(len(data), int(headers["Content-Length"]))
         self.assertEqual(headers.get("Cache-Control"), "no-store")

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, createChart, isBusinessDay } from 'lightweight-charts';
-import type { HistogramData, ISeriesApi, MouseEventParams, Time } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, createChart } from 'lightweight-charts';
+import type { HistogramData, ISeriesApi, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts';
 import { chartDate, compareDecimal } from '../api/contracts.ts';
 import type { Bar } from '../api/contracts.ts';
 import { chartNumber } from './chart-values.ts';
@@ -10,9 +10,13 @@ const falling = '#f47b84';
 const panel = '#101a2c';
 
 function dateKey(time: Time): string {
-  if (!isBusinessDay(time)) return typeof time === 'string' ? time : '';
-  return [String(time.year).padStart(4, '0'), String(time.month).padStart(2, '0'),
-    String(time.day).padStart(2, '0')].join('-');
+  return typeof time === 'number' ? new Date(time * 1000).toISOString().slice(0, 10) : '';
+}
+
+function dayCoordinate(bar: Bar): UTCTimestamp {
+  // Use UTC midnight seconds: TradingView BusinessDay uses Date.UTC, which
+  // remaps years 0001–0099 to 1901–1999 and could merge two validated dates.
+  return (Date.parse(chartDate(bar.timestamp) + 'T00:00:00Z') / 1000) as UTCTimestamp;
 }
 
 export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => void,
@@ -73,11 +77,11 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
     rows = bars;
     byDate = new Map(bars.map(bar => [chartDate(bar.timestamp), bar]));
     volumes = bars.map(bar => ({
-      time: chartDate(bar.timestamp), value: chartNumber(bar.volume, false),
+      time: dayCoordinate(bar), value: chartNumber(bar.volume, false),
       color: compareDecimal(bar.close, bar.open) >= 0 ? rising : falling,
     }));
     price.setData(bars.map(bar => ({
-      time: chartDate(bar.timestamp), open: chartNumber(bar.open, true), high: chartNumber(bar.high, true),
+      time: dayCoordinate(bar), open: chartNumber(bar.open, true), high: chartNumber(bar.high, true),
       low: chartNumber(bar.low, true), close: chartNumber(bar.close, true),
     })));
     volume?.setData(volumes);
@@ -89,7 +93,7 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
     const first = rows[start];
     const last = rows.at(-1);
     if (!first || !last || start === 0) time.fitContent();
-    else time.setVisibleRange({ from: chartDate(first.timestamp), to: chartDate(last.timestamp) });
+    else time.setVisibleRange({ from: dayCoordinate(first), to: dayCoordinate(last) });
     reportRange();
   }
 

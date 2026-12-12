@@ -19,6 +19,7 @@ private
    type History_Handler is access procedure
      (Route : History_Route; Request : Sparrow.Http.Requests.Request;
       Response : in out Sparrow.Http.Responses.Response);
+   function History_Program_Name return String;
    procedure Run_Server
      (Port : Listening_Port; History : History_Handler;
       Hooks : Sparrow.Http.Servers.Worker_Hooks);

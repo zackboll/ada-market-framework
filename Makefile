@@ -3,8 +3,9 @@ JOBS ?= 0
 NPM ?= npm
 FRONTEND := web/frontend
 TERMINAL := build/terminal
+HISTORY_TERMINAL := build/history-terminal
 
-.PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend
+.PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend build-history-terminal test-history-terminal
 all: build
 
 build:
@@ -87,7 +88,19 @@ build-terminal:
 test-frontend: build-terminal
 	cd $(FRONTEND) && $(NPM) run test:unit
 	python3 -B services/market_http/tests/test_terminal.py
-	cd $(FRONTEND) && $(NPM) run test:browser
+	cd $(FRONTEND) && $(NPM) run test:browser -- terminal.spec.ts
+
+build-history-terminal:
+	rm -f build/bin/market-history-terminal $(HISTORY_TERMINAL)/generated/market-web-terminal_assets.adb $(HISTORY_TERMINAL)/generated/manifest.json
+	cd $(FRONTEND) && $(NPM) ci --no-audit --no-fund && $(NPM) run typecheck && $(NPM) run build -- --mode history
+	python3 $(FRONTEND)/scripts/embed_assets.py --history
+	python3 $(FRONTEND)/scripts/embed_assets.py --history --check
+	$(GPRBUILD) -p -j$(JOBS) -P market_history_server.gpr -XMARKET_WEB_PROFILE=history_terminal
+
+test-history-terminal: build-history-terminal
+	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	cd $(FRONTEND) && $(NPM) run test:unit
+	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.history.config.ts
 
 check: test
 	git diff --check

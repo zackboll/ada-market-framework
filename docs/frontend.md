@@ -1,8 +1,10 @@
 # Ada Market Terminal
 
-The terminal is a local browser for **invented** daily market observations. Ada
+This guide covers the terminal for **invented** daily market observations. Ada
 owns the data, validation and exact values. The browser renders them and never
 reads SQLite, uses broker credentials, or makes requests to a data provider.
+The optional [historical terminal](historical-terminal.md) reuses the chart,
+inspector and viewport controls but uses a separately built shell and API client.
 
 ![Ada Market Terminal showing three months of synthetic candlesticks, volume and exact inspection values](images/web-002-terminal.png)
 
@@ -93,7 +95,8 @@ Lightweight Charts, fancy-canvas and the embedded tslib portions. The build
 serves them together with the Apache-2.0 license text. Build/test tools are
 not bundled into the browser; dependency licenses remain in their packages.
 
-Only successful `/charts` HTML adds `img-src data:` for an inline SVG favicon.
+Only successful `/charts` HTML (or `/history` in the historical composition)
+adds `img-src data:` for an inline SVG favicon.
 This prevents an implicit Firefox favicon fetch, without permitting a network
 image source. No inline or eval script allowance and no style relaxation are
 needed. Scripts, CSS, and Fetch requests stay on the same origin. No CDN,

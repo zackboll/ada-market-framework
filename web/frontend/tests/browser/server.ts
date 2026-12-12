@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test as base } from '@playwright/test';
+import type { Bar } from '../../src/api/contracts.ts';
+import type { HistoricalQuery } from '../../src/api/history-contracts.ts';
 
 const binary = fileURLToPath(new URL('../../../../build/bin/market-terminal', import.meta.url));
 
@@ -58,3 +60,71 @@ export const test = base.extend<object, { terminalOrigin: string }>({
     }
   }, { scope: 'worker', timeout: 15_000 }],
 });
+
+const historical = fileURLToPath(new URL('../../../../build/bin/market-history-terminal', import.meta.url));
+const fixture = fileURLToPath(new URL('./history-fixture.py', import.meta.url));
+export const inventedToken = 'a0123456789BCDEF'.repeat(4);
+
+export async function withHistory<T>(seed: 'seed' | 'empty', use: (server: {
+  origin: string; oracle: (query: HistoricalQuery) => readonly Bar[];
+  busy: (action: () => Promise<void>) => Promise<void>; stop: () => Promise<void>;
+}) => Promise<T>): Promise<T> {
+  const port = await listen(0);
+  const origin = `http://127.0.0.1:${port}`;
+  const cwd = await mkdtemp(join(tmpdir(), 'market-history-terminal-invented-'));
+  const db = join(cwd, 'invented.sqlite3');
+  const tokenFile = join(cwd, 'invented-token');
+  const env = { LANG: 'C', TZ: 'America/New_York', HOME: cwd };
+  try {
+    execFileSync('/usr/bin/python3', ['-B', fixture, seed, db], { cwd, env, timeout: 5_000 });
+    await writeFile(tokenFile, inventedToken + '\n', { mode: 0o600 });
+    const before = await readFile(db);
+    const server = spawn(historical, ['--db', db, '--token-file', tokenFile, '--port', String(port)],
+      { cwd, env: { ...env, PATH: '/nonexistent' } });
+    let log = '';
+    for (const stream of [server.stdout, server.stderr]) stream.on('data', (data: Buffer) => { log += data.toString(); });
+    const closed = once(server, 'close');
+    let stopping: Promise<void> | undefined;
+    function stop() {
+      return stopping ??= (async () => {
+        server.kill('SIGTERM');
+        const timer = setTimeout(() => server.kill('SIGKILL'), 6_000);
+        try {
+          expect((await closed)[0]).toBe(0);
+          expect(log === 'market-history-terminal: ready\nmarket-history-terminal: stopped\n').toBe(true);
+          expect(await listen(port)).toBe(port);
+        } finally { clearTimeout(timer); }
+      })();
+    }
+    try {
+      let ready = false;
+      for (let i = 0; i < 100 && server.exitCode === null; i++) {
+        const response = await fetch(`${origin}/api/v1/health`, { signal: AbortSignal.timeout(250) }).catch(() => undefined);
+        if (response?.ok) { await response.text(); ready = true; break; }
+        await delay(50);
+      }
+      expect(ready).toBe(true);
+      return await use({ origin, stop,
+        oracle: query => JSON.parse(execFileSync('/usr/bin/python3', ['-B', fixture, 'oracle', db, JSON.stringify(query)],
+          { cwd, env, timeout: 5_000, encoding: 'utf8' })) as Bar[],
+        busy: async action => {
+          const holder = spawn('/usr/bin/python3', ['-B', fixture, 'busy', db], { cwd, env });
+          const released = once(holder, 'close');
+          const timer = setTimeout(() => holder.kill('SIGKILL'), 8_000);
+          try {
+            const [chunk] = await Promise.race([once(holder.stdout, 'data'), released]);
+            expect(String(chunk)).toBe('locked\n');
+            await action();
+          } finally {
+            holder.stdin.end();
+            try { expect((await released)[0]).toBe(0); } finally { clearTimeout(timer); }
+          }
+        },
+      });
+    } finally {
+      await stop();
+      expect((await readFile(db)).equals(before)).toBe(true);
+      expect((await readdir(cwd)).sort()).toEqual(['invented-token', 'invented.sqlite3']);
+    }
+  } finally { await rm(cwd, { recursive: true, force: true }); }
+}

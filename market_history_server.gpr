@@ -4,7 +4,14 @@ with "market_storage.gpr";
 project Market_History_Server is
    for Languages use ("Ada");
    for Source_Dirs use ("services/market_history/src", "app/history_server");
-   for Object_Dir use "build/obj/market_history_server";
+   case Market_HTTP.Profile is
+      when "demo" =>
+         for Object_Dir use "build/obj/market_history_server";
+      when "terminal" =>
+         for Object_Dir use "build/obj/market_history_with_synthetic_assets";
+      when "history_terminal" =>
+         for Object_Dir use "build/obj/market_history_terminal";
+   end case;
    for Exec_Dir use "build/bin";
    for Main use ("market_history_server.adb");
 
@@ -13,6 +20,11 @@ project Market_History_Server is
         ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
    end Compiler;
    package Builder is
-      for Executable ("market_history_server.adb") use "market-history-server";
+      case Market_HTTP.Profile is
+         when "demo" | "terminal" =>
+            for Executable ("market_history_server.adb") use "market-history-server";
+         when "history_terminal" =>
+            for Executable ("market_history_server.adb") use "market-history-terminal";
+      end case;
    end Builder;
 end Market_History_Server;
