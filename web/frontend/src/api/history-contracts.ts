@@ -46,7 +46,7 @@ export const availabilityBytes = 4_096;
 const maxObservationCount = 9_223_372_036_854_775_807n;
 const fields = ['provider', 'symbol', 'feed', 'adjustment', 'timeframe', 'currency', 'asof'] as const;
 
-function shape(value: unknown, keys: readonly string[]) {
+export function shape(value: unknown, keys: readonly string[]) {
   const data = record(value);
   if (Object.keys(data).length !== keys.length || !keys.every(key => Object.hasOwn(data, key))) {
     throw new ContractError('Unexpected historical response fields.');
@@ -54,7 +54,7 @@ function shape(value: unknown, keys: readonly string[]) {
   return data;
 }
 
-function envelope(value: unknown, ...keys: string[]) {
+export function envelope(value: unknown, ...keys: string[]) {
   const data = shape(value, ['schema_version', ...keys]);
   if (data.schema_version !== 1) throw new ContractError('Unsupported historical schema.');
   return data;

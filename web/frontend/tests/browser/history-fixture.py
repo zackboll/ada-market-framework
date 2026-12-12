@@ -31,6 +31,9 @@ def populate(db):
         for i in range(108):
             add(conn, BASE | {"asof": (date(2025, 1, 1) + timedelta(days=i)).isoformat()}, edge, 3, 4, 1, 2, 1)
             add(conn, BASE | {"symbol": f"TEST{i:03}"}, edge, 2, 4, 1, 3, 0)
+        for i in range(16385):
+            day = date(1970, 1, 1) + timedelta(days=i)
+            add(conn, BASE | {"symbol": "TEST001"}, day.isoformat() + "T05:00:00Z", 2, 4, 1, 3, 0)
         for stamp in WIDE_TIMES:
             add(conn, WIDE_KEY, stamp, MAX, MAX, MAX, MAX, MAX)
         for stamp in ("2024-01-01T00:00:00Z", "2024-01-01T23:59:59Z"):
@@ -53,6 +56,15 @@ if __name__ == "__main__":
     elif action == "oracle":
         query = json.loads(args[0])
         print(json.dumps(oracle(db, query["series"], query["start"], query["end"])))
+    elif action == "indicators":
+        sys.path.insert(0, str(ROOT / 'indicators/tests'))
+        from test_reference import D, SCALE, reference
+        bars = oracle(db, BASE, '2024-01-01T00:00:00Z', '2024-05-01T23:59:59Z')
+        ticks = [(b['timestamp'], *(int(D(b[k]) * SCALE) for k in ('high', 'low', 'close'))) for b in bars]
+        # Order the independent oracle fields as in the default inspector.
+        order = (0, 1, 6, 7, 8, 9, 2, 3, 4, 5, 10)
+        print(json.dumps([[None if row[i] is None else float(row[i]) for i in order]
+                          for row in reference(ticks, (20, 50, 14, 12, 26, 9, 20, 14), D(2))]))
     elif action == "busy":
         with writable(db) as conn:
             conn.execute("BEGIN EXCLUSIVE")

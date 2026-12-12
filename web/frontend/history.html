@@ -61,6 +61,25 @@
             <button id="preset-all" type="button" disabled>All stored</button>
           </div>
           <p class="control-note">Presets set the dates; choose Load historical data to query SQLite. Month and year ranges may exceed 1,000 observations.</p>
+          <details id="studies">
+            <summary>Technical indicators · overlays and panes</summary>
+            <div class="page-controls">
+              <label>Indicator <select id="study-kind" autocomplete="off">
+                <option value="s">SMA</option><option value="e">EMA</option><option value="b">Bollinger</option>
+                <option value="r">RSI</option><option value="m">MACD</option><option value="a">ATR</option>
+              </select></label>
+              <div class="page-controls" id="parameters"></div>
+              <button id="add-study" type="button">Add indicator</button>
+              <button id="clear-studies" type="button">Clear all indicators</button>
+            </div>
+            <div id="study-list" class="page-controls"></div>
+            <div class="page-controls">
+              <label>Calculate from (optional UTC date) <input type="date" id="calculate-from" min="0001-01-01" max="9999-12-31" autocomplete="off"></label>
+              <button id="apply-studies" type="button">Apply indicators</button>
+            </div>
+            <p class="control-note">Up to four averages and one each of the others. Periods 1–4,096; MACD fast &lt; slow. Multiplier 0.001–100 (three decimal places).</p>
+            <p class="control-note">Blank replays the full stored prefix. Earlier backfills can change results. Choosing a later start can change recursive values. Maximum 16,384 observations including warm-up.</p>
+          </details>
         </fieldset>
       </div>
       <header class="series history-series">
@@ -69,6 +88,8 @@
           <p id="availability" class="control-note"></p>
           <button id="retry-availability" type="button" hidden>Retry availability</button>
           <p id="extent" class="control-note"></p>
+          <p id="calculation" class="control-note"></p>
+          <div id="legend" class="page-controls"></div>
         </div>
       </header>
       <div class="toolbar">
@@ -101,10 +122,12 @@
             <tbody id="observation"><tr><td colspan="6">No observation selected</td></tr></tbody>
           </table>
         </div>
+        <p id="inspected-series" class="control-note"></p>
+        <div id="derived"></div>
         <p id="keyboard-status" class="visually-hidden" aria-live="polite"></p>
       </div>
     </section>
-    <footer><span>Chart coordinates are approximate; the inspector shows exact stored values. Gaps are not filled.</span>
+    <footer><span>Exact stored OHLCV · approximate indicators and chart coordinates. Gaps are not filled.</span>
       <span>TradingView Lightweight Charts™ · Copyright (с) 2025 <a href="https://www.tradingview.com/" rel="noreferrer">TradingView, Inc.</a> · <a href="/charts-assets/notices.txt">Third-party licenses</a></span></footer>
   </main>
 </body>

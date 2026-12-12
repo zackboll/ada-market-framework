@@ -42,6 +42,10 @@ static void hold(void)
 static int availability(const char *sql)
 {
     const char prefix[] = "SELECT count(*),min(timestamp),max(timestamp),CASE ";
+    if (getenv("HISTORY_AUDIT_ANALYSIS")) {
+        const char bars[] = "SELECT timestamp,open,high,low,close,volume FROM bars WHERE ";
+        return sql && strncmp(sql, bars, sizeof bars - 1) == 0;
+    }
     return sql && strncmp(sql, prefix, sizeof prefix - 1) == 0;
 }
 

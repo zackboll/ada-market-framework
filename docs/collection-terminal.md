@@ -8,6 +8,13 @@ operations; the two historical executables remain read-only and do not link the
 IPC client. The new executable does not link provider HTTPS, credentials, or
 the service worker. It cannot configure, restart or elevate the service.
 
+The shared [indicator controls](indicator-terminal.md) use only the history
+token, even here. Successful imports and synchronization settlement use the
+same refresh rules below: automatic loads re-evaluate applied indicators;
+manual ranges retain their snapshot until an explicit load. A backfill can
+change subsequent values by changing the calculation prefix. Analysis never
+triggers collection, plan execution, import or synchronization.
+
 ## Build and authorize separately
 
 Use the existing pinned [Ada tools](../README.md#build-with-alire-recommended)

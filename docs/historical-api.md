@@ -93,6 +93,7 @@ are canonical decimal integers without signs or leading zeroes.
 | `/api/v1/history/series` | Required `symbol`; optional `limit` (1–128, default 100), `after` (exclusive series cursor) | `series` array of full identities for that symbol; `next_after` string or null. Discovery may include non-daily identities. |
 | `/api/v1/history/availability` | Exactly `provider,symbol,feed,adjustment,timeframe,currency,asof` | `series`, `observation_count`, `first_timestamp`, `last_timestamp`, `suggested_range`. |
 | `/api/v1/history/bars` | Required `provider,symbol,feed,adjustment,timeframe,currency,asof,start,end`; optional `limit` (1–1,000, default 252) | `series` is the exact requested identity. `bars` is the chronological array within the inclusive range, or an error if over limit (no partial success). |
+| `/api/v1/history/analysis` | Same required fields as bars plus `indicators`; optional `from` date, **no** `limit` | `series`, `calculation`, `bars`, `indicators` from one bounded daily snapshot. |
 
 Discovery uses binary order (ascending ASCII for valid keys). Series are ordered
 lexicographically by `provider,symbol,feed,adjustment,timeframe,currency,asof`.
@@ -182,6 +183,92 @@ Count, timestamps, and range share one read snapshot. The later bars request
 gets its own snapshot; a concurrent compatible commit can change the result or
 lead to `result_limit`. Narrow the requested dates and retry explicitly.
 
+### Daily analysis
+
+`GET /api/v1/history/analysis` requires the history bearer, including on the
+collection terminal. No operation token, write, background job or service call.
+Use canonical inclusive UTC timestamps as for bars and an optional `from`
+Gregorian `YYYY-MM-DD` interpreted as UTC midnight, no later than `start`.
+Example invented target (omit `from` for default initialization):
+
+```text
+/api/v1/history/analysis?provider=alpaca&symbol=SYNTHA&feed=sip&adjustment=raw&timeframe=1Day&currency=USD&asof=2024-12-31&start=2024-04-01T00:00:00Z&end=2024-05-01T23:59:59Z&indicators=s20-e50-b20_2-r14-m12_26_9-a14&from=2020-01-01
+```
+
+`indicators` is one to eight case-sensitive entries separated by `-`, at most
+64 decoded ASCII bytes. No whitespace. In this table `N`, `F`, `S`, `G` are
+canonical positive decimal integers 1–4096 (no sign or leading zeroes), `F < S`.
+`K` is a positive decimal 0.001–100 with one to three integer digits, optional
+dot and one to three fractional digits, no exponent, redundant leading zeroes
+or trailing fractional zeroes. Use `0.5`, `2` or `99.999`, not `.5` or `2.0`.
+
+| Entry | Meaning | Output keys besides `config` |
+| --- | --- | --- |
+| `sN`, `eN` | SMA, EMA; at most four combined, no repeated kind/period | `values` |
+| `bN_K` | Bollinger | `middle`, `upper`, `lower`, `standard_deviation` |
+| `rN`, `aN` | RSI, ATR | `values` |
+| `mF_S_G` | MACD fast, slow, signal | `line`, `signal`, `histogram` |
+
+Only one each of Bollinger, RSI, ATR and MACD. The maximal configuration
+`s4096-s4095-e4096-e4095-b4096_99.999-r4096-m4095_4096_4096-a4096` fits
+even with all daily fields at maximum width and `from`: 306 raw target bytes,
+314 with browser-encoded timestamp colons. The unchanged 512-byte raw limit
+permits 99 further escaped bytes in that case; percent-encoding **every** value
+byte can exceed the limit (684 bytes). Do not escape unreserved bytes needlessly.
+
+Success has exactly `schema_version: 1`, `series` and `bars` as above, plus:
+
+- `calculation`: `first_timestamp` (actual first processed UTC label or null
+  iff none), `preceding_observations` (integer count strictly before `start`),
+  `observations_processed` (integer preceding count plus bars length, ≤16,384),
+  `full_stored_prefix` (boolean true iff `from` absent). Even an empty display
+  may have preceding observations. Without `from`, the lower bound is
+  `0001-01-01T00:00:00Z`. With it, the first stored row at or after the bound
+  seeds a fresh replay. The inclusive upper bound is `end` in both cases.
+- `indicators`: objects in request order, each containing the exact `config`
+  entry string and only the output arrays listed above. Every array has one
+  string or null per returned bar, aligned by index. For example with two rows,
+  no preceding bars and config `m1_2_2`: `{"config":"m1_2_2","line":[null,"1.00000000000000000000E+0000"],"signal":[null,null],"histogram":[null,null]}`
+  for a two-unit close increase. Unready is null, never zero. See the
+  [seed and readiness table](indicators.md#definitions-and-first-ready-observation).
+
+One full-key `ORDER BY timestamp LIMIT 16385` statement on the existing
+read-only worker supplies both replay and exact bars. It is released before
+computation. Only the first excess row is needed; no preceding bars or samples
+are exposed. One chronological update per configuration per observation, no
+future inputs. Overlaps agree with the same history and seed. Later requests
+can see commits, including backfills that change initialization. Explicit
+shortening can change recursive results. Neither overflow returns a partial
+analysis. See [operator guidance](indicator-terminal.md).
+
+#### Derived numbers and capacity
+
+OHLCV keeps the unchanged exact representation. Derived values use ASCII
+`-?D.D{20}E[+-]D{4}` (`D` is one digit, dot literal), 28 or 29 bytes, no
+locale separators. One leading digit, normalized except zero. Ada Float_IO
+writes 21 significant digits, sufficient for round-trip with correctly rounded
+conversion for the pinned 64-bit binary significand (`ceil(1+64 log10(2))`).
+This does not make the calculation exact. Non-finite values are rejected, not
+emitted. The client checks syntax, exponent bounds and finite conversion;
+binary64 rounds the decimal to the nearest representable value, potentially
+subnormal or signed zero for very small magnitudes. The inspector keeps the
+wire text, not the converted value. See also [library limitations](indicators.md#precision-and-resource-bounds).
+
+The endpoint has a 1 MiB success budget. Pinned Sparrow 1.0.0 uses growable
+`Sparrow.Buffers` for response content and HTTP/1 transmission output (including
+headers), each with `Max_Capacity = 2**30`. No increase to global limits.
+At most 184 bytes per compact bar including separator, 13 × 32 per row for
+quoted derived strings with separators (`null,` takes only five), plus a
+conservative 4,096 bytes for envelope, seven-field identity, calculation,
+eight config objects, names and array brackets: **604,096 bytes** for 1,000.
+The serializer and client enforce the endpoint cap; no streaming/truncation.
+In addition to HTTP buffers, temporary memory is bounded by 16,384 exact bars
+plus at most 1,000 displayed copies, 13,000 sample slots, vector and string
+overhead, a working row and states (up to five 4,096-entry 8-byte rings).
+Maximum 131,072 updates. Bollinger scans its period on each ready update, at
+most `4096 × (16384 − 4096 + 1) = 50,335,744` deviations. The single worker
+can delay other requests; no hard execution deadline. See [qualification](tasks/WEB-006.md).
+
 ### Errors and resource bounds
 
 Application errors use `{"error":{"code":"result_limit","message":"Choose a narrower historical range."}}`.
@@ -189,13 +276,13 @@ They never echo inputs, paths, headers, credentials, SQL or exception details.
 
 | HTTP | Application code / outcome |
 | --- | --- |
-| 400 | `invalid_authority`, `unexpected_body`, `invalid_query`, `result_limit` |
+| 400 | `invalid_authority`, `unexpected_body`, `invalid_query`, `result_limit` (display), `history_limit` (analysis prefix; use a later `from` or earlier `end`) |
 | 401 | `unauthorized` (`WWW-Authenticate: Bearer`) |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (`Allow: GET`; no response body for HEAD) |
 | 414 | `target_too_long` |
-| 422 | `unsupported_series` (non-`1Day` bars or availability request with otherwise valid query) |
-| 500 | `database_failure` for storage/read failures; `internal_error` for unexpected application failures |
+| 422 | `unsupported_series` (non-`1Day` bars, analysis or availability request with otherwise valid query) |
+| 500 | `database_failure` for storage/read failures; `numerical_error` for indicator numerical failure; `internal_error` for unexpected application failures |
 | 503 | `database_busy` or `worker_unavailable` for an application worker-context failure; a full Sparrow queue is a pre-handler 503 with fixed plain-text `Service Unavailable` |
 
 Sparrow can reject malformed, excessive or overloaded requests before invoking
@@ -213,7 +300,7 @@ symbol discovery, 428 for series discovery (including the full 93-byte cursor),
 495 for bars (459 for `1Day`), and 352 for availability (316 for `1Day`). Names,
 delimiters and paths are included.
 
-The application caps availability success bodies and errors at 4 KiB, and other
+The application caps availability success bodies and errors at 4 KiB, analysis at 1 MiB, and other
 historical success bodies at 256 KiB. An availability success is at most 400
 compact ASCII bytes: at most 167 bytes for the daily identity object, 19 for
 count digits, 80 for four timestamp values, and 134 for field names, quotes and

@@ -6,7 +6,9 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Task_Identification; use Ada.Task_Identification;
 with Interfaces; use type Interfaces.Unsigned_8;
+with Market.Analysis;
 with Market.Bars;
+with Market.Indicators;
 with Market.Filesystem.Paths;
 with Market.Filesystem.Privacy;
 with Market.Storage; use Market.Storage;
@@ -91,17 +93,17 @@ package body Market.Web.Server.History is
    end Close_Worker;
 
    type Field is (Provider_F, Symbol_F, Feed_F, Adjustment_F, Timeframe_F, Currency_F, Asof_F,
-                  Start_F, End_F, Limit_F, After_F);
+                  Start_F, End_F, Limit_F, After_F, Studies_F, From_F);
    subtype Key_Field is Field range Provider_F .. Asof_F;
    type Fields is array (Field) of Unbounded_String;
-   Max_Length : constant array (Field) of Positive := [9, 32, 9, 8, 16, 3, 10, 20, 20, 4, 93];
+   Max_Length : constant array (Field) of Positive := [9, 32, 9, 8, 16, 3, 10, 20, 20, 4, 93, 64, 10];
    Cursor_Separator : constant Character := '~';  --  Unreserved URI character, not present in keys.
 
    function Name (F : Field) return String is
      (case F is when Provider_F => "provider", when Symbol_F => "symbol", when Feed_F => "feed",
         when Adjustment_F => "adjustment", when Timeframe_F => "timeframe", when Currency_F => "currency",
         when Asof_F => "asof", when Start_F => "start", when End_F => "end", when Limit_F => "limit",
-        when After_F => "after");
+        when After_F => "after", when Studies_F => "indicators", when From_F => "from");
 
    function Key_Value (Key : Storage.Series; F : Key_Field) return String is
      (case F is when Provider_F => Bars.Image (Key.Provider), when Symbol_F => To_String (Key.Symbol),
@@ -168,17 +170,18 @@ package body Market.Web.Server.History is
    type Filter is record
       Limit : Positive;
       Symbol, After, Start_At, End_At : Unbounded_String;
+      Studies, Calculate_From : Unbounded_String;
       Key, After_Key : Storage.Series := (Bars.Synthetic, Null_Unbounded_String, Bars.Synthetic_Feed,
                                            Bars.Raw, others => <>);
    end record;
 
    function Parse (Route : History_Route; Query : String; Has_Query : Boolean) return Filter is
       Maximum : constant Positive :=
-        (case Route is when Symbols => 256, when Series => 128, when Observations | Availability => Max_Observations);
+        (case Route is when Symbols => 256, when Series => 128, when others => Max_Observations);
       Values : Fields;
       Result : Filter :=
         (Limit => (case Route is when Symbols | Series => 100, when Observations => 252,
-                                when Availability => Max_Observations), others => <>);
+                                when Availability | Analyze => Max_Observations), others => <>);
 
       procedure Read_Field (Key, Value : String) is
       begin
@@ -188,7 +191,8 @@ package body Market.Web.Server.History is
                  not (case Route is
                          when Symbols => F in Limit_F | After_F,
                          when Series => F in Symbol_F | Limit_F | After_F,
-                         when Observations => F /= After_F,
+                         when Observations => F in Provider_F .. Limit_F,
+                         when Analyze => F in Provider_F .. End_F | Studies_F | From_F,
                          when Availability => F in Key_Field)
                then
                   raise Invalid_Query;
@@ -218,12 +222,19 @@ package body Market.Web.Server.History is
             if Length (Result.After) /= 0 then
                Result.After_Key := Parse_Cursor (To_String (Result.After), To_String (Result.Symbol));
             end if;
-         when Observations | Availability =>
+         when Observations | Availability | Analyze =>
             Result.Key := Parse_Key (Values);
-            if Route = Observations then
+            if Route /= Availability then
                Result.Start_At := Values (Start_F);
                Result.End_At := Values (End_F);
                Validate_Range (To_String (Result.Start_At), To_String (Result.End_At));
+            end if;
+            if Route = Analyze then
+               Result.Studies := Values (Studies_F);
+               if Length (Values (From_F)) /= 0 then
+                  Result.Calculate_From := Values (From_F) & "T00:00:00Z";
+                  Validate_Range (To_String (Result.Calculate_From), To_String (Result.Start_At));
+               end if;
             end if;
       end case;
       return Result;
@@ -338,6 +349,9 @@ package body Market.Web.Server.History is
       Finish (Json);
    end Serve;
 
+   procedure Serve_Analysis
+     (Reader : Bounded_Reader'Class; Selection : Filter; Response : in out Responses.Response) is separate;
+
    procedure Handle (Route : History_Route; Req : Request; Response : in out Responses.Response) is
    begin
       if not Authorized (Req, Token) then
@@ -349,7 +363,9 @@ package body Market.Web.Server.History is
          declare
             Selection : constant Filter := Parse (Route, Query (Req), Requests.Market_Local.Has_Query_Delimiter (Req));
          begin
-            if Route in Observations | Availability and then To_String (Selection.Key.Timeframe) /= "1Day" then
+            if Route = Analyze then
+               Serve_Analysis (DB, Selection, Response);
+            elsif Route in Observations | Availability and then To_String (Selection.Key.Timeframe) /= "1Day" then
                Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Day bars are supported.");
             elsif Route = Availability then
                Serve_Availability (DB, Selection, Response);
@@ -359,7 +375,13 @@ package body Market.Web.Server.History is
          end;
       end if;
    exception
-      when Invalid_Query =>
+      when Analysis.History_Limit =>
+         Error_Response (Response, Bad_Request, "history_limit", "Over 16384 observations. Select a calculation start.");
+      when Analysis.Display_Limit =>
+         Error_Response (Response, Bad_Request, "result_limit", "Choose a narrower historical range.");
+      when Indicators.Numerical_Error =>
+         Error_Response (Response, Internal_Server_Error, "numerical_error", "Indicator calculation failed.");
+      when Invalid_Query | Indicators.Invalid_Parameter =>
          Error_Response (Response, Bad_Request, "invalid_query", "Invalid historical query.");
       when Busy =>
          Error_Response (Response, Service_Unavailable, "database_busy", "Historical database is busy.");

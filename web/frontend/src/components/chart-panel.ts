@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Bar } from '../api/contracts.ts';
-import { mountMarketChart } from '../charts/market-chart.ts';
+import type { Indicator } from '../api/analysis.ts';
+import { mountMarketChart, studyColors } from '../charts/market-chart.ts';
 import { bindInspector } from './inspection.ts';
 import { rangeStart } from './range.ts';
 
@@ -30,10 +31,31 @@ export function bindChartPanel(signal: AbortSignal) {
   volume.addEventListener('change', () => chart.setVolume(volume.checked), { signal });
 
   return {
-    setBars(rows: readonly Bar[]) {
+    setBars(rows: readonly Bar[], identity = '', indicators: readonly Indicator[] = [], hidden = new Set<string>()) {
       bars = rows;
-      chart.setBars(bars);
-      inspector.setBars(bars);
+      inspector.setBars(bars, identity, indicators);
+      chart.setBars(bars, indicators, hidden);
+      const legend = document.getElementById('legend');
+      legend?.replaceChildren(...indicators.map(study => {
+        const label = document.createElement('label');
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.checked = !hidden.has(study.code);
+        toggle.onchange = () => {
+          if (toggle.checked) hidden.delete(study.code); else hidden.add(study.code);
+          chart.showStudy(study.code, toggle.checked);
+        };
+        label.append(toggle, ` ${study.label}`);
+        const colors = studyColors(study, indicators);
+        label.style.color = colors[0]!;
+        if (colors.length > 1) colors.forEach((color, index) => {
+          const part = document.createElement('span');
+          part.style.color = color;
+          part.textContent = ` · ${study.outputs[index]!.name}`;
+          label.append(part);
+        });
+        return label;
+      }));
       ranges.disabled = bars.length === 0;
       for (const button of buttons) button.setAttribute('aria-pressed', String(bars.length > 0 && button.dataset.months === 'all'));
     },

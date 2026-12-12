@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Bar } from '../api/contracts.ts';
+import type { Indicator } from '../api/analysis.ts';
 
 const fields = ['timestamp', 'open', 'high', 'low', 'close', 'volume'] as const;
 
@@ -7,6 +8,9 @@ export function bindInspector(table: HTMLTableSectionElement, previous: HTMLButt
   next: HTMLButtonElement, live: HTMLElement, signal: AbortSignal) {
   let rows: readonly Bar[] = [];
   let index = -1;
+  let studies: readonly Indicator[] = [];
+  const identity = document.getElementById('inspected-series');
+  const derived = document.getElementById('derived');
 
   function show(selected: number, announce = false) {
     index = selected;
@@ -22,6 +26,14 @@ export function bindInspector(table: HTMLTableSectionElement, previous: HTMLButt
       live.textContent = '';
     }
     table.replaceChildren(tr);
+    derived?.replaceChildren(...(bar ? studies.flatMap(study => study.outputs.map(output => {
+      const cell = document.createElement('div');
+      const caption = document.createElement('span');
+      caption.textContent = study.label + (output.name === 'values' ? '' : ` · ${output.name.replace('_', ' ')}`);
+      const value = output.values[selected];
+      cell.append(caption, value == null ? 'Not ready' : `≈ ${value}`);
+      return cell;
+    })) : []));
     previous.disabled = index < 1;
     next.disabled = index < 0 || index >= rows.length - 1;
   }
@@ -29,7 +41,13 @@ export function bindInspector(table: HTMLTableSectionElement, previous: HTMLButt
   previous.addEventListener('click', () => show(index - 1, true), { signal });
   next.addEventListener('click', () => show(index + 1, true), { signal });
   return {
-    setBars(bars: readonly Bar[]) { rows = bars; show(rows.length - 1); },
+    setBars(bars: readonly Bar[], description: string, indicators: readonly Indicator[]) {
+      rows = bars;
+      studies = indicators;
+      if (identity) identity.textContent = description;
+      live.textContent = '';
+      show(rows.length - 1);
+    },
     inspect(bar: Bar) {
       const selected = rows.indexOf(bar);
       if (selected >= 0 && selected !== index) show(selected);

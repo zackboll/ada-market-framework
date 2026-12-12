@@ -76,6 +76,10 @@ test('offline review, bounded multi-window progress, chart ownership, and reduce
   await execute.evaluate(el => { (el as HTMLButtonElement).click(); (el as HTMLButtonElement).click(); });
   await expect(state).toContainText('Collecting approved window');
   expect(mutations).toBe(1);
+  await page.locator('#studies summary').click();
+  await page.locator('#add-study').click();
+  await page.locator('#apply-studies').click();
+  await expect(page.locator('#calculation')).toContainText('2 processed');
   await page.locator('#load').click();
   await expect(page.locator('#status')).toHaveText('2 historical observations loaded');
   await command('release');
@@ -85,6 +89,9 @@ test('offline review, bounded multi-window progress, chart ownership, and reduce
   await expect(series).toHaveValue(identity);
   await expect(start).toHaveValue('2023-12-29');
   await expect(page.locator('#availability')).toContainText('4 observations');
+  await expect(page.locator('#calculation')).toContainText('2 processed'); // manual load retained
+  await page.locator('#load').click();
+  await expect(page.locator('#calculation')).toContainText('4 processed');
   await expect(page.locator('#symbols')).toBeEnabled();
   await page.locator('[aria-labelledby="sync-title"]').screenshot({ path: info.outputPath('invented-synchronization.png') });
   await page.locator('#sync-ack').click();

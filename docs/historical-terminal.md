@@ -77,6 +77,13 @@ rejected rather than merged. The chart's numeric coordinates are approximate.
 The crosshair and keyboard Previous/Next buttons display the original exact
 eight-place OHLCV strings and full UTC label.
 
+**Technical indicators** adds SMA, EMA, Bollinger Bands, RSI, MACD and ATR.
+With applied indicators, one analysis GET replaces the chart bars GET. Its
+calculation extent is separate from the stored, requested, loaded and visible
+extents. See [overlays, panes and warm-up](indicator-terminal.md) before
+selecting a shortened history. The inspector retains approximate derived text
+alongside exact OHLCV. Lock also resets settings and derived results.
+
 ## Authorization, errors and limitations
 
 Only the approved same-origin historical GETs carry `Authorization: Bearer`;

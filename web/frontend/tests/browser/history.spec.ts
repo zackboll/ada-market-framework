@@ -51,7 +51,7 @@ async function watch(page: Page, origin: string) {
   page.on('request', request => {
     const url = new URL(request.url());
     requests.push(url);
-    if (url.origin !== origin || ![...historyAssets, '/api/v1/health', ...['symbols', 'series', 'availability', 'bars'].map(p => api + p)].includes(url.pathname)) {
+    if (url.origin !== origin || ![...historyAssets, '/api/v1/health', ...['symbols', 'series', 'availability', 'bars', 'analysis'].map(p => api + p)].includes(url.pathname)) {
       violations.push('unexpected destination');
     }
     if (url.href.includes(inventedToken)) violations.push('token in URL');
@@ -437,6 +437,134 @@ test('availability lifecycle: stale selection, manual dates, retry, empty series
     await expect(symbols(page)).toBeDisabled();
     await expect(availability).toBeEmpty();
     expect(violations).toEqual([]);
+  });
+});
+
+test('causal overlays, independent panes and exact same-observation inspection', async ({ page }, info) => {
+  await withHistory('seed', async ({ origin, indicatorOracle }) => {
+    const { requests, violations } = await watch(page, origin);
+    await page.goto(origin + '/history');
+    await authorize(page);
+    await selectSymbol(page);
+    await series(page).selectOption({ label: daily });
+    await expect(status(page)).toContainText('104 historical');
+    await page.locator('#studies summary').click();
+    for (const kind of ['s', 'e', 'b', 'r', 'm', 'a']) {
+      await page.locator('#study-kind').selectOption(kind);
+      await button(page, 'Add indicator').click();
+    }
+    const wire = page.waitForResponse(r => new URL(r.url()).pathname === api + 'analysis');
+    await button(page, 'Apply indicators').click();
+    const result = await (await wire).json();
+    await expect(page.locator('#calculation')).toContainText('0 preceding · 104 processed');
+    await expect(page.locator('#inspected-series')).toHaveText(daily);
+    const derived = page.locator('#derived div');
+    await expect(derived).toHaveCount(11);
+    const reference = indicatorOracle();
+    const columns = result.indicators.flatMap((item: Record<string, unknown>) =>
+      Object.entries(item).filter(([key]) => key !== 'config').map(([, column]) => column)) as (string | null)[][];
+    for (const [j, row] of reference.entries()) {
+      for (const [i, value] of row.entries()) {
+        const sample = columns[i]![j];
+        if (value === null) expect(sample).toBeNull();
+        else expect(Number(sample)).toBeCloseTo(value, 10);
+      }
+    }
+    await expect(derived.first()).toContainText(result.indicators[0].values.at(-1));
+    const snapshot = await derived.allTextContents();
+    snapshot.forEach((text, i) => expect(text).toContain(`≈ ${columns[i]!.at(-1)}`));
+    await expect(pane(page, 8)).toBeVisible();
+    await page.locator('#studies summary').click();
+    await page.mouse.move(0, 0);
+    await page.locator('.terminal').screenshot({ path: info.outputPath('invented-indicators.png'), animations: 'disabled' });
+    const count = requests.length;
+    await button(page, '1 month').click();
+    await expect(page.locator('#visible')).not.toHaveText('2024-01-02 — 2024-05-01 UTC');
+    for (let cycle = 0; cycle < 2; cycle++) {
+      for (const label of ['Volume pane', 'RSI', 'MACD', 'ATR', 'SMA']) await page.getByRole('checkbox', { name: new RegExp(label) }).uncheck();
+      await expect(pane(page, 2)).toHaveCount(0);
+      for (const label of ['MACD', 'Volume pane', 'RSI', 'ATR', 'SMA']) await page.getByRole('checkbox', { name: new RegExp(label) }).check();
+      await expect(pane(page, 8)).toBeVisible();
+    }
+    expect(requests).toHaveLength(count);
+    await page.mouse.move(0, 0);
+    await button(page, 'Previous observation').click();
+    await expect(derived.first()).toContainText(result.indicators[0].values.at(-2));
+    await button(page, 'Next observation').click();
+    await dates(page, '2024-04-01', '2024-05-01');
+    await button(page, 'Load historical data').click();
+    await expect(derived).toHaveText(snapshot);
+    await page.locator('#studies summary').click();
+    await button(page, 'Edit SMA (20)').click();
+    await page.getByLabel('Period', { exact: true }).fill('200');
+    await button(page, 'Update indicator').click();
+    await button(page, 'Apply indicators').click();
+    await expect(derived.first()).toContainText('Not ready');
+    await expect(page.locator('#start')).toHaveValue('2024-04-01');
+    await button(page, 'Remove SMA (200)').click();
+    await button(page, 'Apply indicators').click();
+    await expect(derived).toHaveCount(10);
+    await page.setViewportSize({ width: 425, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(425);
+    await page.setViewportSize({ width: 1320, height: 940 });
+    await selectSymbol(page, 'TEST001');
+    await series(page).selectOption({ index: 1 });
+    await expect(status(page)).toContainText('16,384');
+    await page.locator('#calculate-from').fill('2009-01-01');
+    await button(page, 'Apply indicators').click();
+    await expect(page.locator('#calculation')).toContainText('explicit start 2009-01-01');
+    await button(page, 'Clear all indicators').click();
+    await button(page, 'Apply indicators').click();
+    await expect(status(page)).toContainText('1000 historical');
+    await expect(derived).toHaveCount(0);
+    expect(violations).toEqual([]);
+  });
+});
+
+test('edits, symbol changes, lock and current 401 own historical analysis', async ({ page }) => {
+  await withHistory('seed', async ({ origin }) => {
+    await page.goto(origin + '/history');
+    await authorize(page);
+    await selectSymbol(page);
+    await series(page).selectOption({ label: daily });
+    await expect(status(page)).toContainText('104 historical');
+    await page.locator('#studies summary').click();
+    await button(page, 'Add indicator').click();
+    const pattern = '**/history/analysis?*';
+    for (const action of ['config', 'from', 'dates', 'series', 'symbol', 'lock']) {
+      const pending = await holdResponse(page, pattern);
+      await button(page, 'Apply indicators').click();
+      await pending.received;
+      if (action === 'config') await page.locator('#study-kind').selectOption('e');
+      if (action === 'from') await page.locator('#calculate-from').fill('2020-01-01');
+      if (action === 'dates') await page.locator('#start').fill('2024-03-01');
+      if (action === 'series') await series(page).selectOption({ label: iex });
+      if (action === 'symbol') await selectSymbol(page, 'DATEEDGE');
+      if (action === 'lock') await button(page, 'Lock').click();
+      pending.release();
+      await pending.delivered;
+      if (action === 'series') {
+        await expect(page.locator('#inspected-series')).toHaveText(iex);
+        await expect(page.locator('#derived')).toContainText('Not ready');
+      } else await expect(page.locator('#derived')).toBeEmpty();
+      if (action === 'symbol') {
+        await selectSymbol(page);
+        await series(page).selectOption({ label: daily });
+        await expect(status(page)).toContainText('104 historical');
+      }
+    }
+    await expect(page.locator('#study-list')).toBeEmpty();
+    await authorize(page);
+    await selectSymbol(page);
+    await series(page).selectOption({ label: daily });
+    await expect(status(page)).toContainText('104 historical');
+    await page.locator('#studies summary').click();
+    await button(page, 'Add indicator').click();
+    await page.route(pattern, route => route.fulfill({ status: 401 }), { times: 1 });
+    await button(page, 'Apply indicators').click();
+    await expect(status(page)).toContainText('Unauthorized');
+    await expect(page.locator('#study-list')).toBeEmpty();
+    await expect(page.locator('#derived')).toBeEmpty();
   });
 });
 

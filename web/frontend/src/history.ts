@@ -4,6 +4,8 @@ import type { HistoricalFailure, HistoricalResult } from './api/history-client.t
 import { sameSeries, supportsChart, utcRange } from './api/history-contracts.ts';
 import type { HistoricalAvailability, SeriesIdentity, SeriesPage, SymbolPage } from './api/history-contracts.ts';
 import { bindChartPanel, element } from './components/chart-panel.ts';
+import { bindStudyPanel } from './components/study-panel.ts';
+import type { Analysis } from './api/analysis.ts';
 import { mountCollection } from './components/collection-panel.ts';
 import { queryDates } from './components/query-range.ts';
 import type { QueryPreset } from './components/query-range.ts';
@@ -36,6 +38,21 @@ const title = element('symbol', 'h2');
 const metadata = element('metadata', 'p');
 const stored = element('availability', 'p');
 const extent = element('extent', 'p');
+const calculation = element('calculation', 'p');
+const studies = bindStudyPanel(error => {
+  if (query.disabled) return;
+  beginHistoryAction();
+  if (!availability) retryAvailability.hidden = false;
+  clearObservations();
+  announce(error ?? 'Edit the indicator list, then choose Apply indicators. Load uses the last applied settings.', error ? 'error' : 'idle');
+}, () => {
+  if (load.disabled) {
+    beginHistoryAction();
+    if (!availability) retryAvailability.hidden = false;
+    announce('Settings applied. Choose query dates and load historical data.');
+  }
+  else void loadBars();
+}, signal);
 
 const lockedMessage = 'Locked. Enter the local history token to continue.';
 const diagnostics: Record<HistoricalFailure, string> = {
@@ -45,6 +62,8 @@ const diagnostics: Record<HistoricalFailure, string> = {
   malformed: 'Malformed or unsupported historical API response.',
   duplicate_day: 'Cannot chart multiple observations on the same UTC day. No observations were discarded or combined.',
   result_limit: 'More than 1,000 observations match. Narrow the database query range and load again.',
+  history_limit: 'Calculation exceeds 16,384 observations. Select a later Calculate from date and apply indicators.',
+  numerical_error: 'Indicator calculation failed. No partial results were loaded.',
   unsupported_series: 'Unsupported timeframe. Select a 1Day series to chart observations.',
   database_busy: 'The database is busy. Try the action again when the database is available.',
   overload: 'The local history worker queue is full. Try the action again later.',
@@ -83,6 +102,7 @@ function resetOptions(control: HTMLSelectElement, placeholder: string) {
 
 function clearObservations() {
   chart.setBars([]);
+  calculation.textContent = '';
   extent.textContent = '';
 }
 
@@ -109,6 +129,7 @@ function clearSeries() {
 }
 
 function locked(failure?: HistoricalFailure) {
+  studies.reset();
   collection?.lock();
   client.lock();
   authorized = admitting = false;
@@ -297,16 +318,28 @@ async function loadBars() {
     return;
   }
   announce('Loading historical observations…', 'loading');
-  const data = complete(id, await client.bars({ series: selected, ...range }));
+  const settings = studies.settings();
+  if (settings.from > range.start.slice(0, 10)) {
+    announce('Calculate from must not follow the database Start date. Edit and apply indicators.', 'error');
+    return;
+  }
+  const request = { series: selected, ...range };
+  const analysis: Analysis | undefined = settings.configs.length
+    ? complete(id, await client.analysis({ ...request, ...settings })) : undefined;
+  const data = settings.configs.length ? analysis : complete(id, await client.bars(request));
   if (!data) return;
   authorization();
+  if (analysis) {
+    const { full, first, preceding, processed } = analysis.calculation;
+    calculation.textContent = `Calculation: ${full ? 'full stored prefix' : 'explicit start ' + settings.from} · first ${first ?? 'none'} · ${preceding} preceding · ${processed} processed`;
+  }
   const first = data.bars[0];
   const last = data.bars.at(-1);
   if (!first || !last) {
     announce('No observations in the selected range. Other dates may contain observations.');
     return;
   }
-  chart.setBars(data.bars);
+  chart.setBars(data.bars, description(data.series), analysis?.indicators, studies.hidden);
   extent.textContent = `Loaded UTC extent: ${first.timestamp} — ${last.timestamp}`;
   announce(`${data.bars.length} historical observations loaded`, 'success');
 }

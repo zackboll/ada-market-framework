@@ -67,6 +67,7 @@ export const inventedToken = 'a0123456789BCDEF'.repeat(4);
 
 export async function withHistory<T>(seed: 'seed' | 'empty', use: (server: {
   origin: string; oracle: (query: HistoricalQuery) => readonly Bar[];
+  indicatorOracle: () => (number | null)[][];
   busy: (action: () => Promise<void>) => Promise<void>; stop: () => Promise<void>;
 }) => Promise<T>): Promise<T> {
   const port = await listen(0);
@@ -105,6 +106,8 @@ export async function withHistory<T>(seed: 'seed' | 'empty', use: (server: {
       }
       expect(ready).toBe(true);
       return await use({ origin, stop,
+        indicatorOracle: () => JSON.parse(execFileSync('/usr/bin/python3', ['-B', fixture, 'indicators', db],
+          { cwd, env, timeout: 5_000, encoding: 'utf8' })) as (number | null)[][],
         oracle: query => JSON.parse(execFileSync('/usr/bin/python3', ['-B', fixture, 'oracle', db, JSON.stringify(query)],
           { cwd, env, timeout: 5_000, encoding: 'utf8' })) as Bar[],
         busy: async action => {
