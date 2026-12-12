@@ -8,7 +8,7 @@ project Market_Server is
          for Object_Dir use "build/obj/market_server";
       when "terminal" =>
          for Object_Dir use "build/obj/terminal_server";
-      when "history_terminal" =>
+      when "history_terminal" | "collection_terminal" =>
          for Object_Dir use "build/obj/history_profile_server";
    end case;
    for Exec_Dir use "build/bin";
@@ -24,7 +24,7 @@ project Market_Server is
             for Executable ("market_server.adb") use "market-server";
          when "terminal" =>
             for Executable ("market_server.adb") use "market-terminal";
-         when "history_terminal" =>
+         when "history_terminal" | "collection_terminal" =>
             for Executable ("market_server.adb") use "market-server-no-dashboard";
       end case;
    end Builder;

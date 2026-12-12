@@ -4,8 +4,10 @@ NPM ?= npm
 FRONTEND := web/frontend
 TERMINAL := build/terminal
 HISTORY_TERMINAL := build/history-terminal
+COLLECTION_TERMINAL := build/collection-terminal
 
 .PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend build-history-terminal test-history-terminal
+.PHONY: build-collection-terminal test-collection-terminal
 all: build
 
 build:
@@ -101,6 +103,24 @@ test-history-terminal: build-history-terminal
 	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
 	cd $(FRONTEND) && $(NPM) run test:unit
 	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.history.config.ts
+
+build-collection-terminal:
+	rm -f build/bin/market-collection-terminal $(COLLECTION_TERMINAL)/generated/market-web-terminal_assets.adb $(COLLECTION_TERMINAL)/generated/manifest.json
+	cd $(FRONTEND) && $(NPM) ci --no-audit --no-fund && $(NPM) run typecheck && $(NPM) run build -- --mode collection
+	python3 $(FRONTEND)/scripts/embed_assets.py --collection
+	python3 $(FRONTEND)/scripts/embed_assets.py --collection --check
+	$(GPRBUILD) -p -j$(JOBS) -P market_collection_terminal.gpr -XMARKET_WEB_PROFILE=collection_terminal
+
+test-collection-terminal: build-collection-terminal
+	$(MAKE) build-terminal
+	$(MAKE) build-history-terminal
+	$(GPRBUILD) -p -j$(JOBS) -P services/market_data/tests/service_tls.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P market_history_server.gpr -XMARKET_WEB_PROFILE=demo
+	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr -XMARKET_WEB_PROFILE=demo
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/market_collection_terminal/collection_audit.so services/market_collection/tests/collection_audit.c -ldl -lsqlite3
+	python3 -B services/market_collection/tests/test_collection.py
+	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.collection.config.ts
 
 check: test
 	git diff --check

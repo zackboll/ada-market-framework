@@ -22,6 +22,12 @@ lost response does not establish whether publication occurred. Do not blindly
 retry. Collection completion means a validated archive, not all requested
 symbols or all exchange sessions. A completely empty result is a failure.
 
+The optional [collection terminal](collection-terminal.md) uses this same
+protocol and requires separate browser operation authorization. It retains one
+job and submits `export_dataset` only on explicit import. The terminal cannot
+enable export or inspect original archives. Ordinary browser polls do not call
+the service.
+
 ## Trust and authority
 
 The operator, OS administrator, dedicated service UID, reviewed installed

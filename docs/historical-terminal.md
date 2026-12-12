@@ -5,6 +5,8 @@ SQLite database. It runs the [read-only historical REST API](historical-api.md)
 and embedded UI in one Ada process, on numeric IPv4 loopback only. The headless
 `market-history-server` is still available and has no dashboard. Neither
 historical executable contacts a provider or the installed market-data service.
+The separately built [collection terminal](collection-terminal.md) reuses this
+dashboard but is not a mode unlocked by the historical token or executable.
 
 ## Build and unlock
 

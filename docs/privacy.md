@@ -62,6 +62,14 @@ extensions, developer tools, password managers, screenshots, privileged or
 compromised same-UID processes. Use a trusted browser profile; do not capture or
 publish real observations or diagnostic network traces.
 
+The [collection terminal](collection-terminal.md) adds a distinct owner-only
+authorization token. The historical token does not grant job or import access.
+Lock and navigation clear the collection token and application request state,
+but do not cancel accepted work. An authorized import discloses normalized data
+to the configured development database, not to a browser export route. Actual
+deployment, authenticated collection, disclosure and remote access are separate
+operator decisions; the shared-UID engineering exception does not grant them.
+
 ## Publication and CI
 
 Public builds should use public dependencies and synthetic fixtures. They must

@@ -41,6 +41,9 @@ h3 { font-size: 1rem; }
 .control-note, .page-controls span { font-size: .83rem; color: var(--muted); }
 .control-note, .page-controls { margin-top: 4px; }
 .history-series { overflow-wrap: anywhere; }
+.collection-panel { margin-top: 12px; }
+#collection-confirmation { margin-top: 8px; padding: 9px; border: 1px solid #61cfc4; border-radius: 6px; }
+#collection-summary { overflow-wrap: anywhere; margin-bottom: 6px; }
 #visible, td { font-variant-numeric: tabular-nums; }
 #chart { height: clamp(340px, 54vh, 680px); background: #101a2c; }
 button { font: inherit; font-size: .83rem; background: #17243a; color: inherit; border: 1px solid #394b67; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
