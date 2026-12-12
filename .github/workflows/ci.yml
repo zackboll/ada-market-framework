@@ -21,13 +21,13 @@ jobs:
       - name: Install Debian toolchain
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git gnat gprbuild make
+          apt-get install -y --no-install-recommends ca-certificates git gnat gprbuild make python3
       - name: Check out public framework
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
       - name: Build and run offline checks
-        run: make test
+        run: make test test-indicators
 
   alire:
     runs-on: ubuntu-24.04
@@ -67,6 +67,7 @@ jobs:
         run: |
           alr -n build
           alr -n exec -- make test
+          alr -n exec -- make test-indicators
           TZ=America/New_York alr -n exec -- make test-alpaca
           alr -n exec -- make test-storage
           TZ=America/New_York alr -n exec -- make test-sync

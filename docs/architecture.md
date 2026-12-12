@@ -26,6 +26,17 @@ The framework, library, and executable GPR files named below live in `gpr/`.
 Sibling projects import each other by filename; component test and dependency
 probe projects live alongside their tests.
 
+## Technical indicators
+
+`market_indicators.gpr` imports only `market_framework.gpr`. Its
+`Market.Indicators` children consume validated, completed `Market.Bars.Bar`
+values without a storage interface, provider, UI, or network dependency.
+One limited state owns one stream and publishes timestamped, explicitly ready
+derived values. Historical replay and prospective event-by-event consumers
+use the same updates; there is no look-ahead, gap filling, or trading logic.
+Exact bar representation and serialization remain in the core.
+See [indicator conventions and qualification](indicators.md).
+
 ## Alpaca data collection
 
 The separate, read-only `market-alpaca` command:

@@ -20,6 +20,8 @@ This repository currently provides:
 - A streaming CSV inspector that rejects malformed rows, mixed provenance,
   duplicate bars, and non-increasing timestamps within an instrument.
 - A loader for small datasets that preserves input ordering.
+- A provider-independent Ada library for streaming SMA, EMA, Wilder RSI,
+  MACD, Bollinger Bands, and Wilder ATR.
 - A command-line inspector, invented fixtures, and offline regression checks.
 - A separate `market-alpaca` command for historical daily bars and dataset provenance.
 - A reusable SQLite library and separate `market-storage` CLI for verified
@@ -49,7 +51,7 @@ No command accesses an account endpoint, places orders, or runs a strategy.
 - `gpr/` contains the framework, library, and executable GNAT projects.
   Component test and dependency-probe projects stay with their tests.
 - `src/` and `app/` hold the core Ada library and application entry points;
-  `providers/`, `storage/`, `sync/`, `filesystem/`, and `services/` hold the
+  `indicators/`, `providers/`, `storage/`, `sync/`, `filesystem/`, and `services/` hold the
   supporting components. `web/` holds the browser assets and frontend tooling.
 - `build/` holds generated output: executables in `build/bin/`, libraries in
   `build/lib/`, objects in `build/obj/`, and frontend assets under
@@ -107,6 +109,7 @@ alr update
 alr exec -- which gnat gprbuild
 alr build
 alr exec -- make test
+alr exec -- make test-indicators
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
@@ -196,6 +199,24 @@ Run the command directly with:
 Exit codes are `0` for success, `1` for an invalid/unreadable dataset, and `2`
 for invalid command syntax. Successful summaries are written to standard
 output; dataset errors go to standard error. `make clean` removes build output.
+
+## Calculate technical indicators offline
+
+Use `with "market_indicators.gpr";` in a consuming Ada project (or import
+`gpr/market_indicators.gpr` from this checkout). The indicator GPR is also
+exported by the existing Alire crate. Feed validated, completed bars for one
+series in timestamp order and read explicitly ready, timestamped results.
+Historical replay uses the same `Update` procedures as one-at-a-time processing.
+
+```sh
+make build-indicators
+make test-indicators      # Python 3 standard library for the Decimal oracle
+```
+
+The standalone build depends only on the market core and the Ada toolchain;
+the tests need no provider credentials, SQLite, Node.js, or browser. See the
+[indicator guide](docs/indicators.md) for an Ada example, formulas, stream rules,
+precision, and benchmark results.
 
 ## Collect Alpaca historical daily bars
 

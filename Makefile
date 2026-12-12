@@ -9,6 +9,7 @@ COLLECTION_TERMINAL := build/collection-terminal
 
 .PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend build-history-terminal test-history-terminal
 .PHONY: build-collection-terminal test-collection-terminal test-synchronization-terminal build-collection-audit
+.PHONY: build-indicators test-indicators benchmark-indicators
 all: build
 
 build:
@@ -18,6 +19,18 @@ test: build
 	$(GPRBUILD) -p -j$(JOBS) -P tests/market_tests.gpr
 	./build/bin/test_market
 	sh tests/test_cli.sh
+
+build-indicators:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_indicators.gpr
+
+test-indicators:
+	$(GPRBUILD) -p -j$(JOBS) -P indicators/tests/indicator_tests.gpr
+	./build/bin/test_indicators
+	python3 -B indicators/tests/test_reference.py
+
+benchmark-indicators:
+	$(GPRBUILD) -p -j$(JOBS) -P indicators/tests/indicator_benchmark.gpr --subdirs=indicator-opt -cargs:Ada -O2
+	./build/bin/indicator-opt/benchmark_indicators
 
 test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_alpaca.gpr
