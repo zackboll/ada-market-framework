@@ -18,8 +18,11 @@ export function mediaType(response: Response): string | undefined {
   return response.headers.get('content-type')?.split(';')[0];
 }
 
+export function discard(response: Response) { void response.body?.cancel().catch(() => undefined); }
+
 export async function readJson(response: Response, limit: number): Promise<unknown> {
   if (mediaType(response) !== 'application/json') {
+    discard(response);
     throw new ContractError('Expected a JSON response.');
   }
   const text = await readText(response, limit);

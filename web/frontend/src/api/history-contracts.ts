@@ -28,11 +28,22 @@ export interface HistoricalQuery {
   readonly start: string;
   readonly end: string;
 }
+export type TimestampRange = Pick<HistoricalQuery, 'start' | 'end'>;
+export interface HistoricalAvailability {
+  readonly schema_version: 1;
+  readonly series: SeriesIdentity;
+  readonly observation_count: string; // Canonical signed-64-bit nonnegative decimal; never a Number.
+  readonly first_timestamp: string | null;
+  readonly last_timestamp: string | null;
+  readonly suggested_range: TimestampRange | null;
+}
 
 export const symbolPageSize = 100;
 export const seriesPageSize = 100;
 export const historicalRows = 1_000;
 export const historicalBytes = 256 * 1024;
+export const availabilityBytes = 4_096;
+const maxObservationCount = 9_223_372_036_854_775_807n;
 const fields = ['provider', 'symbol', 'feed', 'adjustment', 'timeframe', 'currency', 'asof'] as const;
 
 function shape(value: unknown, keys: readonly string[]) {
@@ -129,11 +140,49 @@ export function decodeSeriesPage(value: unknown, requestedSymbol: string, after?
   return { schema_version: 1, series, next_after };
 }
 
-export function utcRange(startDate: string, endDate: string): Pick<HistoricalQuery, 'start' | 'end'> {
+export function utcRange(startDate: string, endDate: string): TimestampRange {
   const start = calendarDate(startDate) + 'T00:00:00Z';
   const end = calendarDate(endDate) + 'T23:59:59Z';
   if (start > end) throw new ContractError('Start date must not follow End date.');
   return { start, end };
+}
+
+export function decodeAvailability(value: unknown, expected: SeriesIdentity): HistoricalAvailability {
+  const data = envelope(value, 'series', 'observation_count', 'first_timestamp', 'last_timestamp', 'suggested_range');
+  const series = decodeSeriesIdentity(data.series);
+  if (!supportsChart(series) || !sameSeries(series, expected)) throw new ContractError('Unexpected historical series.');
+  const { observation_count } = data;
+  if (typeof observation_count !== 'string' || !/^(0|[1-9][0-9]{0,18})(?![\s\S])/.test(observation_count)
+      || BigInt(observation_count) > maxObservationCount) throw new ContractError('Invalid observation count.');
+  if (observation_count === '0') {
+    if (data.first_timestamp !== null || data.last_timestamp !== null || data.suggested_range !== null) {
+      throw new ContractError('Empty series must have null extent and range.');
+    }
+    return { schema_version: 1, series, observation_count, first_timestamp: null, last_timestamp: null, suggested_range: null };
+  }
+  const first_timestamp = timestamp(data.first_timestamp);
+  const last_timestamp = timestamp(data.last_timestamp);
+  if (first_timestamp > last_timestamp || (first_timestamp === last_timestamp) !== (observation_count === '1')) {
+    throw new ContractError('Inconsistent stored extent.');
+  }
+  const fits = BigInt(observation_count) <= BigInt(historicalRows);
+  const firstDay = first_timestamp.slice(0, 10);
+  const lastDay = last_timestamp.slice(0, 10);
+  let suggested_range: TimestampRange | null = null;
+  if (data.suggested_range !== null) {
+    const range = shape(data.suggested_range, ['start', 'end']);
+    const start = timestamp(range.start);
+    const end = timestamp(range.end);
+    const startDay = start.slice(0, 10);
+    const calendar = utcRange(startDay, lastDay);
+    if (start !== calendar.start || end !== calendar.end || (fits ? startDay !== firstDay : startDay <= firstDay)) {
+      throw new ContractError('Invalid suggested range.');
+    }
+    suggested_range = { start, end };
+  } else if (fits) {
+    throw new ContractError('Missing range for a series within the limit.');
+  }
+  return { schema_version: 1, series, observation_count, first_timestamp, last_timestamp, suggested_range };
 }
 
 export class DuplicateChartDay extends ContractError {}

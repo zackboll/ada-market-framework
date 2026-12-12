@@ -412,13 +412,10 @@ package body Market.Storage.SQLite is
       Query_Rows (DB, Key, Start_At, End_At, Limit, Visit);
    end Query;
 
-   overriding function Statistics (DB : Connection; Key : Series; Start_At, End_At : String)
-      return Bar_Statistics
-   is
-      Stmt : Statement := Prepare
-        (DB, "SELECT count(*),min(timestamp),max(timestamp) FROM bars WHERE " & Range_Predicate);
+   Statistics_Select : constant String := "SELECT count(*),min(timestamp),max(timestamp)";
+
+   function Read_Statistics (Stmt : in out Statement) return Bar_Statistics is
    begin
-      Bind_Range (Stmt, Key, Start_At, End_At);
       if not Next (Stmt) then
          raise Invalid_Database with "missing_statistics";
       end if;
@@ -427,7 +424,58 @@ package body Market.Storage.SQLite is
       end if;
       return (Integer_At (Stmt, 0), To_Unbounded_String (Text_At (Stmt, 1)),
               To_Unbounded_String (Text_At (Stmt, 2)));
+   end Read_Statistics;
+
+   overriding function Statistics (DB : Connection; Key : Series; Start_At, End_At : String)
+      return Bar_Statistics
+   is
+      Stmt : Statement := Prepare (DB, Statistics_Select & " FROM bars WHERE " & Range_Predicate);
+   begin
+      Bind_Range (Stmt, Key, Start_At, End_At);
+      return Read_Statistics (Stmt);
    end Statistics;
+
+   overriding function Availability (DB : Connection; Key : Series; Limit : Positive)
+      return Series_Availability
+   is
+      Selected_Bars : constant String := " FROM bars WHERE " & Schema.Series_Predicate;
+      --  On overflow, find the first excluded observation with a reverse
+      --  index scan, then seek past its entire UTC day. All three reads are
+      --  part of one statement, including when an external writer commits.
+      Stmt : Statement := Prepare
+        (DB, Statistics_Select & ",CASE WHEN count(*)<=?8 THEN min(timestamp) ELSE " &
+         "(SELECT timestamp" & Selected_Bars & " AND timestamp>(SELECT substr(timestamp,1,10)||'T23:59:59Z'" &
+         Selected_Bars & " ORDER BY timestamp DESC LIMIT 1 OFFSET ?8) ORDER BY timestamp LIMIT 1) END" & Selected_Bars);
+      Result : Series_Availability;
+   begin
+      Validate (Key);
+      Bind_Key (Stmt, Key);
+      Bind (Stmt, 8, Int64 (Limit));
+      Result.Stored := Read_Statistics (Stmt);
+      if Result.Stored.Rows /= 0 then
+         declare
+            First : constant String := To_String (Result.Stored.First_Timestamp);
+            Last : constant String := To_String (Result.Stored.Last_Timestamp);
+         begin
+            Validate_Range (First, Last);
+            if not S.Is_Null (Stmt, 4) then
+               declare
+                  Start : constant String := Text_At (Stmt, 3);
+               begin
+                  Validate_Range (Start, Last);
+                  if Start < First then
+                     raise Invalid_Database with "invalid_suggested_start";
+                  end if;
+                  Result.Suggested_Start := To_Unbounded_String (Start (Start'First .. Start'First + 9) & "T00:00:00Z");
+                  Result.Suggested_End := To_Unbounded_String (Last (Last'First .. Last'First + 9) & "T23:59:59Z");
+               end;
+            end if;
+         exception
+            when Invalid_Input => raise Invalid_Database with "invalid_stored_timestamp";
+         end;
+      end if;
+      return Result;
+   end Availability;
 
    overriding procedure Provenance
      (DB : Connection; Key : Series; Timestamp : String;

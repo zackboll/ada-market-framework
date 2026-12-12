@@ -27,6 +27,16 @@ package Market.Storage is
    procedure Validate (Key : Series);
    procedure Validate_Range (Start_At, End_At : String);
 
+   type Bar_Statistics is record
+      Rows : Count := 0;
+      First_Timestamp, Last_Timestamp : Text; --  Empty if Rows = 0
+   end record;
+
+   type Series_Availability is record
+      Stored : Bar_Statistics;
+      Suggested_Start, Suggested_End : Text; --  Both empty if no range fits.
+   end record;
+
    --  Optional bounded read capability, independent of the write interface.
    --  Each operation visits at most Limit results, in binary/ASCII key order
    --  (timestamp order for bars), from one statement snapshot. A caller can
@@ -46,10 +56,11 @@ package Market.Storage is
      (DB : Bounded_Reader; Key : Series; Start_At, End_At : String; Limit : Positive;
       Visit : not null access procedure (Item : Bars.Bar)) is abstract;
 
-   type Bar_Statistics is record
-      Rows : Count := 0;
-      First_Timestamp, Last_Timestamp : Text; --  Empty if Rows = 0
-   end record;
+   --  Exact full-key statistics and a recent inclusive range of whole UTC
+   --  dates ending on the last stored day, with at most Limit observations.
+   --  One read snapshot. Counting may scan the full selected index range.
+   function Availability (DB : Bounded_Reader; Key : Series; Limit : Positive)
+      return Series_Availability is abstract;
 
    type Database_Summary is record
       Datasets, Rows, Series_Count, Symbols : Count;

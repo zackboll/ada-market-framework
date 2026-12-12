@@ -86,6 +86,7 @@ begin
    end if;
    DB.Open (Path, Initialize);
    pragma Assert (DB.Summary = (0, 0, 0, 0));
+   pragma Assert (DB.Availability (Default_Key, 1_000) = (others => <>));
    for I in Keys'Range loop
       declare
          Key : Series renames Keys (I);
@@ -124,8 +125,12 @@ begin
          pragma Assert (Seen_Bars = (if Expected then 2 else 1));
          pragma Assert (DB.Statistics (Key, First, Last) =
            (Market.Storage.Count (Seen_Bars), U (if Expected then First else Last), U (Last)));
+         pragma Assert (DB.Availability (Key, 1_000) =
+           (DB.Statistics (Key, First, Last), U (if Expected then "2024-01-02T00:00:00Z" else "2024-01-03T00:00:00Z"),
+            U ("2024-01-03T23:59:59Z")));
       end;
    end loop;
+   pragma Assert (DB.Availability (Default_Key, 1).Suggested_Start = U ("2024-01-03T00:00:00Z"));
    pragma Assert (DB.Statistics (Keys (2), First, First).Rows = 0);
    DB.Query (Keys (2), First, First, Stop'Access); --  Must not invoke callback
    DB.List_Series (Series_Visitor'Access);

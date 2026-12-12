@@ -51,7 +51,7 @@ async function watch(page: Page, origin: string) {
   page.on('request', request => {
     const url = new URL(request.url());
     requests.push(url);
-    if (url.origin !== origin || ![...historyAssets, '/api/v1/health', ...['symbols', 'series', 'bars'].map(p => api + p)].includes(url.pathname)) {
+    if (url.origin !== origin || ![...historyAssets, '/api/v1/health', ...['symbols', 'series', 'availability', 'bars'].map(p => api + p)].includes(url.pathname)) {
       violations.push('unexpected destination');
     }
     if (url.href.includes(inventedToken)) violations.push('token in URL');
@@ -59,6 +59,21 @@ async function watch(page: Page, origin: string) {
     if (url.pathname.startsWith(api) ? !bearer : bearer) violations.push('incorrect header placement');
   });
   return { requests, violations };
+}
+
+async function holdResponse(page: Page, pattern: string) {
+  const held = Promise.withResolvers<void>();
+  const received = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  await page.route(pattern, async route => {
+    try {
+      const old = await route.fetch({ maxRedirects: 0 });
+      received.resolve();
+      await held.promise;
+      await route.fulfill({ response: old }).catch(() => undefined);
+    } finally { delivered.resolve(); }
+  }, { times: 1 });
+  return { received: received.promise, release: held.resolve, delivered: delivered.promise };
 }
 
 test('real loopback terminal: authorized pages, exact charts, UTC range, viewport and read-only data', async ({ page }, info) => {
@@ -79,7 +94,7 @@ test('real loopback terminal: authorized pages, exact charts, UTC range, viewpor
     await expect(page.locator('#symbols-page')).toHaveText('Page 1 · 100 symbols');
     await expect(token(page)).toHaveValue('');
     await expect(symbols(page)).toHaveValue('');
-    await expect(page.getByLabel('End date')).toHaveValue(new Date().toISOString().slice(0, 10));
+    await expect(page.getByLabel('End date')).toHaveValue('');
     const first = await symbols(page).evaluate(node => Array.from((node as HTMLSelectElement).options, o => o.text));
     expect(first.slice(1)).toEqual([...first.slice(1)].sort());
     await button(page, 'Next symbol page').click();
@@ -103,12 +118,15 @@ test('real loopback terminal: authorized pages, exact charts, UTC range, viewpor
 
     await button(page, 'First series page').click();
     await expect(page.locator('#series-page')).toHaveText('Page 1 · 100 series');
+    expect(requests.filter(url => url.pathname.startsWith(api) && !url.pathname.endsWith('series') && !url.pathname.endsWith('symbols'))).toHaveLength(0);
+    const wire = page.waitForResponse(r => new URL(r.url()).pathname === api + 'bars');
     await series(page).selectOption({ label: daily });
     await expect(page.locator('#metadata')).toHaveText(daily);
-    await dates(page, '2024-01-02', '2024-05-01');
-    const wire = page.waitForResponse(r => new URL(r.url()).pathname === api + 'bars');
-    await button(page, 'Load historical data').click();
+    await expect(page.locator('#availability')).toHaveText('Stored availability: 104 observations · 2024-01-02T05:00:00Z — 2024-05-01T23:59:59Z');
+    await expect(page.getByLabel('Start date')).toHaveValue('2024-01-02');
+    await expect(page.getByLabel('End date')).toHaveValue('2024-05-01');
     const response = await wire;
+    expect(requests.slice(-2).map(url => url.pathname)).toEqual([api + 'availability', api + 'bars']);
     const search = Object.fromEntries(new URL(response.url()).searchParams);
     const range = utcRange('2024-01-02', '2024-05-01');
     expect(search).toEqual({ ...base, ...range, limit: '1000' });
@@ -175,16 +193,21 @@ test('real loopback terminal: authorized pages, exact charts, UTC range, viewpor
     await page.screenshot({ path: info.outputPath('history-desktop.png'), fullPage: true });
     expect(requests.length).toBe(beforeViewport);
 
+    const beforePreset = requests.length;
+    for (const [name, start] of [['Latest month', '2024-04-01'], ['Latest year', '2024-01-02'],
+      ['Latest 1,000', '2024-01-02'], ['All stored', '2024-01-02']] as const) {
+      await button(page, name).click();
+      await expect(page.getByLabel('Start date')).toHaveValue(start);
+      await expect(page.getByLabel('End date')).toHaveValue('2024-05-01');
+    }
+    expect(requests.length).toBe(beforePreset);
+
     await series(page).selectOption({ label: iex });
-    await expect(page.locator('#observation')).toHaveText('No observation selected');
-    await dates(page, '2024-05-01', '2024-05-01');
-    await button(page, 'Load historical data').click();
     const lastDay = utcRange('2024-05-01', '2024-05-01');
     const [variant] = oracle({ series: { ...base, feed: 'iex' }, ...lastDay });
     await expect(cells).toHaveText(inspect(variant!));
     expect(inspect(variant!).slice(1).every(value => value.length === 19)).toBe(true);
     await series(page).selectOption({ label: daily.replace('2024-12-31', '2023-12-31') });
-    await button(page, 'Load historical data').click();
     await expect(cells).toHaveText(inspect(oracle({ series: { ...base, asof: '2023-12-31' }, ...lastDay })[0]!));
     await dates(page, '1900-01-01', '1900-01-01');
     await button(page, 'Load historical data').click();
@@ -194,33 +217,43 @@ test('real loopback terminal: authorized pages, exact charts, UTC range, viewpor
 
     await button(page, 'Next symbol page').click();
     await selectSymbol(page, wideSymbol);
-    await series(page).selectOption('0');
-    await dates(page, '2020-01-01', '2023-01-01');
-    await button(page, 'Load historical data').click();
-    await expect(status(page)).toContainText('Narrow the database query range');
-    await dates(page, '2020-01-02', '2023-01-01');
     const full = page.waitForResponse(r => new URL(r.url()).pathname === api + 'bars');
-    await button(page, 'Load historical data').click();
+    await series(page).selectOption('0');
     const fullResponse = await full;
     const wide = { provider: 'synthetic', feed: 'synthetic', symbol: wideSymbol, adjustment: 'dividend', timeframe: '1Day', currency: 'ZZZ', asof: '2024-12-31' } as const;
-    const widest = oracle({ series: wide, ...utcRange('2020-01-02', '2023-01-01') });
+    const widest = oracle({ series: wide, ...utcRange('2020-01-02', '2022-09-27') });
     expect(widest).toHaveLength(1000);
     expect(await fullResponse.json()).toEqual({ schema_version: 1, series: wide, bars: widest });
     await expect(status(page)).toHaveText('1000 historical observations loaded');
     await expect(cells).toHaveText(inspect(widest.at(-1)!));
+    await expect(page.locator('#availability')).toContainText('1001 observations');
+    await expect(button(page, 'All stored')).toBeDisabled();
+    const beforeBoundedPreset = requests.length;
+    await button(page, 'Latest 1,000').click();
+    await expect(page.getByLabel('Start date')).toHaveValue('2020-01-02');
+    await expect(page.getByLabel('End date')).toHaveValue('2022-09-27');
+    expect(requests.length).toBe(beforeBoundedPreset);
+    await dates(page, '2020-01-01', '2022-09-27');
+    await button(page, 'Load historical data').click();
+    await expect(status(page)).toContainText('Narrow the database query range');
 
     await button(page, 'First symbol page').click();
     await selectSymbol(page, 'DAYCLASH');
     await series(page).selectOption('0');
-    await dates(page, '2024-01-01', '2024-01-02');
-    await button(page, 'Load historical data').click();
     await expect(status(page)).toContainText('multiple observations on the same UTC day');
+    const beforeCrowded = requests.length;
+    await series(page).selectOption('1');
+    await expect(status(page)).toContainText('No bounded range of whole UTC dates');
+    await expect(page.locator('#availability')).toContainText('1001 observations');
+    await expect(page.getByLabel('Start date')).toHaveValue('');
+    await expect(button(page, 'Latest 1,000')).toBeDisabled();
+    expect(requests.slice(beforeCrowded).map(url => url.pathname)).toEqual([api + 'availability']);
     await selectSymbol(page, 'DATEEDGE');
     await series(page).selectOption('0');
-    await dates(page, '0001-01-01', '1901-01-01');
-    await button(page, 'Load historical data').click();
     await expect(page.locator('#visible')).toHaveText('0001-01-01 — 1901-01-01 UTC');
     await button(page, 'Lock').click();
+    await expect(page.locator('#availability')).toBeEmpty();
+    await expect(page.getByLabel('Start date')).toHaveValue('');
     await expect(page.locator('#observation')).toHaveText('No observation selected');
     await expect.poll(async () => (await pixels(price)).rising + (await pixels(price)).falling).toBe(0);
     await expect(symbols(page).locator('option')).toHaveCount(1);
@@ -242,30 +275,17 @@ test('real busy/unavailable states and obsolete requests, 401, redirects, naviga
     await page.goto(url);
     await authorize(page);
     await selectSymbol(page);
-    await series(page).selectOption({ label: daily });
-    await dates(page, '2024-05-01', '2024-05-01');
     const barURL = `${origin}${api}bars?*`;
-    const held = Promise.withResolvers<void>();
-    const received = Promise.withResolvers<void>();
-    const delivered = Promise.withResolvers<void>();
-    await page.route(barURL, async route => {
-      try {
-        const old = await route.fetch({ maxRedirects: 0 });
-        received.resolve();
-        await held.promise;
-        await route.fulfill({ response: old }).catch(() => undefined);
-      } finally { delivered.resolve(); }
-    }, { times: 1 });
-    await button(page, 'Load historical data').click();
+    const old = await holdResponse(page, barURL);
+    await series(page).selectOption({ label: daily });
     try {
-      await received.promise;
+      await old.received;
       await expect(status(page)).toContainText('Loading historical observations');
       await selectSymbol(page, 'TEST000');
       await series(page).selectOption('0');
-      await button(page, 'Load historical data').click();
       await expect(status(page)).toHaveText('1 historical observations loaded');
-    } finally { held.resolve(); }
-    await delivered.promise;
+    } finally { old.release(); }
+    await old.delivered;
     await expect(page.locator('#observation td').last()).toHaveText('0.00000000');
 
     await busy(async () => {
@@ -291,6 +311,7 @@ test('real busy/unavailable states and obsolete requests, 401, redirects, naviga
       await expect(page.locator('#observation')).toHaveText('No observation selected');
     }
     await expect(symbols(page)).toBeDisabled();
+    await expect(page.locator('#availability')).toBeEmpty();
     await authorize(page);
     await expect(symbols(page)).toBeEnabled();
     let count = requests.filter(request => request.pathname.startsWith(api)).length;
@@ -319,11 +340,102 @@ test('real busy/unavailable states and obsolete requests, 401, redirects, naviga
     expect(requests.filter(request => request.pathname.startsWith(api))).toHaveLength(count);
     await authorize(page);
     await selectSymbol(page);
-    await series(page).selectOption({ label: daily });
     await stop();
-    await button(page, 'Load historical data').click();
+    await series(page).selectOption({ label: daily });
     await expect(status(page)).toContainText('service unavailable');
+    await expect(button(page, 'Retry availability')).toBeVisible();
     await expect(page.locator('#connection')).toContainText('connection issue');
+    expect(violations).toEqual([]);
+  });
+});
+
+test('availability lifecycle: stale selection, manual dates, retry, empty series and lock', async ({ page }) => {
+  await withHistory('seed', async ({ origin, busy }) => {
+    const { requests, violations } = await watch(page, origin);
+    const availURL = `${origin}${api}availability?*`;
+    const barsRequests = () => requests.filter(url => url.pathname === api + 'bars').length;
+    const availability = page.locator('#availability');
+    const retry = button(page, 'Retry availability');
+    const load = button(page, 'Load historical data');
+    const start = page.getByLabel('Start date');
+    const end = page.getByLabel('End date');
+    await page.goto(origin + '/history');
+    await authorize(page);
+    await selectSymbol(page);
+    const old = await holdResponse(page, availURL);
+    try {
+      await series(page).selectOption({ label: daily });
+      await old.received;
+      await expect(status(page)).toContainText('Checking stored availability');
+      await selectSymbol(page, 'TEST000');
+      await series(page).selectOption('0');
+      await expect(status(page)).toHaveText('1 historical observations loaded');
+    } finally { old.release(); }
+    await old.delivered;
+    await expect(start).toHaveValue('2024-05-01');
+    await expect(availability).toContainText('1 observations');
+    expect(barsRequests()).toBe(1);
+
+    await selectSymbol(page);
+    const editing = await holdResponse(page, availURL);
+    try {
+      await series(page).selectOption({ label: daily });
+      await editing.received;
+      await dates(page, '2024-04-30', '2024-05-01');
+    } finally { editing.release(); }
+    await editing.delivered;
+    await expect(availability).toBeEmpty();
+    await expect(start).toHaveValue('2024-04-30');
+    expect(barsRequests()).toBe(1);
+    await retry.click();
+    await expect(availability).toContainText('104 observations');
+    await expect(start).toHaveValue('2024-04-30');
+    expect(barsRequests()).toBe(1);
+    await load.click();
+    await expect(status(page)).toHaveText('2 historical observations loaded');
+
+    await busy(async () => {
+      await series(page).selectOption({ label: iex });
+      await expect(status(page)).toContainText('database is busy');
+      await expect(availability).toBeEmpty();
+      await expect(retry).toBeVisible();
+    });
+    expect(barsRequests()).toBe(2);
+    await retry.click();
+    await expect(status(page)).toHaveText('1 historical observations loaded');
+
+    // Discovery and availability use different snapshots. Simulate a series
+    // disappearing after discovery without mutating the fixture database.
+    await page.route(availURL, route => route.fulfill({ json: { schema_version: 1, series: base,
+      observation_count: '0', first_timestamp: null, last_timestamp: null, suggested_range: null } }), { times: 1 });
+    await series(page).selectOption({ label: daily });
+    await expect(status(page)).toHaveText('This series contains no stored observations.');
+    await expect(availability).toContainText('0 observations');
+    await expect(start).toHaveValue('');
+    await expect(end).toHaveValue('');
+    await expect(load).toBeDisabled();
+    expect(barsRequests()).toBe(3);
+
+    const locking = await holdResponse(page, availURL);
+    try {
+      await series(page).selectOption({ label: iex });
+      await locking.received;
+      await button(page, 'Lock').click();
+    } finally { locking.release(); }
+    await locking.delivered;
+    await expect(status(page)).toContainText('Locked');
+    await expect(availability).toBeEmpty();
+    await expect(start).toHaveValue('');
+    await expect(retry).toBeHidden();
+    expect(barsRequests()).toBe(3);
+
+    await authorize(page);
+    await selectSymbol(page);
+    await page.route(availURL, route => route.fulfill({ status: 401 }), { times: 1 });
+    await series(page).selectOption({ label: daily });
+    await expect(status(page)).toContainText('Unauthorized');
+    await expect(symbols(page)).toBeDisabled();
+    await expect(availability).toBeEmpty();
     expect(violations).toEqual([]);
   });
 });
@@ -363,6 +475,7 @@ test('public shell and exact embedded inventory; empty private database', async 
     expect((await request.get(origin + '/history', { headers: { Origin: 'https://foreign.invalid' } })).status()).toBe(400);
     expect((await request.get(origin + '/history', { headers: { Host: 'foreign.invalid' } })).status()).toBe(400);
     expect((await request.get(origin + api + 'symbols')).status()).toBe(401);
+    expect((await request.get(origin + api + 'availability?' + new URLSearchParams(base))).status()).toBe(401);
     await page.goto(origin + '/history');
     await authorize(page);
     await expect(status(page)).toContainText('database contains no stored observations');

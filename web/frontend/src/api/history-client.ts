@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mediaType, readJson, readText } from './client.ts';
+import { discard, mediaType, readJson, readText } from './client.ts';
 import { ContractError, record, timestamp } from './contracts.ts';
-import { decodeHistoricalBars, decodeSeriesIdentity, decodeSeriesPage, decodeSymbolPage,
+import { availabilityBytes, decodeAvailability, decodeHistoricalBars, decodeSeriesIdentity, decodeSeriesPage, decodeSymbolPage,
   DuplicateChartDay, historicalBytes, historicalRows, seriesAfter, seriesPageSize,
   supportsChart, symbol, symbolPageSize } from './history-contracts.ts';
-import type { HistoricalQuery } from './history-contracts.ts';
+import type { HistoricalQuery, SeriesIdentity } from './history-contracts.ts';
 
 export type HistoricalFailure = 'unauthorized' | 'unavailable' | 'timeout' | 'malformed' | 'duplicate_day'
   | 'result_limit' | 'unsupported_series' | 'database_busy' | 'overload';
@@ -22,8 +22,6 @@ const root = '/api/v1/history/';
 export function validToken(token: string): boolean {
   return token.length === 64 && /^[0-9a-fA-F]{64}$/.test(token);
 }
-
-function discard(response: Response) { void response.body?.cancel().catch(() => undefined); }
 
 async function checkStatus(response: Response) {
   if (response.status === 200) return;
@@ -60,7 +58,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
 
   function lock() { token = undefined; cancel(); }
 
-  async function request<T>(endpoint: 'symbols' | 'series' | 'bars', params: URLSearchParams,
+  async function request<T>(endpoint: 'symbols' | 'series' | 'bars' | 'availability', params: URLSearchParams,
     decode: (value: unknown) => T, candidate?: string): Promise<HistoricalResult<T>> {
     cancel();
     const bearer = candidate ?? token;
@@ -76,7 +74,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       });
       if (active !== controller || signal.aborted) { discard(response); signal.throwIfAborted(); return { kind: 'obsolete' }; }
       await checkStatus(response);
-      const data = decode(await readJson(response, historicalBytes));
+      const data = decode(await readJson(response, endpoint === 'availability' ? availabilityBytes : historicalBytes));
       if (active !== controller) return { kind: 'obsolete' };
       signal.throwIfAborted();
       if (candidate !== undefined) token = candidate;
@@ -112,6 +110,11 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       const params = new URLSearchParams({ symbol: symbol(requestedSymbol), limit: String(seriesPageSize) });
       if (after !== undefined) { seriesAfter(after, requestedSymbol); params.set('after', after); }
       return request('series', params, value => decodeSeriesPage(value, requestedSymbol, after));
+    },
+    availability(identity: SeriesIdentity) {
+      const series = decodeSeriesIdentity(identity);
+      if (!supportsChart(series)) return Promise.resolve({ kind: 'error', failure: 'unsupported_series' } as const);
+      return request('availability', new URLSearchParams({ ...series }), value => decodeAvailability(value, series));
     },
     bars({ series: identity, start, end }: HistoricalQuery) {
       const series = decodeSeriesIdentity(identity);

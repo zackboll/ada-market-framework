@@ -91,6 +91,7 @@ are canonical decimal integers without signs or leading zeroes.
 | `/api/v1/health` | None; no token required | Public, fixed `{"status":"ok","service":"ada-market-framework","api_version":1}` instead of `schema_version`. Does not probe the DB. |
 | `/api/v1/history/symbols` | Optional `limit` (1–256, default 100), `after` (exclusive symbol) | `symbols` array of unique `Market.Bars` symbols; `next_after` string or null. |
 | `/api/v1/history/series` | Required `symbol`; optional `limit` (1–128, default 100), `after` (exclusive series cursor) | `series` array of full identities for that symbol; `next_after` string or null. Discovery may include non-daily identities. |
+| `/api/v1/history/availability` | Exactly `provider,symbol,feed,adjustment,timeframe,currency,asof` | `series`, `observation_count`, `first_timestamp`, `last_timestamp`, `suggested_range`. |
 | `/api/v1/history/bars` | Required `provider,symbol,feed,adjustment,timeframe,currency,asof,start,end`; optional `limit` (1–1,000, default 252) | `series` is the exact requested identity. `bars` is the chronological array within the inclusive range, or an error if over limit (no partial success). |
 
 Discovery uses binary order (ascending ASCII for valid keys). Series are ordered
@@ -105,7 +106,7 @@ statement snapshot; pages do not form a frozen catalog through external commits.
 `provider` and `feed` must be a supported pair (`alpaca` with `sip` or `iex`,
 or `synthetic` with `synthetic`). Adjustment is `raw`, `split`, `dividend` or
 `all`; symbol is up to 32 ASCII bytes per `Market.Bars`; timeframe is 1–16 ASCII
-alphanumerics; currency is three uppercase ASCII letters. Bars support only
+alphanumerics; currency is three uppercase ASCII letters. Bars and availability support only
 `1Day`. `asof` is a Gregorian `YYYY-MM-DD` mapping date. `start` and `end` are
 canonical Gregorian UTC `YYYY-MM-DDTHH:MM:SSZ` labels, with start not after end.
 An unknown valid complete daily identity and a known identity with no rows in
@@ -142,6 +143,45 @@ time a completed bar became available. `asof` fixes symbol mapping; it is not
 historical vintage or a point-in-time availability cutoff. Provenance and
 retrieval times are not returned.
 
+### Stored availability and initial range
+
+For example, the invented request
+`/api/v1/history/availability?provider=alpaca&symbol=SYNTHA&feed=sip&adjustment=raw&timeframe=1Day&currency=USD&asof=2024-01-05`
+could return:
+
+```json
+{
+  "schema_version": 1,
+  "series": {
+    "provider": "alpaca", "symbol": "SYNTHA", "feed": "sip", "adjustment": "raw",
+    "timeframe": "1Day", "currency": "USD", "asof": "2024-01-05"
+  },
+  "observation_count": "4",
+  "first_timestamp": "2024-01-02T05:00:00Z",
+  "last_timestamp": "2024-01-05T05:00:00Z",
+  "suggested_range": { "start": "2024-01-02T00:00:00Z", "end": "2024-01-05T23:59:59Z" }
+}
+```
+
+The count is an exact canonical decimal **string** (0 through 9,223,372,036,854,775,807),
+not a JavaScript number. A valid identity with no matching rows returns `"0"`
+and null for both timestamps and the suggested range. Availability describes
+observations present in SQLite under this full series identity, not provider
+coverage, exchange-session completeness, or point-in-time availability.
+
+For up to 1,000 rows, the recommendation covers the entire stored UTC date
+extent. For larger series, the worker finds the 1,001st most recent stored label
+and starts on the first observed UTC day strictly after that label's day. The
+range ends on the latest stored day. It excludes the entire boundary day even
+if some of its rows would fit. If the latest day itself exceeds the limit,
+the recommendation is null, even if an earlier manual range could fit. This is
+not resampling or truncation. A bars call must specify `limit=1000` to accept up
+to 1,000 rows; the default bars limit remains 252.
+
+Count, timestamps, and range share one read snapshot. The later bars request
+gets its own snapshot; a concurrent compatible commit can change the result or
+lead to `result_limit`. Narrow the requested dates and retry explicitly.
+
 ### Errors and resource bounds
 
 Application errors use `{"error":{"code":"result_limit","message":"Choose a narrower historical range."}}`.
@@ -154,7 +194,7 @@ They never echo inputs, paths, headers, credentials, SQL or exception details.
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (`Allow: GET`; no response body for HEAD) |
 | 414 | `target_too_long` |
-| 422 | `unsupported_series` (non-`1Day` bars query with otherwise valid identity and range) |
+| 422 | `unsupported_series` (non-`1Day` bars or availability request with otherwise valid query) |
 | 500 | `database_failure` for storage/read failures; `internal_error` for unexpected application failures |
 | 503 | `database_busy` or `worker_unavailable` for an application worker-context failure; a full Sparrow queue is a pre-handler 503 with fixed plain-text `Service Unavailable` |
 
@@ -170,9 +210,14 @@ connections under pure historical load; health is not an admission reservation.
 The request head is at most 4,096 bytes and the raw target at most 512. Even
 percent-encoding every value byte gives conservative maxima of 142 bytes for
 symbol discovery, 428 for series discovery (including the full 93-byte cursor),
-and 495 for bars (459 for `1Day`). Names, delimiters and paths are included.
+495 for bars (459 for `1Day`), and 352 for availability (316 for `1Day`). Names,
+delimiters and paths are included.
 
-The application caps historical success bodies at 256 KiB, and errors at 4 KiB.
+The application caps availability success bodies and errors at 4 KiB, and other
+historical success bodies at 256 KiB. An availability success is at most 400
+compact ASCII bytes: at most 167 bytes for the daily identity object, 19 for
+count digits, 80 for four timestamp values, and 134 for field names, quotes and
+structural punctuation. A null field is smaller and no escaping is needed.
 A compact bar object takes at most 183 bytes, plus a comma per row. Each identity
 is under 200 bytes with all validated widths. The 1,000-row array plus envelope
 is under 185,000 bytes; series pages (128 identities plus one cursor) are below
@@ -191,15 +236,17 @@ once, in startup: the waited child only performs async-signal-safe file reads
 and `_exit`, so its descriptor close does not remove parent SQLite locks.
 No per-request open, fork, write, collection or DB reconfiguration occurs.
 
-Queries bind all caller values. SQL `LIMIT` is the requested page/row size plus
+Queries bind all caller values. For discovery and bars, SQL `LIMIT` is the requested page/row size plus
 one; the extra result determines continuation or overflow. Each statement
 releases its snapshot on return or failure. Standard compatible external
 rollback-journal transactions are allowed; do not replace or reconfigure a
 live DB. SQLite's existing 250 ms busy policy applies per lock acquisition.
 A row-count limit does not bound execution time: DISTINCT can visit multiple
-index entries per returned row and disk operations can block. No hard deadlines
+index entries per returned row, an exact availability count can scan the full
+selected index range, and disk operations can block. No hard deadlines
 or resource isolation against a hostile local peer are claimed.
 
 `alr exec -- make test-history-web` uses invented rows and temporary private
 databases only. See the [qualification record](tasks/WEB-003.md) for query
-plans, worker/lock evidence and the regression matrix.
+plans and the baseline regression matrix, and [WEB-005A](tasks/WEB-005A.md) for
+availability query-plan and snapshot evidence.

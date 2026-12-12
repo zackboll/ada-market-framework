@@ -29,7 +29,7 @@ from test_web import (BIN, HEALTH, TIMEOUT, authority, connect, head,
 
 SERVER = BIN / "market-history-server"
 AUDIT = ROOT / "build/obj/market_history_server/history_audit.so"
-SYMBOLS, SERIES, BARS = (f"/api/v1/history/{name}" for name in ("symbols", "series", "bars"))
+SYMBOLS, SERIES, BARS, AVAILABILITY = (f"/api/v1/history/{name}" for name in ("symbols", "series", "bars", "availability"))
 TOKEN = "a0123456789BCDEF" * 4  # Invented, never use outside the test.
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 PRIVATE = "invented-private-metadata-WEB-003"
@@ -56,6 +56,16 @@ def escaped_uri(path, **params):
 
 def bars(key=BASE, start=T1, end=T3, **params):
     return uri(BARS, **key, start=start, end=end, **params)
+
+
+def availability(key=BASE):
+    return uri(AVAILABILITY, **key)
+
+
+def extent(key, count=0, first=None, last=None, recommended_day=None):
+    return dict(schema_version=1, series=key, observation_count=str(count), first_timestamp=first,
+                last_timestamp=last, suggested_range=None if recommended_day is None else
+                dict(start=recommended_day + "T00:00:00Z", end=last[:10] + "T23:59:59Z"))
 
 
 def writable(path):
@@ -192,8 +202,50 @@ class HistoricalTests(unittest.TestCase):
             self.assertEqual(self.ok(port, uri(SERIES, symbol="NONE")),
                              dict(schema_version=1, series=[], next_after=None))
             self.assertEqual(self.ok(port, bars()), dict(schema_version=1, series=BASE, bars=[]))
+            self.assertEqual(self.ok(port, availability()), extent(BASE))
             self.assertEqual(set(self.directory.iterdir()), {self.db, self.token})
         self.assertEqual(self.db.read_bytes(), before)
+
+    def test_availability_whole_days_and_full_identity(self):
+        populate(self.db)
+        exact, split_day, crowded = [BASE | {"symbol": name} for name in ("EXACT", "BOUNDARY", "CROWDED")]
+        sparse = [T1, T3, "2024-10-30T13:00:00Z", "2025-02-20T17:42:01Z"]
+        same_day = [f"2024-01-02T00:{i // 60:02d}:{i % 60:02d}Z" for i in range(1001)]
+        with writable(self.db) as db:
+            db.execute("BEGIN IMMEDIATE")
+            for key, stamps in ((BASE, sparse[2:]), (exact, WIDE_TIMES[:1000]),
+                                (split_day, ["2020-01-01T23:59:59Z", *WIDE_TIMES[:1000]]),
+                                (crowded, [T1, *[t.replace("01-02", "01-03") for t in same_day]])):
+                for stamp in stamps:
+                    add(db, key, stamp, 1, 1, 1, 1, 0)
+            db.execute("COMMIT")
+        before = self.db.read_bytes()
+        with self.server() as port:
+            self.assertEqual(self.ok(port, availability()), extent(BASE, 4, sparse[0], sparse[-1], sparse[0][:10]))
+            for changes in ({"feed": "iex"}, {"adjustment": "split"}, {"currency": "CAD"}, {"asof": "2024-12-30"},
+                            {"provider": "synthetic", "feed": "synthetic"}):
+                key = BASE | changes
+                self.assertEqual(self.ok(port, availability(key)), extent(key, 1, T1, T1, T1[:10]))
+            for changes in ({"symbol": "UNKNOWN"}, {"currency": "EUR"}):
+                key = BASE | changes
+                self.assertEqual(self.ok(port, availability(key)), extent(key))
+            for key, count, last, start_day, recommended_rows in (
+                (exact, 1000, WIDE_TIMES[999], "2020-01-01", 1000),
+                (WIDE_KEY, 1001, WIDE_TIMES[1000], "2020-01-02", 1000),
+                (split_day, 1001, WIDE_TIMES[999], "2020-01-02", 999),
+            ):
+                reply = self.get(port, escaped_uri(AVAILABILITY, **key))
+                self.assertLess(len(reply[2]), 512)
+                result = self.app(reply, 200)
+                self.assertEqual(result, extent(key, count, WIDE_TIMES[0], last, start_day))
+                recommended = result["suggested_range"]
+                observed = self.ok(port, bars(key, **recommended, limit=1000))["bars"]
+                self.assertEqual(observed, oracle(self.db, key, **recommended))
+                self.assertEqual(len(observed), recommended_rows)
+            self.assertEqual(self.ok(port, availability(crowded)),
+                             extent(crowded, 1002, T1, same_day[-1].replace("01-02", "01-03")))
+        self.assertEqual(self.db.read_bytes(), before)
+        self.assertEqual(set(self.directory.iterdir()), {self.db, self.token})
 
     def test_discovery_and_exact_selection(self):
         populate(self.db)
@@ -267,19 +319,19 @@ class HistoricalTests(unittest.TestCase):
         with self.server() as port:
             health = self.app(self.get(port, HEALTH, {}), 200)
             self.assertEqual(health, dict(status="ok", service="ada-market-framework", api_version=1))
-            for target in (SYMBOLS, SERIES, BARS):
+            for target in (SYMBOLS, SERIES, BARS, availability()):
                 self.error(self.get(port, target, {}), 401, "unauthorized")
             for value in ("", "Basic " + TOKEN, "bearer " + TOKEN, "Bearer  " + TOKEN,
                           "Bearer\t" + TOKEN, "Bearer " + TOKEN.lower(), "Bearer " + TOKEN[:-1] + "g",
                           "Bearer " + TOKEN + ", Bearer " + TOKEN, "Bearer " + TOKEN[:-1],
                           "Bearer Z" + TOKEN[1:]):
                 with self.subTest(header=value):
-                    rep = self.get(port, SYMBOLS, {"Authorization": value})
+                    rep = self.get(port, availability(), {"Authorization": value})
                     self.error(rep, 401, "unauthorized")
                     self.assertEqual(rep[1]["WWW-Authenticate"], "Bearer")
             for second in (AUTH["Authorization"], "", "Invalid"):
                 for first, last in ((AUTH["Authorization"], second), (second, AUTH["Authorization"])):
-                    self.error(raw(port, head(port, SYMBOLS) +
+                    self.error(raw(port, head(port, availability()) +
                                    f"Authorization: {first}\r\nauthorization: {last}\r\n\r\n".encode()),
                                401, "unauthorized")
             for headers in ({"Host": "localhost"}, {"Origin": "null"}, {"Origin": "https://wrong.invalid"},
@@ -304,6 +356,16 @@ class HistoricalTests(unittest.TestCase):
                                                  "?limit=1&limit=1", "?%6cimit=1", "?after=a", "?after=%00",
                                                  "?after=%GG", "?after=", "?after=AA&", "?db=%2Ftmp%2Fprivate")):
                 self.error(self.get(port, target), 400, "invalid_query")
+            for target in (AVAILABILITY, AVAILABILITY + "?", availability() + "&symbol=SYNTHA",
+                           availability() + "&limit=1000", availability() + "&start=" + T1,
+                           availability() + "&unknown=x", availability() + "&",
+                           availability(BASE | {"asof": "2024-02-30"}), availability(BASE | {"feed": "synthetic"}),
+                           availability().replace("SYNTHA", "%GG"), availability().replace("SYNTHA", ""),
+                           *[availability({k: v for k, v in BASE.items() if k != field}) for field in BASE]):
+                self.error(self.get(port, target), 400, "invalid_query")
+            self.error(self.get(port, availability(BASE | {"timeframe": "X" * 16})), 422, "unsupported_series")
+            for headers in ({"Host": "localhost"}, {"Origin": "https://wrong.invalid"}):
+                self.error(self.get(port, availability(), AUTH | headers), 400, "invalid_authority")
             for target in (SERIES, uri(SERIES, symbol="SYNTHA", limit=129),
                            uri(SERIES, symbol="SYNTHA", after="~".join(keys(BASE | {"symbol": "OTHER"}))),
                            uri(SERIES, symbol="SYNTHA", after="~".join(keys(BASE)) + "~"),
@@ -434,7 +496,7 @@ class HistoricalTests(unittest.TestCase):
             db.execute("BEGIN EXCLUSIVE")
             try:
                 start = time.monotonic()
-                pending = pool.submit(self.get, port, SYMBOLS)
+                pending = pool.submit(self.get, port, availability())
                 time.sleep(0.04)
                 self.assertFalse(pending.done())
                 self.app(self.get(port, HEALTH, {}), 200)
@@ -454,6 +516,8 @@ class HistoricalTests(unittest.TestCase):
             # This row passes SQL shape checks but is invalid in Market.Bars.
             add(db, BASE, "2024-01-04T25:00:00Z", 1, 1, 1, 1, 0)
             self.error(self.get(port, bars()), 500, "database_failure")
+            add(db, BASE, "2025-01-04T25:00:00Z", 1, 1, 1, 1, 0)
+            self.error(self.get(port, availability()), 500, "database_failure")
             self.app(self.get(port, HEALTH, {}), 200)
             # Leave work in flight while the client disconnects and the main
             # process receives SIGTERM. The harness verifies clean port reuse.
@@ -462,24 +526,55 @@ class HistoricalTests(unittest.TestCase):
                 client.sendall(head(port, SYMBOLS) + f"Authorization: Bearer {TOKEN}\r\n\r\n".encode())
                 time.sleep(0.03)
 
-    def test_worker_overload_disconnect_and_dependency_boundary(self):
-        populate(self.db)
+    @contextmanager
+    def audit(self, **settings):
         events, send = os.pipe()
         wait, release = os.pipe()
         for fd in (events, send, wait, release):
             self.addCleanup(os.close, fd)
-        env = dict(LD_PRELOAD=str(AUDIT), HISTORY_AUDIT_EVENTS=str(send), HISTORY_AUDIT_RELEASE=str(wait))
+        env = dict(LD_PRELOAD=str(AUDIT), HISTORY_AUDIT_EVENTS=str(send), HISTORY_AUDIT_RELEASE=str(wait), **settings)
 
         def event(code):
             self.assertEqual(select.select([events], [], [], TIMEOUT)[0], [events])
             self.assertEqual(os.read(events, 1), code)
 
         with self.server(extra_env=env, pass_fds=(send, wait)) as port:
-            self.error(self.get(port, SYMBOLS, {}), 401, "unauthorized")
+            yield port, event, lambda: os.write(release, b"G"), events
+        event(b"C")
+
+    def test_availability_snapshot_with_external_writer(self):
+        populate(self.db)
+        newest = "2026-01-01T05:00:00Z"
+        with self.audit(HISTORY_AUDIT_SNAPSHOT="1") as (port, event, release, _), writable(self.db) as db, ThreadPoolExecutor(1) as pool:
+            db.execute("BEGIN IMMEDIATE")
+            add(db, WIDE_KEY, newest, 1, 1, 1, 1, 0)
+            pending = pool.submit(self.ok, port, availability(WIDE_KEY))
+            try:
+                event(b"H")  # sqlite3_step returned the row but has not released the read snapshot.
+                db.execute("PRAGMA busy_timeout=0")
+                with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+                    db.execute("COMMIT")
+            finally:
+                release()
+            self.assertEqual(pending.result(timeout=TIMEOUT),
+                             extent(WIDE_KEY, 1001, WIDE_TIMES[0], WIDE_TIMES[-1], "2020-01-02"))
+            db.execute("COMMIT")
+            self.assertEqual(self.ok(port, availability(WIDE_KEY)),
+                             extent(WIDE_KEY, 1002, WIDE_TIMES[0], newest, "2020-01-03"))
+            # A prior recommendation need not still fit on a later snapshot.
+            add(db, WIDE_KEY, "2020-01-02T23:59:59Z", 1, 1, 1, 1, 0)
+            self.error(self.get(port, bars(WIDE_KEY, "2020-01-02T00:00:00Z", WIDE_TIMES[-1], limit=1000)),
+                       400, "result_limit")
+
+    def test_worker_overload_disconnect_and_dependency_boundary(self):
+        populate(self.db)
+        target = availability()
+        with self.audit() as (port, event, release, events):
+            self.error(self.get(port, target, {}), 401, "unauthorized")
             self.assertEqual(select.select([events], [], [], 0)[0], [], "unauthorized query reached SQLite")
             active = connect(port)
             queued = []
-            wire = head(port, SYMBOLS) + f"Authorization: Bearer {TOKEN}\r\nConnection: close\r\n\r\n".encode()
+            wire = head(port, target) + f"Authorization: Bearer {TOKEN}\r\nConnection: close\r\n\r\n".encode()
             try:
                 active.sendall(wire)
                 event(b"H")
@@ -489,7 +584,7 @@ class HistoricalTests(unittest.TestCase):
                     queued.append(client)
                     client.sendall(wire)
                 self.app(self.get(port, HEALTH, {}), 200)
-                rep = self.get(port, SYMBOLS, AUTH | {"Connection": "close"})
+                rep = self.get(port, target, AUTH | {"Connection": "close"})
                 self.assertEqual(rep[0], 503)
                 self.assertEqual(rep[2], b"Service Unavailable\n")
                 self.assertIsNone(rep[1].get("Access-Control-Allow-Origin"))
@@ -497,7 +592,7 @@ class HistoricalTests(unittest.TestCase):
                 active.close()
             finally:
                 active.close()
-                os.write(release, b"G")
+                release()
                 # On success each queued caller still gets its own response.
                 try:
                     for client in queued:
@@ -508,7 +603,6 @@ class HistoricalTests(unittest.TestCase):
                     for client in queued:
                         client.close()
             self.ok(port, SYMBOLS)
-        event(b"C")
         linked = subprocess.check_output(["ldd", SERVER], text=True)
         symbols = subprocess.check_output(["nm", "--defined-only", SERVER], text=True).lower()
         self.assertIn("libsqlite3", linked)
@@ -541,6 +635,17 @@ class HistoricalTests(unittest.TestCase):
                 print("\nSQLite plan: " + plan, flush=True)
                 self.assertIn(expected, plan)
                 self.assertNotIn("TEMP B-TREE", plan)
+            selected = f" FROM bars WHERE {bar_predicate}"
+            availability_sql = ("SELECT count(*),min(timestamp),max(timestamp),CASE WHEN count(*)<=?8 THEN min(timestamp) "
+                                f"ELSE (SELECT timestamp{selected} AND timestamp>(SELECT substr(timestamp,1,10)||'T23:59:59Z'"
+                                f"{selected} ORDER BY timestamp DESC LIMIT 1 OFFSET ?8) ORDER BY timestamp LIMIT 1) END{selected}")
+            detail = [row[3] for row in db.execute("EXPLAIN QUERY PLAN " + availability_sql, (*keys(WIDE_KEY), 1000))]
+            print("\nSQLite availability plan: " + " / ".join(detail), flush=True)
+            prefix = ("SEARCH bars USING COVERING INDEX sqlite_autoindex_bars_1 "
+                      "(provider=? AND symbol=? AND feed=? AND adjustment=? AND timeframe=? AND currency=? AND asof=?")
+            self.assertEqual([line for line in detail if line.startswith("SEARCH bars")],
+                             [prefix + ")", prefix + " AND timestamp>?)", prefix + ")"])
+            self.assertNotIn("TEMP B-TREE", " ".join(detail))
 
 
 if __name__ == "__main__":

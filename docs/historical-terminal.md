@@ -43,16 +43,29 @@ authorized symbol page confirms admission. The input is cleared on submission.
    are marked unsupported and cannot be queried in the chart. **Asof** identifies
    the provider's symbol mapping, not retrieval time, adjustment vintage or
    historical point-in-time availability. Changing the symbol or series clears
-   the previous observations.
-3. Choose **Start date** and **End date**, then **Load historical data**. The
-   initial End date is today in UTC; Start is that UTC calendar date minus 12
-   months, clamped to the end of the target month. Older dates are allowed.
-   The range is inclusive, from `T00:00:00Z` on Start to `T23:59:59Z` on End.
-   A load returns at most 1,000 observations for the exact selected identity.
-   Narrow a range that exceeds the limit; the terminal neither clips nor splits
-   it. An empty range says nothing about availability outside that range. The
-   API supplies no earliest/latest stored dates. The displayed loaded extent
-   reports the first and last timestamps of this successful load, not availability.
+   the previous observations, stored availability, and query dates.
+3. The terminal checks **Stored availability** only for the series you selected:
+   the exact count and the first and last stored UTC timestamps. It fills
+   **Start date** and **End date** with the server's recommendation and
+   automatically loads the chart and exact inspector. The initial query covers
+   the whole stored extent if it fits, or the most recent whole UTC days ending
+   on the latest stored date that fit within 1,000 observations. If the series
+   is empty, there is no chart request. If no recent whole-day range fits, choose
+   dates manually. If the check fails, use **Retry availability**. There is no
+   fallback to today's date.
+4. Change the query dates manually or use a **Database query range preset**,
+   then choose **Load historical data**. The range is inclusive, from
+   `T00:00:00Z` on Start to `T23:59:59Z` on End. The displayed **Loaded UTC
+   extent** reports actual timestamps returned by that request, separately
+   from the query dates and stored extent. Availability and bars use separate
+   snapshots, so new commits can change results or cause a result-limit error.
+   Narrow the range if necessary; nothing is clipped or split.
+
+| Database query preset | Dates filled (does not query until explicitly loaded) |
+| --- | --- |
+| Latest month / Latest year | One / twelve calendar months ending on the last stored UTC date, clamped to the stored extent. Neither preset guarantees a row count. |
+| Latest 1,000 | The server's recommended bounded range of whole UTC dates, when available. |
+| All stored | The entire stored extent; disabled when the known count exceeds 1,000. |
 
 **Visible range** buttons, wheel zoom, drag pan and the volume toggle operate
 only on the loaded observations. **All / Fit** does not load more history. The
@@ -68,9 +81,11 @@ Only the approved same-origin historical GETs carry `Authorization: Bearer`;
 Fetch rejects redirects and omits ambient credentials. The active token lives
 in JavaScript memory, not in URLs, the history stack, cookies, storage or logs.
 **Lock**, a current HTTP 401, reload or navigation clears the application token,
-catalog, chart and inspector. Back/forward restoration remains locked. There
+catalog, availability, query dates, chart and inspector. Back/forward restoration remains locked. There
 is no session or automatic refresh. Requests have five-second browser deadlines;
-obsolete responses cannot update the UI. Browser cancellation does not interrupt
+obsolete responses cannot update the UI or trigger an obsolete chart load.
+Editing a query date while availability is pending cancels that automatic load;
+an explicit availability retry preserves those dates. Browser cancellation does not interrupt
 a query already executing on the server. Busy, overloaded, invalid, unavailable
 and timed-out requests show fixed diagnostics. Retry only via an explicit action;
 there is no automatic retry and no fallback to invented observations.
@@ -79,8 +94,8 @@ Do not expose the port via a proxy or tunnel. Browser memory, extensions,
 developer tools, password managers, screenshots, privileged and compromised
 same-UID processes are outside the confidentiality guarantees. Lock clears
 application state; it is not secure erasure. An authorized token holder can read
-and copy the selected database. The terminal does not determine entitlement,
-exchange-session completeness, retrieval time, or what was knowable at any
+and copy the selected database. Stored availability does not determine provider
+coverage, entitlement, exchange-session completeness, or what was knowable at any
 historical point. Production data selection and disclosure require separate
 operator authorization; do not commit or upload private databases or captures.
 
@@ -107,6 +122,6 @@ TEST_FIREFOX=1 alr exec -- make test-history-terminal
 
 All qualification uses invented observations and tokens in temporary private
 DBs; the hosted Chromium job uploads screenshots made only from these fixtures.
-See [WEB-004](tasks/WEB-004.md) for the verification record.
+See [WEB-005A](tasks/WEB-005A.md) and [WEB-004](tasks/WEB-004.md) for the verification records.
 
-![Historical market terminal showing invented candlesticks, volume, and exact inspection values](images/web-004-history-terminal.png)
+![Historical market terminal showing stored availability, query presets, and an automatically loaded invented chart](images/web-005a-history-terminal.png)

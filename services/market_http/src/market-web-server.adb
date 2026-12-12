@@ -25,10 +25,10 @@ package body Market.Web.Server is
 
    type Endpoint is (Health, Demo_Bars, Chart_Bars, Home, CSS, JavaScript,
                      Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices,
-                     History_Symbols, History_Series, History_Bars, Unknown);
-   subtype Known_Endpoint is Endpoint range Health .. History_Bars;
+                     History_Symbols, History_Series, History_Bars, History_Availability, Unknown);
+   subtype Known_Endpoint is Endpoint range Health .. History_Availability;
    subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
-   subtype History_Endpoint is Endpoint range History_Symbols .. History_Bars;
+   subtype History_Endpoint is Endpoint range History_Symbols .. History_Availability;
    function Route_Path (Destination : Known_Endpoint) return String is
      (case Destination is
          when Health     => "/api/v1/health",
@@ -44,7 +44,8 @@ package body Market.Web.Server is
          when Terminal_Notices => "/charts-assets/notices.txt",
          when History_Symbols => "/api/v1/history/symbols",
          when History_Series  => "/api/v1/history/series",
-         when History_Bars    => "/api/v1/history/bars");
+         when History_Bars    => "/api/v1/history/bars",
+         when History_Availability => "/api/v1/history/availability");
 
    procedure Send_Terminal (Destination : Terminal_Endpoint; Response : in out Responses.Response) is
       use Terminal_Assets;
@@ -149,12 +150,12 @@ package body Market.Web.Server is
             when Terminal_Endpoint =>
                Limit := Terminal_Assets.Max_Asset;
                Send_Terminal (This.Destination, Response);
-             when History_Endpoint =>
-                Limit := 256 * 1024;
-                This.Historical
+            when History_Endpoint =>
+               Limit := (if This.Destination = History_Availability then Max_Content else 256 * 1_024);
+               This.Historical
                   ((case History_Endpoint (This.Destination) is
                        when History_Symbols => Symbols, when History_Series => Series,
-                       when History_Bars => Observations), Request, Response);
+                       when History_Bars => Observations, when History_Availability => Availability), Request, Response);
             when Unknown    => raise Program_Error;
          end case;
       end if;

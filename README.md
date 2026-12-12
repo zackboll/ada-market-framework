@@ -278,8 +278,10 @@ alr exec -- make build-history-terminal
   --token-file /absolute/private/history-token --port 8080
 ```
 
-Open <http://127.0.0.1:8080/history>, unlock with the dedicated local token,
-select the complete stored series, and load an inclusive UTC date range. See the
+Open <http://127.0.0.1:8080/history>, unlock with the dedicated local token, and
+select the complete stored daily series. The terminal displays the exact stored
+count and timestamp extent and automatically loads the recommended bounded UTC
+date range. Edit the dates or use a query preset to request a different range. See the
 [historical terminal guide](docs/historical-terminal.md) for operator workflow,
 limits, and `make test-history-terminal`. The headless build still needs no Node.js.
 

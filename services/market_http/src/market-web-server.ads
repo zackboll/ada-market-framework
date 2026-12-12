@@ -15,7 +15,7 @@ package Market.Web.Server is
    procedure Run (Port : Listening_Port := Default_Port);
 
 private
-   type History_Route is (Symbols, Series, Observations);
+   type History_Route is (Symbols, Series, Observations, Availability);
    type History_Handler is access procedure
      (Route : History_Route; Request : Sparrow.Http.Requests.Request;
       Response : in out Sparrow.Http.Responses.Response);

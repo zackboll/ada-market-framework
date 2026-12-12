@@ -39,6 +39,8 @@ package Market.Storage.SQLite is
    overriding procedure Query
      (DB : Connection; Key : Series; Start_At, End_At : String; Limit : Positive;
       Visit : not null access procedure (Item : Bars.Bar));
+   overriding function Availability (DB : Connection; Key : Series; Limit : Positive)
+      return Series_Availability;
 
 private
    type Database_Owner is access Sparrow.Sqlite.Database;

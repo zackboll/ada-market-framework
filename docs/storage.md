@@ -37,7 +37,17 @@ takes the same full identity and range as `Query`. Each binds an explicit SQL
 limit and produces ordered results in one statement snapshot. The historical
 HTTP layer fetches one extra result to detect continuation or reject overflow.
 Counts are bounded, execution time is not: even indexed `DISTINCT` can visit
-many observation entries for one key. See the [query plan record](tasks/WEB-003.md).
+many observation entries for one key. `Availability (Key, Limit)` requires
+the full series identity, returns `Series_Availability` (exact `Bar_Statistics`
+plus optional UTC day boundaries), and reads no financial values. Unlike
+`Statistics`, it counts the entire series. It may scan all matching entries in
+the covering observation index; this is not constant time or hard-deadline work.
+The timestamp-only reverse lookup skips `Limit` rows when the series exceeds the
+limit; an ordered seek starts after the entire excluded row's UTC day. If the
+latest day does not fit, the range is absent. One SQLite statement keeps count,
+extent and recommendation consistent. A subsequent bar query sees an independent
+snapshot. No new schema, index, cached counters, or writes are needed. See the
+[query plan records](tasks/WEB-005A.md) and [WEB-003](tasks/WEB-003.md).
 
 ## Schema v1
 

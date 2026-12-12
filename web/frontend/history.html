@@ -54,12 +54,20 @@
             <label for="end">End date <input id="end" type="date" min="0001-01-01" max="9999-12-31" autocomplete="off" required></label>
             <button id="load" type="button">Load historical data</button>
           </div>
-          <p class="control-note">Up to 1,000 stored daily observations per request. Visible range buttons only change the chart viewport.</p>
+          <div class="page-controls" role="group" aria-label="Database query range presets">
+            <button id="preset-month" type="button" disabled>Latest month</button>
+            <button id="preset-year" type="button" disabled>Latest year</button>
+            <button id="preset-bounded" type="button" disabled>Latest 1,000</button>
+            <button id="preset-all" type="button" disabled>All stored</button>
+          </div>
+          <p class="control-note">Presets set the dates; choose Load historical data to query SQLite. Month and year ranges may exceed 1,000 observations.</p>
         </fieldset>
       </div>
       <header class="series history-series">
         <div><div class="identity"><h2 id="symbol">No series selected</h2><span class="badge">STORED HISTORY</span></div>
           <p id="metadata">Unlock to discover stored series.</p>
+          <p id="availability" class="control-note"></p>
+          <button id="retry-availability" type="button" hidden>Retry availability</button>
           <p id="extent" class="control-note"></p>
         </div>
       </header>
