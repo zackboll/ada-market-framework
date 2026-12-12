@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Landing page source for the generated API documentation (make docs).
+     The enhancer replaces the double-brace navigation, package-directory
+     and package tokens with verified links; see docs/api-documentation.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ada Market Framework API documentation</title>
+<link rel="stylesheet" href="assets/gnatdoc-guides.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>{{navigation}}</header>
+<main id="main">
+<h1>Ada Market Framework API documentation</h1>
+<p>Reference pages for the reusable Ada libraries in this repository. GNATdoc
+26.0.0 generates them from the public parts of the library specifications;
+ada-gnatdoc-enhancer 0.1.9 adds package navigation, documentation search, Ada
+syntax highlighting and verified type links, then verifies the result. Colors
+follow your system's light or dark preference.</p>
+
+<h2>Published libraries</h2>
+<ul>
+<li><code>gpr/market_framework.gpr</code>: the market-data core:
+{{package:Market}}, {{package:Market.Bars}} and {{package:Market.Fixtures}}.</li>
+<li><code>gpr/market_indicators.gpr</code>: provider-independent streaming
+indicators: {{package:Market.Indicators}} and its public children
+{{package:Market.Indicators.SMA}}, {{package:Market.Indicators.EMA}},
+{{package:Market.Indicators.RSI}}, {{package:Market.Indicators.MACD}},
+{{package:Market.Indicators.Bollinger}} and {{package:Market.Indicators.ATR}}.</li>
+</ul>
+<p>Private child packages and the private parts of specifications are not
+published. The storage contract <code>Market.Storage</code> and the SQLite
+backend are supported libraries that cannot be published yet; the
+<a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/api-documentation.md">documentation build guide</a>
+explains why.</p>
+
+<h2>Reading these pages</h2>
+<p>Descriptions come from Ada comments placed immediately before each
+declaration. Many declarations are not documented yet: an empty description
+only means that no comment is attached. It does not mean that the operation has
+no preconditions, units or failure modes. Check the specification and the
+architecture guides as well. The
+<a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/gnatdoc-campaign-progress.md">documentation campaign</a>
+tracks coverage and the remaining work.</p>
+<p>Search needs the site to be served over HTTP from <code>localhost</code> or
+over HTTPS. It does not work when the files are opened directly.</p>
+
+<h2>Packages</h2>
+{{package-directory}}
+
+<h2>Related guides</h2>
+<ul>
+<li><a href="guides/architecture.html">Architecture guides</a>: components,
+dependency direction and where each library fits.</li>
+<li><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/documentation-standard.md">Ada documentation standard</a>:
+what a public declaration's documentation must state.</li>
+<li><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/api-documentation.md">Building and checking this documentation</a>.</li>
+</ul>
+</main>
+</body>
+</html>

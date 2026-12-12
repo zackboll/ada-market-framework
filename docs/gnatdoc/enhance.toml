@@ -1,0 +1,49 @@
+# ada-gnatdoc-enhancer 0.1.9 configuration (MARKET-DOC-001).
+# Paths are relative to the repository root. `make docs-check` requires the
+# directories and packages below to equal the "published" projects in
+# api-scope.json and their public library units.
+schema_version = 1
+project = "Ada Market Framework"
+
+[gnatdoc]
+version = "26.0.0"
+
+[sources]
+directories = ["src", "indicators/src"]
+packages = [
+  "Market",
+  "Market.Bars",
+  "Market.Fixtures",
+  "Market.Indicators",
+  "Market.Indicators.ATR",
+  "Market.Indicators.Bollinger",
+  "Market.Indicators.EMA",
+  "Market.Indicators.MACD",
+  "Market.Indicators.RSI",
+  "Market.Indicators.SMA",
+]
+comment_style = "leading"
+
+[navigation]
+mode = "packages"
+
+[search]
+schema_version = 1
+mode = "documentation"
+
+[presentation]
+theme = true
+syntax_highlighting = true
+type_links = true
+
+# Authored portal: docs/index.html and docs/guides/<id>.html (fixed paths
+# required by the enhancer). Guide links point to Markdown on GitHub.
+[guides]
+mode = "html"
+manifest = "docs/gnatdoc/site-map.json"
+
+[security]
+external_hosts = ["github.com"]
+
+# Source browsing ([source_view]) is deliberately not enabled; see
+# docs/api-documentation.md#source-browsing.

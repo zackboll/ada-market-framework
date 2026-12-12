@@ -1,0 +1,559 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Conservative lexical inventory of Ada library unit specifications.
+
+This is not an Ada compiler front end. It recognizes the declaration shapes
+used by this repository's specifications well enough to inventory library
+units, classify visible and private declarations, and locate the comments
+that GNATdoc's leading style could attach. Unrecognized declarations are
+reported as ``unclassified`` instead of being guessed. GNATdoc remains the
+authority for what is rendered and documented; see ``coverage.py``.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+TOKEN = re.compile(
+    r"(?P<comment>--[^\n]*)"
+    r"|(?P<string>\"(?:[^\"\n]|\"\")*\")"
+    r"|(?P<ident>[A-Za-z][A-Za-z0-9_]*)"
+    r"|(?P<number>[0-9][0-9_]*(?:\#[0-9A-Fa-f_.]+\#)?(?:\.[0-9][0-9_]*)?(?:[Ee][+-]?[0-9_]+)?)"
+    r"|(?P<symbol>=>|:=|\.\.|<>|\*\*|/=|<=|>=|[&'()*+,\-./:;<=>|\[\]@])"
+    r"|(?P<space>\s+)")
+
+SPDX = re.compile(r"^\s*SPDX-License-Identifier:", re.I)
+
+
+class SpecError(ValueError):
+    """The specification uses a shape this scanner does not support."""
+
+
+@dataclass(frozen=True)
+class Token:
+    kind: str
+    text: str
+    line: int
+
+    @property
+    def low(self) -> str:
+        return self.text.lower() if self.kind == "ident" else self.text
+
+
+@dataclass
+class Declaration:
+    """One declared entity (multi-name declarations yield one per name)."""
+    category: str            # type, subtype, constant, exception, object,
+                             # subprogram, instantiation, renaming, package,
+                             # generic, unclassified
+    name: str
+    line: int                # line of the defining name
+    column: int
+    visible: bool
+    kind: str = ""           # e.g. enumeration, record, function, abstract
+    parameters: list[str] = field(default_factory=list)
+    returns: bool = False
+    components: list[str] = field(default_factory=list)
+    discriminants: list[str] = field(default_factory=list)
+    literals: list[str] = field(default_factory=list)
+    modifiers: list[str] = field(default_factory=list)
+    leading_comment: str = ""
+    trailing_comment: str = ""
+
+
+@dataclass
+class Unit:
+    path: str
+    name: str
+    kind: str                # package, generic package, instantiation,
+                             # renaming, procedure, function
+    private_unit: bool
+    private_line: int | None = None
+    declarations: list[Declaration] = field(default_factory=list)
+    withs: list[str] = field(default_factory=list)
+    description_after_is: str = ""
+    description_before: str = ""
+    license_header: bool = False
+
+    @property
+    def visible(self) -> list[Declaration]:
+        return [d for d in self.declarations if d.visible]
+
+
+def _lex(text: str):
+    tokens: list[Token] = []
+    comments: dict[int, str] = {}
+    code_lines: set[int] = set()
+    columns: dict[int, int] = {}
+    pos = 0
+    line = 1
+    line_start = 0
+    while pos < len(text):
+        if text[pos] == "'" and pos + 2 < len(text) and text[pos + 2] == "'":
+            previous = tokens[-1] if tokens else None
+            # A tick after a name or ')' starts an attribute, not a literal.
+            if previous is None or not (previous.kind in ("ident", "string")
+                                        or previous.text == ")"):
+                tokens.append(Token("char", text[pos:pos + 3], line))
+                columns[len(tokens) - 1] = pos - line_start + 1
+                code_lines.add(line)
+                pos += 3
+                continue
+        match = TOKEN.match(text, pos)
+        if match is None:
+            raise SpecError(f"unsupported character at line {line}: {text[pos]!r}")
+        kind = match.lastgroup
+        value = match[0]
+        if kind == "comment":
+            comments[line] = value[2:].strip()
+        elif kind != "space":
+            tokens.append(Token(kind, value, line))
+            columns[len(tokens) - 1] = pos - line_start + 1
+            code_lines.add(line)
+        for offset, char in enumerate(value):
+            if char == "\n":
+                line += 1
+                line_start = pos + offset + 1
+        pos = match.end()
+    return tokens, comments, code_lines, columns
+
+
+class _Parser:
+    def __init__(self, path: str, text: str):
+        self.path = path
+        self.tokens, self.comments, self.code_lines, self.columns = _lex(text)
+        self.lines = text.split("\n")
+        self.at = 0
+
+    # -- token helpers -------------------------------------------------
+    def peek(self, offset: int = 0) -> Token | None:
+        index = self.at + offset
+        return self.tokens[index] if index < len(self.tokens) else None
+
+    def low(self, offset: int = 0) -> str:
+        token = self.peek(offset)
+        return token.low if token else ""
+
+    def next(self) -> Token:
+        token = self.peek()
+        if token is None:
+            raise SpecError(f"{self.path}: unexpected end of file")
+        self.at += 1
+        return token
+
+    def expect(self, text: str) -> Token:
+        token = self.next()
+        if token.low != text:
+            raise SpecError(f"{self.path}:{token.line}: expected {text!r}, found {token.text!r}")
+        return token
+
+    def column(self, token_index: int) -> int:
+        return self.columns[token_index]
+
+    def name(self) -> str:
+        parts = [self.next().text]
+        while self.low() == "." and self.peek(1) and self.peek(1).kind == "ident":
+            self.next()
+            parts.append(self.next().text)
+        return ".".join(parts)
+
+    def skip_statement(self) -> Token:
+        """Consume to the semicolon that ends the statement at depth zero."""
+        depth = 0
+        records = 0
+        while True:
+            token = self.next()
+            if token.text in ("(", "["):
+                depth += 1
+            elif token.text in (")", "]"):
+                depth -= 1
+                if depth < 0:
+                    raise SpecError(f"{self.path}:{token.line}: unbalanced parentheses")
+            elif depth == 0 and token.low == "record":
+                previous = self.tokens[self.at - 2].low
+                if previous == "end":
+                    records -= 1
+                elif previous != "null":
+                    records += 1
+            elif depth == 0 and records == 0 and token.text == ";":
+                return token
+
+    # -- comments ------------------------------------------------------
+    def comment_block_above(self, line: int) -> str:
+        """Comment-only lines immediately above ``line``, without a gap."""
+        block = []
+        current = line - 1
+        while current >= 1 and current in self.comments and current not in self.code_lines:
+            block.append(self.comments[current])
+            current -= 1
+        return " ".join(reversed(block)).strip()
+
+    def comment_block_below(self, line: int) -> str:
+        block = []
+        current = line + 1
+        while current in self.comments and current not in self.code_lines:
+            block.append(self.comments[current])
+            current += 1
+        return " ".join(block).strip()
+
+    def trailing_comment(self, line: int) -> str:
+        return self.comments.get(line, "") if line in self.code_lines else ""
+
+    # -- units ---------------------------------------------------------
+    def unit(self) -> Unit:
+        withs: list[str] = []
+        while True:
+            word = self.low()
+            if word == "private" and self.low(1) == "with":
+                self.next()
+                continue
+            if word == "limited" and self.low(1) in ("with", "private"):
+                self.next()
+                continue
+            if word == "with":
+                self.next()
+                while True:
+                    withs.append(self.name())
+                    if self.next().text == ";":
+                        break
+                continue
+            if word in ("use", "pragma"):
+                self.skip_statement()
+                continue
+            break
+        private_unit = False
+        if self.low() == "private":
+            private_unit = True
+            self.next()
+        generic = False
+        if self.low() == "generic":
+            generic = True
+            self.next()
+            while self.low() not in ("package", "procedure", "function"):
+                self.skip_statement()
+        start = self.next()
+        if start.low not in ("package", "procedure", "function"):
+            raise SpecError(f"{self.path}:{start.line}: unsupported library unit {start.text!r}")
+        name = self.name()
+        unit = Unit(self.path, name, start.low, private_unit, withs=withs)
+        unit.license_header = any(SPDX.match(self.comments.get(n, "")) for n in self.comments
+                                  if n < start.line)
+        before = self.comment_block_above(start.line)
+        unit.description_before = "" if SPDX.match(before) else before
+        if start.low != "package":
+            unit.kind = ("generic " if generic else "") + start.low
+            self.skip_statement()
+            return unit
+        if self.low() == "renames":
+            unit.kind = "renaming"
+            self.skip_statement()
+            return unit
+        if self.low() == "is" and self.low(1) == "new":
+            unit.kind = "instantiation"
+            self.skip_statement()
+            return unit
+        while self.low() != "is":
+            self.next()                      # aspect specification
+        is_token = self.next()
+        unit.kind = "generic package" if generic else "package"
+        unit.description_after_is = self.comment_block_below(is_token.line)
+        self.region(unit, name, visible=True, level=1)
+        return unit
+
+    def region(self, unit: Unit, name: str, visible: bool, level: int) -> None:
+        while True:
+            word = self.low()
+            if word == "":
+                raise SpecError(f"{self.path}: missing end of package {name}")
+            if word == "end":
+                self.skip_statement()
+                return
+            if word == "private":
+                token = self.next()
+                visible = False
+                if level == 1 and unit.private_line is None:
+                    unit.private_line = token.line
+                continue
+            if word in ("pragma", "use", "for"):
+                self.skip_statement()
+                continue
+            self.declaration(unit, visible, level)
+
+    def _add(self, unit: Unit, declaration: Declaration, first_line: int, last_line: int) -> None:
+        declaration.leading_comment = self.comment_block_above(first_line)
+        declaration.trailing_comment = self.trailing_comment(last_line)
+        unit.declarations.append(declaration)
+
+    def _defining(self) -> tuple[Token, int]:
+        index = self.at
+        return self.next(), self.column(index)
+
+    def declaration(self, unit: Unit, visible: bool, level: int) -> None:
+        first = self.peek()
+        modifiers = []
+        if self.low() == "overriding":
+            modifiers.append("overriding")
+            self.next()
+        elif self.low() == "not" and self.low(1) == "overriding":
+            modifiers.append("not overriding")
+            self.next()
+            self.next()
+        word = self.low()
+        if word == "generic":
+            self.next()
+            while self.low() not in ("package", "procedure", "function"):
+                self.skip_statement()
+            kind = self.next().low
+            token, column = self._defining()
+            end = self.skip_statement() if kind != "package" else self._skip_package(token.text)
+            self._add(unit, Declaration("generic", token.text, token.line, column, visible,
+                                        kind=f"generic {kind}"), first.line, end.line)
+            return
+        if word in ("procedure", "function"):
+            self.subprogram(unit, visible, first, modifiers)
+            return
+        if word == "package":
+            self.next()
+            token, column = self._defining()
+            if self.low() == "renames":
+                end = self.skip_statement()
+                self._add(unit, Declaration("renaming", token.text, token.line, column, visible,
+                                            kind="package renaming"), first.line, end.line)
+                return
+            if self.low() == "is" and self.low(1) == "new":
+                end = self.skip_statement()
+                self._add(unit, Declaration("instantiation", token.text, token.line, column,
+                                            visible, kind="package"), first.line, end.line)
+                return
+            while self.low() != "is":
+                self.next()
+            self.next()
+            nested = Declaration("package", token.text, token.line, column, visible,
+                                 kind="nested package")
+            self._add(unit, nested, first.line, token.line)
+            self.region(unit, token.text, visible, level + 1)
+            return
+        if word in ("task", "protected"):
+            self.next()
+            if self.low() == "type":
+                self.next()
+            token, column = self._defining()
+            end = self.skip_statement() if self._ends_here() else self._skip_package(token.text)
+            self._add(unit, Declaration("type", token.text, token.line, column, visible,
+                                        kind=word), first.line, end.line)
+            return
+        if word == "type":
+            self.type_declaration(unit, visible, first)
+            return
+        if word == "subtype":
+            self.next()
+            token, column = self._defining()
+            end = self.skip_statement()
+            self._add(unit, Declaration("subtype", token.text, token.line, column, visible,
+                                        kind="subtype"), first.line, end.line)
+            return
+        if self.peek() is not None and self.peek().kind == "ident":
+            names = [self._defining()]
+            while self.low() == ",":
+                self.next()
+                names.append(self._defining())
+            if self.low() == ":":
+                self.next()
+                if self.low() == "exception":
+                    category, kind = "exception", "exception"
+                else:
+                    while self.low() in ("aliased",):
+                        self.next()
+                    if self.low() == "constant":
+                        category = "constant"
+                        kind = "named number" if self.low(1) == ":=" else "constant"
+                    else:
+                        category, kind = "object", "object"
+                end = self.skip_statement()
+                for token, column in names:
+                    self._add(unit, Declaration(category, token.text, token.line, column,
+                                                visible, kind=kind), first.line, end.line)
+                return
+        end = self.skip_statement()
+        self._add(unit, Declaration("unclassified", first.text, first.line,
+                                    self.column(self.tokens.index(first)), visible),
+                  first.line, end.line)
+
+    def _ends_here(self) -> bool:
+        """True for ``task type T;`` style declarations without a body."""
+        offset = 0
+        depth = 0
+        while True:
+            token = self.peek(offset)
+            if token is None:
+                return True
+            if token.text == "(":
+                depth += 1
+            elif token.text == ")":
+                depth -= 1
+            elif depth == 0 and token.low == "is":
+                return False
+            elif depth == 0 and token.text == ";":
+                return True
+            offset += 1
+
+    def _skip_package(self, name: str) -> Token:
+        """Skip a nested scope up to ``end Name;``."""
+        target = name.lower().split(".")[-1]
+        while True:
+            token = self.next()
+            if token.low == "end" and self.low() == target and self.low(1) == ";":
+                self.next()
+                return self.next()
+
+    def _parameters(self) -> list[str]:
+        names: list[str] = []
+        self.expect("(")
+        depth = 1
+        expect_name = True
+        while depth:
+            token = self.next()
+            if token.text == "(":
+                depth += 1
+            elif token.text == ")":
+                depth -= 1
+            elif depth == 1 and token.text == ";":
+                expect_name = True
+            elif depth == 1 and token.text == ":":
+                expect_name = False
+            elif depth == 1 and expect_name and token.kind == "ident":
+                names.append(token.text)
+        return names
+
+    def subprogram(self, unit: Unit, visible: bool, first: Token, modifiers: list[str]) -> None:
+        kind = self.next().low
+        token, column = self._defining()
+        parameters = self._parameters() if self.low() == "(" else []
+        start = self.at
+        end = self.skip_statement()
+        tail = [t.low for t in self.tokens[start:self.at]]
+        shape = kind
+        for marker, label in ((("is", "abstract"), "abstract"), (("is", "null"), "null"),
+                              (("is", "new"), "instance"), (("is", "("), "expression")):
+            if any(tail[i:i + 2] == list(marker) for i in range(len(tail) - 1)):
+                shape = label
+                break
+        if "renames" in tail:
+            shape = "renaming"
+        category = {"instance": "instantiation", "renaming": "renaming"}.get(shape, "subprogram")
+        declaration = Declaration(category, token.text, token.line, column, visible, kind=kind,
+                                  parameters=parameters, returns=(kind == "function"),
+                                  modifiers=modifiers + ([shape] if shape != kind else []))
+        self._add(unit, declaration, first.line, end.line)
+
+    def type_declaration(self, unit: Unit, visible: bool, first: Token) -> None:
+        self.next()
+        token, column = self._defining()
+        discriminants = self._parameters() if self.low() == "(" else []
+        declaration = Declaration("type", token.text, token.line, column, visible,
+                                  discriminants=[d for d in discriminants if d != "<>"])
+        if self.low() == ";":
+            end = self.next()
+            declaration.kind = "incomplete"
+            self._add(unit, declaration, first.line, end.line)
+            return
+        self.expect("is")
+        if self.low() == "(":
+            declaration.kind = "enumeration"
+            self.next()
+            while True:
+                literal = self.next()
+                declaration.literals.append(literal.text)
+                separator = self.next()
+                if separator.text == ")":
+                    break
+            end = self.skip_statement()
+            self._add(unit, declaration, first.line, end.line)
+            return
+        start = self.at
+        words = []
+        depth = 0
+        offset = 0
+        while True:
+            look = self.peek(offset)
+            if look is None:
+                raise SpecError(f"{self.path}: unterminated type {token.text}")
+            if look.text == "(":
+                depth += 1
+            elif look.text == ")":
+                depth -= 1
+            elif depth == 0 and look.text == ";":
+                break
+            elif depth == 0:
+                words.append(look.low)
+                if look.low == "record" and (len(words) < 2 or words[-2] != "null"):
+                    break
+            offset += 1
+        if words and words[-1] == "record" and (len(words) < 2 or words[-2] != "null"):
+            declaration.kind = "record"
+            while self.low() != "record":
+                self.next()
+            self.next()
+            declaration.components = self._components()
+            end = self.skip_statement() if self.low() != ";" else self.next()
+        else:
+            for marker in ("interface", "private", "access", "array", "new", "delta",
+                           "digits", "range", "mod", "record"):
+                if marker in words:
+                    declaration.kind = {"new": "derived", "delta": "fixed point",
+                                        "digits": "floating point", "range": "integer",
+                                        "mod": "modular", "record": "null record"}.get(marker, marker)
+                    break
+            self.at = start
+            end = self.skip_statement()
+        self._add(unit, declaration, first.line, end.line)
+
+    def _components(self) -> list[str]:
+        names: list[str] = []
+        while True:
+            word = self.low()
+            if word == "end" and self.low(1) == "record":
+                self.next()
+                self.next()
+                return names
+            if word == "end" and self.low(1) == "case":
+                self.skip_statement()
+                continue
+            if word == "case":
+                while self.next().low != "is":
+                    pass
+                continue
+            if word == "when":
+                while self.next().text != "=>":
+                    pass
+                continue
+            if word in ("null", "pragma", "for"):
+                self.skip_statement()
+                continue
+            group = [self.next().text]
+            while self.low() == ",":
+                self.next()
+                group.append(self.next().text)
+            if self.low() != ":":
+                raise SpecError(f"{self.path}: unsupported record component syntax near {group[-1]}")
+            depth = 0
+            while True:
+                token = self.next()
+                if token.text == "(":
+                    depth += 1
+                elif token.text == ")":
+                    depth -= 1
+                elif depth == 0 and token.text == ";":
+                    break
+            names.extend(group)
+
+
+def scan(path: Path, root: Path) -> Unit:
+    """Inventory one ``.ads`` file. Raises SpecError for unsupported shapes."""
+    text = path.read_text(encoding="utf-8")
+    parser = _Parser(path.relative_to(root).as_posix(), text)
+    unit = parser.unit()
+    if parser.peek() is not None:
+        token = parser.peek()
+        raise SpecError(f"{unit.path}:{token.line}: unexpected text after library unit")
+    return unit

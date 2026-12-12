@@ -1,0 +1,584 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Build, verify and measure the Ada API documentation (MARKET-DOC-001).
+
+Subcommands (normally run through ``make``):
+
+``tools``     verify GNATdoc and install the pinned, digest-checked enhancer
+``build``     pristine GNATdoc output, then enhance and verify a copy
+``check``     independent site, scope, warning and reproducibility checks
+``coverage``  measure documentation coverage and apply the gap baseline
+``inventory`` lexical inventory of every tracked Ada specification
+
+Only the Python standard library is used. All output goes to ``build/docs``.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+import urllib.request
+from collections import Counter
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import ada_specs  # noqa: E402
+import coverage  # noqa: E402
+import site_check  # noqa: E402
+
+ROOT = HERE.parents[1]
+OUT = ROOT / "build" / "docs"
+TOOLS = OUT / "tools"
+REPORTS = OUT / "reports"
+CONFIG = "docs/gnatdoc/enhance.toml"
+PUBLICATION_GPR = "docs/gnatdoc/market_api_docs.gpr"
+COVERAGE_GPR = "docs/gnatdoc/market_api_coverage.gpr"
+SITE_MAP = HERE / "site-map.json"
+SCOPE = HERE / "api-scope.json"
+TOOLCHAIN = HERE / "toolchain.json"
+BASELINE = HERE / "coverage-baseline.txt"
+GNATDOC_ARGS = ("--backend", "html", "--generate", "public", "--style", "leading", "--warnings")
+
+WARNING = re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):(?P<column>\d+): warning: (?P<message>.*)$")
+UNDOCUMENTED = re.compile(
+    r"^(?:(?P<kind>entity|parameter|component|enumeration literal) `(?P<name>[^`]+)`"
+    r"|(?P<returned>return value)) is not documented$")
+ENVIRONMENT = re.compile(r'^(?:object|library|library ALI) directory "[^"]+" not found$')
+FATAL = re.compile(r"error:|fatal:|ignore file due to", re.I)
+
+
+class DocsError(Exception):
+    """A documentation build or verification failure."""
+
+
+# -- small helpers ----------------------------------------------------------
+
+def load_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def tree_digest(files: dict[str, str]) -> str:
+    return hashlib.sha256("".join(f"{k}\0{v}\n" for k, v in sorted(files.items())).encode()).hexdigest()
+
+
+def remove(path: Path) -> None:
+    """Delete an output directory, but only one owned by build/docs."""
+    if path.is_symlink() or OUT.resolve() not in path.resolve().parents:
+        raise DocsError(f"refusing to delete outside {OUT}: {path}")
+    if path.exists():
+        shutil.rmtree(path)
+
+
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def git_identity() -> dict | None:
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True,
+                              check=True).stdout.strip()
+    try:
+        return {"commit": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
+                "modified": bool(git("status", "--porcelain"))}
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+# -- pinned tools -----------------------------------------------------------
+
+def platform_key() -> str:
+    return f"{sys.platform}-{platform.machine()}"
+
+
+def gnatdoc_tool(requested: str) -> dict:
+    """Locate GNATdoc and require the pinned release identity."""
+    pin = load_json(TOOLCHAIN)["gnatdoc"]
+    found = shutil.which(requested)
+    if found is None:
+        raise DocsError(f"GNATdoc not found ({requested!r}). Install {pin['alire_release']} "
+                        "and pass GNATDOC=/path/to/gnatdoc; see docs/api-documentation.md.")
+    path = Path(found).resolve()
+    result = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=60)
+    version = (result.stdout + result.stderr).strip()   # 26.0.0 exits 1 here
+    if version != pin["version_output"]:
+        raise DocsError(f"{path} reports {version!r}; expected {pin['version_output']!r} "
+                        f"({pin['alire_release']}). Pass GNATDOC=/path/to/that gnatdoc.")
+    expected = pin["binary_sha256"].get(platform_key())
+    if expected is None:
+        raise DocsError(f"no qualified GNATdoc binary for platform {platform_key()}")
+    actual = sha256(path)
+    if actual != expected:
+        raise DocsError(f"{path} has SHA-256 {actual}; the qualified {pin['alire_release']} "
+                        f"binary for {platform_key()} is {expected}")
+    return {"path": str(path), "version": version, "sha256": actual,
+            "release": pin["alire_release"], "archive_sha256": pin["archive_sha256"]}
+
+
+def acquire_wheel(pin: dict) -> Path:
+    name = pin["wheel_url"].rsplit("/", 1)[1]
+    supplied = os.environ.get("ENHANCER_WHEEL")
+    if supplied:
+        wheel = Path(supplied).resolve()
+        if wheel.name != name:
+            raise DocsError(f"ENHANCER_WHEEL must name {name}")
+    else:
+        wheel = TOOLS / "downloads" / name
+        if not wheel.is_file():
+            wheel.parent.mkdir(parents=True, exist_ok=True)
+            partial = wheel.with_name(name + ".partial")
+            print(f"docs: downloading {pin['wheel_url']}")
+            with urllib.request.urlopen(pin["wheel_url"], timeout=120) as response, \
+                    partial.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+            partial.replace(wheel)
+    actual = sha256(wheel)
+    if actual != pin["wheel_sha256"]:
+        if not supplied:
+            wheel.unlink()
+        raise DocsError(f"{wheel} has SHA-256 {actual}; the published v{pin['version']} "
+                        f"digest is {pin['wheel_sha256']}")
+    return wheel
+
+
+def enhancer_tool() -> dict:
+    """Install the pinned enhancer wheel into an isolated virtual environment."""
+    pin = load_json(TOOLCHAIN)["enhancer"]
+    venv = TOOLS / f"enhancer-{pin['version']}"
+    program = venv / "bin" / "gnatdoc-enhancer"
+    stamp = venv / "verified-wheel.sha256"
+    if not (program.is_file() and stamp.is_file()
+            and stamp.read_text(encoding="utf-8").strip() == pin["wheel_sha256"]):
+        wheel = acquire_wheel(pin)
+        remove(venv)
+        subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
+        requirement = venv / "enhancer-requirement.txt"
+        requirement.write_text(f"ada-gnatdoc-enhancer @ {wheel.as_uri()} "
+                               f"--hash=sha256:{pin['wheel_sha256']}\n", encoding="utf-8")
+        subprocess.run([str(venv / "bin" / "python"), "-I", "-m", "pip", "install", "--isolated",
+                        "--disable-pip-version-check", "--no-input", "--no-deps", "--no-index",
+                        "--only-binary=:all:", "--require-hashes", "-r", str(requirement)],
+                       check=True)
+        stamp.write_text(pin["wheel_sha256"] + "\n", encoding="utf-8")
+    result = subprocess.run([str(program), "--version"], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0 or result.stdout.strip() != pin["version"]:
+        raise DocsError(f"{program} is not ada-gnatdoc-enhancer {pin['version']}")
+    return {"path": str(program), "version": pin["version"], "wheel_sha256": pin["wheel_sha256"],
+            "wheel_url": pin["wheel_url"]}
+
+
+# -- generation -------------------------------------------------------------
+
+def run_gnatdoc(gnatdoc: str, project: str, api: Path, log: Path) -> str:
+    if api.exists():
+        raise DocsError(f"GNATdoc output directory already exists: {api}")
+    api.parent.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run([gnatdoc, "-P", project, *GNATDOC_ARGS, "-O", str(api)], cwd=ROOT,
+                            env=dict(os.environ, LC_ALL="C.UTF-8"), stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, timeout=900)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(result.stdout, encoding="utf-8")
+    if result.returncode != 0 or FATAL.search(result.stdout) or not (api / "index.html").is_file():
+        raise DocsError(f"GNATdoc failed with status {result.returncode}; see {log}")
+    return result.stdout
+
+
+def run_enhancer(enhancer: str, site: Path) -> dict:
+    counts = {}
+    for command in ("enhance", "verify"):
+        result = subprocess.run([enhancer, command, "--source-root", str(ROOT), "--config", CONFIG,
+                                 "--site", str(site)], cwd=ROOT, capture_output=True, text=True,
+                                timeout=900)
+        if result.returncode != 0:
+            raise DocsError(f"gnatdoc-enhancer {command} failed: "
+                            f"{(result.stderr or result.stdout).strip()}")
+        counts[command] = json.loads(result.stdout)
+    return counts
+
+
+def produce(prefix: Path, label: str, gnatdoc: str, enhancer: str) -> tuple[Path, Path, dict, str]:
+    """Pristine GNATdoc output in ``prefix/native``; enhanced copy in ``prefix/site``."""
+    native, site = prefix / "native", prefix / "site"
+    remove(native)
+    remove(site)
+    log = run_gnatdoc(gnatdoc, PUBLICATION_GPR, native / "api", REPORTS / f"gnatdoc-{label}.log")
+    pristine = site_check.tree(native)
+    shutil.copytree(native, site)
+    counts = run_enhancer(enhancer, site)
+    if site_check.tree(native) != pristine:
+        raise DocsError("pristine GNATdoc output changed during enhancement")
+    return native, site, counts, log
+
+
+# -- scope and inventory ----------------------------------------------------
+
+def tracked_specs() -> list[str]:
+    try:
+        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.ads"],
+                                capture_output=True, check=True).stdout.decode().split("\0")
+        return sorted(p for p in listed if p)
+    except (OSError, subprocess.CalledProcessError):
+        skip = ("build", "alire", "node_modules", ".git")
+        return sorted(p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.ads")
+                      if not set(p.relative_to(ROOT).parts) & set(skip))
+
+
+def scope_projects() -> list[dict]:
+    return load_json(SCOPE)["projects"]
+
+
+def project_for(spec: str, projects: list[dict]) -> dict | None:
+    directory = spec.rsplit("/", 1)[0]
+    owners = [p for p in projects if directory in p["source_dirs"]]
+    if len(owners) > 1:
+        raise DocsError(f"{spec} belongs to several classified projects")
+    return owners[0] if owners else None
+
+
+def exclusion_for(spec: str) -> str | None:
+    for rule in load_json(SCOPE)["excluded"]:
+        if re.fullmatch(rule["pattern"], spec):
+            return rule["reason"]
+    return None
+
+
+def scan_dirs(directories) -> dict[str, ada_specs.Unit]:
+    units = {}
+    for directory in directories:
+        for path in sorted((ROOT / directory).glob("*.ads")):
+            unit = ada_specs.scan(path, ROOT)
+            units[unit.path] = unit
+    return units
+
+
+def projects_with(publication: set[str]) -> list[dict]:
+    return [p for p in scope_projects() if p["publication"] in publication]
+
+
+def gpr_withs(project: str) -> set[str]:
+    path = ROOT / project
+    found = re.findall(r'^\s*with\s+"([^"]+)"\s*;', path.read_text(encoding="utf-8"), re.M)
+    return {(path.parent / item).resolve().relative_to(ROOT).as_posix() for item in found}
+
+
+def scope_problems() -> list[str]:
+    """Keep the reviewed scope, the GPRs and the enhancer configuration aligned."""
+    problems = []
+    config = tomllib.loads((ROOT / CONFIG).read_text(encoding="utf-8"))
+    published = projects_with({"published"})
+    measured = projects_with({"measured"})
+    directories = [d for p in published for d in p["source_dirs"]]
+    if config["sources"]["directories"] != directories:
+        problems.append(f"{CONFIG} directories {config['sources']['directories']} differ from "
+                        f"the published scope {directories}")
+    units = scan_dirs(directories)
+    public = sorted(u.name for u in units.values() if not u.private_unit)
+    if sorted(config["sources"]["packages"]) != public:
+        problems.append(f"{CONFIG} packages differ from the public units of the published "
+                        f"projects: {public}")
+    if gpr_withs(PUBLICATION_GPR) != {p["gpr"] for p in published}:
+        problems.append(f"{PUBLICATION_GPR} must import exactly the published projects")
+    if gpr_withs(COVERAGE_GPR) != {PUBLICATION_GPR} | {p["gpr"] for p in measured}:
+        problems.append(f"{COVERAGE_GPR} must import {PUBLICATION_GPR} and the measured projects")
+    for project in scope_projects():
+        text = (ROOT / project["gpr"]).read_text(encoding="utf-8")
+        for directory in project["source_dirs"]:
+            if f'"../{directory}"' not in text:
+                problems.append(f"{project['gpr']} does not list source directory {directory}")
+    return problems
+
+
+def inventory() -> tuple[dict, list[str]]:
+    projects = scope_projects()
+    rows, unclassified = [], []
+    for spec in tracked_specs():
+        project = project_for(spec, projects)
+        excluded = exclusion_for(spec)
+        if project is None and excluded is None:
+            unclassified.append(spec)
+            continue
+        unit = ada_specs.scan(ROOT / spec, ROOT)
+        visible = unit.visible
+        rows.append({
+            "file": spec, "unit": unit.name, "kind": unit.kind,
+            "private_unit": unit.private_unit,
+            "project": project["gpr"] if project else None,
+            "support": project["support"] if project else "test",
+            "publication": project["publication"] if project else "excluded",
+            "excluded_reason": excluded,
+            "visible": dict(Counter(d.category for d in visible)),
+            "private_part": sum(1 for d in unit.declarations if not d.visible),
+            "leading_comments": sum(1 for d in visible if d.leading_comment),
+            "parameters": sum(len(d.parameters) for d in visible),
+            "components": sum(len(d.components) + len(d.discriminants) for d in visible),
+            "literals": sum(len(d.literals) for d in visible),
+            "description": ("after package header" if unit.description_after_is else
+                            "before package header" if unit.description_before else
+                            "license header only" if unit.license_header else "none"),
+            "internal_withs": sorted(w for w in unit.withs
+                                     if w.split(".")[0] in ("Market", "Alpaca")),
+        })
+    return {"schema_version": 1, "source": git_identity(), "units": rows}, unclassified
+
+
+def inventory_markdown(data: dict) -> str:
+    categories = ("type", "subtype", "constant", "exception", "subprogram", "instantiation",
+                  "renaming")
+    lines = ["| Unit | Project | Support | Publication | Private unit | " +
+             " | ".join(c.title() + "s" for c in categories) +
+             " | Private-part decls | Leading comments | Package description |",
+             "| --- " * (8 + len(categories)) + "|"]
+    order = {"library": 0, "component": 1, "application": 2}
+    for row in sorted(data["units"], key=lambda r: (order.get(r["support"], 3), r["project"] or "",
+                                                      r["unit"])):
+        project = (row["project"].removeprefix("gpr/") if row["project"]
+                   else f"– ({row['excluded_reason']})")
+        lines.append(f"| `{row['unit']}` | {project} | {row['support']} | {row['publication']} | "
+                     f"{'yes' if row['private_unit'] else 'no'} | " +
+                     " | ".join(str(row["visible"].get(c, 0)) for c in categories) +
+                     f" | {row['private_part']} | {row['leading_comments']} | {row['description']} |")
+    return "\n".join(lines) + "\n"
+
+
+# -- warnings ---------------------------------------------------------------
+
+def classify_warnings(log: str, units: dict[str, ada_specs.Unit]) -> tuple[Counter, Counter, list]:
+    """Split GNATdoc diagnostics by visibility. Unknown shapes are returned."""
+    by_name = {}
+    for unit in units.values():
+        base = unit.path.rsplit("/", 1)[-1]
+        if base in by_name:
+            raise DocsError(f"ambiguous source file name in GNATdoc diagnostics: {base}")
+        by_name[base] = unit
+    classes, public, unknown = Counter(), Counter(), []
+    for line in log.splitlines():
+        if not line.strip():
+            continue
+        match = WARNING.match(line)
+        if match is None:
+            unknown.append(line)
+            continue
+        message, number = match["message"], int(match["line"])
+        if match["file"].endswith(".gpr"):
+            if ENVIRONMENT.match(message):
+                classes["project environment"] += 1
+            else:
+                unknown.append(line)
+            continue
+        undocumented = UNDOCUMENTED.match(message)
+        unit = by_name.get(match["file"])
+        if undocumented is None or unit is None:
+            unknown.append(line)
+            continue
+        if unit.private_unit:
+            classes["private unit"] += 1
+            continue
+        if unit.private_line is not None and number > unit.private_line:
+            classes["private part"] += 1
+            continue
+        classes["public"] += 1
+        if undocumented["returned"]:
+            owners = [d for d in unit.visible if d.line == number and d.column == int(match["column"])]
+            if len(owners) != 1:
+                unknown.append(line)
+                continue
+            key = ("return value", owners[0].name)
+        else:
+            kind = {"entity": "entity", "parameter": "parameter", "component": "component",
+                    "enumeration literal": "literal"}[undocumented["kind"]]
+            key = (kind, undocumented["name"])
+        public[(unit.name, key[0], key[1].lower())] += 1
+    return classes, public, unknown
+
+
+# -- commands ---------------------------------------------------------------
+
+def cmd_tools(args) -> None:
+    gnatdoc = gnatdoc_tool(args.gnatdoc)
+    enhancer = enhancer_tool()
+    print(f"docs: GNATdoc {gnatdoc['version']} at {gnatdoc['path']} (sha256 {gnatdoc['sha256']})")
+    print(f"docs: ada-gnatdoc-enhancer {enhancer['version']} (wheel sha256 {enhancer['wheel_sha256']})")
+
+
+def cmd_build(args) -> None:
+    gnatdoc = gnatdoc_tool(args.gnatdoc)
+    enhancer = enhancer_tool()
+    native, site, counts, log = produce(OUT, "publication", gnatdoc["path"], enhancer["path"])
+    units = scan_dirs([d for p in projects_with({"published"}) for d in p["source_dirs"]])
+    classes, _, unknown = classify_warnings(log, units)
+    files = site_check.tree(site)
+    write_json(REPORTS / "build.json", {
+        "schema_version": 1, "source": git_identity(),
+        "tools": {"gnatdoc": gnatdoc, "enhancer": enhancer, "python": platform.python_version()},
+        "gnatdoc_arguments": list(GNATDOC_ARGS), "enhancer_counts": counts,
+        "gnatdoc_warnings": dict(classes), "unrecognized_gnatdoc_output": unknown,
+        "native_sha256": tree_digest(site_check.tree(native)), "site_sha256": tree_digest(files),
+        "site_files": files})
+    print(f"docs: {counts['verify']['public_packages']} packages, {len(files)} files -> "
+          f"{site.relative_to(ROOT)}/index.html")
+    print(f"docs: GNATdoc warnings {dict(classes)}; report {REPORTS.relative_to(ROOT)}/build.json")
+
+
+def cmd_check(args) -> None:
+    site = OUT / "site"
+    if not (site / "index.html").is_file():
+        raise DocsError("no built site; run `make docs` first")
+    problems = scope_problems()
+    published = projects_with({"published"})
+    units = scan_dirs([d for p in published for d in p["source_dirs"]])
+    packages = {u.name for u in units.values() if not u.private_unit}
+    every = {ada_specs.scan(ROOT / s, ROOT).name for s in tracked_specs()}
+    guides = [g["id"] for g in load_json(SITE_MAP)["guides"]]
+    prefix = load_json(SCOPE)["guide_url_prefix"]
+    site_problems, facts = site_check.check_site(
+        site, packages=packages, guides=guides,
+        declarations={u.name: [d.name for d in u.visible] for u in units.values()},
+        forbidden_packages=every - packages, external_prefix=prefix, repository=ROOT)
+    problems += site_problems
+    log = (REPORTS / "gnatdoc-publication.log").read_text(encoding="utf-8")
+    classes, _, unknown = classify_warnings(log, units)
+    problems += [f"unrecognized GNATdoc diagnostic: {line}" for line in unknown]
+    gnatdoc = gnatdoc_tool(args.gnatdoc)
+    enhancer = enhancer_tool()
+    native2, site2, _, _ = produce(OUT / "repro", "repro", gnatdoc["path"], enhancer["path"])
+    differences = []
+    for first, second in ((OUT / "native", native2), (site, site2)):
+        a, b = site_check.tree(first), site_check.tree(second)
+        if a != b:
+            changed = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+            differences.append(f"regeneration differs in {first.name}: {changed[:10]}")
+    problems += differences
+    facts.update({"gnatdoc_warnings": dict(classes), "reproducible": not differences,
+                  "site_sha256": tree_digest(site_check.tree(site))})
+    write_json(REPORTS / "check.json", {"schema_version": 1, "source": git_identity(),
+                                        "problems": problems, "facts": facts})
+    if problems:
+        raise DocsError("documentation check failed:\n  " + "\n  ".join(problems))
+    print(f"docs-check: {facts['package_pages']} packages, {facts['files']} files, "
+          f"{facts['links_checked']} links and {facts['search_records']} search records verified; "
+          "regeneration is byte-identical")
+
+
+def coverage_markdown(measurement: coverage.Measurement) -> str:
+    def cell(pair):
+        return f"{pair[0]}/{pair[1]}" if pair[1] else "–"
+    lines = ["| Package | Description | Types | Constants | Exceptions | Subprograms | "
+             "Instantiations | Parameters | Return values | Components | Literals |",
+             "| --- " * 11 + "|"]
+    totals = {k: [0, 0] for k in coverage.CATEGORY_ORDER + coverage.ELEMENT_ORDER}
+    for package, row in measurement.packages.items():
+        cells = []
+        for key in coverage.CATEGORY_ORDER:
+            cells.append(cell(row["declarations"][key]))
+            totals[key] = [a + b for a, b in zip(totals[key], row["declarations"][key])]
+        for key in coverage.ELEMENT_ORDER:
+            cells.append(cell(row["elements"][key]))
+            totals[key] = [a + b for a, b in zip(totals[key], row["elements"][key])]
+        lines.append(f"| `{package}` | {row['description']} | " + " | ".join(cells) + " |")
+    present = sum(1 for r in measurement.packages.values() if r["description"] == "present")
+    lines.append(f"| **Total** | {present}/{len(measurement.packages)} present | " +
+                 " | ".join(cell(totals[k]) for k in coverage.CATEGORY_ORDER + coverage.ELEMENT_ORDER) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_coverage(args) -> None:
+    gnatdoc = gnatdoc_tool(args.gnatdoc)
+    target = OUT / "coverage"
+    remove(target)
+    log = run_gnatdoc(gnatdoc["path"], COVERAGE_GPR, target / "api", REPORTS / "gnatdoc-coverage.log")
+    pages = coverage.read_site(target / "api")
+    units = scan_dirs([d for p in projects_with({"published", "measured"}) for d in p["source_dirs"]])
+    by_unit = {u.name: u for u in units.values()}
+    problems = []
+    expected = {u.name for u in units.values() if not u.private_unit}
+    if set(pages) != expected:
+        problems.append(f"measured packages differ from scope: {sorted(set(pages) ^ expected)}")
+    for name, page in pages.items():
+        unit = by_unit.get(name)
+        if unit is not None and Counter(d.name.lower() for d in unit.visible) != Counter(e.name.lower() for e in page.entries):
+            problems.append(f"{name}: GNATdoc rendered declarations differ from the visible part")
+    measurement = coverage.measure(pages)
+    classes, public, unknown = classify_warnings(log, units)
+    problems += [f"unrecognized GNATdoc diagnostic: {line}" for line in unknown]
+    if public != measurement.warnings_expected:
+        problems.append("GNATdoc warnings and rendered documentation gaps disagree: "
+                        f"{sorted((public - measurement.warnings_expected) + (measurement.warnings_expected - public))[:10]}")
+    table = coverage_markdown(measurement)
+    write_json(REPORTS / "coverage.json", {
+        "schema_version": 1, "source": git_identity(), "gnatdoc": gnatdoc["version"],
+        "packages": measurement.packages, "gaps": measurement.gaps,
+        "gnatdoc_warnings": dict(classes), "problems": problems})
+    (REPORTS / "coverage.md").write_text(table, encoding="utf-8")
+    print(table, end="")
+    print(f"docs-coverage: {len(measurement.gaps)} gaps; GNATdoc warnings {dict(classes)}")
+    if problems:
+        raise DocsError("coverage measurement is inconsistent:\n  " + "\n  ".join(problems))
+    if args.write_baseline:
+        coverage.write_baseline(BASELINE, measurement.gaps)
+        print(f"docs-coverage: wrote {len(measurement.gaps)} accepted gaps to {BASELINE.relative_to(ROOT)}")
+        return
+    if not BASELINE.is_file():
+        raise DocsError(f"missing {BASELINE.relative_to(ROOT)}; run `make docs-coverage-baseline`")
+    new, resolved = coverage.ratchet(measurement.gaps, coverage.read_baseline(BASELINE))
+    messages = []
+    if new:
+        messages.append("new documentation gaps (document these declarations; see "
+                        "docs/documentation-standard.md):\n    " + "\n    ".join(new))
+    if resolved:
+        messages.append("baseline entries that are no longer gaps (run `make docs-coverage-baseline` "
+                        "and commit the shorter baseline):\n    " + "\n    ".join(resolved))
+    if messages:
+        raise DocsError("\n  ".join(messages))
+    print(f"docs-coverage: no new gaps; baseline of {len(measurement.gaps)} accepted gaps is current")
+
+
+def cmd_inventory(args) -> None:
+    data, unclassified = inventory()
+    write_json(REPORTS / "inventory.json", data)
+    markdown = inventory_markdown(data)
+    (REPORTS / "inventory.md").write_text(markdown, encoding="utf-8")
+    print(markdown, end="")
+    if unclassified:
+        raise DocsError("specifications missing from docs/gnatdoc/api-scope.json: " +
+                        ", ".join(unclassified))
+    print(f"docs-inventory: {len(data['units'])} specifications classified")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--gnatdoc", default=os.environ.get("GNATDOC") or "gnatdoc",
+                        help="GNATdoc executable (default: $GNATDOC or gnatdoc on PATH)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("tools", "build", "check", "inventory"):
+        commands.add_parser(name)
+    measure = commands.add_parser("coverage")
+    measure.add_argument("--write-baseline", action="store_true",
+                         help="replace the accepted gap baseline with the current gaps")
+    args = parser.parse_args(argv)
+    # Keep our messages ordered with the output of the tools we run.
+    sys.stdout.reconfigure(line_buffering=True)
+    try:
+        {"tools": cmd_tools, "build": cmd_build, "check": cmd_check, "coverage": cmd_coverage,
+         "inventory": cmd_inventory}[args.command](args)
+    except (DocsError, ada_specs.SpecError, coverage.NativeShapeError,
+            subprocess.CalledProcessError) as error:
+        print(f"docs: error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
