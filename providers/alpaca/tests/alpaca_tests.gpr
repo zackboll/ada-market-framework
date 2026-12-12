@@ -1,4 +1,4 @@
-with "../../../market_alpaca_provider.gpr";
+with "../../../gpr/market_alpaca_provider.gpr";
 
 project Alpaca_Tests is
    for Languages use ("Ada");

@@ -2,8 +2,8 @@ with "market_framework.gpr";
 
 project Market_Storage_Interface is
    for Languages use ("Ada");
-   for Source_Dirs use ("storage/interface");
-   for Object_Dir use "build/obj/storage_interface";
+   for Source_Dirs use ("../storage/interface");
+   for Object_Dir use "../build/obj/storage_interface";
 
    package Compiler is
       for Default_Switches ("Ada") use

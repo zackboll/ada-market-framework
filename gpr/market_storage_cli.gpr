@@ -4,9 +4,9 @@ with "market_storage_export.gpr";
 
 project Market_Storage_CLI is
    for Languages use ("Ada");
-   for Source_Dirs use ("app/storage");
-   for Object_Dir use "build/obj/storage_cli";
-   for Exec_Dir use "build/bin";
+   for Source_Dirs use ("../app/storage");
+   for Object_Dir use "../build/obj/storage_cli";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_storage_cli.adb");
 
    package Compiler is

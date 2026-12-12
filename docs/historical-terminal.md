@@ -103,7 +103,7 @@ operator authorization; do not commit or upload private databases or captures.
 
 ## Build inventory and checks
 
-`market_history_server.gpr -XMARKET_WEB_PROFILE=history_terminal` chooses
+`-P gpr/market_history_server.gpr -XMARKET_WEB_PROFILE=history_terminal` chooses
 `market-history-terminal` with separate HTTP and CLI/history object directories
 (`build/obj/history_terminal_http`, `build/obj/market_history_terminal`). Vite's
 historical mode emits `history.html`, `charts-assets/terminal.css` and

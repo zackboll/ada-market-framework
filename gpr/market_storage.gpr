@@ -4,9 +4,9 @@ with "sparrow_sqlite.gpr";
 
 library project Market_Storage is
    for Languages use ("Ada", "C");
-   for Source_Dirs use ("storage/sqlite/src");
-   for Object_Dir use "build/obj/storage";
-   for Library_Dir use "build/lib";
+   for Source_Dirs use ("../storage/sqlite/src");
+   for Object_Dir use "../build/obj/storage";
+   for Library_Dir use "../build/lib";
    for Library_Name use "market_storage";
    for Library_Kind use "static";
 

@@ -44,6 +44,20 @@ This repository currently provides:
 
 No command accesses an account endpoint, places orders, or runs a strategy.
 
+## Repository layout
+
+- `gpr/` contains the framework, library, and executable GNAT projects.
+  Component test and dependency-probe projects stay with their tests.
+- `src/` and `app/` hold the core Ada library and application entry points;
+  `providers/`, `storage/`, `sync/`, `filesystem/`, and `services/` hold the
+  supporting components. `web/` holds the browser assets and frontend tooling.
+- `build/` holds generated output: executables in `build/bin/`, libraries in
+  `build/lib/`, objects in `build/obj/`, and frontend assets under
+  `build/terminal/`, `build/history-terminal/`, and `build/collection-terminal/`.
+
+Run Make and Alire commands from the repository root. For a direct GPRbuild
+invocation, pass the path under `gpr/`, for example `gprbuild -p -P gpr/market_cli.gpr`.
+
 ## Build with Alire (recommended)
 
 Alire manages the compiler/build-tool environment and provider dependencies.
@@ -128,10 +142,11 @@ The server uses Sparrow HTTP and JSON 1.0.0; it links OpenSSL 3 via Sparrow Cryp
 but serves plain HTTP only on IPv4 loopback.
 The shared [filesystem component](docs/filesystem.md) requires Linux/glibc and
 archive publication requires a filesystem supporting no-replace rename.
-A future private application should explicitly `with "market_framework.gpr";` in its
-GPR file. Local toolchain settings and the generated lockfile stay under the
-ignored `alire/` directory. No publication to the Alire community index is
-needed to work from this Git checkout.
+A future private application using Alire should explicitly
+`with "market_framework.gpr";` in its GPR file. If referencing this checkout by
+path instead, point to `gpr/market_framework.gpr`. Local toolchain settings and
+the generated lockfile stay under the ignored `alire/` directory. No publication
+to the Alire community index is needed to work from this Git checkout.
 
 ## Build directly on Debian 13
 

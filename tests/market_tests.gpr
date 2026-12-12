@@ -1,4 +1,4 @@
-with "../market_framework.gpr";
+with "../gpr/market_framework.gpr";
 
 project Market_Tests is
    for Languages use ("Ada");

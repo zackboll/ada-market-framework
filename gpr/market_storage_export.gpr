@@ -2,8 +2,8 @@ with "market_data_access.gpr";
 with "market_storage_interface.gpr";
 
 project Market_Storage_Export is
-   for Source_Dirs use ("storage/export/src");
-   for Object_Dir use "build/obj/storage_export";
+   for Source_Dirs use ("../storage/export/src");
+   for Object_Dir use "../build/obj/storage_export";
    package Compiler is
       for Default_Switches ("Ada") use
         ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");

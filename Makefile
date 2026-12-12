@@ -1,6 +1,7 @@
 GPRBUILD ?= gprbuild
 JOBS ?= 0
 NPM ?= npm
+GPR_DIR := gpr
 FRONTEND := web/frontend
 TERMINAL := build/terminal
 HISTORY_TERMINAL := build/history-terminal
@@ -11,7 +12,7 @@ COLLECTION_TERMINAL := build/collection-terminal
 all: build
 
 build:
-	$(GPRBUILD) -p -j$(JOBS) -P market_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_cli.gpr
 
 test: build
 	$(GPRBUILD) -p -j$(JOBS) -P tests/market_tests.gpr
@@ -19,33 +20,33 @@ test: build
 	sh tests/test_cli.sh
 
 test-alpaca: build
-	$(GPRBUILD) -p -j$(JOBS) -P market_alpaca.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_alpaca.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/alpaca_tests.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/receipt_tests.gpr
 	./build/bin/test_receipt
 	sh providers/alpaca/tests/test_datasets.sh
 
 test-storage: build
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P storage/sqlite/tests/storage_tests.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/alpaca_tests.gpr
 	python3 storage/sqlite/tests/test_storage.py
 
 test-sync:
-	$(GPRBUILD) -p -j$(JOBS) -P market_sync_cli.gpr
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_sync_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P sync/tests/sync_tests.gpr
 	python3 sync/tests/test_sync.py
 
 test-web:
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_http/tests/sparrow_probe.gpr
-	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_server.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_http/tests/web_fault_server.gpr
 	python3 services/market_http/tests/test_web.py
 
 test-history-web:
-	$(GPRBUILD) -p -j$(JOBS) -P market_history_server.gpr -XMARKET_WEB_PROFILE=demo
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_history_server.gpr -XMARKET_WEB_PROFILE=demo
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/market_history_server/history_audit.so services/market_history/tests/history_audit.c -ldl -lsqlite3
 	python3 -B services/market_history/tests/test_history.py
 
@@ -59,21 +60,21 @@ test-https:
 test-filesystem:
 	$(GPRBUILD) -p -j$(JOBS) -P filesystem/tests/filesystem_tests.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P filesystem/tests/storage_lock_tests.gpr
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/alpaca_tests.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/filesystem_tests/faults.so filesystem/tests/faults.c -ldl
 	python3 -B filesystem/tests/test_filesystem.py
 
 build-data-access:
-	$(GPRBUILD) -p -j$(JOBS) -P market_data_request.gpr
-	$(GPRBUILD) -p -j$(JOBS) -P market_data_service.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_data_request.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_data_service.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_data/tests/service_tls.gpr
 
 test-data-access: build-data-access
 	python3 -B services/market_data/tests/test_data_access.py
 
 test-export-import: build-data-access
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	python3 -B services/market_data/tests/test_export_import.py
 
 build-frontend:
@@ -85,7 +86,7 @@ build-terminal:
 	rm -f build/bin/market-terminal
 	$(MAKE) build-frontend
 	python3 $(FRONTEND)/scripts/embed_assets.py --check
-	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr -XMARKET_WEB_PROFILE=terminal
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_server.gpr -XMARKET_WEB_PROFILE=terminal
 
 test-frontend: build-terminal
 	cd $(FRONTEND) && $(NPM) run test:unit
@@ -97,10 +98,10 @@ build-history-terminal:
 	cd $(FRONTEND) && $(NPM) ci --no-audit --no-fund && $(NPM) run typecheck && $(NPM) run build -- --mode history
 	python3 $(FRONTEND)/scripts/embed_assets.py --history
 	python3 $(FRONTEND)/scripts/embed_assets.py --history --check
-	$(GPRBUILD) -p -j$(JOBS) -P market_history_server.gpr -XMARKET_WEB_PROFILE=history_terminal
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_history_server.gpr -XMARKET_WEB_PROFILE=history_terminal
 
 test-history-terminal: build-history-terminal
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	cd $(FRONTEND) && $(NPM) run test:unit
 	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.history.config.ts
 
@@ -109,15 +110,15 @@ build-collection-terminal:
 	cd $(FRONTEND) && $(NPM) ci --no-audit --no-fund && $(NPM) run typecheck && $(NPM) run build -- --mode collection
 	python3 $(FRONTEND)/scripts/embed_assets.py --collection
 	python3 $(FRONTEND)/scripts/embed_assets.py --collection --check
-	$(GPRBUILD) -p -j$(JOBS) -P market_collection_terminal.gpr -XMARKET_WEB_PROFILE=collection_terminal
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_collection_terminal.gpr -XMARKET_WEB_PROFILE=collection_terminal
 
 test-collection-terminal: build-collection-terminal
 	$(MAKE) build-terminal
 	$(MAKE) build-history-terminal
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_data/tests/service_tls.gpr
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
-	$(GPRBUILD) -p -j$(JOBS) -P market_history_server.gpr -XMARKET_WEB_PROFILE=demo
-	$(GPRBUILD) -p -j$(JOBS) -P market_server.gpr -XMARKET_WEB_PROFILE=demo
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_history_server.gpr -XMARKET_WEB_PROFILE=demo
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_server.gpr -XMARKET_WEB_PROFILE=demo
 	$(MAKE) build-collection-audit
 	python3 -B services/market_collection/tests/test_collection.py
 	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.collection.config.ts
@@ -127,7 +128,7 @@ build-collection-audit:
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/market_collection_terminal/collection_audit.so services/market_collection/tests/collection_audit.c -ldl -lsqlite3
 
 test-synchronization-terminal: build-collection-terminal
-	$(GPRBUILD) -p -j$(JOBS) -P market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_data/tests/service_tls.gpr
 	$(MAKE) build-collection-audit
 	python3 -B services/market_collection/tests/test_synchronization.py

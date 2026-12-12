@@ -4,8 +4,8 @@ with "sparrow_json.gpr";
 
 project Market_Alpaca_Provider is
    for Languages use ("Ada");
-   for Source_Dirs use ("providers/alpaca/src");
-   for Object_Dir use "build/obj/alpaca_provider";
+   for Source_Dirs use ("../providers/alpaca/src");
+   for Object_Dir use "../build/obj/alpaca_provider";
 
    package Compiler is
       for Default_Switches ("Ada") use

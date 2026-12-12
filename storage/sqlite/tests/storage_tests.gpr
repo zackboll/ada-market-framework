@@ -1,4 +1,4 @@
-with "../../../market_storage.gpr";
+with "../../../gpr/market_storage.gpr";
 
 project Storage_Tests is
    for Languages use ("Ada");

@@ -1,4 +1,4 @@
-with "../../market_storage.gpr";
+with "../../gpr/market_storage.gpr";
 
 project Storage_Lock_Tests is
    for Source_Dirs use ("storage");

@@ -4,9 +4,9 @@ with "market_storage_alpaca.gpr";
 
 project Market_Data_Service is
    for Languages use ("Ada", "C");
-   for Source_Dirs use ("app/market_data_service", "services/market_data/src/service");
-   for Object_Dir use "build/obj/data_service";
-   for Exec_Dir use "build/bin";
+   for Source_Dirs use ("../app/market_data_service", "../services/market_data/src/service");
+   for Object_Dir use "../build/obj/data_service";
+   for Exec_Dir use "../build/bin";
    for Main use ("market_data_service.adb");
    package Compiler is
       for Default_Switches ("Ada") use
