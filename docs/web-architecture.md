@@ -4,6 +4,10 @@ This guide describes the **synthetic** compositions. The separately built
 [`market-history-server`](historical-api.md) shares authority, request bounds,
 error encoding and response protections, but serves only health and authenticated
 history routes. Its SQLite queries run on a dedicated Sparrow worker.
+The optional [`market-history-terminal`](historical-terminal.md) adds an exact
+`/history` route and the three shared-named, query-free `/charts-assets/` routes
+to that composition; it does not register `/charts`, `/`, or any synthetic API.
+History assets run on the reactor; only the historical API runs on the worker.
 
 ## Quick start
 
@@ -127,7 +131,7 @@ The demo uses only relative same-origin URLs and renders values with
 `textContent`. Application responses set `nosniff`, `X-Frame-Options: DENY`,
 `Cache-Control: no-store`, and a CSP that allows only same-origin scripts,
 styles and connections and forbids framing, base URLs and form actions. Only
-successful `/charts` HTML adds `img-src data:` for its embedded SVG favicon;
+successful terminal HTML (`/charts` or `/history`) adds `img-src data:` for its embedded SVG favicon;
 there is no image URL fetched and no change to the script or style policies.
 There is no CORS, TLS listener, HTTP/2, authentication, brokerage session,
 outbound provider call, or private runtime data. In particular, loopback and

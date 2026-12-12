@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/browser',
+  testMatch: 'terminal.spec.ts',
   outputDir: '../../build/terminal/browser-results',
   timeout: 30_000,
   globalTimeout: 180_000,

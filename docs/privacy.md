@@ -54,6 +54,14 @@ The shared development identity disposition is unchanged. Only synthetic
 qualification is in scope; production selection and disclosure are separate
 operator decisions.
 
+The optional [historical terminal](historical-terminal.md) sends the token only
+in same-origin historical API authorization headers. Lock, a current 401, reload
+and navigation clear the application's authorization and displayed history. This
+is not secure erasure or a confidentiality guarantee against browser memory,
+extensions, developer tools, password managers, screenshots, privileged or
+compromised same-UID processes. Use a trusted browser profile; do not capture or
+publish real observations or diagnostic network traces.
+
 ## Publication and CI
 
 Public builds should use public dependencies and synthetic fixtures. They must

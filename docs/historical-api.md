@@ -4,6 +4,8 @@
 explicitly selected SQLite v1 database. It has no collector, provider login,
 browser UI, filesystem download route, or installed market-data service client.
 `market-server` and `market-terminal` still serve invented data only.
+The optional [historical terminal](historical-terminal.md) serves this same API
+and a same-origin `/history` dashboard from one executable.
 
 ## Provision and run
 
@@ -59,7 +61,7 @@ guarantee. Rejected authorization does not access historical data.
 
 Use a client that reads the token privately into memory. Do not put it in a URL,
 command-line argument, shell history, logs, cookies, local storage or embedded
-JavaScript. A browser terminal using private history is **not** part of this task.
+JavaScript. The optional terminal keeps the active token in page memory only.
 There is no session, account, TLS, proxy trust or remote access. The listener
 binds numeric IPv4 loopback only and requires one exact `Host` and, if sent, one
 exact same-origin `Origin` (`http://127.0.0.1:<port>`; the port may be omitted

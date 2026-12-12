@@ -17,6 +17,7 @@ with Sparrow.Logs;
 package body Market.Web.Server is
    use Sparrow.Http;
    use type Ada.Exceptions.Exception_Id;
+   use type Terminal_Assets.Profile;
 
    Max_Target : constant := 512;
    Max_Content : constant := 4_096;
@@ -36,7 +37,8 @@ package body Market.Web.Server is
          when Home       => "/",
          when CSS        => "/assets/demo.css",
          when JavaScript => "/assets/demo.js",
-         when Terminal   => "/charts",
+         when Terminal   => (if Terminal_Assets.Embedded_Profile = Terminal_Assets.Historical
+                             then "/history" else "/charts"),
          when Terminal_CSS => "/charts-assets/terminal.css",
          when Terminal_JS => "/charts-assets/terminal.js",
          when Terminal_Notices => "/charts-assets/notices.txt",
@@ -164,7 +166,6 @@ package body Market.Web.Server is
       Secure (Response, Terminal_HTML => This.Destination = Terminal and then Response.Status = OK);
    exception
       when others =>
-         Clear (Response);
          Error_Response (Response, Internal_Server_Error, "internal_error", "Internal service error.");
          Secure (Response);
    end Handle;
@@ -184,9 +185,13 @@ package body Market.Web.Server is
       Log_Readiness (Line, "market-server");
    end Log_Demo;
 
+   function History_Program_Name return String is
+     (if Terminal_Assets.Embedded_Profile = Terminal_Assets.Historical
+      then "market-history-terminal" else "market-history-server");
+
    procedure Log_History (Line : String) is
    begin
-      Log_Readiness (Line, "market-history-server");
+      Log_Readiness (Line, History_Program_Name);
    end Log_History;
 
    procedure Run_Server
@@ -195,10 +200,12 @@ package body Market.Web.Server is
       Routes : Routers.Router (Known_Endpoint'Pos (Known_Endpoint'Last) + 1);
    begin
       for Destination in Known_Endpoint loop
-         if Destination = Health
-           or else (if History /= null then Destination in History_Endpoint
-                    else Destination not in History_Endpoint and then
-                      (Destination not in Terminal_Endpoint or else Terminal_Assets.Enabled))
+         if Destination = Health or else
+           (if Destination in Terminal_Endpoint then
+              Terminal_Assets.Embedded_Profile =
+                (if History = null then Terminal_Assets.Synthetic else Terminal_Assets.Historical)
+            elsif Destination in History_Endpoint then History /= null
+            else History = null)
          then
             Routers.Add (Routes, Get, Route_Path (Destination),
                          Local_Route'(Port, Destination, History),

@@ -36,6 +36,8 @@ This repository currently provides:
   panes, backed by 252 invented daily observations and an exact-value inspector.
 - A separate, bearer-authorized `market-history-server` for bounded series
   discovery and exact daily bars from an explicitly selected read-only SQLite DB.
+- An optional `market-history-terminal` for same-origin browsing of that API,
+  with an in-memory unlock, paginated discovery, and exact OHLCV inspection.
 - Direct Debian and Alire builds that require no provider credentials.
 
 No command accesses an account endpoint, places orders, or runs a strategy.
@@ -265,6 +267,21 @@ It does not open the market-data service socket, collect observations or modify
 the DB. No Node.js or Python is needed at runtime. Before selecting any private
 data, read the [historical API and token provisioning guide](docs/historical-api.md).
 `make test-history-web` uses only invented observations and temporary databases.
+
+To use the interactive dashboard instead, build with the same pinned frontend
+tools as the synthetic terminal:
+
+```sh
+alr exec -- make build-history-terminal
+./build/bin/market-history-terminal \
+  --db /absolute/private/history.sqlite3 \
+  --token-file /absolute/private/history-token --port 8080
+```
+
+Open <http://127.0.0.1:8080/history>, unlock with the dedicated local token,
+select the complete stored series, and load an inclusive UTC date range. See the
+[historical terminal guide](docs/historical-terminal.md) for operator workflow,
+limits, and `make test-history-terminal`. The headless build still needs no Node.js.
 
 ## Dataset contract and current limits
 

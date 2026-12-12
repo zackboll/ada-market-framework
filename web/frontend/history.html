@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ada Historical Market Terminal</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23101a2c' d='M0 0h32v32H0z'/%3E%3Cpath fill='none' stroke='%2336c8a3' stroke-width='3' d='m5 23 7-7 5 3 10-11'/%3E%3C/svg%3E">
+  <script type="module" src="/src/history.ts"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div><p class="eyebrow">ADA MARKET FRAMEWORK / LOCAL HISTORY VIEWER</p><h1>Ada Historical Market Terminal</h1></div>
+      <p id="connection" data-connected="false">Local history API · locked</p>
+    </header>
+    <section class="terminal" aria-labelledby="symbol">
+      <div class="history-controls">
+        <div class="auth-controls">
+          <form id="unlock-form" autocomplete="off">
+            <label for="token">Local history token (not a provider key)</label>
+            <input id="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+            <button id="unlock" type="submit">Unlock</button>
+          </form>
+          <button id="lock" type="button" disabled>Lock</button>
+        </div>
+        <fieldset id="catalog" disabled>
+          <legend>Stored series discovery</legend>
+          <div class="catalog-fields">
+            <div>
+              <label for="symbols">Symbol</label>
+              <select id="symbols" autocomplete="off"><option value="">Select a symbol</option></select>
+              <div class="page-controls">
+                <button id="symbols-first" type="button">First symbol page</button>
+                <button id="symbols-next" type="button" disabled>Next symbol page</button>
+                <span id="symbols-page"></span>
+              </div>
+            </div>
+            <div>
+              <label for="series">Complete series identity</label>
+              <select id="series" autocomplete="off" disabled><option value="">Select a series</option></select>
+              <div class="page-controls">
+                <button id="series-first" type="button" disabled>First series page</button>
+                <button id="series-next" type="button" disabled>Next series page</button>
+                <span id="series-page"></span>
+              </div>
+            </div>
+          </div>
+          <p class="control-note">Asof identifies the provider's symbol mapping. It is not the retrieval date, adjustment vintage, or historical point-in-time availability.</p>
+        </fieldset>
+        <fieldset id="query" disabled>
+          <legend>Database query range · inclusive UTC dates</legend>
+          <div class="query-controls">
+            <label for="start">Start date <input id="start" type="date" min="0001-01-01" max="9999-12-31" autocomplete="off" required></label>
+            <label for="end">End date <input id="end" type="date" min="0001-01-01" max="9999-12-31" autocomplete="off" required></label>
+            <button id="load" type="button">Load historical data</button>
+          </div>
+          <p class="control-note">Up to 1,000 stored daily observations per request. Visible range buttons only change the chart viewport.</p>
+        </fieldset>
+      </div>
+      <header class="series history-series">
+        <div><div class="identity"><h2 id="symbol">No series selected</h2><span class="badge">STORED HISTORY</span></div>
+          <p id="metadata">Unlock to discover stored series.</p>
+          <p id="extent" class="control-note"></p>
+        </div>
+      </header>
+      <div class="toolbar">
+        <fieldset id="ranges" disabled>
+          <legend>Visible range · loaded observations only</legend>
+          <div class="range-buttons">
+            <button type="button" data-months="1" aria-pressed="false">1 month</button>
+            <button type="button" data-months="3" aria-pressed="false">3 months</button>
+            <button type="button" data-months="6" aria-pressed="false">6 months</button>
+            <button type="button" data-months="12" aria-pressed="false">1 year</button>
+            <button type="button" data-months="all" aria-pressed="false" title="Fit all currently loaded observations">All / Fit</button>
+          </div>
+        </fieldset>
+        <label class="volume-control"><input id="volume-toggle" type="checkbox" checked> Volume pane</label>
+      </div>
+      <div class="chart-heading">
+        <p id="status" role="status">Locked. Enter the local history token to continue.</p>
+        <p id="visible">No visible dates</p>
+      </div>
+      <div id="chart" aria-label="Interactive price and volume chart; use the observation controls below as a text alternative"></div>
+      <div class="inspection">
+        <div class="inspection-heading">
+          <div><h3 id="inspection-title">Observation inspector</h3><p>Move the crosshair or use the observation buttons.</p></div>
+          <div><button id="previous" type="button" disabled>Previous observation</button>
+            <button id="next" type="button" disabled>Next observation</button></div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="inspection-title">
+          <table aria-labelledby="inspection-title">
+            <thead><tr><th scope="col">UTC label</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead>
+            <tbody id="observation"><tr><td colspan="6">No observation selected</td></tr></tbody>
+          </table>
+        </div>
+        <p id="keyboard-status" class="visually-hidden" aria-live="polite"></p>
+      </div>
+    </section>
+    <footer><span>Chart coordinates are approximate; the inspector shows exact stored values. Gaps are not filled.</span>
+      <span>TradingView Lightweight Charts™ · Copyright (с) 2025 <a href="https://www.tradingview.com/" rel="noreferrer">TradingView, Inc.</a> · <a href="/charts-assets/notices.txt">Third-party licenses</a></span></footer>
+  </main>
+</body>
+</html>

@@ -125,6 +125,9 @@ package body Market.Web.API is
    is
       Json : Sparrow.Json.Builders.Builder (Response.Content'Access);
    begin
+      --  A late error can replace a partially serialized success response.
+      --  Sparrow appends Content-Type; clear the headers as well as the body.
+      Clear (Response);
       Begin_Content (Response, Status, Application_Json);
       Json.Begin_Object;
       Json.Key ("error");

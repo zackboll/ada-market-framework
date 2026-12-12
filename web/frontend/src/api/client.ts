@@ -11,9 +11,24 @@ class ServiceError extends Error {}
 async function fetchJson(fetcher: typeof fetch, url: string, limit: number, signal: AbortSignal): Promise<unknown> {
   const response = await fetcher(url, { signal, redirect: 'error', credentials: 'omit' });
   if (!response.ok) throw new ServiceError(`Local API returned HTTP ${response.status}.`);
-  if (response.headers.get('content-type')?.split(';')[0] !== 'application/json' || !response.body) {
+  return readJson(response, limit);
+}
+
+export function mediaType(response: Response): string | undefined {
+  return response.headers.get('content-type')?.split(';')[0];
+}
+
+export async function readJson(response: Response, limit: number): Promise<unknown> {
+  if (mediaType(response) !== 'application/json') {
     throw new ContractError('Expected a JSON response.');
   }
+  const text = await readText(response, limit);
+  try { return JSON.parse(text) as unknown; }
+  catch { throw new ContractError('Invalid JSON response.'); }
+}
+
+export async function readText(response: Response, limit: number): Promise<string> {
+  if (!response.body) throw new ContractError('Expected a response body.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let text = '';
@@ -26,12 +41,11 @@ async function fetchJson(fetcher: typeof fetch, url: string, limit: number, sign
       if (bytes > limit) throw new ContractError('Local response exceeds its byte limit.');
       text += decoder.decode(value, { stream: true });
     }
-    const parsed: unknown = JSON.parse(text + decoder.decode());
-    return parsed;
+    return text + decoder.decode();
   } catch (error) {
     void reader.cancel().catch(() => undefined);
-    if (error instanceof SyntaxError || error instanceof TypeError) {
-      throw new ContractError('Invalid JSON response.');
+    if (error instanceof TypeError) {
+      throw new ContractError('Invalid response encoding or stream.');
     }
     throw error;
   } finally {
