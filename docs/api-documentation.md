@@ -17,7 +17,7 @@ Coverage and planned work: [campaign progress](gnatdoc-campaign-progress.md).
 | GNATdoc | Alire `gnatdoc_bin=26.0.0` (`gnatdoc-x86_64-linux-26.0.0-1.tar.gz`) | `--version` must print `GNATdoc 26.0.0 (20260415)` and the executable's SHA-256 must match `docs/gnatdoc/toolchain.json` |
 | ada-gnatdoc-enhancer | v0.1.9 wheel from the GitHub release | SHA-256 from the release's `SHA256SUMS`, installed with `pip --require-hashes --no-deps --no-index` |
 | Python | 3.11 or newer, with `venv` (`python3-venv` on Debian) | the standard library only |
-| GNAT | the compiler used for the regular build (Debian `gnat` 14 or Alire) | GNATdoc loads the GPR projects with it; nothing is compiled |
+| GNAT | the compiler used for the regular build (Debian `gnat` 14 or Alire), with the `gcc` driver on `PATH` (Debian package `gcc`) | GNATdoc locates the Ada runtime through `gcc`; nothing is compiled |
 
 GNATdoc is not downloaded by the build. Fetch the release with Alire into a
 tools directory and pass the binary in `GNATDOC`:
@@ -153,6 +153,9 @@ warnings). Any other diagnostic fails the check.
 - Search result text repeats each declaration and includes raw comment
   markers. This is an enhancer presentation defect; matches and links are
   correct.
+- Without the `gcc` driver GNATdoc 26.0.0 still exits successfully, but it
+  skips bodies ("ignore file due to missing dependencies") and fails generic
+  instantiations ("internal error"). The build treats these lines as fatal.
 - The site is built locally and as a CI artifact; it is not deployed.
 - Coverage measures whether text is attached, not whether it is correct or
   complete.

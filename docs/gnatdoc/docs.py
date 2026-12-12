@@ -194,6 +194,8 @@ def run_gnatdoc(gnatdoc: str, project: str, api: Path, log: Path) -> str:
     fatal = [line for line in result.stdout.splitlines() if FATAL.search(line)]
     if result.returncode != 0 or fatal or not (api / "index.html").is_file():
         shown = fatal or result.stdout.splitlines()[-10:]
+        if any("missing dependencies" in line for line in fatal):
+            shown.append("(the Ada runtime was not found: put the GNAT `gcc` driver on PATH)")
         raise DocsError(f"GNATdoc failed with status {result.returncode}"
                         f"{'' if (api / 'index.html').is_file() else ' and no index.html'}; "
                         f"see {log.relative_to(ROOT)}:\n    " + "\n    ".join(shown[:20]))
