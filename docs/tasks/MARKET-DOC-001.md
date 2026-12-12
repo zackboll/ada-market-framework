@@ -56,10 +56,17 @@ See [API documentation](../api-documentation.md),
 | `make docs-coverage` | 345 gaps equal the baseline; warnings equal the gaps |
 | `make docs-inventory` | 63 specifications classified |
 | Negative cases | An undocumented new function, a newly documented gap left in the baseline, and an unscoped new package each fail; a fully documented new function passes. The PATH `gnatdoc` and a missing binary are rejected. |
+| CI "API documentation" (Debian 13 container, Alire 2.1.1) | `alr get gnatdoc_bin=26.0.0` binary passed the version and digest pins; all targets pass with the same counts; the uploaded site and native output are byte-identical to the local build |
 | Browser (Chromium via Playwright 1.65.2, loopback HTTP) | 24 checks: portal and directory links, package navigation with URL restore, highlighting, cross-package type link, search and result navigation, light/dark, 390 px width, no external requests or console errors |
 
 Warnings are recorded, not suppressed: publication build 220 public, 48
 private-unit, 23 private-part and 12 object-directory warnings.
+
+The first CI run found that GNATdoc 26.0.0 locates the Ada runtime through the
+generic `gcc` driver. Without it, GNATdoc still exits 0 but skips bodies and
+fails generic instantiations. The build rejected that output. CI now installs
+`gcc`, and the requirement is documented. Hiding `gcc` locally reproduces the
+failure.
 
 ## Limitations and follow-up
 
@@ -67,6 +74,6 @@ private-unit, 23 private-part and 12 object-directory warnings.
 enhancer supports `is abstract`, `is null` and `overriding` (upstream U1 in the
 campaign). Search record text repeats declarations (U2). Tagged types produce
 a dangling native index link (U3). The GNATdoc binary is qualified for Linux
-x86-64 only. The CI workflow's Alire-based GNATdoc retrieval was not run
-locally. The executable used locally is the operator-installed release binary.
+x86-64 only. Locally the operator-installed release binary was used; CI
+fetches the same binary (identical digest) with `alr get`.
 Follow-on tasks DOC-002 to DOC-009 are listed in the campaign document.
