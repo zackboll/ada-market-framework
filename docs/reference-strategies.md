@@ -55,3 +55,5 @@ alr exec -- make demo-reference-strategies
 
 See the [offline runner](research-runner.md) for configuration, reports and an
 external Ada consumer; see [indicators](indicators.md) for numerical conventions.
+The [fixed-share optimization example](guides/example-optimization-fixed.md)
+reuses this same dual-SMA implementation with typed periods and share targets.

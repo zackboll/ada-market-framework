@@ -98,3 +98,19 @@ Alire job.
   supported API).
 - `Market.Data_Access.Exports`, which defines the opaque `Dataset`, is
   documented in MARKET-DOC-016.
+
+## Current-main reconciliation
+
+PR #41 merged into main as `947028fa0227b96b08d926d8e8349c6586e1a036`.
+Main advanced to `87ad7c77f839b9752d1c59ffc72630912cdd44e0` with OPTIMIZATION-001 (#44), in
+addition to PORTFOLIO-001 and PORTFOLIO-002. This candidate retains the
+corrected documentation regression guard and its tests, portfolio and
+optimization packages, tests and examples, generic formal coverage, and
+the synchronization and importer coverage expansion. Shared tooling and
+documentation files were reconciled by base-relative line edits; the one
+overlapping warning-count paragraph was explicitly reconciled. The
+campaign ledger and this record were updated. All three annotated Ada
+specifications have unchanged non-comment tokens relative to main.
+Original coverage counts and qualification above refer to the historical
+stack. Fresh hosted CI must establish the integrated results. No local
+compiler or GNATdoc rerun was performed by the reconciliation reviewer.

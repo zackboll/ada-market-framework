@@ -109,3 +109,20 @@ analysis tests and 3 tests) and `test-history-web` (10 tests) under
 - The terminal compositions in `services/market_history/src`,
   `services/market_collection/src` and `services/market_research/web`
   belong to application projects; MARKET-DOC-017B documents them.
+
+## Current-main reconciliation
+
+The parent was reconciled with `main` `ead7284` (PORTFOLIO-001 and -002,
+OPTIMIZATION-001 and the MARKET-DOC-011R1 guard corrections; see the
+MARKET-DOC-016 record) and opened as PR #45. This candidate merges that
+reconciled parent (`78ea640`) into the prepared branch (`714b7c5`) with a
+merge commit, so no prepared commit is rewritten. Scope, coverage GPR and
+tests merged without conflict. The campaign ledger and the warning-count
+paragraph in `api-documentation.md` were resolved by hand, with counts
+remeasured.
+
+The tables above describe the historical stack. Measured on the integrated
+tree: 58 measured and published packages, 593/593 declarations and
+1342/1342 elements, 0 gaps; warnings 0 public, 144 private-unit, 48
+private-part and 8 package-renaming lines. Commit, tree and hosted CI
+identities are in the PR.

@@ -120,3 +120,15 @@ job, not locally.
   units without declaration comments (MARKET-DOC-018).
 - The C bridge `curl_transport.c` is outside GNATdoc's scope; its
   behavior is described in `docs/https-transport.md`.
+
+## Current-main reconciliation
+
+PR #40 merged into main as `e65edd5dffc78a4f403276e245d6e37aab4607a1`. This candidate retains
+PORTFOLIO-001, the corrected documentation guard and its regression tests,
+and the previous Sparrow coverage expansion. Four shared tooling files
+were reconciled by disjoint base-relative line edits. The ledger and this
+record were updated explicitly. All eight annotated Ada specifications
+have unchanged non-comment tokens relative to current main. The original
+qualification and coverage figures above describe the historical stack;
+fresh hosted CI must establish the integrated results. No local compiler
+or GNATdoc rerun was performed by the reconciliation reviewer.

@@ -1,0 +1,26 @@
+release 1 WARM_UP cash=1000.00000000 invested=0.00000000 equity=1000.00000000
+  ANCHOR held 0.00000000 pending none; no proposal
+  RESIZE held 0.00000000 pending none; no proposal
+release 2 EVALUATION cash=1000.00000000 invested=0.00000000 equity=1000.00000000
+  ANCHOR held 0.00000000 pending none; propose 25.00000000
+  RESIZE held 0.00000000 pending none; propose 25.00000000
+release 3 EVALUATION cash=750.00000000 invested=350.00000000 equity=1100.00000000
+  ANCHOR held 25.00000000 pending none; no proposal
+  RESIZE held 0.00000000 pending 25.00000000; propose 27.50000000
+release 4 EVALUATION cash=475.00000000 invested=425.00000000 equity=900.00000000
+  ANCHOR held 25.00000000 pending none; no proposal
+  RESIZE held 27.50000000 pending none; propose 22.50000000
+release 5 EVALUATION cash=525.00000000 invested=375.00000000 equity=900.00000000
+  ANCHOR held 25.00000000 pending none; propose 0.00000000
+  RESIZE held 22.50000000 pending none; propose 0.00000000
+release 6 EVALUATION cash=900.00000000 invested=0.00000000 equity=900.00000000
+  ANCHOR held 0.00000000 pending none; no change
+  RESIZE held 0.00000000 pending none; no change
+Opening outcomes:
+  release 3 ANCHOR BUY 25.00000000 @ 10.00000000 FILLED
+  release 3 RESIZE BUY 25.00000000 @ 50.00000000 INSUFFICIENT_CASH
+  release 4 RESIZE BUY 27.50000000 @ 10.00000000 FILLED
+  release 5 RESIZE SELL 5.00000000 @ 10.00000000 FILLED
+  release 6 ANCHOR SELL 25.00000000 @ 6.00000000 FILLED
+  release 6 RESIZE SELL 22.50000000 @ 10.00000000 FILLED
+Final equity (USD): 900.00000000

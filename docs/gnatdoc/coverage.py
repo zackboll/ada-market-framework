@@ -43,6 +43,7 @@ CATEGORIES = {
     "Constants": "constants",
     "Subprograms": "subprograms",
     "Generic Instantiations": "instantiations",
+    "Generic formal parameters": "generic formals",
 }
 #: GNATdoc 26 element headings mapped to element kinds.
 ELEMENTS = {
@@ -52,7 +53,7 @@ ELEMENTS = {
     "Enumeration Literal": "literal",
     "Raised exceptions": "exception",
 }
-CATEGORY_ORDER = ("types", "constants", "exceptions", "subprograms", "instantiations")
+CATEGORY_ORDER = ("types", "constants", "exceptions", "subprograms", "instantiations", "generic formals")
 ELEMENT_ORDER = ("parameter", "return value", "component", "literal")
 
 
@@ -83,7 +84,7 @@ class Entry:
     @property
     def key(self) -> str:
         """Identity without line numbers: types by name, callables by profile."""
-        if self.category == "subprograms":
+        if self.category in {"subprograms", "generic formals"}:
             return self.signature.rstrip(";")
         if self.category == "types":
             words = self.signature.split()

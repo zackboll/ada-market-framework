@@ -179,7 +179,7 @@ package Market.Replay is
          Visit : not null access procedure (Actual : Storage.Series; Item : Bars.Bar));
       Limits : Bounds := (others => <>));
 
-   --  Full content identity; computing it reads only admitted memory. Not part
+   --  Full content identity, computed once during successful Admit. Not part
    --  of the event-consumer clock or an identifier for the acquisition vintage.
    --  It covers the request, the whole calendar, the keys in slot order and
    --  every slot of every release, including releases a session has not
@@ -345,6 +345,9 @@ private
    --  Everything a snapshot admitted, immutable after `Admit`.
    --  @field Key_Count Number of series.
    --  @field Scheduled Number of scheduled sessions.
+   --  @field Digest Hexadecimal SHA-256 content identity returned by
+   --    `Digest`, computed once by `Admit` after every slot is captured
+   --    and before the data is attached.
    --  @field Keys Series in slot order (sorted, without duplicates).
    --  @field Request Scope the snapshot was admitted for.
    --  @field Calendar Calendar the sessions come from.
@@ -352,6 +355,7 @@ private
    --  @field Slots Where each session's bar of each series is stored.
    --  @field Observations The admitted bars, each stored once.
    type Snapshot_Data (Key_Count : Positive; Scheduled : Natural) is record
+      Digest : String (1 .. 64);
       Keys : Series_List (1 .. Key_Count);
       Request : Scope;
       Calendar : Collection.Session_Calendar;

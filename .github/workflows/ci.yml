@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build and run offline checks
-        run: make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples
+        run: make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization
 
   alire:
     runs-on: ubuntu-24.04
@@ -73,6 +73,7 @@ jobs:
           alr -n exec -- make test-strategies
           alr -n exec -- make test-backtest
           alr -n exec -- make test-portfolio
+          alr -n exec -- make test-optimization test-external-optimization
           alr -n exec -- make test-reference-strategies
           alr -n exec -- make test-backtest-cli
           alr -n exec -- make test-examples
