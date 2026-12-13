@@ -14,7 +14,7 @@ Campaign status:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-018d-private-types` |
-| Parent (stack position 7) | `docs/market-doc-018c-portfolios` at `1bafab4852e2a17b57fcbcfdd270f6d707890a47` |
+| Parent (stack position 7) | `docs/market-doc-018c-portfolios` at `39d420a674a0151803fa46548cf93dd27b032749`, on `main` `14e7fe6` (prepared on `1bafab4`) |
 | GNATdoc, enhancer, Sparrow | 26.0.0, 0.1.9 and 1.0.0, unchanged |
 | Final commit and tree | Recorded in the PR, with hosted CI |
 
@@ -60,6 +60,14 @@ scope and left as is.
 
 `make docs-tokens` against the parent reports 17 changed Ada files with
 only comments and layout changed.
+
+## Reconciliation with OPTIMIZATION-003
+
+OPTIMIZATION-003 (#51) merged as `14e7fe6` after this branch was prepared.
+It changes none of the files this task annotates, and its private
+declarations are documented by MARKET-DOC-018C. This branch merges its
+reconciled parent without conflict; the lexical review of the merged tree
+again finds only the 2 declarations of the example.
 
 ## Qualification
 

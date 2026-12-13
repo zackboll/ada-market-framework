@@ -301,6 +301,9 @@ examples sequentially; `make demo-optimization-parallel` shows explicit native
 worker selection and verifies matching identities. See the
 [optimization guide](docs/optimization.md) for resource limits, canonical
 identities and private application integration.
+`make demo-optimization-analysis` shows [completed experiment analysis](docs/optimization-analysis.md):
+typed filters and ranking, Pareto frontiers, and local parameter sensitivity
+without rerunning strategies.
 
 ### Interactive local research
 

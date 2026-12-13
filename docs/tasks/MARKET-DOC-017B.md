@@ -121,3 +121,10 @@ no application main procedure. The parent merged it without conflict, and
 this branch merges the parent again. Coverage is again the parent's: 58
 packages, 604/604 declarations and 1374/1374 elements, 0 gaps; inventory
 unchanged.
+
+Main then advanced to `14e7fe6` with OPTIMIZATION-003 (#51). Its new main
+programs are an example, a test and a benchmark; it adds no application
+main procedure. The parent merged it, and this branch merges the parent
+again without conflict. Coverage is again the parent's: 60 packages,
+669/669 declarations and 1562/1562 elements, 0 gaps. The inventory gains
+the two analysis specifications (95 classified).

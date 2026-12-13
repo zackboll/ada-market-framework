@@ -65,7 +65,7 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `466c314` | #45 |
+| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `14e7fe6` | #45 |
 | 2 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 1 | #46 |
 | 3 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 2 | #47 |
 | 4 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 3 | #48 |
@@ -111,7 +111,8 @@ portfolio and optimization packages, tests, examples and guides. The
 prepared descendants merge their reconciled parent in order; see the
 MARKET-DOC-016 task record. Main then advanced to `466c314` with
 OPTIMIZATION-002 (#49), which MARKET-DOC-016 and its descendants merge in
-the same way, without conflict.
+the same way, without conflict, and then to `14e7fe6` with OPTIMIZATION-003
+(#51, experiment ranking and sensitivity), merged the same way.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -1032,9 +1033,9 @@ and the private parts of `Market.Indicators`, `Market.Backtest`,
 private-part warnings 48 → 11 (all in `Market.Backtest.Portfolios`,
 deferred while PR #38 changes it). The publication build reports no
 warnings. Ada changes are comments only; public coverage is unchanged.
-GNATdoc does not report undocumented private types and subtypes, so 53
-uncommented private-part declarations remain on the integrated tree, for
-MARKET-DOC-018C and 018D.
+GNATdoc does not report undocumented private types and subtypes, so 65
+uncommented private-part declarations remain on the integrated tree (with
+`main` `14e7fe6`), for MARKET-DOC-018C and 018D.
 Findings (tag-only comments, credential buffers not erased, the deferral):
 [task record](tasks/MARKET-DOC-018A.md).
 
@@ -1072,20 +1073,12 @@ The feature guides already document the public behaviour and are
 referenced, not repeated. Ada changes are comments only; private-part
 warnings 11 → 0 and coverage unchanged (58 packages, 0 gaps). Findings
 (private-part debt that no check reports; adequate feature documentation):
-[task record](tasks/MARKET-DOC-018C.md).
-
-Concurrent feature work: PR #51 (OPTIMIZATION-003, `39f8b52`, opened after
-this branch was pushed) changes `Market.Optimization` and
-`Market.Optimization.Sweeps` and adds `Market.Optimization.Analysis`. A
-trial merge with the stack head conflicts only in the private part of
-`market-optimization-sweeps.ads`, where #51 adds `Fields` and `Axis_List`
-next to this task's comments; keeping both sides resolves it. #51 documents
-its public declarations, but its private parts add 29 uncommented
-declarations and components (25 in `Market.Optimization.Analysis`, 4 in
-`Sweeps`), which the MARKET-DOC-020 guard rejects. The campaign does not
-edit #51's packages while it is open: if #51 merges first, the stack
-reconciliation resolves the conflict and documents them; if MARKET-DOC-020
-merges first, #51's own guard job reports them.
+[task record](tasks/MARKET-DOC-018C.md). After OPTIMIZATION-003 (#51)
+merged as `14e7fe6`, this branch keeps both sides of the one conflict in
+the private part of `Market.Optimization.Sweeps` and comments the 12
+private declarations that #51 added there and in
+`Market.Optimization.Analysis`, whose public documentation and guide are
+adequate.
 
 ## MARKET-DOC-018D: private types that GNATdoc does not report
 
@@ -1103,18 +1096,18 @@ declarations): [task record](tasks/MARKET-DOC-018D.md).
 
 ## MARKET-DOC-020: final documentation audit
 
-Refreshed against `main` `466c314` with the portfolio and optimization
-work. `make docs-inventory` accounts for all 151 tracked bodies as well as
-the 93 specifications, fails on an unclassified one, and gives every file a
+Refreshed against `main` `14e7fe6` with the portfolio and optimization
+work, including OPTIMIZATION-003. `make docs-inventory` accounts for all
+156 tracked bodies as well as the 95 specifications, fails on an unclassified one, and gives every file a
 documentation treatment
 ([Documentation treatment](api-documentation.md#documentation-treatment));
 an exclusion rule now decides the treatment of the compiled examples inside
 their project. `make docs-guard` now rejects new private declarations and
 elements without comments, which GNATdoc does not report; replaying the
-PORTFOLIO-002, OPTIMIZATION-001 and OPTIMIZATION-002 merges shows it would
-have rejected the private-part debt that MARKET-DOC-018C removed. The
-feature-work checklist covers implementation documentation. Coverage: 58
-packages, 604 declarations and 1,374 elements, 0 gaps. Every completion
+PORTFOLIO-002 and OPTIMIZATION-001 to 003 merges shows it would have
+rejected the private-part debt that MARKET-DOC-018A and 018C removed. The
+feature-work checklist covers implementation documentation. Coverage: 60
+packages, 669 declarations and 1,562 elements, 0 gaps. Every completion
 criterion of the campaign is met for the audited stack. Blocked:
 publication (MARKET-DOC-019, U1; v0.1.9 is still the latest enhancer
 release): [task record](tasks/MARKET-DOC-020.md).
