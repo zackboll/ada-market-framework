@@ -104,9 +104,14 @@ upstream proposal is U6 in the campaign notes.
   - Live verification of a site served under `/ada-market-framework/` over
     loopback HTTP, with detection of a tampered file and of a stale record.
   - The https requirement outside loopback.
-- **Live site.** Not observed: the deploy and `verify-live` jobs run only
-  after this change reaches `main`. Until a `verify-live` run passes, the
-  publication is unverified.
+- **Live site.** Not observable before merge: the deploy and `verify-live`
+  jobs run only for pushes to `main`. **Observed after merge** (recorded by
+  MARKET-DOC-003): PR #26 merged as `a53ec94762d3d7675f2141468e6a5105ec975728`, and push run
+  [49065573070](https://github.com/zackboll/ada-market-framework/actions/runs/49065573070)
+  passed `gnatdoc`, `deploy` and `verify-live`. The last reported that
+  <https://zackboll.github.io/ada-market-framework/> "serves `a53ec94762d3d7675f2141468e6a5105ec975728` (23 URLs
+  byte-identical after 1 attempts)". A separate fetch of the 20 files
+  listed in the live `publication.json` matched their SHA-256 values.
 
 ## Qualification
 

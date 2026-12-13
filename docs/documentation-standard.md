@@ -53,9 +53,18 @@ These rules were measured with GNATdoc 26.0.0 (see
   literal's comment above it. GNATdoc drops a snippet line that starts with
   `(--`, so `type T is` followed by `(--  comment` renders without its
   parenthesis.
-- **Tags:** `@param Name text`, `@return text` and `@exception Name text` are
-  recognized and render as the Parameters, Return Value and Raised exceptions
-  sections. Write the description first, then the tags.
+- **Discriminants and shared component declarations:** document a
+  discriminant with an `@field Name text` tag in the type's description. A
+  comment above or beside a discriminant documents it, but GNATdoc also
+  prepends that text to the first component (finding G2). A comment above a
+  declaration of several components (`Middle, Upper : Value;`) gives every
+  name the same text; use one `@field` tag per name to describe them
+  separately. `Market.Indicators.Sample` and `Market.Indicators.Bollinger`
+  use both forms.
+- **Tags:** `@param Name text`, `@return text`, `@exception Name text` and
+  `@field Name text` are recognized and render as the Parameters, Return
+  Value, Raised exceptions and Record fields sections. Write the description
+  first, then the tags.
 
 ```ada
 package Market.Example is
