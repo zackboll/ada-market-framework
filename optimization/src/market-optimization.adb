@@ -1,6 +1,16 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 package body Market.Optimization is
+   function Parallel
+     (Workers : Integer; Concurrent_Slot_Releases : Integer := Max_Concurrent_Workload)
+      return Execution_Policy is
+   begin
+      if Workers not in 1 .. Max_Workers or else Concurrent_Slot_Releases not in 1 .. Max_Concurrent_Workload then
+         raise Invalid_Execution_Policy with "parallel_policy_range";
+      end if;
+      return (Workers, Concurrent_Slot_Releases);
+   end Parallel;
+
    function Create_Grid (Shape : Extents) return Grid is
       Item : Grid;
    begin

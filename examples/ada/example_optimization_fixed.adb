@@ -1,5 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 
+with Ada.Command_Line;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
 with Market.Backtest.Money;
@@ -57,14 +58,21 @@ procedure Example_Optimization_Fixed is
    Input : aliased R.Snapshot;
    Openings : BT.Execution_Schedule (1 .. 30);
    Reads : Natural;
+   Workers : constant Integer := (if Ada.Command_Line.Argument_Count = 0 then 0
+                                  else Integer'Value (Ada.Command_Line.Argument (1)));
+   Values : constant Axes := ([2, 5], [4, 8], [10.0, 25.0]);
+   Source : constant Sweep.Provenance :=
+     (To_Unbounded_String ("Market.Reference.Dual_SMA"), To_Unbounded_String ("1"),
+      To_Unbounded_String ("fast<slow-and-target-within-ceiling-v1"));
+   Limits : constant O.Budget := (8, 480);
+   Policy : constant O.Execution_Policy := (if Ada.Command_Line.Argument_Count = 0 then O.Sequential
+                                           else O.Parallel (Workers));
 begin
    Optimization_Data.Generate (Input, Openings, 2, Reads, Missing => True);
    declare
       Experiment : constant Sweep.Experiment := Sweep.Run_Fixed
-        (([2, 5], [4, 8], [10.0, 25.0]),
-         (To_Unbounded_String ("Market.Reference.Dual_SMA"),
-          To_Unbounded_String ("1"), To_Unbounded_String ("fast<slow-and-target-within-ceiling-v1")),
-         (8, 480), Input'Access, Openings, Optimization_Data.Finance, Create'Access);
+         (Values, Source, Limits, Input'Access, Openings, Optimization_Data.Finance,
+          Create'Access, Execution => Policy, Measure => Workers /= 0);
    begin
       Put_Line ("Invented prices only; no profitability inference.");
       for Ordinal in 1 .. Sweep.Count (Experiment) loop
@@ -83,5 +91,18 @@ begin
       Put_Line ("Completed" & Sweep.Completed (Experiment)'Image & " of" & Sweep.Count (Experiment)'Image &
                 "; source reads" & Reads'Image);
       Put_Line ("Experiment " & Sweep.Result_ID (Experiment));
+      if Workers /= 0 then
+         declare
+            Baseline : constant Sweep.Experiment := Sweep.Run_Fixed
+              (Values, Source, Limits, Input'Access, Openings, Optimization_Data.Finance, Create'Access);
+            Stats : constant Sweep.Wall_Timings := Sweep.Execution_Statistics (Experiment);
+         begin
+            if Sweep.Result_ID (Experiment) /= Sweep.Result_ID (Baseline) then
+               raise Program_Error with "parallel identity mismatch";
+            end if;
+            Put_Line ("Sequential identity matches; effective workers=" & Stats.Effective_Workers'Image &
+                      " wall_s=" & Stats.Total'Image & " candidates_per_s=" & Stats.Candidates_Per_Second'Image);
+         end;
+      end if;
    end;
 end Example_Optimization_Fixed;
