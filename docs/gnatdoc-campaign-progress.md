@@ -65,7 +65,7 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `466c314` | #45 |
+| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `14e7fe6` | #45 |
 | 2 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 1 | #46 |
 | 3 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 2 | #47 |
 | 4 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 3 | #48 |
@@ -110,7 +110,8 @@ portfolio and optimization packages, tests, examples and guides. The
 prepared descendants merge their reconciled parent in order; see the
 MARKET-DOC-016 task record. Main then advanced to `466c314` with
 OPTIMIZATION-002 (#49), which MARKET-DOC-016 and its descendants merge in
-the same way, without conflict.
+the same way, without conflict, and then to `14e7fe6` with OPTIMIZATION-003
+(#51, experiment ranking and sensitivity), merged the same way.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -1031,9 +1032,9 @@ and the private parts of `Market.Indicators`, `Market.Backtest`,
 private-part warnings 48 → 11 (all in `Market.Backtest.Portfolios`,
 deferred while PR #38 changes it). The publication build reports no
 warnings. Ada changes are comments only; public coverage is unchanged.
-GNATdoc does not report undocumented private types and subtypes, so 53
-uncommented private-part declarations remain on the integrated tree, for
-MARKET-DOC-018C and 018D.
+GNATdoc does not report undocumented private types and subtypes, so 65
+uncommented private-part declarations remain on the integrated tree (with
+`main` `14e7fe6`), for MARKET-DOC-018C and 018D.
 Findings (tag-only comments, credential buffers not erased, the deferral):
 [task record](tasks/MARKET-DOC-018A.md).
 
@@ -1071,7 +1072,12 @@ The feature guides already document the public behaviour and are
 referenced, not repeated. Ada changes are comments only; private-part
 warnings 11 → 0 and coverage unchanged (58 packages, 0 gaps). Findings
 (private-part debt that no check reports; adequate feature documentation):
-[task record](tasks/MARKET-DOC-018C.md).
+[task record](tasks/MARKET-DOC-018C.md). After OPTIMIZATION-003 (#51)
+merged as `14e7fe6`, this branch keeps both sides of the one conflict in
+the private part of `Market.Optimization.Sweeps` and comments the 12
+private declarations that #51 added there and in
+`Market.Optimization.Analysis`, whose public documentation and guide are
+adequate.
 
 ## MARKET-DOC-018D: private types that GNATdoc does not report
 

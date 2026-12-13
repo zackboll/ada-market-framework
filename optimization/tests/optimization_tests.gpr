@@ -8,9 +8,11 @@ project Optimization_Tests is
    for Source_Dirs use (".", "../../examples/ada");
    for Source_Files use
      ("test_optimization.adb", "test_optimization_parallel.adb", "worker_faults.c",
-      "benchmark_optimization.adb", "optimization_data.ads", "optimization_data.adb",
+      "benchmark_optimization.adb", "test_optimization_analysis.adb", "benchmark_optimization_analysis.adb",
+      "optimization_data.ads", "optimization_data.adb",
       "optimization_allocation.ads", "optimization_allocation.adb");
-   for Main use ("test_optimization.adb", "test_optimization_parallel.adb", "benchmark_optimization.adb");
+   for Main use ("test_optimization.adb", "test_optimization_parallel.adb", "benchmark_optimization.adb",
+                 "test_optimization_analysis.adb", "benchmark_optimization_analysis.adb");
    for Object_Dir use "../../build/obj/optimization_tests";
    for Exec_Dir use "../../build/bin";
 

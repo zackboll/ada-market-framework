@@ -9,6 +9,7 @@ with GNAT.SHA256;
 with Market.Backtest.Money;
 with Market.Backtest.Portfolios;
 with Market.Optimization.Sweeps;
+with Market.Optimization.Analysis.From_Sweeps;
 with Market.Replay;
 with Market.Strategies;
 with Optimization_Allocation;
@@ -48,6 +49,7 @@ procedure Test_Optimization is
                      Build_Fault, Validation_Fault, Initialize_Fault, Configure_Fault, Start_Fault,
                      Release_Fault, Finish_Fault, Large);
    Test_Case : Scenario := Normal;
+   Read_Only : Boolean := False;
    type Axes is record
       Case_Of : Scenario;
    end record;
@@ -55,13 +57,13 @@ procedure Test_Optimization is
    function Text (Value : String) return String is (Ada.Strings.Fixed.Trim (Value, Ada.Strings.Left));
 
    function Shape (Values : Axes) return O.Extents is
-     (case Values.Case_Of is
+     ((if Read_Only then raise Program_Error else (case Values.Case_Of is
          when Zero_Axes => [], when Empty_Axis => [2, 0], when Only_One => [1],
          when Shape_Fault => raise Fault,
-         when Large => [1_024], when others => [2, 2, 2, 2]);
+         when Large => [1_024], when others => [2, 2, 2, 2])));
 
    function Field (Values : Axes; Axis : Positive; Index : Natural) return String is
-     (if Values.Case_Of = Axis_Fault then raise Fault else (case Axis is
+     (if Read_Only then raise Program_Error elsif Values.Case_Of = Axis_Fault then raise Fault else (case Axis is
         when 1 => (if Index = 0 then "wait" elsif Values.Case_Of = Reverse_Wait then Text (Integer'Image (3 - Index))
                    elsif Values.Case_Of = Duplicate_Axis then "1" else Text (Index'Image)),
         when 2 => (if Index = 0 then "shares" elsif Index = 1 then "1.25000000" else "2.50000000"),
@@ -71,6 +73,7 @@ procedure Test_Optimization is
 
    function Build (Values : Axes; At_Index : O.Coordinates) return Settings is
    begin
+      pragma Assert (not Read_Only);
       if Values.Case_Of = Build_Fault and then At_Index (4) = 2 then
          raise Fault with "not a validation exclusion";
       end if;
@@ -83,7 +86,8 @@ procedure Test_Optimization is
    end Build;
 
    function Canonical (Item : Settings) return String is
-     (if Test_Case = Canonical_Fault and then Item.Pattern = Alternate then raise Fault
+     (if Read_Only then raise Program_Error
+      elsif Test_Case = Canonical_Fault and then Item.Pattern = Alternate then raise Fault
       else Text (Item.Wait'Image) & "/" & Text (Item.Shares'Image) & "/" & Item.Enabled'Image & "/" & Item.Pattern'Image);
 
    Checked, Configured, Started, Finished, Failed, Created, Finalized, Active : Natural := 0;
@@ -91,6 +95,7 @@ procedure Test_Optimization is
    function Admit (Item : Settings; Settings : P.Configuration) return Boolean is
       pragma Unreferenced (Settings);
    begin
+      pragma Assert (not Read_Only);
       Checked := Checked + 1;
       if Test_Case = Validation_Fault and then Checked = 2 then
          raise Fault;
@@ -179,10 +184,13 @@ procedure Test_Optimization is
    end Finish;
 
    package Sweep is new O.Sweeps (Settings, Axes, Shape, Field, Build, Canonical, Admit);
+   package A renames O.Analysis;
+   package Projection is new A.From_Sweeps (Sweep);
    use type Sweep.Outcome;
 
    function Create (Item : Settings; Finance : P.Configuration) return S.Strategy'Class is
    begin
+      pragma Assert (not Read_Only);
       return Self : Instance do
          Configure (Self, Item, Finance);
       end return;
@@ -196,6 +204,20 @@ procedure Test_Optimization is
    Source : constant Sweep.Provenance :=
      (To_Unbounded_String ("test-strategy"), To_Unbounded_String ("1"), To_Unbounded_String ("test-rule-v1"));
    Limits : constant O.Budget := (1_024, 60_000);
+
+   function Detached return A.Assessment is
+      Local_Input : aliased R.Snapshot;
+      Local_Openings : BT.Execution_Schedule (1 .. 5);
+      Reads : Natural;
+   begin
+      Optimization_Data.Generate (Local_Input, Local_Openings, 1, Reads);
+      declare
+         Local_Axes : constant Axes := (Case_Of => Normal);
+         E : constant Sweep.Experiment := Run (Local_Axes, Source, Limits, Local_Input'Access, Local_Openings, Finance);
+      begin
+         return A.Evaluate (Projection.Capture (E), [others => <>]);
+      end;
+   end Detached;
 
    function Trace_Of (Item : P.Result) return O.Digest is
       Bytes : Unbounded_String;
@@ -233,6 +255,13 @@ procedure Test_Optimization is
    end Expect_Candidate_Fault;
 
 begin
+   declare
+      Item : constant A.Assessment := Detached;
+      Panel : constant A.Axis_Slice := A.Along (Item, 1, 4, A.Final_Equity);
+   begin
+      pragma Assert (A.Origin (Item) = Panel.Source.Identity and To_String (Panel.Axis_Name) = "mode" and
+                     To_String (Panel.Values (2)) = "ALTERNATE" and Panel.Data (2).Ordinal = 2 and Panel.Data (2).Executed);
+   end;
    declare
       Ordinal : Natural := 0;
    begin
@@ -275,6 +304,24 @@ begin
       Empty : constant Sweep.Experiment := Run ((Case_Of => Empty_Axis), Source, (0, 0), Input'Access, Openings, Finance);
       Ordinal : Natural := 0;
    begin
+      pragma Assert (Sweep.Axis_Field_At (E, 1, 0) = "wait" and Sweep.Axis_Field_At (E, 1, 2) = "2");
+      pragma Assert (Sweep.Axis_Field_At (Reordered, 1, 1) = "2" and Sweep.Axis_Field_At (Empty, 2, 0) = "shares");
+      pragma Assert (Sweep.Axis_Field_At (E, 3, 0) = "enabled" and Sweep.Axis_Field_At (E, 3, 2) = "TRUE");
+      Read_Only := True;
+      declare
+         Before_Starts : constant Natural := Started;
+         Before_Finishes : constant Natural := Finished;
+         Analysis : constant A.Assessment := A.Evaluate (Projection.Capture (E), [others => <>]);
+         Panel : constant A.Rectangle := A.Slice (Analysis, 4, 2, [2, 1], A.Sharpe);
+      begin
+         pragma Assert (To_String (Panel.First_Name) = "mode" and To_String (Panel.First_Values (2)) = "ALTERNATE"
+            and To_String (Panel.Second_Name) = "shares" and To_String (Panel.Second_Values (2)) = "2.50000000");
+         pragma Assert (Panel.Data (1, 1).Ordinal = 9 and Panel.Data (1, 2).Ordinal = 13 and
+            Panel.Data (2, 1).Ordinal = 10 and Panel.Data (2, 2).Ordinal = 14);
+         pragma Assert (Panel.Data (1, 1).Executed and not Panel.Data (2, 1).Executed);
+         pragma Assert (Started = Before_Starts and Finished = Before_Finishes);
+      end;
+      Read_Only := False;
       pragma Assert (Sweep.Count (E) = 16 and then Sweep.Completed (E) = 12);
       pragma Assert (Sweep.Result_ID (E) = Sweep.Result_ID (Repeat_Run) and then Sweep.Profile (Repeat_Run).Measured);
       pragma Assert (Sweep.Definition_ID (E) /= Sweep.Definition_ID (Reordered));
@@ -300,6 +347,7 @@ begin
                        Sweep.Candidate_At (Reordered, (if Wait = 1 then Ordinal + 8 else Ordinal - 8));
                   begin
                      pragma Assert (Row.Ordinal = Ordinal and then Row.Settings = Params);
+                     pragma Assert (Row.Result = Sweep.Outcome_At (E, Ordinal));
                      pragma Assert (Row.Result.Executed = (Wait /= 2 or else Pattern /= Alternate));
                      pragma Assert (Row.Configuration_ID = Other.Configuration_ID and then Row.Result = Other.Result);
                      if Row.Result.Executed then

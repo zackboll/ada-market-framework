@@ -13,8 +13,8 @@ Campaign status:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-018c-portfolios` |
-| Parent (stack position 6) | `docs/market-doc-018b-bodies` at `cbcf58dab99d745bf9019110688a7de3b58b63cd` |
-| `main` reviewed | `466c3147f143b3169fb5f0891c90a35a0fe0a59e` (after OPTIMIZATION-002) |
+| Parent (stack position 6) | `docs/market-doc-018b-bodies` at `bd61446e8d6ad998951dadd2b10003a15d0ec609`, on `main` `14e7fe6` |
+| `main` reviewed | `466c3147f143b3169fb5f0891c90a35a0fe0a59e` (after OPTIMIZATION-002), then `14e7fe6ae53a53d178c979379af3ec27ec2027d1` (after OPTIMIZATION-003) |
 | GNATdoc, enhancer, Sparrow | 26.0.0, 0.1.9 and 1.0.0, unchanged |
 | Final commit and tree | Recorded in the PR, with hosted CI |
 
@@ -64,6 +64,32 @@ public parts of all six specifications needed no change.
 
 `make docs-tokens` against the parent reports 11 changed Ada files with
 only comments and layout changed.
+
+## Reconciliation with OPTIMIZATION-003
+
+OPTIMIZATION-003 (#51) merged as `14e7fe6` after this branch was prepared.
+It adds `Market.Optimization.Analysis` and `.From_Sweeps`, the private
+`Fields` and `Axis_List` and the `Geometry` and `Metadata` components of
+`Market.Optimization.Sweeps.Experiment`, and `To_Ordinal`. This branch
+merges its reconciled parent with a merge commit. The only code conflict is
+in the private part of `market-optimization-sweeps.ads`: both sides are
+kept, the new declarations first.
+
+GNATdoc reports none of the 12 new private declarations, and the
+MARKET-DOC-020 guard would reject them (29 declarations and elements). A
+further comment-only commit documents them:
+
+| Unit | Private part | Body |
+| --- | --- | --- |
+| `Market.Optimization.Analysis` | The projected rows and their absent values for exclusions, the axis text (name at index 0), the summary set filled only by `Import`, the assessment as an owned copy with one decision per raw ordinal, and the selection's objectives, decisions and result order for both modes | Why ranking and the frontier both start from ascending raw ordinals |
+| `Market.Optimization.Sweeps` | `Fields` and `Axis_List` as the axis text framed in the definition identity; `Geometry` and `Metadata` | (none) |
+
+The rest of OPTIMIZATION-003 is adequately documented by the feature:
+complete public comments, the [analysis guide](../optimization-analysis.md)
+(ties, frontier order, axis order, complexity), and body comments on the
+workspace, the dominance shortcut, strides and overflow-free averaging.
+After this commit the lexical review finds no uncommented private
+declaration in the seven units.
 
 ## Qualification
 

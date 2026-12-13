@@ -45,3 +45,4 @@ unchanged. The data are invented.
 | [Portfolio allocation example](example-portfolio-allocation.html) | Shared budgets, allocation priority, retained buys and opening gaps. | Not yet published |
 | [Fixed-share sweep](example-optimization-fixed.html) | Typed periods and shares with deliberately excluded combinations. | Not yet published |
 | [Account-aware sweep](example-optimization-account.html) | 192 runs varying windows, position allocations and cash reserves. | Not yet published |
+| [Completed experiment analysis](example-optimization-analysis.html) | Typed filters, rankings, Pareto frontier and descriptive grid sensitivity. | Not yet published |

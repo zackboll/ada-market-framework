@@ -46,3 +46,7 @@ Run `make demo-portfolio` for a public synthetic report, `make test-portfolio`
 for independent qualification or `alr exec -- make benchmark-portfolio` to
 compare timing with the idealized model. See [accounting](portfolio-accounting.md)
 for event, fee, settlement and EOF conventions.
+
+[Completed experiment analysis](optimization-analysis.md) uses these same
+summary definitions and the original ratio values. It preserves optionality
+and rejects nonfinite available inputs; it does not recompute returns or risk.
