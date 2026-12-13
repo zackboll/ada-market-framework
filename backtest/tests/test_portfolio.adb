@@ -336,6 +336,45 @@ procedure Test_Portfolio is
       pragma Assert (not F.Period_Return (0, 100).Available);
    end Metrics;
 
+   procedure Drawdown_Ordering is
+      Start : constant C.Timestamp := "2024-01-01T14:30:00Z";
+      type Equities is array (Positive range 1 .. 6) of M.Amount;
+      function Extent (Initial : M.Amount; Values : Equities) return F.Drawdown_Extent is
+         Days : constant array (Values'Range) of C.Date :=
+           ("2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05", "2024-01-08");
+         Observations : F.Observations (Values'Range);
+      begin
+         for Index in Values'Range loop
+            Observations (Index) := (Days (Index), Days (Index) & "T21:10:00Z", Values (Index), False);
+         end loop;
+         return F.Analyze (Initial, Start, Observations, 252).Maximum_Drawdown;
+      end Extent;
+
+      Initial : constant M.Amount := 10 ** 35;
+      --  USD 10^27 less 1,000,000 shares bought at $100, plus each marked position.
+      Close_Losses : constant F.Drawdown_Extent := Extent
+        (Initial, (Initial, Initial, 100_000_000_000_730_386_217_847_392_629_000_000,
+                   100_000_000_000_031_415_994_253_050_149_000_000,
+                   100_000_000_000_998_552_289_271_404_961_000_000,
+                   100_000_000_000_299_582_065_675_188_080_000_000));
+      Expected : constant F.Ratio := 6.989702235892372978310242E-12;
+      Ties : constant F.Drawdown_Extent := Extent (100, (200, 200, 150, 150, 400, 300));
+      No_Loss : constant F.Drawdown_Extent := Extent (100, (100, 110, 110, 125, 150, 150));
+      Ordinary : constant F.Drawdown_Extent := Extent (100, (200, 150, 400, 300, 200, 300));
+   begin
+      --  The second ratio is only ~1.10E-31 larger, but must win before rounding.
+      pragma Assert (Close_Losses.Has_Loss and then Close_Losses.Peak_At = "2024-01-05T21:10:00Z" and then
+                     Close_Losses.Trough_At = "2024-01-08T21:10:00Z" and then
+                     abs (Close_Losses.Magnitude - Expected) <= 4.0 * F.Ratio'Model_Epsilon * Expected);
+      --  Same peak equity twice, then three equal loss fractions, including one
+      --  from a different peak. Keep the earliest peak and the earliest trough.
+      pragma Assert (Ties.Has_Loss and then Ties.Magnitude = 0.25 and then Ties.Peak_At = "2024-01-01T21:10:00Z" and then
+                     Ties.Trough_At = "2024-01-03T21:10:00Z");
+      pragma Assert (not No_Loss.Has_Loss and then No_Loss.Magnitude = 0.0);
+      pragma Assert (Ordinary.Has_Loss and then Ordinary.Magnitude = 0.5 and then
+                     Ordinary.Peak_At = "2024-01-03T21:10:00Z" and then Ordinary.Trough_At = "2024-01-05T21:10:00Z");
+   end Drawdown_Ordering;
+
    procedure Completion_Failure is
       package Runner renames S.Runner;
       Calendar : constant C.Session_Calendar := D.Schedule (0);
@@ -483,6 +522,7 @@ begin
       Funding;
       Gaps;
       Metrics;
+      Drawdown_Ordering;
       Failures;
       Completion_Failure;
       P.Test_Checks.Run;

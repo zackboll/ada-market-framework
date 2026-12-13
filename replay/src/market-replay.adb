@@ -255,6 +255,17 @@ package body Market.Replay is
       return Collection.Session_At (Data.Calendar, Data.First_Session + Sequence - 1);
    end Scheduled_Session;
 
+   procedure Visit_Observation
+     (Input : Snapshot; Sequence, Slot : Positive; Visit : not null access procedure (Item : Bars.Bar))
+   is
+      Data : Snapshot_Data renames Admitted (Input).all;
+      Index : constant Natural := Data.Slots (Sequence, Slot);
+   begin
+      if Index /= 0 then
+         Visit (Data.Observations.Element (Index));
+      end if;
+   end Visit_Observation;
+
    function Initialize (Input : not null access constant Snapshot) return Session is
    begin
       if Input.Data = null then

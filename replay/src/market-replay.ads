@@ -219,6 +219,18 @@ package Market.Replay is
    --  @exception Constraint_Error Sequence is outside the scheduled range.
    function Scheduled_Session (Input : Snapshot; Sequence : Positive) return Collection.Session;
 
+   --  Visit one admitted observation, if present, without advancing a cursor.
+   --  This is a snapshot-owner operation, not available through a release batch.
+   --  @param Input Admitted immutable snapshot.
+   --  @param Sequence One-based scheduled release index.
+   --  @param Slot One-based canonical series index.
+   --  @param Visit Synchronous callback; called exactly once for a present bar.
+   --  @exception Not_Admitted Input is empty.
+   --  @exception Constraint_Error Sequence or Slot is outside its range.
+   procedure Visit_Observation
+     (Input : Snapshot; Sequence, Slot : Positive;
+      Visit : not null access procedure (Item : Bars.Bar));
+
    --  Phase of a release, from its session date and `Evaluation_Start`. It
    --  labels a release and changes nothing in it.
    type Phase is (

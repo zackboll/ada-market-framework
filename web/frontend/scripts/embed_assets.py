@@ -36,8 +36,8 @@ def ada_terms(data):
 
 
 def render(dist, profile):
-    historical = profile != "Synthetic"
-    assets = INVENTORY | ({"HTML": "history.html"} if historical else {})
+    shell = {"Synthetic": "charts", "Historical": "history", "Collection": "history", "Research": "research"}[profile]
+    assets = INVENTORY | ({"HTML": shell + ".html"} if shell != "charts" else {})
     paths = set()
     for path in dist.rglob("*"):
         if path.is_symlink():
@@ -61,7 +61,7 @@ def render(dist, profile):
         total += len(data)
         if total > MAX_TOTAL:
             raise ValueError("aggregate asset budget exceeded")
-        inventory[("/history" if historical else "/charts") if name == "HTML" else f"/{route}"] = {
+        inventory[f"/{shell}" if name == "HTML" else f"/{route}"] = {
             "file": route, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
         }
         # Restrict the depth of concatenation in any one Ada expression.
@@ -86,8 +86,10 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--history", action="store_true", help="embed the historical dashboard profile")
     group.add_argument("--collection", action="store_true", help="embed the collection dashboard profile")
+    group.add_argument("--research", action="store_true", help="embed the research dashboard profile")
     args = parser.parse_args()
-    base = ROOT / "build" / ("collection-terminal" if args.collection else "history-terminal" if args.history else "terminal")
+    base = ROOT / "build" / ("research-terminal" if args.research else "collection-terminal" if args.collection
+                             else "history-terminal" if args.history else "terminal")
     dist, output = base / "dist", base / "generated"
     notices = dist / INVENTORY["Notices"]
     expected_notice = NOTICE.read_bytes() + b"\n--- Apache License, Version 2.0 ---\n" + LICENSE.read_bytes()
@@ -98,7 +100,8 @@ def main():
         if notices.is_symlink() or notices.parent.is_symlink():
             raise ValueError("symlink at the notices output path")
         notices.write_bytes(expected_notice)
-    files = render(dist, "Collection" if args.collection else "Historical" if args.history else "Synthetic")
+    files = render(dist, "Research" if args.research else "Collection" if args.collection
+                   else "Historical" if args.history else "Synthetic")
     if args.check:
         for name, contents in files.items():
             if (output / name).read_bytes() != contents:

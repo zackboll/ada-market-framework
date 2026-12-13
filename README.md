@@ -67,7 +67,8 @@ strategy tests run an invented example; no proprietary strategy is included.
   output, shown in the documentation guides (`make test-examples`).
 - `build/` holds generated output: executables in `build/bin/`, libraries in
   `build/lib/`, objects in `build/obj/`, and frontend assets under
-  `build/terminal/`, `build/history-terminal/`, and `build/collection-terminal/`.
+  `build/terminal/`, `build/history-terminal/`, `build/collection-terminal/`, and
+  `build/research-terminal/`.
 
 Run Make and Alire commands from the repository root. For a direct GPRbuild
 invocation, pass the path under `gpr/`, for example `gprbuild -p -P gpr/market_cli.gpr`.
@@ -288,6 +289,22 @@ alr exec -- make demo-reference-strategies
 
 See the [research runner guide](docs/research-runner.md) for the strict config,
 report and trace formats, private-data requirements, and external Ada example.
+
+### Interactive local research
+
+The optional [research terminal](docs/research-terminal.md) uses that same Ada
+runner and an operator-approved startup scope. Apply settings, explicitly run
+one simulation, and inspect frozen results with exact financial values,
+interactive charts and paginated ledgers. It does not collect data or trade.
+
+```sh
+alr exec -- make build-backtest-terminal
+./build/bin/market-backtest-terminal --config /absolute/private/research.json \
+  --token-file /absolute/private/research-token --port 8081
+```
+
+Open <http://127.0.0.1:8081/research>. See the guide for owner-only token
+provisioning, invented screenshots and [REST limits](docs/research-api.md).
 
 ## Collect Alpaca historical daily bars
 

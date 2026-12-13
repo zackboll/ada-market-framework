@@ -1,0 +1,151 @@
+# Local research REST API v1
+
+Only the `market-backtest-terminal` composition registers these routes. Public
+GETs are `/api/v1/health`, `/research`, and `/charts-assets/terminal.css`,
+`/charts-assets/terminal.js`, `/charts-assets/notices.txt`. They allow no query.
+There are no history, collection, synchronization or synthetic demo routes.
+
+Every route below requires exactly one `Authorization: Bearer <research token>`
+and the canonical `Host` for `127.0.0.1:<port>` (port may be omitted on 80).
+An Origin, if supplied, must match; POST requires it. There is no CORS,
+proxy or tunneling. All application responses set `Cache-Control: no-store`,
+`nosniff`, framing protections and the restrictive shared CSP. Token values
+are not request parameters or audit/log records. Use same-origin relative paths.
+
+## Admission and status
+
+Paths below are relative to `/api/v1/research/`. Queries are absent unless shown.
+
+| Method | Path | Contract |
+| --- | --- | --- |
+| GET | `configuration` | `schema_version:1`, `instance`, `approved_series` (complete keys in startup order), `approved_sessions`, `availability_cutoff`, `settings` (all initial selections and assumptions). |
+| GET | `status` | Current retained state, no side effects. |
+| POST | `apply` | Validate and normalize a settings object; return the same typed settings shape, with IDs in ascending startup order. No stored settings or job change. |
+| POST | `runs?idle=INSTANCE-REVISION` | Validate settings anew. Admit only while idle at the named revision. Return HTTP 202 and a status snapshot, which may already have advanced. |
+| POST | `acknowledge` | `{"schema_version":1,"run_id":"INSTANCE-REVISION"}`. Retire only the named completed or failed job; return idle status. |
+
+Settings require `schema_version`, `series`, `replay_start`, `evaluation_start`,
+`replay_end`, `missing_policy`, `strategy`, `starting_capital`,
+`maximum_target_quantity`, `fixed_commission`, `commission_bps`, `slippage_bps`
+and `periods_per_year`. `series` is an array of one-based integer indices into
+`approved_series`, no duplicates. Dates, types, parameter names and cost ranges
+are the [runner's](research-runner.md#config-v1), except web RSI thresholds use
+canonical eight-place **strings**. Periods, basis points and annualization are
+JSON integers. The server derives the scoped openings from the trusted startup
+schedule. Duplicate fields (including escaped duplicates), unknown fields,
+invalid dates or IDs, and arbitrary database identities are not admitted.
+
+Status has `schema_version`, `instance`, `revision`, `state`, `run_id`,
+`run_sha256`, `diagnostic`, and `elapsed_ms`. Instance is 32 random lowercase
+hex digits (128 bits); revision is a canonical decimal string (0 on fresh idle,
+incremented on admission, never reused or wrapped). The run ID concatenates
+instance, `-`, and its positive revision. An old idle precondition cannot admit
+another run, even after the original was acknowledged. No response is a promise
+of persistent exactly-once execution. Do not automatically retry a mutation.
+`run_id` is null when idle. `run_sha256` and the whole-millisecond `elapsed_ms`
+diagnostics (`capturing`, `simulating`, `hashing`, `projecting`) are present only
+when completed; otherwise null. Timings are observational and not part of any
+content hash. Failure categories are `capture_failed`, `incomplete_replay`,
+`simulation_failed` and `finalization_failed`; `diagnostic` is otherwise null.
+
+POST requires a single canonical `Content-Length`, exactly `application/json`,
+and 1–2,048 bytes; no transfer/content encoding, streaming or `Expect`. The
+whole raw target, including the encoded query, is limited to 512 bytes. Exact
+query names; result query values support the shared form decoding. Admission
+uses the literal `idle=INSTANCE-REVISION` query with no extra field. A maximal
+canonical settings encoding (32 IDs, widest costs and RSI parameters) fits in
+640 bytes; a longest result query, even with all value bytes percent encoded,
+fits in 300 bytes. An arbitrary amount of JSON whitespace or unnecessary
+escaping is not promised to fit. No path appears in the REST grammar.
+
+Errors use the shared `{"error":{"code":…, "message":…}}` envelope: 400 invalid
+authority/selection/body, 401 missing or invalid bearer, 404 unknown path, 405
+unsupported method, 409 occupied/stale/unavailable run or idle revision, 414
+target too long, 415 wrong media type, and sanitized 500 for unexpected failure.
+Parser-level rejections (including oversized body) may close the connection or
+return a minimal non-JSON error. HTTP errors never echo private input.
+
+## Immutable result resources
+
+Every result GET requires `run_id`. The current instance, exact run revision and
+`completed` state must match; other requests cannot read a newer or older run.
+Every result echoes `schema_version:1`, `run_id`, and `run_sha256`.
+
+| Path | Additional query | Response |
+| --- | --- | --- |
+| `result/summary` | None | `sessions`, `warmup_sessions`, `events`, `baseline:{capital,opens_at}`, `report`. |
+| `result/equity` | `after` | 256 valuations, one per scheduled evaluation release. |
+| `result/bars` | `after`, required `slot` | 256 present admitted OHLCV rows for one canonical result slot. |
+| `result/events` | `after`, `slot`, `disposition`, or `after` with `detail=1` | 64 opening events in settlement order; `detail=1` returns just event `after+1` for marker inspection. |
+| `result/decisions` | `after`, `slot` | 64 accepted targets in release/slot order. |
+
+`after` defaults to 0. Continuation is exclusive; use `next_after` with the same
+selection until null. Slots are from the immutable `report.positions` in canonical
+replay order, **not** the startup series IDs. Optional filters default to all;
+legal `disposition` values are `fill`, `missing`, `insufficient_cash`, `deferred`
+(the last includes both deferral classes). Page envelopes echo `after`, `slot`
+(0 means no filter), `series` (full identity for a selected slot or null),
+`disposition` (or null), `extent`, `rows`, `next_after`. Row `index` is increasing
+and may skip excluded slots, releases or events:
+
+- Equity extent is evaluation valuations. Each row gives `sequence` (including
+  the warm-up offset), `date`, `available_at`, `equity`, `cash`, `invested`,
+  `stale_holdings`, `drawdown`. Separate `baseline.opens_at` is null for no
+  evaluations. Each drawdown is the signed approximation of `(equity − peak) /
+  peak`: Ada computes the running peak and loss exactly, then converts the loss
+  and peak to floating point for division. Rounding can reverse the order of
+  nearly equal chart points. The report selects the maximum using exact loss
+  fractions (earliest peak and first trough on ties); use its `peak_at` and
+  `trough_at`, not the minimum plotted point, to locate that loss. The reported
+  magnitude is the negation of the drawdown at that trough. With no loss, the
+  curve and magnitude are zero and both timestamps are null.
+- Bars extent is scoped sessions. Each row gives `available_at`, `warmup`, `bar`
+  (`timestamp`, `open`, `high`, `low`, `close`, `volume`), `fast`, `slow` and
+  `fill`. `fast` is fast SMA or RSI; `slow` is slow SMA only. Not-ready or
+  inapplicable studies are null. A fill is null or `[event_index,"buy"|"sell"]`.
+- Event extent is the complete event log. Each row gives `sequence`, `slot`,
+  `date`, `opens_at`, `disposition`, `intent`, `attempt`. Intent is null or
+  `{sequence,available_at,target}`. An attempt has `side`, `quantity`, `before`,
+  `after`, `open`, `price`, `notional`, `commission`, `realized_pnl`, `cash_after`;
+  it is null for missing observations. Missing-opening events can occur during
+  warm-up without intent; none is a trade. An insufficient-cash quote is not a
+  fee charged. Events retain the actual settlement order.
+- Decision extent is sessions × selected slots. `index=(sequence−1)×slots+slot`.
+  Rows have `slot` and a nonnull `intent`. An explicit zero target is retained.
+
+`report` preserves the [CLI v1 sections and definitions](research-runner.md#report-v1-and-content-identity)
+with two web-only differences: each position adds `mark` (null or
+`{price,available_at,stale}`), and available performance ratios are strings, not
+JSON numbers. Extents, timings and progress are outside the four content hashes.
+
+Exact prices, OHLCV, shares, bases, cash, equity and P&L are eight-decimal strings.
+Money has up to 29 integer digits plus eight fractional digits and an optional
+minus. Ratios and indicator readings use signed scientific notation (uppercase
+`E`, signed exponent, 2–4 exponent digits, up to 24 fractional digits); unavailable
+ratios are null. Ratios are fractions, including the nonpositive drawdown curve,
+not percentages. This preserves Ada's extended range beyond binary64 (including
+finite CAGR strings that a JavaScript number would turn into infinity). The UI
+formats percentage exponents without converting the mantissa through binary64.
+Only chart coordinates are approximate; unsupported chart coordinates are
+reported rather than zeroed or clamped.
+
+## Memory and byte budgets
+
+One input and result, at most 32 series, 4,096 sessions and 131,072 observations.
+Charts retain at most 4,096 rows each for equity and the selected instrument;
+the browser does not fetch an entire execution log. The compact projection uses
+a slot/session grid of indicator values and event indices, plus a drawdown curve;
+there is no second full OHLCV history or buffered financial trace. The worker
+streams SHA-256 and pre-encodes one bounded summary. Closing marks and executions
+come from the completed portfolio, never from a new SQLite query.
+
+With known field names, 39-byte signed amounts, 19-byte prices/shares,
+20-byte UTC stamps, 32-byte symbols, and bounded scientific notation, conservative
+JSON row budgets are 360 bytes equity, 400 bars, 800 events, 180 decisions.
+At 256/256/64/64 rows and under 1 KiB page overhead, those fit the 128 KiB
+equity/bar and 64 KiB ledger limits; 32 positions at under 1 KiB each plus
+fixed metadata fit the 64 KiB summary (including envelope). All are below
+Sparrow's 1 MiB capacity. The server rejects over-budget encoding; it does not
+truncate a result. It keeps 16 connection slots and one Sparrow worker as in
+the synthetic profile, plus one dedicated Ada research worker; route handlers
+do no SQLite work. See [qualification](tasks/BACKTEST-003.md) for measurements.

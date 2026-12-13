@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ada Research Terminal</title>
+</head>
+<body>
+  <main>
+    <header><h1>Ada Research Terminal</h1><p>Historical simulation only. No actual trading.</p></header>
+    <form id="unlock" autocomplete="off">
+      <label>Research token <input id="token" type="password" required maxlength="64" spellcheck="false" autocomplete="off"></label>
+      <button type="submit">Unlock</button>
+    </form>
+    <p id="message" role="status"></p>
+    <section id="workspace" hidden></section>
+    <footer><a href="/charts-assets/notices.txt">Chart library and license notices</a></footer>
+  </main>
+  <script type="module" src="/src/research.ts"></script>
+</body>
+</html>

@@ -6,15 +6,11 @@ with Ada.Text_IO;
 with Market.Backtest.Costs;
 with Market.Bars;
 with Market.Collection.Calendars;
-with Market.Reference.Buy_Hold;
-with Market.Reference.Cash;
-with Market.Reference.Dual_SMA;
-with Market.Reference.RSI;
 with Market.Replay.SQLite;
 with Market.Storage;
-with Market.Strategies;
 with Research_Config;
 with Research_Report;
+with Research_Simulation;
 
 procedure Market_Backtest_Main is
    use Ada.Command_Line;
@@ -33,41 +29,9 @@ procedure Market_Backtest_Main is
    end Fail;
 
    procedure Simulate (Input : not null access constant R.Snapshot; Settings : Configuration) is
-      procedure Execute (Self : in out Market.Strategies.Strategy'Class) is
-         Result : constant P.Result := P.Run (Input, Self, Settings.Schedule, Settings.Finance);
-      begin
-         Out_Report.Write (Result, Settings, Mode);
-      end Execute;
+      Result : constant P.Result := Research_Simulation.Run (Input, Settings);
    begin
-      case Settings.Strategy.Kind is
-         when Cash =>
-            declare
-               Self : Market.Reference.Cash.Instance;
-            begin
-               Execute (Self);
-            end;
-         when Buy_Hold =>
-            declare
-               Self : Market.Reference.Buy_Hold.Instance;
-            begin
-               Market.Reference.Buy_Hold.Configure (Self, Settings.Strategy.Buy);
-               Execute (Self);
-            end;
-         when Dual_SMA =>
-            declare
-               Self : Market.Reference.Dual_SMA.Instance;
-            begin
-               Market.Reference.Dual_SMA.Configure (Self, Settings.Strategy.SMA);
-               Execute (Self);
-            end;
-         when RSI =>
-            declare
-               Self : Market.Reference.RSI.Instance;
-            begin
-               Market.Reference.RSI.Configure (Self, Settings.Strategy.RSI_Settings);
-               Execute (Self);
-            end;
-      end case;
+      Out_Report.Write (Result, Settings, Mode);
    end Simulate;
 
    procedure Demo is

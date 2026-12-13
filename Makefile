@@ -6,6 +6,7 @@ FRONTEND := web/frontend
 TERMINAL := build/terminal
 HISTORY_TERMINAL := build/history-terminal
 COLLECTION_TERMINAL := build/collection-terminal
+RESEARCH_TERMINAL := build/research-terminal
 PYTHON ?= python3
 # Pinned GNATdoc release (Alire gnatdoc_bin=26.0.0); see docs/api-documentation.md.
 GNATDOC ?= gnatdoc
@@ -21,6 +22,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: test-portfolio demo-portfolio benchmark-portfolio
 .PHONY: build-reference-strategies test-reference-strategies build-backtest-cli test-backtest-cli demo-reference-strategies benchmark-research test-external-research
 .PHONY: test-examples test-examples-storage
+.PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
 all: build
 
 build:
@@ -73,6 +75,24 @@ test-reference-strategies:
 
 build-backtest-cli:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_backtest_cli.gpr
+
+build-backtest-terminal:
+	rm -f build/bin/market-backtest-terminal $(RESEARCH_TERMINAL)/generated/market-web-terminal_assets.adb $(RESEARCH_TERMINAL)/generated/manifest.json
+	cd $(FRONTEND) && $(NPM) ci --no-audit --no-fund && $(NPM) run typecheck && $(NPM) run build -- --mode research
+	$(PYTHON) -B $(FRONTEND)/scripts/embed_assets.py --research
+	$(PYTHON) -B $(FRONTEND)/scripts/embed_assets.py --research --check
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_backtest_terminal.gpr -XMARKET_WEB_PROFILE=research_terminal
+
+test-backtest-web: build-backtest-terminal build-research-fixture
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o $(RESEARCH_TERMINAL)/research_audit.so services/market_research/tests/research_audit.c -ldl -lsqlite3
+	$(PYTHON) -B services/market_research/tests/test_research_web.py
+	cd $(FRONTEND) && $(NPM) run test:unit
+
+test-backtest-terminal: test-backtest-web
+	cd $(FRONTEND) && $(NPM) run test:browser -- --config playwright.research.config.ts
+
+benchmark-backtest-terminal: build-backtest-terminal build-research-fixture
+	$(PYTHON) -B services/market_research/tests/test_research_web.py --benchmark
 
 build-research-fixture: build-backtest-cli
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

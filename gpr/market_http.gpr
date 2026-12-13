@@ -3,7 +3,7 @@ with "sparrow_http.gpr";
 with "sparrow_json.gpr";
 
 project Market_HTTP is
-   type Profile_Kind is ("demo", "terminal", "history_terminal", "collection_terminal");
+   type Profile_Kind is ("demo", "terminal", "history_terminal", "collection_terminal", "research_terminal");
    Profile : Profile_Kind := external ("MARKET_WEB_PROFILE", "demo");
    for Languages use ("Ada");
    case Profile is
@@ -19,6 +19,9 @@ project Market_HTTP is
       when "collection_terminal" =>
          for Source_Dirs use ("../services/market_http/src", "../web/demo", "../build/collection-terminal/generated");
          for Object_Dir use "../build/obj/collection_terminal_http";
+      when "research_terminal" =>
+         for Source_Dirs use ("../services/market_http/src", "../web/demo", "../build/research-terminal/generated");
+         for Object_Dir use "../build/obj/research_terminal_http";
    end case;
 
    package Compiler is
