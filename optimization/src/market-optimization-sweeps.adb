@@ -14,16 +14,22 @@ package body Market.Optimization.Sweeps is
    use Ada.Real_Time;
    use Ada.Strings.Unbounded;
 
+   --  Digests already used, for duplicate detection.
    package Seen is new Ada.Containers.Ordered_Sets (Digest);
 
    function Trim (Value : String) return String is
      (Ada.Strings.Fixed.Trim (Value, Ada.Strings.Left));
 
+   --  Adds one length-prefixed field ("<length>:<bytes>"), so concatenated fields
+   --  cannot be confused. The digests built from frames are listed in
+   --  docs/optimization.md.
    procedure Frame (Hash : in out H.Context; Value : String) is
    begin
       H.Update (Hash, Trim (Value'Length'Image) & ":" & Value);
    end Frame;
 
+   --  Returns Value if it is valid canonical text: 1 .. Max_Text printable ASCII
+   --  characters.
    function Checked (Value : String) return String is
    begin
       if Value'Length not in 1 .. Max_Text or else
@@ -34,6 +40,7 @@ package body Market.Optimization.Sweeps is
       return Value;
    end Checked;
 
+   --  Tests the length before converting, so an overlong value is not copied.
    function Checked (Value : Unbounded_String) return String is
    begin
       if Length (Value) not in 1 .. Max_Text then
@@ -42,6 +49,7 @@ package body Market.Optimization.Sweeps is
       return Checked (To_String (Value));
    end Checked;
 
+   --  Adds Value to Set, raising Invalid_Definition with Reason if present.
    procedure Insert_Unique (Set : in out Seen.Set; Value : Digest; Reason : String) is
       Position : Seen.Cursor;
       Inserted : Boolean;
@@ -52,6 +60,7 @@ package body Market.Optimization.Sweeps is
       end if;
    end Insert_Unique;
 
+   --  Identity of the opening schedule: each opening's day and time, in order.
    function Schedule_Digest (Schedule : Backtest.Execution_Schedule) return Digest is
       Hash : H.Context := H.Initial_Context;
    begin
@@ -64,6 +73,10 @@ package body Market.Optimization.Sweeps is
       return H.Digest (Hash);
    end Schedule_Digest;
 
+   --  Starts the hash of every setting shared by all candidates: provenance
+   --  (without the policy, which enters the definition), mode, model, engine
+   --  versions, analytics convention, capital, ceiling, costs and annualization.
+   --  Returns the context, not a digest; the caller finishes it.
    function Assumptions
      (Source : Provenance; Settings : P.Configuration; With_Account : Boolean) return H.Context
    is
@@ -85,6 +98,8 @@ package body Market.Optimization.Sweeps is
       return Hash;
    end Assumptions;
 
+   --  Converts a callback or run failure into Candidate_Failure. The message keeps
+   --  only the exception name, not the caller's possibly private message.
    procedure Fail (Stage : String; Ordinal : Natural; Fault : Ada.Exceptions.Exception_Occurrence)
      with No_Return;
 
@@ -94,17 +109,28 @@ package body Market.Optimization.Sweeps is
         " cause=" & Ada.Exceptions.Exception_Name (Fault);
    end Fail;
 
+   --  Ordinals of the admitted candidates, ascending, in the first Ready elements.
    type Work_List is array (Positive range <>) of Positive;
+   --  Result of one candidate in parallel mode. Each worker writes only the slots of
+   --  the ordinals it claimed, and the caller reads them only after the join.
+   --  @field Result Executed outcome.
+   --  @field Timing Per-candidate timings.
+   --  @field Cleaned_At Time the candidate's cleanup finished (if measured).
+   --  @field Completed The worker finished this candidate.
    type Completion is record
       Result : Outcome;
       Timing : Timings;
       Cleaned_At : Time := Time_First;
       Completed : Boolean := False;
    end record;
+   --  Completion of each ordinal.
    type Completions is array (Positive range <>) of Completion;
+   --  Heap storage for the completions, freed on every exit of Run_Parallel.
    type Completion_Buffer is access Completions;
+   --  Releases the completions.
    procedure Free is new Ada.Unchecked_Deallocation (Completions, Completion_Buffer);
 
+   --  Adds one candidate's timings to the sums.
    procedure Accumulate (Into : in out Timings; From : Timings) is
    begin
       Into.Simulation := Into.Simulation + From.Simulation;
@@ -112,6 +138,19 @@ package body Market.Optimization.Sweeps is
       Into.Summary := Into.Summary + From.Summary;
    end Accumulate;
 
+   --  The common engine of the run functions. Order of work:
+   --  1. Preflight on the caller task: shape and grid limits, the workload budget,
+   --     the configuration, the shared assumptions, the definition (replay,
+   --     schedule, policy, budget, axes with duplicate checks), then each
+   --     candidate's parameters, canonical text, identities and admission. Only
+   --     admitted candidates must have distinct configurations. No strategy runs
+   --     before the definition identity is complete.
+   --  2. The policy check, then sequential or parallel execution of the admitted
+   --     ordinals.
+   --  3. The completed identity over all rows in ordinal order, whatever the
+   --     execution order.
+   --  Any failure propagates; finalization of the return object discards the
+   --  partial experiment.
    --  Use an anonymous access formal so adapters can borrow their local
    --  dispatch function without extending its accessibility.
    function Execute
@@ -183,6 +222,9 @@ package body Market.Optimization.Sweeps is
        Work : Work_List (1 .. Size);
        Ready : Natural := 0;
 
+       --  Runs one candidate and computes its trace digest, report and execution
+       --  identity. Measured laps split the time into simulation, trace hashing and
+       --  summary.
        procedure Execute_Row
          (Row : Candidate; Replay_Hash, Opening_Hash : Digest;
           Result : out Outcome; Timing : in out Timings) is
@@ -226,6 +268,8 @@ package body Market.Optimization.Sweeps is
          end;
       end Execute_Row;
 
+       --  Runs the admitted ordinals in order on the caller task; the first failure
+       --  stops the run.
        procedure Run_Sequential (Item : in out Experiment) is
        begin
           for Ordinal of Work (1 .. Ready) loop
@@ -241,11 +285,17 @@ package body Market.Optimization.Sweeps is
           end loop;
        end Run_Sequential;
 
+       --  Runs the admitted ordinals on Workers tasks; see "Native parallel execution" in
+       --  docs/optimization.md for the protocol. Results go to Run_Data and are copied
+       --  into the rows in ordinal order after the join, so the experiment does not
+       --  depend on scheduling.
        procedure Run_Parallel (Item : in out Experiment; Workers : Positive) is
           use Ada.Exceptions;
           Start_Pool : constant Time := Stamp;
           Run_Data : Completion_Buffer;
 
+          --  Gate, ascending claims and the lowest failed ordinal. Once a failure is
+          --  recorded no new ordinal is handed out.
           protected Dispatch is
              entry Await_Start (Proceed : out Boolean);
              procedure Release_Work (Proceed : Boolean);
@@ -296,6 +346,7 @@ package body Market.Optimization.Sweeps is
              end Failure;
           end Dispatch;
 
+          --  Each worker requests a 2 MiB primary stack (see docs/optimization.md).
           task type Worker with Storage_Size => 2 * 1_024 * 1_024;
 
           task body Worker is
@@ -566,6 +617,7 @@ package body Market.Optimization.Sweeps is
    function Result_ID (Item : Experiment) return Digest is (Item.Identity);
    function Profile (Item : Experiment) return Timings is (Item.Timing);
    function Execution_Statistics (Item : Experiment) return Wall_Timings is (Item.Wall);
+   --  Count times the size of one row rounded up to whole storage units.
    function Summary_Bytes (Item : Experiment) return Long_Long_Integer is
      (Long_Long_Integer (Count (Item)) * ((Candidate'Object_Size + System.Storage_Unit - 1) / System.Storage_Unit));
 end Market.Optimization.Sweeps;

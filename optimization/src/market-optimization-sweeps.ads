@@ -325,7 +325,20 @@ package Market.Optimization.Sweeps is
    function Summary_Bytes (Item : Experiment) return Long_Long_Integer;
 
 private
+   --  Candidates indexed by raw ordinal.
    package Rows is new Ada.Containers.Vectors (Positive, Candidate);
+   --  Built in place by the run functions and never changed afterwards; the
+   --  vector owns every row.
+   --  @field Data One row per raw ordinal, appended in order during
+   --    preflight; executed outcomes are filled in after the runs.
+   --  @field Executed Number of executed candidates (all admitted ones).
+   --  @field Source Declared provenance.
+   --  @field Replay_Hash Replay digest (`Replay.Digest`).
+   --  @field Opening_Hash Schedule digest.
+   --  @field Definition Definition identity, complete before any run.
+   --  @field Identity Completed-experiment identity.
+   --  @field Timing Sums of per-candidate timings.
+   --  @field Wall Wall-clock timings and effective workers.
    type Experiment is limited record
       Data : Rows.Vector;
       Executed : Natural := 0;

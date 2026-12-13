@@ -26,6 +26,8 @@ package body Market.Optimization is
             Item.Candidates := 0;
          end if;
       end loop;
+      --  Test each step by division, before multiplying, so the product
+      --  cannot overflow.
       if Item.Candidates /= 0 then
          for Length of Shape loop
             if Item.Candidates > Max_Candidates / Length then
@@ -40,6 +42,8 @@ package body Market.Optimization is
    function Shape_Of (Item : Grid) return Extents is (Item.Axes (1 .. Item.Dimensions));
    function Count (Item : Grid) return Natural is (Item.Candidates);
 
+   --  Reads Ordinal - 1 as a mixed-radix number whose last digit is the last
+   --  axis, so the last axis varies fastest, as `Create_Grid` documents.
    function At_Ordinal (Item : Grid; Ordinal : Positive) return Coordinates is
       Remaining : Natural := Ordinal - 1;
    begin

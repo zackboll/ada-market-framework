@@ -30,7 +30,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | In review: PR #47 (stack position 3) |
 | MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit, and every private-part declaration GNATdoc reports, of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | In review: PR #48 (stack position 4) |
 | MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | In review: PR #50 (stack position 5) |
-| MARKET-DOC-018C (part of DOC-018) | `Market.Backtest.Portfolios` (11 private-part warnings) and `Market.Strategies.Runner` as changed by PORTFOLIO-001 and -002, and a review of the new sizing, allocation and optimization bodies | Planned; PR #38 merged |
+| MARKET-DOC-018C (part of DOC-018) | Private parts and bodies of `Market.Backtest.Portfolios`, `Market.Strategies.Runner`, `Market.Backtest.Allocation`, `Market.Optimization` and `.Sweeps`, and the `Market.Backtest.Sizing` body, as added or changed by PORTFOLIO-001/002 and OPTIMIZATION-001/002 (private-part warnings 11 → 0); [record](tasks/MARKET-DOC-018C.md) | Ready: stack position 6, branch pushed; its PR waits for room under the four-dependent-PR limit |
+| MARKET-DOC-018D (part of DOC-018) | The 23 older uncommented private declarations in measured specifications, which GNATdoc does not report | Planned (stack position 7) |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
@@ -69,6 +70,7 @@ auto-merge.
 | 3 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 2 | #47 |
 | 4 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 3 | #48 |
 | 5 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 4 | #50 |
+| 6 | MARKET-DOC-018C | `docs/market-doc-018c-portfolios` | position 5 | waits for room |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
 including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
@@ -1051,6 +1053,24 @@ and tested; all 222 tracked Ada files lex, and no specification's tokens
 changed. `Market.Backtest.Portfolios` and `Market.Strategies.Runner` waited
 for PR #38, which has merged; MARKET-DOC-018C documents them:
 [task record](tasks/MARKET-DOC-018B.md).
+
+## MARKET-DOC-018C: portfolio, runner, allocation and optimization internals
+
+PORTFOLIO-001/002 and OPTIMIZATION-001/002 added private parts with 30
+uncommented declarations and components, of which GNATdoc reported 11 (the
+two private subprograms of `Market.Backtest.Portfolios`). All are now
+commented, and the bodies of `Market.Backtest.Portfolios`,
+`Market.Strategies.Runner`, `Market.Backtest.Allocation`,
+`Market.Optimization`, `Market.Optimization.Sweeps` and
+`Market.Backtest.Sizing` explain the hook order of a run, all-or-nothing
+execution and basis release, the exact accounting identities, publication
+after validation, cautious rounding of limits, the phases of allocation,
+grid decoding and the preflight, execution and identity order of a sweep.
+The feature guides already document the public behaviour and are
+referenced, not repeated. Ada changes are comments only; private-part
+warnings 11 → 0 and coverage unchanged (58 packages, 0 gaps). Findings
+(private-part debt that no check reports; adequate feature documentation):
+[task record](tasks/MARKET-DOC-018C.md).
 
 ## Regression strategy
 

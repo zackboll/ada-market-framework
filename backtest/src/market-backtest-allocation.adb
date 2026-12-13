@@ -6,12 +6,19 @@ package body Market.Backtest.Allocation is
    BPS : constant := 10_000;
    subtype Shares is Strategies.Target_Quantity;
 
+   --  Equity times a basis-point rate. Dividing Equity by 10,000 before the
+   --  multiplication keeps the product in range; the remainder term restores
+   --  exactness. Up rounds a fractional quantum up (the reserve); otherwise it is
+   --  truncated (the caps), so both err on the cautious side.
    function Scale (Equity : Money.Amount; Rate : Sizing.Allocation_Rate; Up : Boolean) return Money.Amount is
       Part : constant Money.Amount := (Equity rem BPS) * Money.Amount (Rate);
    begin
       return (Equity / BPS) * Money.Amount (Rate) + Part / BPS + (if Up and then Part rem BPS /= 0 then 1 else 0);
    end Scale;
 
+   --  Value of Quantity at Price rounded up to a quantum, unlike settlement,
+   --  which rounds to nearest. Limits are tested against this upper bound, so a
+   --  position within a cap cannot exceed it after rounding.
    function Exposure (Price : Bars.Price; Quantity : Shares) return Money.Amount is
       Product : constant Money.Amount := Money.Amount'Integer_Value (Price) * Money.Amount'Integer_Value (Quantity);
    begin
@@ -19,6 +26,8 @@ package body Market.Backtest.Allocation is
       return Product / Money.Scale + (if Product rem Money.Scale /= 0 then 1 else 0);
    end Exposure;
 
+   --  Largest target from Held to Desired whose exposure fits Cap, or Held when
+   --  the holdings alone reach Cap: this allocator only limits increases.
    function Exposure_Target (Price : Bars.Price; Held, Desired : Shares; Cap : Money.Amount) return Shares is
    begin
       if Exposure (Price, Held) >= Cap then
@@ -39,6 +48,8 @@ package body Market.Backtest.Allocation is
    function View (Target : Target_Intent) return Target_View is
      (if Target.Present then (True, Target.Target) else (Present => False));
 
+   --  Estimated execution price of a buy at the mark with slippage; 0.0 means
+   --  none is usable (no usable mark, or Costs.Execution_Price rejects it).
    function Buy_Price (Mark : Portfolios.Closing_Mark; Settings : Configuration) return Bars.Price is
    begin
       if Quality_Of (Mark) = Unmarked then
@@ -60,6 +71,9 @@ package body Market.Backtest.Allocation is
      (Exposure => 0, Purchase_Cost => 0, Exposure_Known => True, Cost_Known => True,
       Uses_Stale_Marks => False, Aggregate_Breach => False, Cash_Breach => False);
 
+   --  Adds one slot to Item. The value, cost and cost knowledge always count; an
+   --  unmarked or stale slot affects Exposure_Known and Uses_Stale_Marks only
+   --  when it holds shares or adds an increase.
    procedure Include
      (Item : in out Commitments; Risk : Position_Risk; Increase : Shares;
       Value, Cost : Money.Amount; Cost_Known : Boolean)
@@ -73,8 +87,10 @@ package body Market.Backtest.Allocation is
       Item.Uses_Stale_Marks := Item.Uses_Stale_Marks or else (Relevant and then Risk.Quality = Stale);
    end Include;
 
+   --  Cash above the required reserve.
    function Cash_Budget (T : Totals) return Money.Amount is (Money.Amount'Max (0, T.Cash - T.Required_Reserve));
 
+   --  Sets the breach flags of Item against the account limits.
    procedure Check (Item : in out Commitments; T : Totals) is
    begin
       Item.Aggregate_Breach := Item.Exposure > T.Aggregate_Cap;
@@ -144,6 +160,19 @@ package body Market.Backtest.Allocation is
       end return;
    end Assess;
 
+   --  Runs in five phases:
+   --  1. The batch must be the snapshot's release: same keys, and a bar in a slot
+   --     exactly when that slot's mark is current, with the same close.
+   --  2. Requests are validated and indexed by slot (Work).
+   --  3. One pass over the slots in order: a request blocked by warm-up or a missing
+   --     bar keeps the old target; a reduction or unchanged target is published at
+   --     once, but its unexecuted sale frees nothing; an increase is queued. A
+   --     pending buy that is kept (no request, or a blocked one) reserves its
+   --     committed exposure and cost; every other slot reserves only its held
+   --     exposure. The result is Retained.
+   --  4. Queued increases are allocated in (rank, slot) order against the
+   --     projection, each reducing the headroom and budget left for the next.
+   --  5. The final projection is checked for breaches.
    function Plan
      (Account : Portfolios.Account_Snapshot; Batch : Replay.Batch;
       Settings : Configuration; Requests : Request_List) return Allocation_Plan
@@ -204,6 +233,10 @@ package body Market.Backtest.Allocation is
                Row.Outcome := (if Row.Reasons (Fully_Accepted) then Accepted else Reduced);
             end Publish;
 
+            --  Approves the largest increase that fits the individual cap, the aggregate
+            --  headroom left by the other slots, the effective ceiling and the cash budget
+            --  net of projected costs and the reserve, on the share grid. Nothing is
+            --  approved while any valuation or cost is unknown.
             procedure Allocate (Slot : Slot_Number) is
                Row : Allocation_Row renames Result.Rows (Slot);
                Risk : Position_Risk renames Result.Initial.Positions (Slot);

@@ -3,6 +3,7 @@
 package body Market.Backtest.Sizing is
    use type Bars.Price, Money.Amount;
 
+   --  A share quantity as an integer count of 1e-8 share ticks.
    subtype Share_Ticks is Money.Amount range 0 .. Money.Amount'Integer_Value (Strategies.Target_Quantity'Last);
    BPS : constant := 10_000;
 
@@ -13,6 +14,10 @@ package body Market.Backtest.Sizing is
       end if;
    end Validate;
 
+   --  Value * Multiplier / Price in share ticks, rounded down. Amounts, prices
+   --  and shares all use a 1e-8 grid, so quanta over price ticks is a share
+   --  count and Multiplier = Money.Scale converts it to ticks; a percentage
+   --  scales Money.Scale by the rate in basis points.
    function Floor_Shares (Value, Multiplier : Money.Amount; Price : Bars.Price) return Strategies.Target_Quantity is
       Divisor : constant Money.Amount := Money.Amount'Integer_Value (Price);
       Whole : constant Money.Amount := Value / Divisor;
