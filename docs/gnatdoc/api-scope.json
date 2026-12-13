@@ -73,7 +73,7 @@
     {"gpr": "gpr/market_collection_terminal.gpr", "source_dirs": ["services/market_collection/src", "app/collection_terminal"], "support": "application", "publication": "excluded",
      "evidence": "docs/collection-terminal.md: operator-only collection composition."},
     {"gpr": "gpr/market_research.gpr", "source_dirs": ["services/market_research/src"], "support": "component", "publication": "deferred",
-     "evidence": "docs/research-runner.md: shared typed configuration, simulation and report components for the offline research applications."},
+     "evidence": "docs/research-runner.md: shared typed configuration, simulation and report components for the offline research applications. Internal engineering API: its consumers are gpr/market_backtest_cli.gpr, gpr/market_backtest_terminal.gpr and the research benchmark test, and it is not an alire.toml project file (MARKET-DOC-012)."},
     {"gpr": "gpr/market_data_service.gpr", "source_dirs": ["app/market_data_service", "services/market_data/src/service"], "support": "application", "publication": "excluded",
      "evidence": "docs/data-access.md: restricted service internals."},
     {"gpr": "gpr/market_cli.gpr", "source_dirs": ["app"], "support": "application", "publication": "excluded", "evidence": "Executable `market`."},
