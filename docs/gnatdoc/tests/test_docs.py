@@ -352,11 +352,13 @@ class ScopeTests(unittest.TestCase):
             "Market.Indicators.ATR", "Market.Indicators.Bollinger", "Market.Indicators.EMA",
             "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA"})
         measured = {r["unit"] for r in data["units"] if r["publication"] == "measured"}
-        self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay"})
+        self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
+                                    "Market.Strategies", "Market.Strategies.Runner"})
         by_unit = {r["unit"]: r for r in data["units"]}
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
                           by_unit["Market.Replay.SQLite"]["publication"]), ("library", "deferred"))
         self.assertEqual(by_unit["Replay_Test_Data"]["publication"], "excluded")
+        self.assertEqual(by_unit["Example_Averages"]["publication"], "excluded")
 
     def test_unclassified_specification_is_reported(self):
         with mock.patch.object(docs, "tracked_specs", return_value=["newcomponent/src/thing.ads"]):

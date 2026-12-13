@@ -1,0 +1,138 @@
+# Provider-independent Ada strategy interfaces
+
+Use `Market.Strategies` to implement a concrete strategy and
+`Market.Strategies.Runner` to run it against an admitted `Market.Replay.Session`.
+The reusable GPR imports replay, the storage *interface*, the session calendar
+type and the domain core. It does not import SQLite, indicators, provider code,
+HTTP, JSON, browser code, broker credentials or the installed data service.
+An application can choose how to admit replay data separately.
+
+## Implement and consume a strategy
+
+Extend the limited `Market.Strategies.Strategy` interface in an ordinary Ada
+package. Own configuration in a typed record, and own all mutable state in each
+concrete instance. Implement `Start`, `On_Release` and `Finish`. The runner uses
+normal Ada dispatch. There is no registry, dynamic plugin loading or JSON
+configuration.
+
+The [synthetic example](../strategies/examples/example_averages.ads) is compiled
+as a [separate GPR consumer](../strategies/examples/strategy_example.gpr) of the
+public strategy and indicator libraries. It initializes two SMA states per slot,
+updates them only for present bars, then compares the readings after all updates
+in the batch. `Parameters` controls the two periods and invented long target;
+the reverse-proposal option demonstrates that insertion order does not matter.
+The example is not investment advice or evidence of profitability.
+
+```sh
+make build-strategies
+make test-strategies          # direct, Ada-only build and synthetic qualification
+make test-strategy-clock      # optional Linux C test of wall-clock independence
+alr exec -- make benchmark-strategies
+```
+
+For a private project, pin the public framework to a reviewed commit. Add a
+dependency and a Git pin in the private project's `alire.toml` (replace
+`<reviewed-commit>` with its full hash):
+
+```toml
+[[depends-on]]
+market_framework = "*"
+
+[[pins]]
+market_framework = { url = "https://github.com/zackboll/ada-market-framework.git", commit = "<reviewed-commit>" }
+```
+
+Import with `with "market_strategies.gpr";` and optionally
+`with "market_indicators.gpr";`. The full Alire crate resolves dependencies for
+its other projects even when the strategy executable links none of them. For a
+toolchain-only offline build, use a separate checkout at the same commit and
+put its absolute `gpr/` directory on `GPR_PROJECT_PATH`. Neither method publishes
+your source or parameters. Keep those in the private repository and actual
+market data, logs and credentials out of Git and public CI. See [privacy](privacy.md).
+
+## Releases and validated targets
+
+`On_Release` receives only the current complete `Replay.Batch`. It includes
+the original bar labels and exact OHLCV, modeled UTC availability time, release
+sequence and phase, stable full series slots and explicit presence flags. Use
+`Replay.Available` before `Replay.Observation`; do not update an indicator for
+an absent bar. Every scheduled release is dispatched, even if no bars are
+present. The callback is free to retain previously released values. It receives
+no cursor, snapshot, future query, database handle or credential. This is an
+API-level causality boundary, not a sandbox for arbitrary Ada code that accesses
+external resources or holds other references.
+
+Each callback gets a new empty, limited `Decision_Set`. On evaluation releases,
+call `Set_Target` with the slot, the full key from `Replay.Key_At`, and the
+desired share quantity. The validator requires a selected slot, matching
+seven-field identity, a present bar in the *current* release, and a quantity
+between zero and the inclusive per-run ceiling. There can be at most one
+intention per slot and at most 32 per batch. Warm-up calls can initialize state
+but cannot publish targets: any proposal during warm-up raises `Invalid_Decision`
+and invalidates the batch. Even catching `Invalid_Decision` in the strategy does
+not clear that failure. Evaluation begins without calling `Start` again.
+
+`Quantity` is a distinct exact decimal type on the eight-place grid used by
+`Market.Bars.Volume`; it can represent signed proposals so the validator can
+reject negative values. `Target_Quantity` is the nonnegative subtype. No
+floating point is needed to express `0.00000001`, `100.12345678`, or the maximum
+`9_999_999_999.99999999`. Omission leaves the existing target unchanged, whereas
+explicit zero requests flat. Neither assumes a change in holdings. Intention
+keys identify *data series*, not economic instruments; a future execution layer
+must map identities, decide eligibility and reconcile targets against holdings
+and outstanding orders. Nothing here models execution, leverage, cash or fills.
+
+## Runner lifecycle and failure
+
+`Runner.Run` requires a cursor that has not advanced (new or explicitly reset).
+It calls `Start` once, delivers batches in replay order, and calls the consumer
+once for every validated **evaluation** release, including empty sets. The
+consumer sees intentions in canonical replay slot order, not proposal order.
+It may keep an owned copy of a `Decision_Batch`. The runner retains no published
+decision history, uses no workers, and does no I/O or wall-clock waiting.
+
+| Situation | Result |
+| --- | --- |
+| Session already advanced | Raise `Session_Not_Fresh` before invoking any hooks. |
+| EOF (including empty replay) | Call `Finish (Completed)` once. |
+| `Start`, replay, `On_Release`, validation or consumer fails | Stop and call `Finish (Failed)` once, even if initialization only partly succeeded. Propagate the original exception even if cleanup raises. |
+| `Finish (Completed)` fails | Propagate its exception; do not call `Finish` again. |
+
+Validation completes before the consumer sees any intention from a release.
+An invalid proposal or an exception from `On_Release` prevents that entire
+release from being published. A failing consumer *has* received its batch and
+may already have side effects. Prior publications remain valid; neither the
+strategy's state nor consumer effects are rolled back. There is no automatic
+retry. The session remains at its last successful advance (the failing current
+release if it was already delivered to the strategy). Reset the session or use
+a new one for another run; `Start` must explicitly reinitialize all strategy
+run state from configuration. A failure before any advance leaves a fresh
+cursor; any later `Run` still calls `Start`, never resumes midway.
+
+Serialize access to each strategy, session and callback-owned context during
+`Run`; do not reenter them or retain a reference to the decision set. Independent
+instances and sessions can run simultaneously, including over a shared immutable
+admitted snapshot that outlives them. Synchronize any caller-owned shared state
+separately.
+
+## Canonical decision traces
+
+`Runner.Canonical_Image` encodes each delivered batch as consecutive `N:value`
+fields, where `N` is the unsigned decimal byte count with no padding or leading
+zeros, `:` is literal and `value` is exactly `N` bytes. There is no newline or
+separator between fields. In order:
+
+1. `market-decisions-v1`, release sequence in unsigned decimal, canonical UTC
+   availability (`YYYY-MM-DDTHH:MM:SSZ`), and unsigned intention count.
+2. For each intention in slot order: provider, symbol, feed, adjustment,
+   timeframe, currency, `asof`, and the unsigned decimal quantity with exactly
+   eight fractional digits. The first seven fields match replay's wire names.
+
+An empty evaluation batch has a header and count zero. For a deterministic
+strategy with the same snapshot, initial state, configuration and implementation,
+the runner adds no dependence on wall time, pacing, insertion order, or task
+scheduling. This does not guarantee reproducibility for arbitrary strategy
+code. A future backtest manifest can add inputs, implementation identity,
+parameters and execution assumptions; these trace bytes are not that manifest.
+
+See [STRATEGY-001](tasks/STRATEGY-001.md) for qualification and performance.

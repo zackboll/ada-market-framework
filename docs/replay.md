@@ -73,10 +73,10 @@ on a session. This is an API-level causality boundary, not an Ada sandbox for
 callers who also hold a database or source.
 
 A batch before `Evaluation_Start` is explicitly `Warm_Up`; otherwise it is
-`Evaluation`. There is no clock reset or state reset at the boundary. A future
-strategy runner must suppress order intentions throughout warm-up and make any
-batch-based decision only after processing all same-time observations. For
-example, in an Ada consumer with `Market.Replay` renamed `R` and
+`Evaluation`. There is no clock reset or state reset at the boundary. The
+separate [strategy runner](strategies.md) rejects warm-up targets and invokes
+strategies once per complete batch. For direct indicator use without the runner,
+in an Ada consumer with `Market.Replay` renamed `R` and
 `Market.Indicators.SMA` renamed `SMA`:
 
 ```ada
@@ -181,5 +181,6 @@ payload never exceeds 32 bars. No machine-specific timing threshold is enforced.
 Causal replay alone does not eliminate historical revision bias, survivorship
 bias, inaccurate availability assumptions, or incomplete calendar coverage.
 This engine neither models session-open execution events nor permits same-close
-fills using information from that completed bar. No strategies, orders, fills,
-portfolio state, intraday data, quotes, trades, or live events are implemented.
+fills using information from that completed bar. The replay library itself does
+not run strategies, model orders, fills or portfolio state, or support intraday
+data, quotes, trades or live events.

@@ -22,6 +22,8 @@ This repository currently provides:
 - A loader for small datasets that preserves input ordering.
 - A provider-independent Ada library for streaming SMA, EMA, Wilder RSI,
   MACD, Bollinger Bands, and Wilder ATR.
+- Deterministic daily replay and a provider-independent Ada strategy interface
+  for validated, long-only target-position intentions.
 - A command-line inspector, invented fixtures, and offline regression checks.
 - A separate `market-alpaca` command for historical daily bars and dataset provenance.
 - A reusable SQLite library and separate `market-storage` CLI for verified
@@ -44,15 +46,17 @@ This repository currently provides:
   local collection and normalized import into an existing development database.
 - Direct Debian and Alire builds that require no provider credentials.
 
-No command accesses an account endpoint, places orders, or runs a strategy.
+No shipped CLI accesses an account endpoint or places orders. The standalone
+strategy tests run an invented example; no proprietary strategy is included.
 
 ## Repository layout
 
 - `gpr/` contains the framework, library, and executable GNAT projects.
   Component test and dependency-probe projects stay with their tests.
 - `src/` and `app/` hold the core Ada library and application entry points;
-  `indicators/`, `replay/`, `providers/`, `storage/`, `sync/`, `filesystem/`, and `services/` hold the
-  supporting components. `web/` holds the browser assets and frontend tooling.
+  `indicators/`, `replay/`, `strategies/`, `providers/`, `storage/`, `sync/`,
+  `filesystem/`, and `services/` hold the supporting components. `web/` holds
+  the browser assets and frontend tooling.
 - `build/` holds generated output: executables in `build/bin/`, libraries in
   `build/lib/`, objects in `build/obj/`, and frontend assets under
   `build/terminal/`, `build/history-terminal/`, and `build/collection-terminal/`.
@@ -112,6 +116,7 @@ alr exec -- make test
 alr exec -- make test-indicators
 alr exec -- make test-replay
 alr exec -- make test-replay-sqlite
+alr exec -- make test-strategies
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
@@ -236,6 +241,21 @@ make test-replay                      # Ada only; no SQLite or network
 alr exec -- make test-replay-sqlite     # Invented data in private temporary DBs
 alr exec -- make benchmark-replay
 ```
+
+## Implement an Ada strategy against offline replay
+
+Import `market_strategies.gpr` and implement `Market.Strategies.Strategy` in
+your own Ada project. The runner dispatches once per complete release and
+publishes validated evaluation decision batches. Targets are desired positions,
+not orders or holdings. No decisions are published during warm-up.
+
+```sh
+make build-strategies
+make test-strategies                  # Ada only; no SQLite, network or browser
+```
+
+See the [strategy guide](docs/strategies.md) for the synthetic consumer,
+lifecycle, canonical decision format, and private project pinning.
 
 ## Collect Alpaca historical daily bars
 

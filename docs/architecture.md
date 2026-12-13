@@ -3,8 +3,9 @@
 ## Current scope
 
 The Ada market-data core and offline fixture CLI are independent of the first
-provider, the Alpaca historical-bars collector. Strategy engines, broker
-execution, dynamic plugin loaders, and a trading dashboard are deferred.
+provider, the Alpaca historical-bars collector. Strategy evaluation is offline
+and ends at target positions. Broker execution, dynamic plugin loaders, and a
+trading dashboard are deferred.
 
 The immediate goal is a reproducible path from a small fixture to validated bars
 and useful command-line output. Synthetic fixtures make that path usable without
@@ -58,6 +59,18 @@ all selected series in a scoped read-only transaction. The optional existing
 calendar decoder attaches the exact-byte digest; the replay core does not
 parse JSON. These libraries are not used by the historical terminal, whose
 single-statement snapshot behavior is unchanged. See [replay](replay.md).
+
+## Strategy interfaces
+
+`market_strategies.gpr` imports replay, not its SQLite adapter or the indicators
+library. `Market.Strategies.Strategy` dispatches ordinary Ada callbacks against
+caller-owned concrete state and typed configuration. `Market.Strategies.Runner`
+gives the strategy only the complete current release, then delivers each
+validated evaluation decision batch synchronously in canonical key order. This
+is an API boundary, not isolation from arbitrary code. The separate synthetic
+example opts into indicators and uses one state per full replay key. A private
+project can link a pinned framework without publishing strategy code.
+See [strategies](strategies.md).
 
 ## Alpaca data collection
 
@@ -165,9 +178,9 @@ and [synchronization terminal](synchronization-terminal.md) guides.
 
 ## Deferred capabilities
 
-Strategy evaluation should consume replayable market events and produce trading
-intentions. A future execution component will own broker access and enforce its
-own limits. Strategy code should not need broker credentials.
+A future execution component will map series to economic instruments, reconcile
+target positions against holdings and outstanding orders, own broker access, and
+enforce its own limits. Strategy code does not need broker credentials.
 
 Paper execution comes before any live execution, as a separate, explicit task.
 The bootstrap has no order submission path. A data-only adapter does not by

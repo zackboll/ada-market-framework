@@ -1,0 +1,16 @@
+with "../../gpr/market_strategies.gpr";
+with "../../gpr/market_indicators.gpr";
+
+library project Strategy_Example is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Object_Dir use "../../build/obj/strategy_example";
+   for Library_Dir use "../../build/lib";
+   for Library_Name use "strategy_example";
+   for Library_Kind use "static";
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Strategy_Example;
