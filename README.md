@@ -51,7 +51,7 @@ No command accesses an account endpoint, places orders, or runs a strategy.
 - `gpr/` contains the framework, library, and executable GNAT projects.
   Component test and dependency-probe projects stay with their tests.
 - `src/` and `app/` hold the core Ada library and application entry points;
-  `indicators/`, `providers/`, `storage/`, `sync/`, `filesystem/`, and `services/` hold the
+  `indicators/`, `replay/`, `providers/`, `storage/`, `sync/`, `filesystem/`, and `services/` hold the
   supporting components. `web/` holds the browser assets and frontend tooling.
 - `build/` holds generated output: executables in `build/bin/`, libraries in
   `build/lib/`, objects in `build/obj/`, and frontend assets under
@@ -110,6 +110,8 @@ alr exec -- which gnat gprbuild
 alr build
 alr exec -- make test
 alr exec -- make test-indicators
+alr exec -- make test-replay
+alr exec -- make test-replay-sqlite
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
@@ -218,6 +220,22 @@ The standalone build depends only on the market core and the Ada toolchain;
 the tests need no provider credentials, SQLite, Node.js, or browser. See the
 [indicator guide](docs/indicators.md) for an Ada example, formulas, stream rules,
 precision, and benchmark results.
+
+## Replay completed daily bars offline
+
+[`Market.Replay`](docs/replay.md) admits one immutable historical snapshot and
+advances a simulated clock through complete same-time release batches. Choose
+full series keys, a trusted session calendar, replay and evaluation dates, an
+explicit release cutoff, and optionally allow missing observations. The SQLite
+adapter captures all requested keys in one read-only database transaction.
+Neither component runs strategies, models fills, nor connects to a broker.
+
+```sh
+make build-replay
+make test-replay                      # Ada only; no SQLite or network
+alr exec -- make test-replay-sqlite     # Invented data in private temporary DBs
+alr exec -- make benchmark-replay
+```
 
 ## Collect Alpaca historical daily bars
 

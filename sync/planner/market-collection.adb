@@ -50,7 +50,8 @@ package body Market.Collection is
             end if;
          end;
       end loop;
-      return (To_Unbounded_String (Identity), To_Unbounded_String (Timezone), From_Date, Through_Date, Sessions);
+      return (To_Unbounded_String (Identity), To_Unbounded_String (Timezone), From_Date, Through_Date, Sessions,
+              Byte_Digest => <>);
    exception
       when Bars.Invalid_Bar => raise Invalid_Input;
    end Create_Calendar;
@@ -59,8 +60,11 @@ package body Market.Collection is
    function Timezone (Calendar : Session_Calendar) return String is (To_String (Calendar.Zone));
    function First_Date (Calendar : Session_Calendar) return Date is (Calendar.First);
    function Last_Date (Calendar : Session_Calendar) return Date is (Calendar.Last);
+   function Session_Count (Calendar : Session_Calendar) return Natural is (Natural (Calendar.Sessions.Length));
    function Session_At (Calendar : Session_Calendar; Index : Positive) return Session is
-     (Calendar.Sessions (Index));
+     (Calendar.Sessions.Element (Index));
+   function Exact_Byte_Digest (Calendar : Session_Calendar) return String is
+     (if Calendar.Byte_Digest (1) = ' ' then "" else Calendar.Byte_Digest);
 
    function Locate
      (Calendar : Session_Calendar; First, Last : Positive; Label_UTC : Timestamp) return Natural
