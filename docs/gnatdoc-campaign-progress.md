@@ -29,7 +29,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | Ready on `docs/market-doc-017-http-analysis` (stack position 7); the PR opens when the stack has room |
 | MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | Ready on `docs/market-doc-017b-terminals` (stack position 8); the PR opens when the stack has room |
 | MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit and private part of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | Ready on `docs/market-doc-018-internals` (stack position 9); the PR opens when the stack has room |
-| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, HTTP request validation, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | Ready on `docs/market-doc-018b-bodies` (stack position 10); the PR opens when the stack has room |
+| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | Ready on `docs/market-doc-018b-bodies` (stack position 10); the PR opens when the stack has room |
 | MARKET-DOC-018C (part of DOC-018) | `Market.Backtest.Portfolios` (11 private-part warnings) and `Market.Strategies.Runner`, after PR #38 (PORTFOLIO-001) is settled | Waiting for PR #38 |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
@@ -995,8 +995,10 @@ Findings (tag-only comments, credential buffers not erased, the deferral):
 The bodies of `Market.Data_Access.Coordinator`, `Market.Data_Access.Service`,
 `Market.Data_Access.Rate`, `Market.Storage.SQLite`, the planner
 (`Market.Collection`), `Market.Replay`, `Market.Backtest`,
-`Market.Backtest.Performance`, `Market.Backtest.Money`, `Market.Web.Server`
-and `Alpaca.Storage_Import` now explain their concurrency, admission order,
+`Market.Backtest.Performance`, `Market.Backtest.Money`, `Market.Web.Server`,
+`Market.Data_Access.Worker`, the collection and research terminal
+compositions, `Market.Bars`, `Alpaca.Datasets`, `Alpaca.Sync` and
+`Alpaca.Storage_Import` now explain their concurrency, admission order,
 transactions, budgets, numerical choices, request validation and
 verification strategy. Ada changes are comments only. Reading these bodies exposed a
 defect in the token check: a character literal after a reserved word

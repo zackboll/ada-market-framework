@@ -38,6 +38,17 @@ causal and verification guarantees of the research pipeline:
 | `Market.Backtest.Money` | The rounding precondition and the overflow-free tie comparison in `Round`. |
 | `Market.Data_Access.Rate` | Why a stamp more than 121 s ahead makes the ledger malformed (the worker's latest reservation is 120.001 s ahead). |
 | `Market.Web.Server` | What the exact `Host` and `Origin` checks refuse, the single body framing accepted, and why an over-budget response becomes a 500 error with nothing of the oversized body sent. |
+| `Alpaca.Datasets` | Why the path length check covers every run file, who removes the temporary directory if recording it fails, and where the final run name comes from. |
+| `Market.Data_Access.Worker` | A reservation that counts against the rate limit although its request was never sent; when `Hard_End` is taken relative to the watchdog. |
+| `Alpaca.Sync` | How an `Alpaca.Error` is attributed to a step, why the window check runs in the import callback, and the arithmetic of the recount after publication. |
+| `Market.Bars` | Why decimals are checked before `'Value`. |
+| `Market.Web.Server.History.Collection`, `Market.Web.Server.Research` | The task-master ordering: leaving the block waits for the work task, so `Shutdown` or `Close` is called on every path; the startup database check and the release of an unacknowledged result. |
+
+Reviewed without changes: the indicator bodies, `Research_Config`,
+`Research_Report` and `Market.Web.Server.History` already explain their
+non-obvious numerics and concurrency. The specifications of
+`Research_Jobs`, `Alpaca.Datasets` and the worker already state the
+ownership and lifecycle rules, so the bodies do not repeat them.
 
 `Market.Backtest.Portfolios` stays deferred while PR #38 (PORTFOLIO-001)
 changes it, and so does `Market.Strategies.Runner`, which that PR also

@@ -133,9 +133,14 @@ package body Alpaca.Sync is
          declare
             Request : constant Requests.Request := Request_For (Config, Item);
             Archive : constant String := To_String (Config.Archive);
+            --  The step reached: an Alpaca.Error is reported as the failure
+            --  of the step that raised it (the environment check, collection
+            --  or reading the archive back).
             Stage : Failure_Kind := Environment_Rejected;
             Published : Boolean := False;
 
+            --  Import_Run calls this after verifying the archive and before
+            --  its transaction, so a mismatch stores nothing.
             procedure Check_Window (Actual : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) is
             begin
                Checkpoint;
@@ -152,6 +157,10 @@ package body Alpaca.Sync is
                Checkpoint;
             end Check_Window;
 
+            --  After an archive is published, the window is counted again in
+            --  the database, whether or not its import succeeded. A window
+            --  covers only sessions missing when it was planned, so its size
+            --  is replaced by its current missing count.
             procedure Recheck is
             begin
                Report.Remaining := Report.Remaining - (Item.Last - Item.First + 1) +

@@ -73,6 +73,10 @@ package body Market.Data_Access.Worker is
             Client.Ledger_Failure := True;
             raise;
       end;
+      --  The durable reservation can use part of Timeout. With less than
+      --  1 ms left the request is not sent and is reported as transient,
+      --  so the collector's retry budget decides; the reservation still
+      --  counts against the rate limit.
       declare
          Remaining : constant Duration := Timeout - To_Duration (Clock - Started);
       begin
@@ -94,6 +98,9 @@ package body Market.Data_Access.Worker is
       end;
    end Get;
 
+   --  Hard_End, the provisional stamp of every rate reservation, is taken
+   --  when Run is entered, just before the watchdog is armed for
+   --  Collection_Seconds; it lies 1 ms beyond that lifetime.
    procedure Run (Config : Policy.Configuration) is
       Started : constant Time := Clock;
       Hard_End : constant Rate.Tick := Rate.Now + Rate.Tick (Config.Caps.Collection_Seconds) * 1_000 + 1;
