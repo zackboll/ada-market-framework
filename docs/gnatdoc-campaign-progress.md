@@ -1,8 +1,12 @@
 # GNATdoc documentation campaign
 
-Long-running work to document the public Ada API, run in parallel with feature
-development. Tooling and targets: [API documentation](api-documentation.md).
-Rules for comments: [documentation standard](documentation-standard.md).
+Long-running work to document the Ada sources, run in parallel with feature
+development. Since MARKET-DOC-011, feature pull requests document their own
+changes ([checklist](documentation-standard.md#documentation-in-feature-work));
+this campaign owns the historical backlog, the documented scope and the
+tooling, not newly introduced interfaces. Tooling and targets:
+[API documentation](api-documentation.md). Rules for comments:
+[documentation standard](documentation-standard.md).
 
 ## Progress
 
@@ -16,18 +20,58 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | Merged: PR #30, `main` `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | Merged: PR #33, `main` `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | In review: PR #37 (stack position 1, targets `main`) |
+| MARKET-DOC-012 | Research configuration, simulation and report components | Planned |
+| MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment | Planned |
+| MARKET-DOC-014 | Alpaca provider (`providers/alpaca/src`, `providers/alpaca/https`) | Planned |
+| MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
+| MARKET-DOC-016 | Filesystem and local data access | Planned |
+| MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
+| MARKET-DOC-018 | Internal implementation documentation | Planned |
+| MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
+| MARKET-DOC-020 | Final documentation audit | Planned, last |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
-| MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
-| MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
-| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed; needs an owner decision on who refreshes the source-view pin (see [source browsing](api-documentation.md#source-browsing)) |
-| MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Proposed; needs owner decisions on which components become supported APIs |
+| MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Part of MARKET-DOC-019; blocked by DOC-004 (U1) |
+| MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Part of MARKET-DOC-019; blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
+| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Part of MARKET-DOC-019, which defines the pin process |
+| MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Replaced by MARKET-DOC-012 to 017, which classify each component by its actual consumers |
 
 Update this table and the coverage section when a task merges. Coverage
 numbers come from `make docs-coverage` (`build/docs/reports/coverage.md`).
 
 ## Campaign stack and resume point
 
-MARKET-DOC-CAMPAIGN-002 (from 2026-12-13) works through the tasks above as a
+### MARKET-DOC-CAMPAIGN-003
+
+Started 2026-12-13 from `main` `65626fc1d54a4e8e523e42f4e9cfadcaa335b77b`
+(tree `b7e1afc5d0120fbaa1c6ad9c39c474b90ca80eeb`, BACKTEST-003 merged), with
+an empty gap baseline and GNATdoc 26.0.0 and enhancer 0.1.9 pinned. Starting
+figures (recalculated): 87 tracked specifications and 135 bodies; 25
+measured public packages with 313 declarations and 663 elements, 0 gaps; 10
+published packages; 42 deferred specification files. Outside the rendered
+scope, 329 of 377 visible production declarations and 41 specifications
+have no comment (lexical count, [MARKET-DOC-011](tasks/MARKET-DOC-011.md)).
+
+The PRs form a stack, as in campaign 002, because each updates this ledger
+and most change the documented scope. Owner merges with merge commits are
+reconciled by merging the new `main` into the next branch and pushing a fast
+forward; descendants keep their commit identities. At most four PRs wait on
+an unmerged parent. The campaign does not approve, merge or enable
+auto-merge.
+
+| Position | Task | Branch | Parent | PR |
+| --- | --- | --- | --- | --- |
+| 1 | MARKET-DOC-011 | `docs/market-doc-011-feature-documentation` | `main` `65626fc` | #37 |
+
+**Resume point.** Read this section, the open campaign PRs
+(`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
+then continue with the first planned task in the progress table. Each later
+task branches from the top of the stack and passes its parent as
+`DOCS_BASE` and `TOKEN_BASE`.
+
+### MARKET-DOC-CAMPAIGN-002 (complete)
+
+MARKET-DOC-CAMPAIGN-002 (from 2026-12-13) worked through the tasks above as a
 stack of pull requests, because each one updates this ledger and the
 coverage baseline. The first open PR targets `main`; each later PR targets
 its predecessor's branch, so its diff shows only its own task. At most four
@@ -103,14 +147,8 @@ indicators 124, `Market.Storage` 115, `Market.Collection` 92,
 `Market.Replay` 76. Each annotation task is expected to remove its own
 package's entries only (283, 168, 76 and 0 remaining).
 
-**Resume point.** The next task is the first row above without a PR. A new
-session reads this section, the last task record, and the open campaign PRs
-(`gh pr list --search "MARKET-DOC in:title"`), then continues from there.
-Every task that can proceed without outside input is merged, and no
-campaign PR is open. DOC-004 is upstream enhancer work. MARKET-DOC-005B and
-010C wait for its U1 release (v0.1.9 is the latest). MARKET-DOC-006 and 007
-wait for owner decisions. The campaign resumes with whichever of these
-becomes possible first.
+At the close of campaign 002 every task that could proceed without
+outside input was merged (closing record: PR #35, `main` `82dd520`).
 
 ## Baseline (MARKET-DOC-001, reconciled in R1)
 
@@ -786,10 +824,33 @@ corrected.
 - `make docs-tokens` reports the added example sources by design: this task
   adds code and is not comment-only.
 
+## MARKET-DOC-011: documentation in feature development
+
+Feature agents now document their own changes in the same pull request
+(`AGENTS.md`, and the
+[feature checklist](documentation-standard.md#documentation-in-feature-work)
+in the standard). `make docs-guard` compares a change with its base revision
+and fails on baseline additions other than historical admissions, on
+unrecorded reductions of the published or measured scope, on unclassified
+new specifications or `gpr/` projects, and, outside the rendered scope, on
+new or changed declarations, elements and specifications without comments
+(lexical). The "API documentation" workflow runs it on the pull request's
+merge candidate against the base branch. Design, the eleven negative cases,
+and the split between mechanical checks and review:
+[task record](tasks/MARKET-DOC-011.md).
+
+Applied to earlier merges, the guard passes MARKET-DOC-010B and BACKTEST-002
+and fails BACKTEST-003 (40 findings) and STRATEGY-002 (16), all
+undocumented research, job and authentication declarations outside the
+measured scope. That backlog is assigned to MARKET-DOC-012 and 017.
+
+`main` has no branch protection or ruleset, so the checks do not block a
+merge. The task record recommends a ruleset for the owner to decide on.
+
 ## Regression strategy
 
-New public API must be documented; the existing backlog may be paid down
-gradually:
+New API must be documented by the change that adds it; the existing backlog
+is paid down by this campaign:
 
 1. `docs/gnatdoc/coverage-baseline.txt` lists the accepted gaps, one per
    line: 513 after R1 (345 from MARKET-DOC-001; 168 added in R1 when
@@ -815,10 +876,20 @@ gradually:
    `make docs-check` or `make docs-inventory` until `api-scope.json`, the GPRs
    and `enhance.toml` agree. A library that is not published must record the
    limitation that blocks it. REPLAY-001's new specifications failed
-   `make docs-inventory` until R1 classified them.
+   `make docs-inventory` until R1 classified them. Every `gpr/*.gpr` project
+   must be classified (MARKET-DOC-011).
+5. `make docs-guard` (MARKET-DOC-011) makes items 1 to 4 relative to the
+   base revision: baseline additions are rejected except as historical
+   admissions of a newly measured package with unchanged code, and leaving
+   the published or measured scope needs a recorded, owner-approved
+   reduction.
+6. Outside the rendered scope, the guard checks new and changed
+   declarations lexically, so feature work in deferred components,
+   applications and private units documents what it adds without having to
+   pay down existing debt.
 
-Feature work in deferred components or applications is not affected. Feature
-developers without GNATdoc rely on CI; `make test-docs` needs only Python.
+Feature developers without GNATdoc run `make test-docs docs-guard` (Python
+and Git) and rely on CI for the GNATdoc targets.
 
 ## Upstream enhancer findings (DOC-004)
 

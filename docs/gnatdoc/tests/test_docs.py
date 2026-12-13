@@ -934,9 +934,18 @@ class GuardTests(unittest.TestCase):
         path = self.root / "tool/tool.ads"
         path.write_text(path.read_text().replace("private\n", textwrap.dedent(text) + "private\n", 1))
 
-    def test_repository_has_no_regressions_against_itself(self):
-        report = guard.run(docs.ROOT, "HEAD")
-        self.assertEqual(report.failures, [])
+    def test_committed_repository_specifications_are_comparable(self):
+        # Independent of uncommitted changes: HEAD compared with itself.
+        if not (docs.ROOT / ".git").exists():
+            self.skipTest("not a Git checkout")
+        snapshot = guard.snapshot_at(docs.ROOT, "HEAD")
+        self.assertEqual(snapshot.unreadable, [])
+        self.assertGreater(len(snapshot.specs), 0)
+        report = guard.Report("HEAD")
+        for check in (guard.check_baseline, guard.check_scope, guard.check_classification,
+                      guard.check_sources):
+            check(snapshot, snapshot, report)
+        self.assertEqual((report.failures, report.source_checked), ([], []))
 
 
 if __name__ == "__main__":
