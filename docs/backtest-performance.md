@@ -1,0 +1,48 @@
+# Portfolio return and risk metrics
+
+`Market.Backtest.Performance` analyzes exact monetary equity over scheduled
+evaluation releases. It also accepts a standalone chronological `Observations`
+sequence for testing or independent research. Dates and UTC availability times
+must increase strictly; equity is nonnegative, and the separate starting
+baseline is positive. The portfolio engine timestamps the baseline at the
+first evaluation opening, immediately before execution. With no evaluations
+the baseline has no date or fabricated daily observation.
+
+| Metric | Definition and readiness |
+| --- | --- |
+| Net profit | Exact final marked equity minus starting capital. Zero for an empty interval. |
+| Total return | `(final − initial) / initial` as a fraction; zero for an empty interval. |
+| Period return | `(current − prior) / prior`; prior is the baseline for the first period. Zero prior makes this return unavailable, including `0/0`. `Period_Return` also works independently. |
+| Drawdown | `equity / max(initial, equity to date) − 1`. `Maximum_Drawdown` reports positive loss magnitude, the earliest peak time for a tied peak, and the earliest trough for a tied maximum loss. A never-falling curve has a legitimate zero and no peak/trough pair. |
+| Annualized volatility | Sample standard deviation of period returns, times `sqrt(periods per year)`. Requires at least two defined returns and **no** undefined returns in the series. Constant returns produce zero. |
+| Sharpe | Mean period return divided by sample standard deviation, times `sqrt(periods per year)`, with zero risk-free rate. Unavailable with undefined risk or zero volatility. |
+| CAGR | `(final / initial)^(365 / elapsed calendar days) − 1`; ACT/365 from first to last **evaluation session date**, using proleptic Gregorian dates. Unavailable for zero elapsed days or overflow of the floating result. Zero final equity with positive duration is `−1`. |
+
+Choose periods per year explicitly (1–366); 252 is the daily US-equity example.
+The risk convention treats each scheduled evaluation release as one period,
+not a separate period for each calendar day or instrument. No warm-up periods
+or wall-clock time enter any formula. The full series is used or risk metrics
+are unavailable; returns with a zero denominator are not silently dropped.
+
+Risk/return ratios are approximate `Long_Long_Float` derivatives; the monetary
+inputs and differences are exact. Sample variance uses an online centered
+recurrence; drawdown ordering and constant-return detection compare rational
+values exactly via quotient/remainder. Low-order digits and the libm results
+of square root, logarithm and exponentiation can differ across toolchains or
+architectures; differences below floating resolution need not produce
+nonzero dispersion. Approximate ratios are not serialized into the canonical
+financial trace. The synthetic oracle checks them with absolute or relative
+tolerance `2e-12`.
+
+With `Allow_Missing` the metrics **include retained marks**. Nonzero
+`Stale_Valuations` labels the entire report accordingly. Retained marks can
+suppress measured volatility or drawdowns on missing days, move apparent
+price changes to the next available day, and distort Sharpe and ending
+returns. A stale mark is not an executable price. Use `Require_Complete`
+for baseline qualification and inspect per-valuation stale-held counts and
+the mark timestamps when reporting incomplete histories.
+
+Run `make demo-portfolio` for a public synthetic report, `make test-portfolio`
+for independent qualification or `alr exec -- make benchmark-portfolio` to
+compare timing with the idealized model. See [accounting](portfolio-accounting.md)
+for event, fee, settlement and EOF conventions.

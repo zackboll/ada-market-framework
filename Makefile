@@ -18,6 +18,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-pages docs-live test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
+.PHONY: test-portfolio demo-portfolio benchmark-portfolio
 all: build
 
 build:
@@ -89,6 +90,20 @@ demo-backtest:
 benchmark-backtest:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=backtest-opt benchmark_backtest.adb -cargs:Ada -O2
 	python3 -B backtest/tests/benchmark_backtest.py
+
+test-portfolio:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_portfolio.adb
+	./build/bin/test_portfolio
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
+	python3 -B backtest/tests/portfolio_oracle.py ./build/bin/example_portfolio ./build/bin/test_portfolio
+
+demo-portfolio:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
+	./build/bin/example_portfolio
+
+benchmark-portfolio:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=portfolio-opt benchmark_backtest.adb -cargs:Ada -O2
+	python3 -B backtest/tests/benchmark_backtest.py --portfolio
 
 test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_alpaca.gpr

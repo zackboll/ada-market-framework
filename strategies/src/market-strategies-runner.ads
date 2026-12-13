@@ -89,6 +89,22 @@ package Market.Strategies.Runner is
       Consume : not null access procedure (Batch : Decision_Batch);
       Before_Release : access procedure (Batch : Replay.Batch));
 
+   --  Run with a trusted final validation hook inside the processing lifecycle.
+   --  @param Self Strategy instance to initialize, advance and finish.
+   --  @param Session Admitted replay session before its first advance.
+   --  @param Ceiling Inclusive per-intention share ceiling, including zero.
+   --  @param Consume Synchronous callback for each accepted evaluation batch.
+   --  @param Before_Release Optional synchronous trusted pre-release hook.
+   --  @param Before_Completion Optional synchronous trusted EOF hook, called
+   --  before Finish (Completed), even for empty replay. A hook exception causes
+   --  Finish (Failed) and propagates unchanged under the ordinary cleanup rules.
+   procedure Run
+     (Self : in out Strategy'Class; Session : in out Replay.Session;
+      Ceiling : Target_Quantity;
+      Consume : not null access procedure (Batch : Decision_Batch);
+      Before_Release : access procedure (Batch : Replay.Batch);
+      Before_Completion : access procedure);
+
 private
    type Intention_List is array (Positive range <>) of Intention;
    type Decision_Batch (Count : Natural) is record
