@@ -1,0 +1,8 @@
+first import: IMPORTED, new bars: 4
+second import: ALREADY_IMPORTED, new bars: 0
+datasets: 1, bars: 4, series: 2, symbols: 2
+TESTA bars on 2026-01-05:
+  2026-01-05T14:30:00Z close 100.50000001
+  2026-01-05T14:31:00Z close 101.50000000
+provenance of the 14:31 bar:
+  dataset a80ab13c5d02... from run example-run-1

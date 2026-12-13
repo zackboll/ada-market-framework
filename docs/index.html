@@ -40,17 +40,35 @@ explains why.</p>
 
 <h2>Reading these pages</h2>
 <p>Descriptions come from Ada comments placed immediately before each
-declaration. Many declarations are not documented yet: an empty description
-only means that no comment is attached. It does not mean that the operation has
-no preconditions, units or failure modes. Check the specification and the
-architecture guides as well. The
+declaration, and every declaration on these pages has one. The architecture
+guides describe how the components fit together. The
 <a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/gnatdoc-campaign-progress.md">documentation campaign</a>
-tracks coverage and the remaining work.</p>
+tracks coverage, including the packages that are documented but not yet
+published.</p>
 <p>Search needs the site to be served over HTTP from <code>localhost</code> or
 over HTTPS. It does not work when the files are opened directly.</p>
 
 <h2>Packages</h2>
 {{package-directory}}
+
+<h2>Compiled examples</h2>
+<p>Complete programs with their output. The checks compile them against the
+public libraries, run them, and require the pages to show each program and
+its output unchanged. The data are invented.</p>
+<ul>
+<li><a href="guides/example-bar.html">Bar example</a>: create, write and
+read back a validated bar.</li>
+<li><a href="guides/example-dataset.html">Dataset example</a>: check and
+load a synthetic CSV dataset.</li>
+<li><a href="guides/example-indicators.html">Indicator example</a>: warm-up
+and readiness of SMA, EMA and RSI.</li>
+<li><a href="guides/example-storage.html">Storage example</a>: import a
+dataset into SQLite once and query it.</li>
+<li><a href="guides/example-replay.html">Replay example</a>: what each
+replay release makes visible.</li>
+<li><a href="guides/example-strategy.html">Strategy example</a>: a minimal
+strategy run over a replay.</li>
+</ul>
 
 <h2>Related guides</h2>
 <ul>

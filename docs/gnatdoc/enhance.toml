@@ -36,10 +36,13 @@ theme = true
 syntax_highlighting = true
 type_links = true
 
-# Authored portal: docs/index.html and docs/guides/<id>.html (fixed paths
-# required by the enhancer). Guide links point to Markdown on GitHub.
+# Authored portal: docs/index.html and Markdown guides docs/guides/<id>.md
+# (fixed paths required by the enhancer), rendered by the pinned markdown-it-py
+# and mdurl wheels in toolchain.json. A guide with an "example" in
+# site-map.json must contain exactly one Ada fence, equal to that compiled
+# program (MARKET-DOC-008); `make docs-check` also checks its output fence.
 [guides]
-mode = "html"
+mode = "markdown"
 manifest = "docs/gnatdoc/site-map.json"
 
 [security]

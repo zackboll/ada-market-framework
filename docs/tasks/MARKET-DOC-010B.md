@@ -17,6 +17,7 @@ gaps; the coverage baseline is now empty. Campaign status and findings:
 | Parent before restack 2 | `docs/market-doc-010a-collection` at `13faa7a9f029a0ef3be957da4e1688e0c09f8001` on `main` `a53ec94` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
+| Merged (recorded by MARKET-DOC-008) | PR #31 as merge commit `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (parents `3479ad8` and the PR head `712044d`), 2026-12-13 UTC; its tree equals the PR head's tree `ce8caf2f18a1c88d5afa8434dbe3fa341c82f231`. `712044d` is the owner's merge of `main` `3479ad8` into `096e81e`. The [main push run 49071133381](https://github.com/zackboll/ada-market-framework/actions/runs/49071133381) deployed it; `verify-live` reported the site serving `b2bf0a4` (23 URLs byte-identical) |
 
 ## Changes
 

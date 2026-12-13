@@ -63,6 +63,8 @@ strategy tests run an invented example; no proprietary strategy is included.
   `indicators/`, `replay/`, `strategies/`, `providers/`, `storage/`, `sync/`,
   `filesystem/`, and `services/` hold the supporting components. `web/` holds
   the browser assets and frontend tooling.
+- `examples/ada/` holds compiled API example programs and their expected
+  output, shown in the documentation guides (`make test-examples`).
 - `build/` holds generated output: executables in `build/bin/`, libraries in
   `build/lib/`, objects in `build/obj/`, and frontend assets under
   `build/terminal/`, `build/history-terminal/`, and `build/collection-terminal/`.
@@ -127,6 +129,8 @@ alr exec -- make test-backtest
 alr exec -- make test-portfolio
 alr exec -- make test-reference-strategies
 alr exec -- make test-backtest-cli
+alr exec -- make test-examples
+alr exec -- make test-examples-storage
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync

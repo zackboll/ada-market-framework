@@ -17,6 +17,7 @@ enhancer finding U1 (MARKET-DOC-010C). Campaign status and findings:
 | Original parent, before restack 1 | `docs/market-doc-005a-storage` at `eb5ffa89871f87f7ad6640b05726a52d3381c7dd` on `main` `7b2aace` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
+| Merged (recorded by MARKET-DOC-008) | PR #30 as merge commit `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (parents `eba341b` and the PR head `5773a2a`), 2026-12-13 UTC; its tree equals the PR head's tree. `5773a2a` is the owner's merge of `main` `eba341b` into `ac72204`. The `main` push run 49070546136 deployed it; `verify-live` reported the site serving `3479ad8` (23 URLs byte-identical) |
 
 ## Changes
 

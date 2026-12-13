@@ -12,15 +12,15 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
 | MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | Merged: PR #26, `main` `a53ec94762d3d7675f2141468e6a5105ec975728` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | Merged: PR #28, `main` `698a5ae8d58e7260e07e0826c7a08957ebff711c` (2026-12-13 UTC); live site verified |
-| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | In review: stack position 2 |
-| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | In review: stack position 3 |
-| MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: stack position 4 |
-| DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
+| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | Merged: PR #29, `main` `eba341bfd8a169c6ee100bfa4c547b76aac96127` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | Merged: PR #30, `main` `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | In review: PR #33, stack position 1 |
+| DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
-| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed |
-| MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Proposed |
+| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed; needs an owner decision on who refreshes the source-view pin (see [source browsing](api-documentation.md#source-browsing)) |
+| MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Proposed; needs owner decisions on which components become supported APIs |
 
 Update this table and the coverage section when a task merges. Coverage
 numbers come from `make docs-coverage` (`build/docs/reports/coverage.md`).
@@ -33,17 +33,15 @@ coverage baseline. The first open PR targets `main`; each later PR targets
 its predecessor's branch, so its diff shows only its own task. At most four
 PRs wait on another unmerged PR. The campaign does not merge, approve or
 enable auto-merge on its own PRs. When a parent merges, its descendants are
-rebased onto the merged `main` (without replaying merged commits), the
-next PR is retargeted to `main`, and affected branches are requalified.
+reconciled with the merged `main` without replaying merged commits (by
+rebasing, or from restack 3 by merging, as the owner does), the next PR is
+retargeted to `main`, and affected branches are requalified.
 Exact commit, tree and CI identities are in each PR description and task
 record.
 
 | Position | Task | Branch | Parent branch |
 | --- | --- | --- | --- |
-| 1 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | `main` at `698a5ae` |
-| 2 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 1 |
-| 3 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 2 |
-| 4 | MARKET-DOC-008 | `docs/market-doc-008-examples` | position 3 |
+| 1 | MARKET-DOC-008 | `docs/market-doc-008-examples` | `main` at `f073ff0` |
 
 **Restack 1 (2026-12-13).** BACKTEST-001 (PR #27) merged as `fd3a370`, then
 MARKET-DOC-009 (PR #26) as merge commit `a53ec94` (parents `fd3a370` and the
@@ -61,6 +59,40 @@ none was replayed: its PR was retargeted to `main` and a reconciliation
 commit updated this ledger and its task record. The later positions were
 rebased onto their new parents in order.
 
+**Restack 3 (2026-12-13).** The owner integrated three PRs with merge
+commits. BACKTEST-002 (PR #32) merged as `35a654c`. The owner merged that
+`main` into MARKET-DOC-005A (`e76ebcf`) and merged PR #29 as `eba341b`
+(parents `35a654c` and `e76ebcf`). The owner then did the same for
+MARKET-DOC-010A (`5773a2a`, PR #30 merged as `3479ad8`) and merged `main`
+into MARKET-DOC-010B (`712044d`), retargeting its PR to `main`. Each merged
+tree equals its PR head's tree. Those branches were left as the owner
+pushed them, so the MARKET-DOC-010A and 010B task records name their
+parents before these merges. MARKET-DOC-008 merged `712044d` in the same
+way; its earlier commits are unchanged. BACKTEST-002 added `test-portfolio`
+targets at the same places as MARKET-DOC-008's `test-examples` targets;
+both are kept. BACKTEST-002's new `Market.Backtest` children and the new
+`Market.Strategies.Runner.Run` overload were already fully documented
+(0 gaps).
+
+**Restack 4 (2026-12-13).** PR #31 (MARKET-DOC-010B) merged as
+`b2bf0a4` (parents `3479ad8` and `712044d`). Its tree equals the
+former parent branch's tree (`ce8caf2`). The main API documentation run
+[49071133381](https://github.com/zackboll/ada-market-framework/actions/runs/49071133381)
+deployed and verified 23 byte-identical URLs. PR #33's prior head `2c47d7f`
+and its CI trial merge `8b2efd0` have identical trees (`abf22d4`), and
+all six push/PR workflows passed, including both executions of each
+example. The remaining PR incorporates `b2bf0a4` as a merge parent and
+retargets to `main`; only the campaign ledger and task records change in
+this reconciliation. The final head's qualification is tracked in PR #33.
+
+**Restack 5 (2026-12-13).** STRATEGY-002 (PR #34) merged as `f073ff0`.
+It added `test-reference-strategies` and `test-backtest-cli` at the same
+places in the Makefile, CI and README as MARKET-DOC-008's `test-examples`
+targets, so PR #33 conflicted with `main`. Merge commit `3f9e90f` keeps
+both sets; outside those three files each side's changes are carried over
+unchanged. The architecture guide now also lists the reference strategies
+guide.
+
 Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
 indicators 124, `Market.Storage` 115, `Market.Collection` 92,
 `Market.Replay` 76. Each annotation task is expected to remove its own
@@ -69,6 +101,12 @@ package's entries only (283, 168, 76 and 0 remaining).
 **Resume point.** The next task is the first row above without a PR. A new
 session reads this section, the last task record, and the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`), then continues from there.
+With MARKET-DOC-008 submitted, no row is eligible without outside input:
+DOC-004 is upstream enhancer work, MARKET-DOC-005B and 010C wait for its U1
+release (v0.1.9 is the latest), and MARKET-DOC-006 and 007 wait for owner
+decisions. What remains is qualification and owner merge of PR #33, then
+verification of the published site. No stacked PR depends on an unmerged
+parent.
 
 ## Baseline (MARKET-DOC-001, reconciled in R1)
 
@@ -685,6 +723,65 @@ Documented as they are; changing them is behavior work for a separate task.
 None: the baseline is empty and all 16 measured packages have
 descriptions. Publication of the measured packages waits for DOC-004 (U1).
 
+## MARKET-DOC-008: compiled examples
+
+Adds six complete example programs in `examples/ada/`: a validated bar, a
+synthetic dataset, indicators and readiness, SQLite storage, replay, and a
+minimal strategy. Each is shown verbatim, with its expected output, by a
+Markdown guide on the site. No library source changes. Evidence:
+[task record](tasks/MARKET-DOC-008.md); the build guide's
+[compiled examples](api-documentation.md#compiled-examples) section has the
+contract.
+
+**Mechanism.** The released enhancer 0.1.9 `markdown` guide mode: a site-map
+guide entry that names an `example` must contain exactly one Ada fence,
+byte-identical to that file. The portal moved from `html` to `markdown` mode
+for this, so the architecture guide is now Markdown, and the build installs
+the renderer that mode requires, `markdown-it-py` 3.0.0 and `mdurl` 0.1.2
+(MIT; hash-pinned in `toolchain.json`).
+
+| Check | Requires |
+| --- | --- |
+| Enhancer, in `make docs` | Each example guide's only Ada fence equals its program |
+| `make docs-check` | Every `examples/ada/example_*.adb` backs exactly one guide; the guide's only `text` fence equals `examples/ada/expected/<name>.txt` |
+| `make test-examples` (Debian and Alire CI jobs), `make test-examples-storage` (Alire job) | Compiles against the public `gpr/` projects with `-gnatwa`; two runs, exit status 0, empty standard error, output equal to the expected file |
+
+The published API scope is unchanged: coverage stays at 0 gaps. The site
+grows from 20 to 26 files (six example guides), 480 checked links and 91
+search records.
+
+Not adopted, both supported by the enhancer but unsuitable here: example
+highlighting and lexical API links in example fences (U8), and
+compiler-verified call links, which need Libadalang, GNAT 16.1.0 and the
+enhancer's source checkout in a qualified environment.
+
+- **U8 (enhancer 0.1.9).** The `markdown` guide mode allows one Ada fence
+  per guide and renders it without highlighting or links, and its headings
+  get no `id`, so a guide cannot link to its own sections. Example
+  highlighting and links need `authored-markdown`, whose manifest must equal
+  the digest of every native API page (`native_sha256`). Any comment change
+  in a published package would then need a regenerated manifest and pin.
+  Proposal: allow the example options in `markdown` mode, or let an authored
+  manifest verify native destinations at build time without pinning page
+  digests; add heading anchors.
+
+Corrections found while writing the guides: the landing page said many
+declarations were undocumented, false for the published scope since
+MARKET-DOC-003; and the build guide called the portal inputs hash-pinned,
+while `presentation.json` pins only API pages and Ada sources. Both are
+corrected.
+
+### Remaining limitations
+
+- The storage example builds and runs only in the hosted Alire job, which
+  provides the Sparrow SQLite binding; locally it was checked with
+  `gcc -gnatc` against a stub of the one Sparrow type its parent's private
+  part names.
+- Storage, replay and strategy examples link to GitHub, not API pages, until
+  those packages are published (U1, MARKET-DOC-005B and 010C).
+- `make docs-tokens` reports the added example sources by design: this task
+  adds code and is not comment-only.
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -828,9 +925,10 @@ and records evidence for new claims in the PR.
 - **DOC-007, deferred components.** Decide which components become supported
   APIs (filesystem, data access, SQLite with Sparrow available to the
   documentation build), then publish them through `api-scope.json`.
-- **DOC-008, examples.** Compile examples found in comments, or require them
-  to be verbatim from compiled example programs, and enforce it in
-  `docs-check`.
+- **DOC-008, examples.** Done in MARKET-DOC-008 (above), by the second
+  option: guides show compiled example programs verbatim, the enhancer and
+  `docs-check` enforce it, and `make test-examples` checks their output.
+  Comments still hold no multi-line examples (documentation standard).
 - **DOC-009, publication.** Host the site (for example GitHub Pages from
   `main`) and link guides to the documented commit rather than `main`.
   MARKET-DOC-009 publishes `main` on GitHub Pages and records its revision in
