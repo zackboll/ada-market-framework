@@ -3,6 +3,7 @@
 with Ada.Command_Line;
 with Ada.Real_Time;
 with Ada.Text_IO;
+with GNAT.SHA256;
 with Market.Backtest;
 with Market.Backtest.Costs;
 with Market.Backtest.Money;
@@ -39,6 +40,16 @@ procedure Benchmark_Backtest is
    overriding procedure On_Release (Self : in out Probe; Batch : R.Batch; Decisions : in out S.Decision_Set);
    overriding procedure Finish (Self : in out Probe; Outcome : S.Run_Outcome);
 
+   type Account_Probe is limited new P.Account_Strategy with record
+      Work : Probe;
+      Bytes : Natural := 0;
+      Checksum : M.Amount := 0;
+   end record;
+   overriding procedure Start (Self : in out Account_Probe);
+   overriding procedure On_Account_Release
+     (Self : in out Account_Probe; Batch : R.Batch; Account : P.Account_Snapshot; Decisions : in out S.Decision_Set);
+   overriding procedure Finish (Self : in out Account_Probe; Outcome : S.Run_Outcome);
+
    overriding procedure Start (Self : in out Probe) is
    begin
       Self.Started := Clock;
@@ -58,6 +69,30 @@ procedure Benchmark_Backtest is
    begin
       pragma Assert (Outcome = S.Completed and Self.Batches = Days);
       Self.Finished := Clock;
+   end Finish;
+
+   overriding procedure Start (Self : in out Account_Probe) is
+   begin
+      Self.Bytes := 0;
+      Self.Checksum := 0;
+      Start (Self.Work);
+   end Start;
+
+   overriding procedure On_Account_Release
+     (Self : in out Account_Probe; Batch : R.Batch; Account : P.Account_Snapshot; Decisions : in out S.Decision_Set)
+   is
+   begin
+      Self.Bytes := Account'Size / 8;
+      Self.Checksum := Self.Checksum + P.Balances_Of (Account).Equity;
+      for Slot in 1 .. P.Instrument_Count (Account) loop
+         Self.Checksum := Self.Checksum + P.Position_At (Account, Slot).Market_Value;
+      end loop;
+      On_Release (Self.Work, Batch, Decisions);
+   end On_Account_Release;
+
+   overriding procedure Finish (Self : in out Account_Probe; Outcome : S.Run_Outcome) is
+   begin
+      Finish (Self.Work, Outcome);
    end Finish;
 
    procedure Consume (Batch : Runner.Decision_Batch) is
@@ -122,11 +157,19 @@ procedure Benchmark_Backtest is
    end Kernels;
 
    Self : Probe;
+   With_Account : Account_Probe;
    Bytes : Natural := 0;
+   Digest : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
    procedure Count (Chunk : String) is
    begin
       Bytes := Bytes + Chunk'Length;
    end Count;
+
+   procedure Hash (Chunk : String) is
+   begin
+      Count (Chunk);
+      GNAT.SHA256.Update (Digest, Chunk);
+   end Hash;
 
    procedure Report (Label : String; From : Time) is
    begin
@@ -161,22 +204,31 @@ begin
          Runner.Run (Self, Cursor, 100.12345678, Consume'Access);
          Report ("runner with validated decisions", Started);
       end;
-   elsif Mode = "portfolio" then
+   elsif Mode = "portfolio" or else Mode = "account" then
       declare
          Settings : constant P.Configuration :=
            (M.Parse ("10000000000"), 100.12345678, (M.Parse ("1"), 10), 15, P.Cash_Constrained_Next_Open, 252);
-         Run : constant P.Result := P.Run (Input'Access, Self, Schedule, Settings);
+         Run : constant P.Result :=
+           (if Mode = "account" then P.Run_With_Account (Input'Access, With_Account, Schedule, Settings)
+            else P.Run (Input'Access, Self, Schedule, Settings));
          Stats : constant P.Report := P.Summary (Run);
+         Run_Start : constant Time := (if Mode = "account" then With_Account.Work.Started else Self.Started);
+         Run_End : constant Time := (if Mode = "account" then With_Account.Work.Finished else Self.Finished);
       begin
          Ada.Text_IO.Put_Line ("portfolio validation, allocation and replay digest seconds=" &
-                               To_Duration (Self.Started - Started)'Image);
+                                To_Duration (Run_Start - Started)'Image);
          Ada.Text_IO.Put_Line ("runner and execution, ledger, marks and summary seconds=" &
-                               To_Duration (Self.Finished - Self.Started)'Image);
+                                To_Duration (Run_End - Run_Start)'Image);
          pragma Assert (Stats.Buys + Stats.Sells = Keys * (Days - 1) and Stats.Cash_Deferrals = 0);
          Started := Clock;
-         P.Write_Trace (Run, Count'Access);
-         Report ("trace encoding (counting sink)", Started);
-         Ada.Text_IO.Put_Line ("fills=" & P.Event_Count (Run)'Image & " trace bytes=" & Bytes'Image);
+         P.Write_Trace (Run, Hash'Access);
+         Report ("trace encoding (counting and hashing sink)", Started);
+         Ada.Text_IO.Put_Line ("fills=" & P.Event_Count (Run)'Image & " trace bytes=" & Bytes'Image &
+                               " sha256=" & GNAT.SHA256.Digest (Digest));
+         if Mode = "account" then
+             Ada.Text_IO.Put_Line ("snapshot inline bytes=" & With_Account.Bytes'Image &
+                                   " equity and position value checksum=" & With_Account.Checksum'Image);
+         end if;
          Kernels (Run, Settings);
       end;
    else

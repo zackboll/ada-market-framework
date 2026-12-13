@@ -104,3 +104,15 @@ parent branch, `make docs-check docs-coverage docs-inventory docs-pages
 test-docs test-examples test`, `git diff --check`, and hosted CI, whose
 Alire job builds and runs `test-backtest-cli` (the research CLI and its
 validation cases) on the annotated sources.
+
+## Current-main reconciliation
+
+PR #37 merged into main as `b053937af3760d917d8c327c5b569cfa017a0376`, including PORTFOLIO-001 and
+MARKET-DOC-011R1. This PR merges that revision into its existing branch and
+retargets to main. All research source annotation blobs are preserved;
+only the shared campaign ledger and this record are updated. Independent
+source inspection compared non-comment tokens with current main and
+reviewed the configuration, report and simulation contracts against their
+bodies and guides. Earlier qualification figures describe the prior stack;
+fresh hosted qualification is required for the new integration. No local
+compiler or GNATdoc run was performed by the reconciliation reviewer.
