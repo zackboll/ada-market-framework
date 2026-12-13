@@ -12,6 +12,7 @@ with Interfaces.C;
 with Market.Backtest.Money;
 with Market.Backtest.Portfolios;
 with Market.Optimization.Sweeps;
+with Market.Optimization.Analysis.From_Sweeps;
 with Market.Replay;
 with Market.Strategies;
 with Optimization_Allocation;
@@ -21,6 +22,7 @@ procedure Test_Optimization_Parallel is
    package BT renames Market.Backtest;
    package P renames BT.Portfolios;
    package O renames Market.Optimization;
+   package Analysis renames O.Analysis;
    package R renames Market.Replay;
    package S renames Market.Strategies;
    package TT renames Ada.Task_Termination;
@@ -214,6 +216,11 @@ procedure Test_Optimization_Parallel is
       case Mode is
          when Rendezvous_All => Monitor.All_Workers;
          when Reverse_Completion =>
+            if Self.ID <= 2 then
+               --  A claim does not imply the strategy was constructed. Make
+               --  both instances live before ordinal 2 can complete.
+               Monitor.All_Workers;
+            end if;
             if Self.ID = 1 then
                Monitor.Third_Started; -- Ordinal 2 has already been published by the only other worker.
             end if;
@@ -256,6 +263,28 @@ procedure Test_Optimization_Parallel is
    end Finish;
 
    package Sweep is new O.Sweeps (Parameters, Axes, Shape, Field, Build, Canonical, Admit);
+
+   procedure Compare_Analysis (Left, Right : Analysis.Summary_Set) is
+      use Analysis;
+      Rules : constant Filters := (Stale_Valuations => (Minimize, (Counter, 7)), others => <>);
+      By : constant Objectives := [(Sharpe, Maximize), (Net_Profit, Maximize), (Commissions, Minimize)];
+      A : constant Assessment := Evaluate (Left, Rules);
+      B : constant Assessment := Evaluate (Right, Rules);
+      R1 : constant Selection := Rank (A, By);
+      R2 : constant Selection := Rank (B, By);
+      P1 : constant Selection := Pareto (A, By);
+      P2 : constant Selection := Pareto (B, By);
+   begin
+      pragma Assert (Origin (A) = Origin (B) and Count (R1) = Count (R2) and Count (P1) = Count (P2));
+      for I in 1 .. O.Count (Grid_Of (A)) loop
+         pragma Assert (Status_At (R1, I) = Status_At (R2, I));
+         pragma Assert (for all Name in Metric_Name => Value_At (A, I, Name) = Value_At (B, I, Name));
+         pragma Assert (Neighborhood (A, I, (Net_Profit, Maximize), (Monetary, 0)) =
+                        Neighborhood (B, I, (Net_Profit, Maximize), (Monetary, 0)));
+      end loop;
+      pragma Assert (for all I in 1 .. Count (R1) => Ordinal_At (R1, I) = Ordinal_At (R2, I));
+      pragma Assert (for all I in 1 .. Count (P1) => Ordinal_At (P1, I) = Ordinal_At (P2, I));
+   end Compare_Analysis;
    use type Sweep.Candidate;
    Source : constant Sweep.Provenance :=
      (To_Unbounded_String ("parallel-test"), To_Unbounded_String ("1"), To_Unbounded_String ("test-rule-v1"));
@@ -297,12 +326,17 @@ procedure Test_Optimization_Parallel is
                O.Parallel (Workers, Capacity), Measure => Kind /= Normal);
             Stats : constant Sweep.Wall_Timings := Sweep.Execution_Statistics (Par);
             Seen : constant Ordinal_Set := Monitor.Seen;
+            package Projection is new Analysis.From_Sweeps (Sweep);
+            Starts : constant Natural := Monitor.Starts;
+            Finishes : constant Natural := Monitor.Finishes;
          begin
             pragma Assert (Sweep.Result_ID (Seq) = Sweep.Result_ID (Par) and then
                            Sweep.Definition_ID (Seq) = Sweep.Definition_ID (Par) and then
                            Sweep.Replay_ID (Seq) = Sweep.Replay_ID (Par) and then
                            Sweep.Opening_ID (Seq) = Sweep.Opening_ID (Par) and then
                            Sweep.Completed (Seq) = Sweep.Completed (Par) and then Sweep.Count (Par) = Values.Size);
+            Compare_Analysis (Projection.Capture (Seq), Projection.Capture (Par));
+            pragma Assert (Monitor.Starts = Starts and Monitor.Finishes = Finishes and Monitor.Seen = Seen);
             for Ordinal in 1 .. Values.Size loop
                declare
                   Row : constant Sweep.Candidate := Sweep.Candidate_At (Par, Ordinal);
@@ -418,6 +452,7 @@ begin
    declare
       package Demo renames Optimization_Allocation;
       package A renames Demo.Sweep;
+      package Projection is new Analysis.From_Sweeps (A);
       use type A.Candidate;
       Values : constant Demo.Axes := (1, 1, 2, 2, [2], [4], [2_000, 4_000], [0, 9_000], 5_000, 9_000);
       Provenance : constant A.Provenance := (Source.Strategy, Source.Version, Source.Policy);
@@ -431,6 +466,7 @@ begin
       Observed_Pending : Boolean := False;
    begin
       pragma Assert (A.Result_ID (Pending) = A.Result_ID (Pending_Par));
+      Compare_Analysis (Projection.Capture (Pending), Projection.Capture (Pending_Par));
       for Ordinal in 1 .. A.Count (Pending) loop
          declare
             Row : constant A.Candidate := A.Candidate_At (Pending, Ordinal);
@@ -447,6 +483,7 @@ begin
               (Values, Provenance, Limits, Input'Access, Openings, Finance, Execution => O.Parallel (Workers));
          begin
             pragma Assert (A.Result_ID (Par) = A.Result_ID (Seq) and then A.Definition_ID (Par) = A.Definition_ID (Seq));
+            Compare_Analysis (Projection.Capture (Seq), Projection.Capture (Par));
             for Ordinal in 1 .. A.Count (Seq) loop
                pragma Assert (A.Candidate_At (Par, Ordinal) = A.Candidate_At (Seq, Ordinal));
             end loop;

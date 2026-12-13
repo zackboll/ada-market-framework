@@ -392,6 +392,7 @@ package body Market.Optimization.Sweeps is
       Finance := H.Digest (Assumptions (Source, Settings, With_Account));
 
       return Item : Experiment do
+         Item.Geometry := Shape;
          Item.Replay_Hash := Replay.Digest (Input.all);
          Item.Opening_Hash := Schedule_Digest (Schedule);
          Item.Timing.Measured := Measure;
@@ -417,12 +418,15 @@ package body Market.Optimization.Sweeps is
                   Insert_Unique (Names, H.Digest (Name), "duplicate_axis_name");
                   Frame (Definition, Name);
                   Frame (Definition, Trim (Axis_Lengths (Axis)'Image));
+                  Item.Metadata (Axis).Reserve_Capacity (Ada.Containers.Count_Type (Axis_Lengths (Axis) + 1));
+                  Item.Metadata (Axis).Append (To_Unbounded_String (Name));
                   for Index in 1 .. Axis_Lengths (Axis) loop
                      declare
                         Value : constant String := Checked (Read_Axis (Axis, Index));
                      begin
                         Insert_Unique (Axis_Values, H.Digest (Value), "duplicate_axis_value");
                         Frame (Definition, Value);
+                        Item.Metadata (Axis).Append (To_Unbounded_String (Value));
                      end;
                   end loop;
                end;
@@ -559,6 +563,16 @@ package body Market.Optimization.Sweeps is
    function Count (Item : Experiment) return Natural is (Natural (Item.Data.Length));
    function Completed (Item : Experiment) return Natural is (Item.Executed);
    function Candidate_At (Item : Experiment; Ordinal : Positive) return Candidate is (Item.Data.Element (Ordinal));
+   function Grid_Of (Item : Experiment) return Grid is (Item.Geometry);
+
+   function Axis_Field_At (Item : Experiment; Axis : Positive; Index : Natural) return String is
+     (To_String (Item.Metadata (Axis).Element (Index)));
+
+   function Outcome_At (Item : Experiment; Ordinal : Positive) return Outcome is
+      Row : constant Rows.Constant_Reference_Type := Item.Data.Constant_Reference (Ordinal);
+   begin
+      return Row.Result;
+   end Outcome_At;
    function Declared_Source (Item : Experiment) return Provenance is (Item.Source);
    function Replay_ID (Item : Experiment) return Digest is (Item.Replay_Hash);
    function Opening_ID (Item : Experiment) return Digest is (Item.Opening_Hash);
