@@ -538,7 +538,9 @@ class ScopeTests(unittest.TestCase):
             "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA"})
         measured = {r["unit"] for r in data["units"] if r["publication"] == "measured"}
         self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
-                                    "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest"})
+                                    "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
+                                    "Market.Backtest.Money", "Market.Backtest.Costs",
+                                    "Market.Backtest.Performance", "Market.Backtest.Portfolios"})
         by_unit = {r["unit"]: r for r in data["units"]}
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
                           by_unit["Market.Replay.SQLite"]["publication"]), ("library", "deferred"))

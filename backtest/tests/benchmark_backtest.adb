@@ -4,6 +4,10 @@ with Ada.Command_Line;
 with Ada.Real_Time;
 with Ada.Text_IO;
 with Market.Backtest;
+with Market.Backtest.Costs;
+with Market.Backtest.Money;
+with Market.Backtest.Performance;
+with Market.Backtest.Portfolios;
 with Market.Strategies.Runner;
 with Replay_Test_Data;
 
@@ -12,9 +16,13 @@ procedure Benchmark_Backtest is
    package R renames D.R;
    package S renames Market.Strategies;
    package BT renames Market.Backtest;
+   package P renames BT.Portfolios;
+   package F renames BT.Performance;
+   package M renames BT.Money;
+   package T renames BT.Costs;
    package Runner renames S.Runner;
    use Ada.Real_Time;
-   use type S.Run_Outcome;
+   use type S.Run_Outcome, M.Amount, D.B.Price, S.Quantity;
 
    Keys : constant Positive := Positive'Value (Ada.Command_Line.Argument (1));
    Days : constant Positive := Positive'Value (Ada.Command_Line.Argument (2));
@@ -57,6 +65,62 @@ procedure Benchmark_Backtest is
       pragma Assert (Runner.Intention_Count (Batch) = Keys);
    end Consume;
 
+   --  Separate full-grid kernel probes supplement end-to-end timing. They are
+   --  not additive: they exclude replay, logs and mixed execution/marks.
+   procedure Kernels (Item : P.Result; Settings : P.Configuration) is
+      Observations : F.Observations (1 .. Days);
+      Anchor : constant D.C.Timestamp := Schedule (1).Opens_At;
+      Mark : constant D.B.Price := 37.12345678;
+      Shares : constant S.Target_Quantity := 100.12345678;
+      Checksum : M.Amount := 0;
+      At_Time : Time;
+   begin
+      At_Time := Clock;
+      for I in 1 .. P.Event_Count (Item) loop
+         declare
+            Event : constant P.Opening_Event := P.Event_At (Item, I);
+            Price : constant D.B.Price := T.Execution_Price (Event.Open_Price, Event.Direction, Settings.Slippage);
+         begin
+            Checksum := Checksum + T.Fee (Settings.Commission, M.Notional (Price, Event.Quantity));
+         end;
+      end loop;
+      Ada.Text_IO.Put_Line ("execution pricing and fee probe (includes event access) seconds=" &
+                            To_Duration (Clock - At_Time)'Image & " checksum=" & Checksum'Image);
+      At_Time := Clock;
+      for I in 1 .. P.Event_Count (Item) loop
+         declare
+            Event : constant P.Opening_Event := P.Event_At (Item, I);
+         begin
+            Checksum := Checksum + M.Released_Basis (Event.Basis_After, Event.Quantity / 2, Event.Quantity);
+         end;
+      end loop;
+      Ada.Text_IO.Put_Line ("partial basis allocation probe (includes event access) seconds=" &
+                            To_Duration (Clock - At_Time)'Image & " checksum=" & Checksum'Image);
+      At_Time := Clock;
+      for I in 1 .. Days loop
+         for Slot in 1 .. Keys loop
+            --  Vary both inputs to prevent folding this into a constant.
+            Checksum := Checksum + M.Notional (Mark + D.B.Price (I), Shares + S.Quantity (Slot));
+         end loop;
+      end loop;
+      Ada.Text_IO.Put_Line ("mark valuation kernel probe seconds=" & To_Duration (Clock - At_Time)'Image &
+                            " checksum=" & Checksum'Image);
+      for I in Observations'Range loop
+         declare
+            Value : constant P.Valuation := P.Valuation_At (Item, I);
+         begin
+            Observations (I) := (Value.Day, Value.At_Time, Value.Account.Equity, Value.Stale_Holdings /= 0);
+         end;
+      end loop;
+      At_Time := Clock;
+      declare
+         Stats : constant F.Summary := F.Analyze (Settings.Starting_Capital, Anchor, Observations, Settings.Periods);
+      begin
+         Ada.Text_IO.Put_Line ("performance summary probe seconds=" & To_Duration (Clock - At_Time)'Image &
+                               " net=" & M.Image (Stats.Net_Profit));
+      end;
+   end Kernels;
+
    Self : Probe;
    Bytes : Natural := 0;
    procedure Count (Chunk : String) is
@@ -96,6 +160,24 @@ begin
          Started := Clock;
          Runner.Run (Self, Cursor, 100.12345678, Consume'Access);
          Report ("runner with validated decisions", Started);
+      end;
+   elsif Mode = "portfolio" then
+      declare
+         Settings : constant P.Configuration :=
+           (M.Parse ("10000000000"), 100.12345678, (M.Parse ("1"), 10), 15, P.Cash_Constrained_Next_Open, 252);
+         Run : constant P.Result := P.Run (Input'Access, Self, Schedule, Settings);
+         Stats : constant P.Report := P.Summary (Run);
+      begin
+         Ada.Text_IO.Put_Line ("portfolio validation, allocation and replay digest seconds=" &
+                               To_Duration (Self.Started - Started)'Image);
+         Ada.Text_IO.Put_Line ("runner and execution, ledger, marks and summary seconds=" &
+                               To_Duration (Self.Finished - Self.Started)'Image);
+         pragma Assert (Stats.Buys + Stats.Sells = Keys * (Days - 1) and Stats.Cash_Deferrals = 0);
+         Started := Clock;
+         P.Write_Trace (Run, Count'Access);
+         Report ("trace encoding (counting sink)", Started);
+         Ada.Text_IO.Put_Line ("fills=" & P.Event_Count (Run)'Image & " trace bytes=" & Bytes'Image);
+         Kernels (Run, Settings);
       end;
    else
       Started := Clock;
