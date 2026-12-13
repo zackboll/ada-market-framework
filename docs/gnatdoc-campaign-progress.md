@@ -25,7 +25,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | In review: PR #40 (stack position 3) |
 | MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 4); hosted CI passed |
 | MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review: PR #42 (stack position 5); hosted CI passed |
-| MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | Ready on `docs/market-doc-016-filesystem-data-access` (stack position 6); the PR opens when a parent merges, because four PRs already wait on an unmerged parent |
+| MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | Ready on `docs/market-doc-016-filesystem-data-access` (stack position 6); hosted push CI passed; the PR opens when a parent merges, because four PRs already wait on an unmerged parent |
 | MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
 | MARKET-DOC-018 | Internal implementation documentation | Planned |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
@@ -930,9 +930,13 @@ documented (134 gaps when first measured, 0 now); the private unit
 `Market.Filesystem.Native` is left to MARKET-DOC-018. Measured and
 published packages: 42 → 50; declarations 438 → 489; elements 1000 → 1083.
 Measured specification files 37 → 46, deferred 20 → 11 (the HTTP, terminal
-and analysis units of MARKET-DOC-017). Findings (trailing comments moved,
-`Read_Private_File` of a missing file, structural request decoding): [task
-record](tasks/MARKET-DOC-016.md).
+and analysis units of MARKET-DOC-017). The six service-internal
+specifications of `market-data-service` (`Service`, `Worker`, `Policy`,
+`Rate`, `Native`, `Files`) are documented as internal engineering
+interfaces; the application project stays excluded. Findings (trailing
+comments moved, `Read_Private_File` of a missing file, structural request
+decoding, where credential text is checked, the ledger's single-writer
+assumption): [task record](tasks/MARKET-DOC-016.md).
 
 ## Regression strategy
 

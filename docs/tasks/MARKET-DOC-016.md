@@ -3,7 +3,9 @@
 Documents the filesystem policy (`filesystem/src`) and the shared side of
 the local market-data protocol (`services/market_data/src/local`), and
 promotes both projects from deferred to measured as internal components.
-Ada changes are comments only. Campaign status:
+It also documents the service-internal specifications
+(`services/market_data/src/service`), which stay excluded. Ada changes are
+comments only. Campaign status:
 [campaign progress](../gnatdoc-campaign-progress.md#market-doc-016-filesystem-policy-and-local-data-access).
 
 ## Identities
@@ -27,7 +29,8 @@ coverage closure excludes only the Sparrow projects. `Market.Filesystem.Native`
 is measured as a private unit (34 warnings) and belongs to MARKET-DOC-018,
 like the HTTPS private units; a unit test now keeps it private. The
 service itself (`services/market_data/src/service`) is an application
-project and stays excluded.
+project and stays excluded from measurement; its six specifications are
+documented as internal engineering interfaces (below), not as library API.
 
 Privacy boundary: only source code, the C bridge and repository guides
 were read. The comments describe the code's default socket path, limits,
@@ -60,9 +63,22 @@ configuration, deployment detail, credential or dataset.
 | `Market.Data_Access.Protocol` | The four request objects, `Operation` literals, `Request` fields, the structural scope of `Decode`, `Encode`, `Quote` and the helpers. |
 | `Market.Data_Access.Exports` | Schema and parser, the four export exceptions and the failure categories behind them, `Acquisition` field rules, what `Encode` validates and emits, and every check of `Decode`. |
 
+Service-internal specifications of `market-data-service`
+(`gpr/market_data_service.gpr`, excluded application; not measured by
+GNATdoc, written to the same standard and marked internal):
+
+| Unit | Topics |
+| --- | --- |
+| `Market.Data_Access.Service` | Listener startup checks and locks, the credential check worker, socket mode, admission order, staging, promotion with no-replace rename, deadline handling, failure categories and shutdown. |
+| `Market.Data_Access.Worker` | Credential source, `--check` and `--worker` modes, the watchdog, the reply file, collect and export flows with their failure categories, and where credential text is checked. |
+| `Market.Data_Access.Policy` | The configuration file rules, `Limits` (default is the ceiling), path rules, the provider request built from a collect request, the capacity reserve, and the archive and staging directories. |
+| `Market.Data_Access.Rate` | The attempt ledger, reservation before transport and restamping after, boot identity, durable commit, fail-closed behavior and the single-writer assumption. |
+| `Market.Data_Access.Native` | Return conventions of every C helper in `process_linux.c` (process setup, watchdog, locks, socket helpers, spawn and reap, ledger commit and capacity walk). |
+| `Market.Data_Access.Files` | Whole-file reads and writes, size limit, no path policy and no durability. |
+
 Every statement was checked against the bodies, `filesystem_linux.c`,
-the callers, `docs/filesystem.md` and `docs/data-access.md`, which agree
-with the code.
+`process_linux.c`, `app/market_data_service`, the callers,
+`docs/filesystem.md` and `docs/data-access.md`, which agree with the code.
 
 ## Findings
 
@@ -84,6 +100,14 @@ with the code.
 4. **Test fixture.** The exclusion unit test used `market_filesystem.gpr` as
    its example of a deferred project; it now uses `market_analysis.gpr` and
    checks that a measured project is not excluded.
+5. **Collect replies are not scanned for credential text.** The worker
+   checks the provider request and staging path before collecting, and an
+   export reply before writing it; a collect reply carries only counts and
+   a validated run ID. Documented as implemented.
+6. **The attempt ledger has no lock of its own.** `Market.Data_Access.Rate`
+   relies on the state lock (one service per state directory), on running
+   at most one worker, and on the listener reading the ledger only while
+   no worker runs. Documented as the single-writer assumption.
 
 ## Qualification
 
@@ -98,3 +122,5 @@ hosted jobs.
 - Both projects are measured, not published (Sparrow for data access, and
   not a supported API).
 - `Market.Filesystem.Native` has no declaration comments (MARKET-DOC-018).
+- The service-internal comments are checked by `docs-tokens` only; GNATdoc
+  does not render or measure the excluded application project.
