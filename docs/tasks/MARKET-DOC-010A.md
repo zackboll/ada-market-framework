@@ -11,8 +11,9 @@ enhancer finding U1 (MARKET-DOC-010C). Campaign status and findings:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-010a-collection` |
-| Parent (stack position 2, MARKET-DOC-005A, PR #29) | `docs/market-doc-005a-storage` at commit `c9c10f935fb3a3fe4e9e80948327dd2b638fc804`, tree `ed712f68e8250e265b076a5ab9a4c167883c14a8` |
-| `main` under the stack | commit `a53ec94762d3d7675f2141468e6a5105ec975728` (MARKET-DOC-009 and BACKTEST-001 merged) |
+| Parent (stack position 1, MARKET-DOC-005A, PR #29) | `docs/market-doc-005a-storage` at commit `84ac38e01a8d84fc2d1f9385d0ce1d31c982bcd3`, tree `7f9c44880f508795084c85e2a69c24915bad2f84` |
+| `main` under the stack | commit `698a5ae8d58e7260e07e0826c7a08957ebff711c` (MARKET-DOC-003, PR #28, merged) |
+| Parent before restack 2 | `docs/market-doc-005a-storage` at `c9c10f935fb3a3fe4e9e80948327dd2b638fc804` |
 | Original parent, before restack 1 | `docs/market-doc-005a-storage` at `eb5ffa89871f87f7ad6640b05726a52d3381c7dd` on `main` `7b2aace` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
