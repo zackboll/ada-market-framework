@@ -297,8 +297,10 @@ Import `market_optimization.gpr` to evaluate ordered, typed strategy parameters
 against one immutable replay, with fresh fixed-share or account-aware portfolio
 state for each admitted candidate. This library is offline and does not read the
 research CLI's JSON schema. `make demo-optimization` runs two invented-data
-examples; see the [optimization guide](docs/optimization.md) for resource
-limits, canonical identities and private application integration.
+examples sequentially; `make demo-optimization-parallel` shows explicit native
+worker selection and verifies matching identities. See the
+[optimization guide](docs/optimization.md) for resource limits, canonical
+identities and private application integration.
 
 ### Interactive local research
 

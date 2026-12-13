@@ -147,3 +147,11 @@ tree (GNATdoc 26.0.0 under `alr exec`): 54 measured and published packages,
 portfolio and optimization packages added by main bring no private-unit
 warning. Against main, the annotated Ada files change only comments
 (`make docs-tokens`). Commit, tree and hosted CI identities are in the PR.
+
+Main then advanced to `466c3147f143b3169fb5f0891c90a35a0fe0a59e` with
+OPTIMIZATION-002 (#49, bounded parallel experiment execution). It changes
+the optimization sources, tests, examples and guides and the build files,
+and merges into this branch without conflict, again with a merge commit.
+Remeasured on that tree: 54 packages, 585/585 declarations and 1343/1343
+elements, 0 gaps; warnings unchanged (0 public, 144 private-unit, 48
+private-part, 8 package-renaming).

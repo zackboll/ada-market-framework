@@ -40,8 +40,10 @@ There is no new CLI configuration, REST endpoint or GUI control.
 
 ```sh
 make demo-optimization
+make demo-optimization-parallel OPTIMIZATION_WORKERS=4
 make test-optimization test-external-optimization
 make benchmark-optimization
+make benchmark-optimization-parallel
 ```
 
 The compiled [fixed-share example](guides/example-optimization-fixed.md) uses
@@ -90,6 +92,56 @@ of callbacks cannot be undone. Neither callback nor factory may depend on
 clocks, random state, files, or prior candidates. The framework does not
 sandbox Ada code; serialize any shared caller state and do not reenter from
 callbacks. Successful experiments can legitimately contain no executions.
+
+## Native parallel execution
+
+The original `Run_Fixed` and `Run_Account` overloads run sequentially on the
+caller task. To opt in, pass `Execution => Market.Optimization.Parallel (4)` to
+either runner. The same preflight runs entirely on the caller task, building
+one list of admitted ordinals in ascending order. No factory runs before it
+finishes. `Parallel (1)` uses a native worker, unlike `Sequential`. The demo
+passes a worker count to each example, compares its identity to a sequential
+run and displays timing separately from the stable output.
+
+Each worker claims one ordinal, copies its prepared parameters, runs a fresh
+strategy on its own replay cursor and portfolio state, hashes the streaming
+trace, and writes to that ordinal's private result slot. No worker mutates the
+candidate vector or retains its container references. Only the caller task
+assembles the completed rows and hashes the ordered results, after joining
+all workers. On the same qualified toolchain, a deterministic strategy gives
+the same exact report (including the same computed analytical values) and all
+the same hashes regardless of execution policy, worker count or completion order.
+
+Parallel factories, controlled parameter copies, initialization, callbacks
+and finalization can overlap for distinct candidates. Keep their state
+independent, and synchronize any unavoidable shared state without making
+decisions depend on scheduling. Do not retain borrows, reenter the sweep or
+abort workers. The replay and schedule must outlive the call and cannot be
+modified or finalized during it. The [qualification record](tasks/OPTIMIZATION-002.md)
+describes the read-only runtime paths and pinned GNAT implementation evidence.
+
+A protected gate holds workers until the entire pool activates. A task
+creation or activation failure closes dispatch, joins the workers and raises
+`Worker_Startup_Failure` with the runtime exception name. A candidate failure
+stops new claims once recorded under the same protected synchronization used
+for claims. Already claimed candidates may finish; after the join, the lowest
+failed raw ordinal is reported through `Candidate_Failure`, using the exception
+name observed by the executor (Ada can translate an escaping controlled
+finalization exception to `Program_Error`). Neither mechanism prints private
+exception messages or result data. Nothing is retried or returned as a partial
+success. There is no asynchronous abort or timeout within the library;
+cooperative shutdown cannot bound the time to join caller code that never returns.
+
+### Profiling
+
+Pass `Measure => True`. `Profile` sums candidate simulation (including strategy
+lifecycle), trace encoding and hashing, and report/identity extraction times.
+These are monotonic intervals measured in the worker; sums can exceed elapsed
+wall time. `Execution_Statistics` gives total time from executor entry through
+the completed digest, preflight time, worker setup through gate release, and
+shutdown from the last candidate's cleanup through the join. Times are seconds.
+Throughput is completed candidates divided by total measured time. Effective
+worker count is available without profiling, when the library reads no clocks.
 
 ## Results and precision
 
@@ -147,10 +199,24 @@ before multiplication. The grid itself stores only extents; preflight visits
 axes and enumerates coordinates on demand, retaining exactly one summary row
 per validated ordinal. With `A` axes, lengths `v` and `C` candidates, preflight
 takes `O(C × A + C log C + Σ(v log v))` plus caller work, using `O(C + max(v) + A)`
-auxiliary space. Run storage is the shared replay, bounded summaries and one
-active simulation's ledger, trace-hash state and strategy. Typed caller values
-can own additional memory; the framework does not bound callback CPU or heap.
-The work unit measures dataset shape, not a time guarantee.
+auxiliary space. Parallel execution adds a bounded buffer of plain outcomes and
+timings indexed by raw ordinal. The immutable snapshot and schedule are shared;
+each active worker has at most one live portfolio result, which is released
+before its next claim. Per-worker storage includes the ledger and trace-hash
+workspace, replay batch, strategy and a requested 2 MiB primary task stack
+(plus runtime control and secondary-stack overhead). Stack size is a GNAT
+request, not a guarantee for arbitrary caller code.
+
+`Parallel` accepts 1–32 workers and optionally a smaller
+`Concurrent_Slot_Releases` capacity. The default and hard maximum is 524,288
+units. Capacity must be positive; after preflight, if there is work, it must
+fit one simulation. Effective concurrency is the minimum of admitted count,
+requested workers and capacity divided by `max(1, slots × releases)`, rounded
+down. Thus at most four portfolio results coexist for a full 32 × 4,096 replay.
+No tasks are started when no candidates are admitted. This capacity is an
+admission proxy, not a byte estimate or operating-system memory limit. Typed
+parameters and strategies can own additional memory; the framework does not
+bound callback stack, CPU, or heap usage.
 
 For private use, pin a reviewed framework revision in Alire or put the
 checkout's absolute `gpr/` directory on `GPR_PROJECT_PATH`. The
@@ -160,5 +226,6 @@ without any relative source path back to it. Use `-gnat2022` as the examples
 do. Keep real replay data, implementations, parameter ranges, result output
 and credentials outside the public project. The library does not persist,
 print, send or publish experiment inputs or results. The demo and benchmarks
-print only invented data. See the [qualification record](tasks/OPTIMIZATION-001.md)
-for observed performance, not guarantees.
+print only invented data. See the [sequential baseline](tasks/OPTIMIZATION-001.md)
+and [parallel qualification](tasks/OPTIMIZATION-002.md) for observed performance,
+not guarantees.

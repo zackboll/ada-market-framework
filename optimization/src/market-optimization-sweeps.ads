@@ -40,10 +40,13 @@ generic
    with function Admit
      (Item : Parameters; Settings : Backtest.Portfolios.Configuration) return Boolean;
 package Market.Optimization.Sweeps is
-   --  Sequential, all-or-nothing offline experiments over one borrowed
-   --  immutable replay. Callbacks must be deterministic, with no external
-   --  side effects or retained references; serialize access to caller state
-   --  and do not reenter a sweep from its callbacks. Not an Ada sandbox.
+   --  All-or-nothing offline experiments over one borrowed immutable replay.
+   --  Preflight callbacks run on the caller task. With parallel execution,
+   --  factories, strategy lifecycles and parameter copies for different rows
+   --  can overlap. Caller code must be deterministic, own independent state
+   --  (including controlled components), and retain no borrowed references.
+   --  Keep the replay and schedule alive and unchanged until the call exits.
+   --  Do not reenter a sweep from callbacks. The library is not an Ada sandbox.
    --  @formal Parameters Independently copyable effective parameter value.
    --  @formal Axes Caller-owned typed axes and constant strategy settings.
    --  @formal Shape Ordered axis lengths, including any empty dimensions.
@@ -71,6 +74,11 @@ package Market.Optimization.Sweeps is
    --  The message identifies the stage and raw ordinal (0 before enumeration)
    --  and underlying exception name. No partial experiment is returned.
    Candidate_Failure : exception;
+
+   --  A worker could not be created or activated. The message gives the
+   --  underlying exception name, not its message. No candidate starts and
+   --  all successfully created workers are joined before propagation.
+   Worker_Startup_Failure : exception;
 
    --  An explicit exclusion, or completed portfolio summary with exact trace identity.
    --  @field Executed True only for a successfully simulated candidate.
@@ -116,6 +124,26 @@ package Market.Optimization.Sweeps is
       Summary : Duration := 0.0;
    end record;
 
+   --  Optional wall-clock execution measurements, separate from the summed
+   --  per-candidate Profile and excluded from all identities.
+   type Wall_Timings is record
+      --  True when Measure was requested; durations and throughput are zero otherwise.
+      Measured : Boolean := False;
+      --  Monotonic seconds from entry into the executor to ordered identity completion.
+      Total : Duration := 0.0;
+      --  Monotonic seconds for validation, candidate preparation and admission.
+      Preflight : Duration := 0.0;
+      --  Monotonic seconds from beginning pool setup to opening the work gate.
+      Worker_Startup : Duration := 0.0;
+      --  Monotonic seconds from last candidate cleanup to pool join on success.
+      Worker_Shutdown : Duration := 0.0;
+      --  Simultaneous execution ceiling: zero without admitted work, one for
+      --  nonempty sequential execution, or the number of native workers started.
+      Effective_Workers : Natural := 0;
+      --  Completed candidates divided by Total in seconds, or zero if unavailable.
+      Candidates_Per_Second : Long_Float := 0.0;
+   end record;
+
    --  Owned, immutable completed experiment, including typed summary rows but
    --  no replay, strategy, cursor, portfolio log or complete financial trace.
    --  Finalization releases owned storage; no default construction or copying.
@@ -148,6 +176,38 @@ package Market.Optimization.Sweeps is
         (Item : Parameters; Finance : Backtest.Portfolios.Configuration) return Strategies.Strategy'Class;
       Measure : Boolean := False) return Experiment;
 
+   --  Run fixed-share strategies using an explicit execution policy. Parallel
+   --  failures stop dispatch and join workers; of assigned candidates that
+   --  fail, report the lowest ordinal. Already assigned callbacks must return
+   --  for shutdown to complete. Results are assembled in raw ordinal order.
+   --  @param Values Ordered typed axes and constant strategy settings.
+   --  @param Source Declared implementation/version and policy identity.
+   --  @param Limits Cumulative ceilings, including excluded candidates.
+   --  @param Input Borrowed admitted snapshot, immutable during the call.
+   --  @param Schedule Borrowed exact next-open schedule, immutable during the call.
+   --  @param Settings Shared portfolio, cost and annualization assumptions.
+   --  @param Create Borrowed factory for a fresh owned strategy. It and the
+   --  instance's initialization, callbacks and finalization must support
+   --  overlapping calls for distinct candidates in Parallel mode.
+   --  @param Execution Sequential or bounded native worker policy.
+   --  @param Measure Collect monotonic timing observations, not hashed.
+   --  @return Independent experiment; zero completed candidates is valid.
+   --  @exception Limit_Exceeded Grid or cumulative workload exceeds its limit.
+   --  @exception Invalid_Definition Bad canonical text or duplicate configuration.
+   --  @exception Candidate_Failure Unexpected callback or per-candidate failure.
+   --  @exception Invalid_Execution_Policy An admitted run cannot fit the concurrent capacity.
+   --  @exception Worker_Startup_Failure Task creation or activation failed before dispatch.
+   --  @exception Invalid_Configuration (Market.Backtest) Invalid input settings or schedule.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted.
+   function Run_Fixed
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
+      Settings : Backtest.Portfolios.Configuration;
+      Create : not null access function
+        (Item : Parameters; Finance : Backtest.Portfolios.Configuration) return Strategies.Strategy'Class;
+      Execution : Execution_Policy; Measure : Boolean := False) return Experiment;
+
    --  Uses causal portfolio feedback with the same preflight and ownership rules.
    --  @param Values Ordered typed axes and constant strategy settings.
    --  @param Source Declared implementation/version and policy identity.
@@ -173,6 +233,36 @@ package Market.Optimization.Sweeps is
       Create : not null access function
         (Item : Parameters; Finance : Backtest.Portfolios.Configuration) return Backtest.Portfolios.Account_Strategy'Class;
       Measure : Boolean := False) return Experiment;
+
+   --  Run account-aware strategies with the same ordered publication,
+   --  concurrency obligations and failure selection as explicit Run_Fixed.
+   --  @param Values Ordered typed axes and constant strategy settings.
+   --  @param Source Declared implementation/version and policy identity.
+   --  @param Limits Cumulative ceilings, including excluded candidates.
+   --  @param Input Borrowed admitted snapshot, immutable during the call.
+   --  @param Schedule Borrowed exact next-open schedule, immutable during the call.
+   --  @param Settings Shared portfolio, cost and annualization assumptions.
+   --  @param Create Borrowed factory for a fresh owned account strategy.
+   --  It and the entire instance lifecycle must be safe to run concurrently
+   --  for distinct candidates in Parallel mode, including any sizing and allocation.
+   --  @param Execution Sequential or bounded native worker policy.
+   --  @param Measure Collect monotonic timing observations, not hashed.
+   --  @return Independent experiment; zero completed candidates is valid.
+   --  @exception Limit_Exceeded Grid or cumulative workload exceeds its limit.
+   --  @exception Invalid_Definition Bad canonical text or duplicate configuration.
+   --  @exception Candidate_Failure Unexpected callback or per-candidate failure.
+   --  @exception Invalid_Execution_Policy An admitted run cannot fit the concurrent capacity.
+   --  @exception Worker_Startup_Failure Task creation or activation failed before dispatch.
+   --  @exception Invalid_Configuration (Market.Backtest) Invalid input settings or schedule.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted.
+   function Run_Account
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
+      Settings : Backtest.Portfolios.Configuration;
+      Create : not null access function
+        (Item : Parameters; Finance : Backtest.Portfolios.Configuration) return Backtest.Portfolios.Account_Strategy'Class;
+      Execution : Execution_Policy; Measure : Boolean := False) return Experiment;
 
    --  Read the raw grid size, including exclusions.
    --  @param Item Completed experiment.
@@ -217,10 +307,16 @@ package Market.Optimization.Sweeps is
    --  @return Digest committing to the definition and all ordered outcomes.
    function Result_ID (Item : Experiment) return Digest;
 
-   --  Read optional aggregate timing observations.
+   --  Read optional sums of per-candidate monotonic durations in seconds.
+   --  With parallel execution the sums may exceed the experiment wall time.
    --  @param Item Completed experiment.
    --  @return Copy of timings; zero unless enabled by the caller.
    function Profile (Item : Experiment) return Timings;
+
+   --  Read wall-clock profiling and effective concurrency.
+   --  @param Item Completed experiment.
+   --  @return Effective worker count and optionally measured wall durations and throughput.
+   function Execution_Statistics (Item : Experiment) return Wall_Timings;
 
    --  Estimate inline storage for retained rows, not allocator or descriptor overhead.
    --  @param Item Completed experiment.
@@ -236,5 +332,6 @@ private
       Source : Provenance;
       Replay_Hash, Opening_Hash, Definition, Identity : Digest;
       Timing : Timings;
+      Wall : Wall_Timings;
    end record;
 end Market.Optimization.Sweeps;

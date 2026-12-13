@@ -22,7 +22,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: test-portfolio demo-portfolio benchmark-portfolio demo-account-feedback demo-portfolio-allocation benchmark-allocation
 .PHONY: build-reference-strategies test-reference-strategies build-backtest-cli test-backtest-cli demo-reference-strategies benchmark-research test-external-research
 .PHONY: test-examples test-examples-storage
-.PHONY: test-optimization test-external-optimization demo-optimization benchmark-optimization
+.PHONY: test-optimization test-optimization-parallel test-external-optimization demo-optimization demo-optimization-parallel benchmark-optimization benchmark-optimization-parallel
 .PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
 all: build
 
@@ -173,9 +173,15 @@ benchmark-portfolio:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=portfolio-opt benchmark_backtest.adb -cargs:Ada -O2
 	python3 -B backtest/tests/benchmark_backtest.py --portfolio
 
-test-optimization:
+test-optimization: test-optimization-parallel
 	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr test_optimization.adb
 	$(PYTHON) -B optimization/tests/test_optimization.py
+
+OPTIMIZATION_STRESS_RUNS ?= 12
+OPTIMIZATION_FAULT_RUNTIME ?= portable
+test-optimization-parallel:
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr -XOPTIMIZATION_FAULT_RUNTIME=$(OPTIMIZATION_FAULT_RUNTIME) test_optimization_parallel.adb
+	$(PYTHON) -B -c 'import subprocess; [subprocess.run(["./build/bin/test_optimization_parallel", "$(OPTIMIZATION_FAULT_RUNTIME)"], check=True, timeout=30) for _ in range(int("$(OPTIMIZATION_STRESS_RUNS)"))]'
 
 test-external-optimization:
 	$(PYTHON) -B optimization/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)"
@@ -185,9 +191,19 @@ demo-optimization:
 	./build/bin/example_optimization_fixed
 	./build/bin/example_optimization_account --all
 
+OPTIMIZATION_WORKERS ?= 4
+demo-optimization-parallel:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_optimization_fixed.adb example_optimization_account.adb
+	./build/bin/example_optimization_fixed $(OPTIMIZATION_WORKERS)
+	./build/bin/example_optimization_account $(OPTIMIZATION_WORKERS)
+
 benchmark-optimization:
 	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr --subdirs=optimization-opt benchmark_optimization.adb -cargs:Ada -O2
 	$(PYTHON) -B optimization/tests/benchmark_optimization.py
+
+benchmark-optimization-parallel:
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr --subdirs=optimization-opt benchmark_optimization.adb -cargs:Ada -O2
+	$(PYTHON) -B optimization/tests/benchmark_optimization.py --parallel
 
 # Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare
