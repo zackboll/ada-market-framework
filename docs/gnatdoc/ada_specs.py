@@ -75,6 +75,8 @@ class Declaration:
     #: Code tokens of the declaration (identifiers in lower case; comments and
     #: layout ignored). For a nested package, only its header up to ``is``.
     code: tuple[str, ...] = ()
+    #: Enclosing lexical package path, distinguishing nested declarations.
+    scope: tuple[str, ...] = ()
     #: Lower-case parameter, discriminant, component or literal name -> whether
     #: a comment of its own is attached (on the line above it or beside it).
     element_comments: dict[str, bool] = field(default_factory=dict)
@@ -93,6 +95,7 @@ class Unit:
     description_after_is: str = ""
     description_before: str = ""
     license_header: bool = False
+    generic_formals: list[str] = field(default_factory=list)
 
     @property
     def visible(self) -> list[Declaration]:
@@ -156,6 +159,7 @@ class _Parser:
         self.tokens, self.comments, self.code_lines, self.columns = _lex(text)
         self.lines = text.split("\n")
         self.at = 0
+        self.scope: list[str] = []
 
     # -- token helpers -------------------------------------------------
     def peek(self, offset: int = 0) -> Token | None:
@@ -258,16 +262,29 @@ class _Parser:
             private_unit = True
             self.next()
         generic = False
+        formals = []
         if self.low() == "generic":
             generic = True
             self.next()
             while self.low() not in ("package", "procedure", "function"):
+                if self.low() == "type":
+                    self.next()
+                    formals.append(self.next().text)
+                elif self.low() == "with":
+                    self.next()
+                    self.next()  # package, procedure or function
+                    formals.append(self.next().text)
+                elif self.low() != "pragma":
+                    formals.append(self.next().text)  # formal object
+                    while self.low() == ",":
+                        self.next()
+                        formals.append(self.next().text)
                 self.skip_statement()
         start = self.next()
         if start.low not in ("package", "procedure", "function"):
             raise SpecError(f"{self.path}:{start.line}: unsupported library unit {start.text!r}")
         name = self.name()
-        unit = Unit(self.path, name, start.low, private_unit, withs=withs)
+        unit = Unit(self.path, name, start.low, private_unit, withs=withs, generic_formals=formals)
         unit.license_header = any(SPDX.match(self.comments.get(n, "")) for n in self.comments
                                   if n < start.line)
         before = self.comment_block_above(start.line)
@@ -293,12 +310,14 @@ class _Parser:
         return unit
 
     def region(self, unit: Unit, name: str, visible: bool, level: int) -> None:
+        self.scope.append(name.lower())
         while True:
             word = self.low()
             if word == "":
                 raise SpecError(f"{self.path}: missing end of package {name}")
             if word == "end":
                 self.skip_statement()
+                self.scope.pop()
                 return
             if word == "private":
                 token = self.next()
@@ -335,6 +354,7 @@ class _Parser:
         return result
 
     def _add(self, unit: Unit, declaration: Declaration, first_line: int, last_line: int) -> None:
+        declaration.scope = tuple(self.scope)
         declaration.leading_comment = self.comment_block_above(first_line)
         declaration.trailing_comment = self.trailing_comment(last_line)
         unit.declarations.append(declaration)

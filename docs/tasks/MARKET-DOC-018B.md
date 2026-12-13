@@ -85,3 +85,24 @@ of the annotated components under `alr exec`.
   specifications were documented in MARKET-DOC-014 to 017B.
 - `Market.Backtest.Portfolios` and `Market.Strategies.Runner` wait for
   PR #38.
+
+## Current-main reconciliation
+
+PR #38 (PORTFOLIO-001), PORTFOLIO-002 (#43), OPTIMIZATION-001 (#44) and
+MARKET-DOC-011R1 have merged, and `main` reached `ead7284`. The parent was
+reconciled with that main and opened as PR #48. This candidate merges the
+reconciled parent (`2767ddc`) into the prepared branch (`daf8235`) with a
+merge commit, so no prepared commit is rewritten; only the campaign ledger
+needed a manual resolution. None of the 17 annotated bodies changed on
+main except `Market.Replay`, where OPTIMIZATION-001 now computes the
+content digest once in `Admit` and stores it; that change merged without
+conflict beside this task's comments, none of which describes the digest.
+The lexer fix still holds: all 243 tracked Ada files on the integrated
+tree lex. With PR #38 merged, `Market.Backtest.Portfolios` and
+`Market.Strategies.Runner` are no longer blocked; MARKET-DOC-018C
+documents their current form and reviews the new sizing, allocation and
+optimization bodies. Commit, tree and hosted CI identities are in the PR.
+
+Main then advanced to `466c314` with OPTIMIZATION-002 (#49), which changes
+none of the annotated bodies. The parent merged it without conflict, and
+this branch merges the parent again. This task's pull request is #50.

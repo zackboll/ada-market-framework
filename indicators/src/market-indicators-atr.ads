@@ -65,6 +65,15 @@ package Market.Indicators.ATR is
    --    unchanged.
    procedure Reset (Self : in out State);
 private
+   --  `Update` evaluates everything that can fail before it assigns a field,
+   --  so a failed update leaves the state unchanged.
+   --  @field Stream Series binding and last accepted timestamp.
+   --  @field Period Period `N`.
+   --  @field Weight `1 / N` (Wilder), computed once by `Initialize`.
+   --  @field Previous_Close Close of the last accepted bar; unused before
+   --    the first bar.
+   --  @field Mean Seed sum of true ranges until `N` are counted, then the
+   --    average.
    type State is limited record
       Stream : Stream_State;
       Period : Period_Type := 1;

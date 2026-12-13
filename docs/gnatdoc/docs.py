@@ -398,9 +398,13 @@ def scope_problems() -> list[str]:
                 and not project.get("limitation")):
             problems.append(f"{project['gpr']}: an unpublished library must record the "
                             "limitation that blocks its publication")
-        text = (ROOT / project["gpr"]).read_text(encoding="utf-8")
+        path = ROOT / project["gpr"]
+        text = path.read_text(encoding="utf-8")
+        source_dirs = re.search(r"\bfor\s+Source_Dirs\s+use\s*\(([^)]*)\)", text, re.I)
+        listed_dirs = {(path.parent / item).resolve() for item in
+                       re.findall(r'"([^"]+)"', source_dirs[1] if source_dirs else "")}
         for directory in project["source_dirs"]:
-            if f'"../{directory}"' not in text:
+            if (ROOT / directory).resolve() not in listed_dirs:
                 problems.append(f"{project['gpr']} does not list source directory {directory}")
     return problems
 
@@ -416,7 +420,9 @@ TREATMENTS = {
 
 
 def spec_treatment(row: dict) -> str:
-    if row["support"] == "test":
+    # An exclusion rule decides even inside a project: the compiled examples
+    # of examples/ada/api_examples.gpr are examples, not application code.
+    if row["support"] == "test" or row["excluded_reason"] is not None:
         return "test or example"
     if row["private_unit"]:
         return "private implementation unit"
@@ -425,7 +431,7 @@ def spec_treatment(row: dict) -> str:
 
 
 def body_treatment(row: dict, spec: dict | None) -> str:
-    if row["support"] == "test":
+    if row["support"] == "test" or row["excluded_reason"] is not None:
         return "test or example"
     if spec is not None:
         return "implementation"
@@ -729,8 +735,8 @@ def coverage_markdown(measurement: coverage.Measurement) -> str:
     def cell(pair):
         return f"{pair[0]}/{pair[1]}" if pair[1] else "–"
     lines = ["| Package | Description | Types | Constants | Exceptions | Subprograms | "
-             "Instantiations | Parameters | Return values | Components | Literals |",
-             "| --- " * 11 + "|"]
+             "Instantiations | Generic formals | Parameters | Return values | Components | Literals |",
+             "| --- " * 12 + "|"]
     totals = {k: [0, 0] for k in coverage.CATEGORY_ORDER + coverage.ELEMENT_ORDER}
     for package, row in measurement.packages.items():
         cells = []
@@ -763,8 +769,11 @@ def cmd_coverage(args) -> None:
         problems.append(f"measured packages differ from scope: {sorted(set(pages) ^ expected)}")
     for name, page in pages.items():
         unit = by_unit.get(name)
-        if unit is not None and Counter(d.name.lower() for d in rendered_declarations(unit)) != Counter(e.name.lower() for e in page.entries):
-            problems.append(f"{name}: GNATdoc rendered declarations differ from the visible part")
+        if unit is not None:
+            declarations = Counter(d.name.lower() for d in rendered_declarations(unit))
+            declarations.update(formal.lower() for formal in unit.generic_formals)
+            if declarations != Counter(e.name.lower() for e in page.entries):
+                problems.append(f"{name}: GNATdoc rendered declarations differ from the visible part and generic formals")
     problems += unrendered_problems(units)
     measurement = coverage.measure(pages)
     classes, public, unknown = classify_warnings(log, units)

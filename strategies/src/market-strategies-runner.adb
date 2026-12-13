@@ -66,6 +66,29 @@ package body Market.Strategies.Runner is
       Before_Release : access procedure (Batch : Replay.Batch);
       Before_Completion : access procedure)
    is
+   begin
+      Run (Self, Session, Ceiling, Consume, Before_Release, Before_Completion, Dispatch_Release => null);
+   end Run;
+
+   --  The other overloads call this one with null hooks. Freshness is checked
+   --  before Start, so a used session runs no strategy code. Each release goes
+   --  through: advance, Before_Release, a new decision set with the ceiling,
+   --  On_Release or Dispatch_Release, Check, and (for an evaluation release)
+   --  a published copy. Check runs before anything is copied, so a set that
+   --  broke a rule is never published, even partly. Start, the releases and
+   --  Before_Completion share one handler, which calls Finish (Failed),
+   --  ignores any exception from it, and re-raises the original. Finish
+   --  (Completed) is outside that handler, so its own exception propagates
+   --  without a second Finish.
+   procedure Run
+     (Self : in out Strategy'Class; Session : in out Replay.Session;
+      Ceiling : Target_Quantity;
+      Consume : not null access procedure (Batch : Decision_Batch);
+      Before_Release : access procedure (Batch : Replay.Batch);
+      Before_Completion : access procedure;
+      Dispatch_Release : access procedure
+        (Batch : Replay.Batch; Decisions : in out Decision_Set))
+   is
       use type Replay.Phase;
    begin
       if Replay.Current (Session).Occurred then
@@ -87,7 +110,11 @@ package body Market.Strategies.Runner is
                   Info      : constant Replay.Release := Replay.Information (Batch);
                begin
                   Decisions.Ceiling := Ceiling;
-                  On_Release (Self, Batch, Decisions);
+                  if Dispatch_Release = null then
+                     On_Release (Self, Batch, Decisions);
+                  else
+                     Dispatch_Release (Batch, Decisions);
+                  end if;
                   Check (Decisions);
                   if Info.Stage = Replay.Evaluation then
                      declare

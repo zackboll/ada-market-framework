@@ -102,6 +102,13 @@ package Market.Indicators.Bollinger is
    --    unchanged.
    procedure Reset (Self : in out State);
 private
+   --  `Update` evaluates everything that can fail before it assigns a field,
+   --  so a failed update leaves the state unchanged.
+   --  @field Stream Series binding and last accepted timestamp.
+   --  @field Closes Ring of the last `N` closes in price ticks, with their
+   --    exact sum; its capacity is the period.
+   --  @field K Band multiplier; positive and finite once initialized.
+   --  @field Result Latest reading; not ready during warm-up.
    type State is limited record
       Stream : Stream_State;
       Closes : Rolling.Window;

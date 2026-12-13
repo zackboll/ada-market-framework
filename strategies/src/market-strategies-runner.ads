@@ -105,8 +105,39 @@ package Market.Strategies.Runner is
       Before_Release : access procedure (Batch : Replay.Batch);
       Before_Completion : access procedure);
 
+   --  Run with a trusted driver-supplied release dispatcher. Start, Finish,
+   --  target validation and publication are unchanged. A dispatcher exception
+   --  has the same effect as an exception from On_Release.
+   --  @param Self Strategy instance to initialize, advance and finish.
+   --  @param Session Admitted replay session before its first advance.
+   --  @param Ceiling Inclusive per-intention share ceiling, including zero.
+   --  @param Consume Synchronous callback for each accepted evaluation batch.
+   --  @param Before_Release Optional trusted pre-release hook, called first.
+   --  @param Before_Completion Optional trusted validation before successful Finish.
+   --  @param Dispatch_Release Optional synchronous replacement for On_Release,
+   --  including warm-up and all-missing batches. Use only current or earlier
+   --  information. Do not retain the decision set, reenter Run, or access the
+   --  session. All hooks are borrowed only for this run.
+   --  @exception Session_Not_Fresh Session already advanced; no hooks run.
+   --  @exception Invalid_Decision Proposal rejected; its batch is not delivered.
+   procedure Run
+     (Self : in out Strategy'Class; Session : in out Replay.Session;
+      Ceiling : Target_Quantity;
+      Consume : not null access procedure (Batch : Decision_Batch);
+      Before_Release : access procedure (Batch : Replay.Batch);
+      Before_Completion : access procedure;
+      Dispatch_Release : access procedure
+        (Batch : Replay.Batch; Decisions : in out Decision_Set));
+
 private
+   --  Accepted intentions of one batch.
    type Intention_List is array (Positive range <>) of Intention;
+   --  A copy made by Run after the decision set passed its final check, so
+   --  it owns its data and does not refer to the replay batch.
+   --  @field Count Number of targets set in the decision set.
+   --  @field Info Evaluation release the decisions were made at.
+   --  @field Items Intentions in canonical slot order, without the slots
+   --    that have no target.
    type Decision_Batch (Count : Natural) is record
       Info  : Replay.Release (Occurred => True);
       Items : Intention_List (1 .. Count);

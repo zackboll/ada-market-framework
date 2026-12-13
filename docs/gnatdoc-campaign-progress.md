@@ -20,17 +20,18 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | Merged: PR #30, `main` `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | Merged: PR #33, `main` `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (2026-12-13 UTC); live site verified |
-| MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | In review: PR #37 (stack position 1, targets `main`) |
-| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 2) |
-| MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | In review: PR #40 (stack position 3) |
-| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 4); hosted CI passed |
-| MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review: PR #42 (stack position 5); hosted CI passed |
-| MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | Ready on `docs/market-doc-016-filesystem-data-access` (stack position 6); hosted push CI passed; the PR opens when a parent merges, because four PRs already wait on an unmerged parent |
-| MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | Ready on `docs/market-doc-017-http-analysis` (stack position 7); the PR opens when the stack has room |
-| MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | Ready on `docs/market-doc-017b-terminals` (stack position 8); the PR opens when the stack has room |
-| MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit and private part of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | Ready on `docs/market-doc-018-internals` (stack position 9); the PR opens when the stack has room |
-| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | Ready on `docs/market-doc-018b-bodies` (stack position 10); the PR opens when the stack has room |
-| MARKET-DOC-018C (part of DOC-018) | `Market.Backtest.Portfolios` (11 private-part warnings) and `Market.Strategies.Runner`, after PR #38 (PORTFOLIO-001) is settled | Waiting for PR #38 |
+| MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | Merged: PR #37, `main` `b053937af3760d917d8c327c5b569cfa017a0376` (MARKET-DOC-011R1) |
+| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | Merged: PR #39, `main` `294a947148b4df16efd76b58d2e33d6ff06fdd4e` |
+| MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | Merged: PR #40, `main` `e65edd5dffc78a4f403276e245d6e37aab4607a1` |
+| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | Merged: PR #41, `main` `947028fa0227b96b08d926d8e8349c6586e1a036` |
+| MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | Merged: PR #42, `main` `ead7284706cfb5c7aeccfc23b6864f8c6df20f41` |
+| MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | In review: PR #45 (stack position 1, targets `main`) |
+| MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | In review: PR #46 (stack position 2) |
+| MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | In review: PR #47 (stack position 3) |
+| MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit, and every private-part declaration GNATdoc reports, of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | In review: PR #48 (stack position 4) |
+| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | In review: PR #50 (stack position 5) |
+| MARKET-DOC-018C (part of DOC-018) | Private parts and bodies of `Market.Backtest.Portfolios`, `Market.Strategies.Runner`, `Market.Backtest.Allocation`, `Market.Optimization` and `.Sweeps`, and the `Market.Backtest.Sizing` body, as added or changed by PORTFOLIO-001/002 and OPTIMIZATION-001/002 (private-part warnings 11 → 0); [record](tasks/MARKET-DOC-018C.md) | Ready: stack position 6, branch pushed; its PR waits for room under the four-dependent-PR limit |
+| MARKET-DOC-018D (part of DOC-018) | The 23 older uncommented private declarations in measured specifications, which GNATdoc does not report (indicator states, Alpaca client, budget, JSON and request types, export dataset, bar, session calendar, reference strategies); [record](tasks/MARKET-DOC-018D.md) | Ready: stack position 7, branch pushed; its PR waits for room under the four-dependent-PR limit |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit: every specification and body accounted for and given a documentation treatment by `make docs-inventory`, completion criteria, blocked scope; [record](tasks/MARKET-DOC-020.md) | Ready on `docs/market-doc-020-audit` (stack position 11); the PR opens when the stack has room. Repeat the inventory and coverage on `main` after the stack merges |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
@@ -64,17 +65,53 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-011 | `docs/market-doc-011-feature-documentation` | `main` `65626fc` | #37 |
-| 2 | MARKET-DOC-012 | `docs/market-doc-012-research` | position 1 | #39 |
-| 3 | MARKET-DOC-013 | `docs/market-doc-013-sqlite-calendars` | position 2 | #40 |
-| 4 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | position 3 | #41 |
-| 5 | MARKET-DOC-015 | `docs/market-doc-015-sync-import` | position 4 | #42 |
-| 6 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | position 5 | Not yet opened (stack limit) |
-| 7 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 6 | Not yet opened (stack limit) |
-| 8 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 7 | Not yet opened (stack limit) |
-| 9 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 8 | Not yet opened (stack limit) |
-| 10 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 9 | Not yet opened (stack limit) |
-| 11 | MARKET-DOC-020 | `docs/market-doc-020-audit` | position 10 | Not yet opened (stack limit) |
+| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `466c314` | #45 |
+| 2 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 1 | #46 |
+| 3 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 2 | #47 |
+| 4 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 3 | #48 |
+| 5 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 4 | #50 |
+| 6 | MARKET-DOC-018C | `docs/market-doc-018c-portfolios` | position 5 | waits for room |
+| 7 | MARKET-DOC-018D | `docs/market-doc-018d-private-types` | position 6 | waits for room |
+| 8 | MARKET-DOC-020 | `docs/market-doc-020-audit` | position 7 | waits for room |
+
+**Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
+including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
+main into its existing branch, preserves all three annotated specifications,
+and retargets to main. Descendants retain their branches; reconcile them
+against the next merged main. Qualification is recorded in PR #39.
+
+**Restack 2 (campaign 003).** PR #39 merged as `294a947`, including the
+corrected documentation guard and PORTFOLIO-001. MARKET-DOC-013 merges that
+main into its branch, retains the portfolio example and all guard tests,
+and retargets to main. Descendants keep their branches. Fresh hosted CI
+qualifies the integrated candidate; see PR #40.
+
+**Restack 3 (campaign 003).** PR #40 merged as `e65edd5`, preserving
+PORTFOLIO-001 and the corrected documentation guard. MARKET-DOC-014 merges
+that main into its branch and retargets to main. The Alpaca annotations,
+coverage expansion, guard corrections and portfolio checks are retained.
+Descendants keep their branches. Fresh hosted CI qualifies the integrated
+candidate; see PR #41.
+
+**Restack 4 (campaign 003).** PR #41 merged as `947028f`. Main subsequently
+advanced to `87ad7c7` with OPTIMIZATION-001 (#44), in addition to
+PORTFOLIO-001 and PORTFOLIO-002. MARKET-DOC-015 merges that main into its
+branch and retargets to main. The corrected regression guard, portfolio
+and optimization packages, tests and examples, generic formal coverage,
+and synchronization and import coverage expansion are retained.
+Fresh hosted CI qualifies the integrated candidate; see PR #42.
+
+**Restack 5 (campaign 003).** PR #42 merged as `ead7284`, which already
+contains PORTFOLIO-001, PORTFOLIO-002, OPTIMIZATION-001 and the
+MARKET-DOC-011R1 guard corrections. MARKET-DOC-016 merges that main into
+its existing branch (`bf615c2`) and targets main. The filesystem and data
+access annotations and coverage expansion are retained together with the
+corrected regression guard and its tests, generic formal coverage, and the
+portfolio and optimization packages, tests, examples and guides. The
+prepared descendants merge their reconciled parent in order; see the
+MARKET-DOC-016 task record. Main then advanced to `466c314` with
+OPTIMIZATION-002 (#49), which MARKET-DOC-016 and its descendants merge in
+the same way, without conflict.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -872,9 +909,8 @@ timing, availability and costs (hypothetical, not realized results), exact
 versus approximate numbers, errors and their codes, output order and
 resource bounds. Comments only. The project stays a `component`: its only
 consumers are the two research applications and a benchmark, so it is an
-internal engineering API, and its comments say so. It stays `deferred`
-until MARKET-DOC-013 provides Sparrow for measurement (done there: the
-project is now measured with 0 gaps); a local probe
+internal engineering API, and its comments say so. It was `deferred`
+until MARKET-DOC-013 provided Sparrow for measurement; a local probe
 rendered all three packages without an undocumented-entity warning.
 Before: 13 of 21 visible declarations without a comment. Evidence and
 findings: [task record](tasks/MARKET-DOC-012.md).
@@ -894,8 +930,11 @@ builds and verifies the site before Alire resolves anything.
 
 `Market.Storage.SQLite`, `Market.Replay.SQLite` and
 `Market.Collection.Calendars` are documented (86 gaps when first measured,
-0 now). Measured and published packages: 25 → 31; declarations 313 → 351;
-elements 663 → 777. Measured specification files 15 → 24, deferred 42 → 33.
+0 on the original stack). Historical measured and published packages:
+25 → 31; declarations 313 → 351; elements 663 → 777. The integrated
+candidate also includes PORTFOLIO-001's measured sizing package; see
+current-head CI for updated counts. Historical measured specification
+files 15 → 24, deferred 42 → 33.
 Findings (invalid stored symbols in the bounded `List_Symbols`, qualified
 `@exception` tags in measured packages, guide drift): [task
 record](tasks/MARKET-DOC-013.md).
@@ -908,8 +947,10 @@ the Alpaca storage adapter and the local market-data service). `Alpaca`,
 `Alpaca.Requests`, `Alpaca.Times`, `Alpaca.Collector`, `Alpaca.Pages`,
 `Alpaca.Datasets`, `Alpaca.JSON` and `Alpaca.HTTPS` are documented (219 gaps
 when first measured, 0 now) from the bodies and the C bridge, with no
-credential, session or dataset access. Measured and published packages:
-31 → 39; declarations 351 → 420; elements 777 → 927. Measured specification
+credential, session or dataset access. Historical measured and published
+packages: 31 → 39; declarations 351 → 420; elements 777 → 927. The integrated
+candidate also includes PORTFOLIO-001's measured sizing package; see
+current-head CI for updated counts. Historical measured specification
 files 24 → 34, deferred 33 → 23. The private units
 `Alpaca.HTTPS_Credentials` and `Alpaca.HTTPS_Destination` are left to
 MARKET-DOC-018. Findings (GNATdoc rejects `@field` on private extensions,
@@ -921,9 +962,12 @@ record](tasks/MARKET-DOC-014.md).
 `market_sync`, `market_storage_alpaca` and `market_storage_export` moved
 from deferred to measured as internal components. `Alpaca.Sync`,
 `Alpaca.Storage_Import` and `Market.Data_Access.Storage_Import` are
-documented (88 gaps when first measured, 0 now); `market_data_access.gpr`
-joins the excluded closure until MARKET-DOC-016. Measured and published
-packages: 39 → 42; declarations 420 → 438; elements 927 → 1000. Measured
+documented (88 gaps when first measured, 0 on the original stack);
+`market_data_access.gpr` joins the excluded closure until MARKET-DOC-016.
+Historical measured and published packages: 39 → 42; declarations 420 → 438;
+elements 927 → 1000. The integrated candidate also includes measured
+portfolio sizing, allocation and optimization packages, plus generic formal
+coverage. See current-head CI for updated counts. Historical measured
 specification files 34 → 37, deferred 23 → 20. Findings (which
 `Synchronize` failures propagate, `Unsafe_Path` from `Verify_Private_Run`,
 consumers): [task record](tasks/MARKET-DOC-015.md).
@@ -988,6 +1032,9 @@ and the private parts of `Market.Indicators`, `Market.Backtest`,
 private-part warnings 48 → 11 (all in `Market.Backtest.Portfolios`,
 deferred while PR #38 changes it). The publication build reports no
 warnings. Ada changes are comments only; public coverage is unchanged.
+GNATdoc does not report undocumented private types and subtypes, so 53
+uncommented private-part declarations remain on the integrated tree, for
+MARKET-DOC-018C and 018D.
 Findings (tag-only comments, credential buffers not erased, the deferral):
 [task record](tasks/MARKET-DOC-018A.md).
 
@@ -1005,9 +1052,41 @@ verification strategy. Ada changes are comments only. Reading these bodies expos
 defect in the token check: a character literal after a reserved word
 (`in '!'`, `when '"'`) failed to lex. `docs/gnatdoc/ada_specs.py` is fixed
 and tested; all 222 tracked Ada files lex, and no specification's tokens
-changed. `Market.Backtest.Portfolios` and `Market.Strategies.Runner` wait
-for PR #38 (MARKET-DOC-018C):
+changed. `Market.Backtest.Portfolios` and `Market.Strategies.Runner` waited
+for PR #38, which has merged; MARKET-DOC-018C documents them:
 [task record](tasks/MARKET-DOC-018B.md).
+
+## MARKET-DOC-018C: portfolio, runner, allocation and optimization internals
+
+PORTFOLIO-001/002 and OPTIMIZATION-001/002 added private parts with 30
+uncommented declarations and components, of which GNATdoc reported 11 (the
+two private subprograms of `Market.Backtest.Portfolios`). All are now
+commented, and the bodies of `Market.Backtest.Portfolios`,
+`Market.Strategies.Runner`, `Market.Backtest.Allocation`,
+`Market.Optimization`, `Market.Optimization.Sweeps` and
+`Market.Backtest.Sizing` explain the hook order of a run, all-or-nothing
+execution and basis release, the exact accounting identities, publication
+after validation, cautious rounding of limits, the phases of allocation,
+grid decoding and the preflight, execution and identity order of a sweep.
+The feature guides already document the public behaviour and are
+referenced, not repeated. Ada changes are comments only; private-part
+warnings 11 → 0 and coverage unchanged (58 packages, 0 gaps). Findings
+(private-part debt that no check reports; adequate feature documentation):
+[task record](tasks/MARKET-DOC-018C.md).
+
+## MARKET-DOC-018D: private types that GNATdoc does not report
+
+A lexical review of all tracked specifications found 23 uncommented private
+declarations left in measured specifications after MARKET-DOC-018C: the
+six indicator states, `Alpaca.HTTPS.Client`, `Alpaca.Collector.Work_Budget`,
+`Alpaca.JSON.Document`, `Alpaca.Requests.Request`,
+`Market.Data_Access.Exports.Dataset`, `Market.Bars.Bar`,
+`Market.Collection.Session_Calendar` and the private parts of the four
+reference strategies. All are now commented, each checked against its
+body. Ada changes are comments only; GNATdoc warnings and coverage are
+unchanged. The uncommented example `strategies/examples/example_averages.ads`
+is outside the measured scope. Finding (no check covers private
+declarations): [task record](tasks/MARKET-DOC-018D.md).
 
 ## MARKET-DOC-020: final documentation audit
 
@@ -1206,3 +1285,15 @@ and records evidence for new claims in the PR.
   were built first; counts in reports vary accordingly.
 - Inventory counts are lexical. They agree with GNATdoc for the measured
   packages; deferred projects have not been rendered.
+
+### MARKET-DOC-011R1 — guard corrections
+
+Independent review identified three source-level regression cases. R1 checks
+loss of existing descriptions and element documentation even when code is
+unchanged, matches declarations by enclosing scope and exact profile, and
+requires all current elements of new or changed declarations to have their
+own documentation. Historical admission requires unchanged specification
+path and complete text including comments. Six focused tests supplement the
+original guard qualification. The feature branch also incorporates merged
+PORTFOLIO-001 (PR #38). Earlier coverage figures and historical guard counts
+remain historical evidence; see the PR for final-head qualification.

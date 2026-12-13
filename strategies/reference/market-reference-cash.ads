@@ -26,5 +26,6 @@ package Market.Reference.Cash is
    overriding procedure Finish (Self : in out Instance; Outcome : Market.Strategies.Run_Outcome);
 
 private
+   --  No state: every release proposes nothing.
    type Instance is limited new Market.Strategies.Strategy with null record;
 end Market.Reference.Cash;
