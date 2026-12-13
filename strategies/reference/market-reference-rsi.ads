@@ -46,9 +46,19 @@ package Market.Reference.RSI is
    overriding procedure Finish (Self : in out Instance; Outcome : Market.Strategies.Run_Outcome);
 
 private
+   --  One flag per replay slot.
    type Slot_Flags is array (1 .. Market.Replay.Max_Series) of Boolean;
+   --  The index indicator.
    package Indicator renames Market.Indicators.RSI;
+   --  One index per replay slot.
    type Streams is array (1 .. Market.Replay.Max_Series) of Indicator.State;
+   --  `Start` initializes every index and clears the regimes, so an instance
+   --  can be run again.
+   --  @field Settings Parameters from `Configure`.
+   --  @field Configured `Configure` succeeded; `Start` requires it.
+   --  @field History Index of each slot, updated during warm-up too.
+   --  @field Long_Regime The slot's latest crossing was at or below
+   --    `Entry_Level` (long) rather than at or above `Exit_Level` (flat).
    type Instance is limited new Market.Strategies.Strategy with record
       Settings : Parameters;
       Configured : Boolean := False;

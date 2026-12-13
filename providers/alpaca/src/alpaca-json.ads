@@ -79,6 +79,10 @@ package Alpaca.JSON is
    function Integer_64 (Doc : Document; Item : Node) return Long_Long_Integer;
 
 private
+   --  Wraps a Sparrow JSON document so the provider code depends only on
+   --  this package.
+   --  @field Nodes Node capacity.
+   --  @field Bytes Largest text length.
    type Document (Nodes : J.Node_Index; Bytes : Positive) is limited record
       --  Even a flat array of one-digit numbers needs two bytes per node
       --  (delimiter and digit), except for the root.

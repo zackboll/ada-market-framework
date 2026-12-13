@@ -31,7 +31,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit, and every private-part declaration GNATdoc reports, of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | In review: PR #48 (stack position 4) |
 | MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | In review: PR #50 (stack position 5) |
 | MARKET-DOC-018C (part of DOC-018) | Private parts and bodies of `Market.Backtest.Portfolios`, `Market.Strategies.Runner`, `Market.Backtest.Allocation`, `Market.Optimization` and `.Sweeps`, and the `Market.Backtest.Sizing` body, as added or changed by PORTFOLIO-001/002 and OPTIMIZATION-001/002 (private-part warnings 11 → 0); [record](tasks/MARKET-DOC-018C.md) | Ready: stack position 6, branch pushed; its PR waits for room under the four-dependent-PR limit |
-| MARKET-DOC-018D (part of DOC-018) | The 23 older uncommented private declarations in measured specifications, which GNATdoc does not report | Planned (stack position 7) |
+| MARKET-DOC-018D (part of DOC-018) | The 23 older uncommented private declarations in measured specifications, which GNATdoc does not report (indicator states, Alpaca client, budget, JSON and request types, export dataset, bar, session calendar, reference strategies); [record](tasks/MARKET-DOC-018D.md) | Ready: stack position 7, branch pushed; its PR waits for room under the four-dependent-PR limit |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
@@ -71,6 +71,7 @@ auto-merge.
 | 4 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 3 | #48 |
 | 5 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 4 | #50 |
 | 6 | MARKET-DOC-018C | `docs/market-doc-018c-portfolios` | position 5 | waits for room |
+| 7 | MARKET-DOC-018D | `docs/market-doc-018d-private-types` | position 6 | waits for room |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
 including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
@@ -1071,6 +1072,20 @@ referenced, not repeated. Ada changes are comments only; private-part
 warnings 11 → 0 and coverage unchanged (58 packages, 0 gaps). Findings
 (private-part debt that no check reports; adequate feature documentation):
 [task record](tasks/MARKET-DOC-018C.md).
+
+## MARKET-DOC-018D: private types that GNATdoc does not report
+
+A lexical review of all tracked specifications found 23 uncommented private
+declarations left in measured specifications after MARKET-DOC-018C: the
+six indicator states, `Alpaca.HTTPS.Client`, `Alpaca.Collector.Work_Budget`,
+`Alpaca.JSON.Document`, `Alpaca.Requests.Request`,
+`Market.Data_Access.Exports.Dataset`, `Market.Bars.Bar`,
+`Market.Collection.Session_Calendar` and the private parts of the four
+reference strategies. All are now commented, each checked against its
+body. Ada changes are comments only; GNATdoc warnings and coverage are
+unchanged. The uncommented example `strategies/examples/example_averages.ads`
+is outside the measured scope. Finding (no check covers private
+declarations): [task record](tasks/MARKET-DOC-018D.md).
 
 ## Regression strategy
 

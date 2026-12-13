@@ -99,6 +99,16 @@ package Alpaca.Requests is
 
 private
    use Ada.Strings.Unbounded;
+   --  Built only by `Parse` (or `Load`), which validates every field.
+   --  @field Selected Symbols, in file order and without repeats.
+   --  @field First Normalized `start`; not later than Last.
+   --  @field Last Normalized `end`.
+   --  @field Mapping The `asof` date (`YYYY-MM-DD`) of the symbol mapping.
+   --  @field Caps Collection limits from the file's `bounds`.
+   --  @field Limit Bars per page.
+   --  @field Original The request file text, kept as provenance.
+   --  @field Parameters Query string of the first page, without a page
+   --    token.
    type Request is record
       Selected : Strings.Vector;
       First, Last : Times.Timestamp;

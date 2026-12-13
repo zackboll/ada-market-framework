@@ -94,6 +94,21 @@ package Market.Indicators.MACD is
    --    unchanged.
    procedure Reset (Self : in out State);
 private
+   --  `Update` evaluates everything that can fail before it assigns a field,
+   --  so a failed update leaves the state unchanged.
+   --  @field Stream Series binding and last accepted timestamp.
+   --  @field Fast_N Fast period.
+   --  @field Slow_N Slow period.
+   --  @field Signal_N Signal period.
+   --  @field Fast_Weight `2 / (Fast_N + 1)`.
+   --  @field Slow_Weight `2 / (Slow_N + 1)`.
+   --  @field Signal_Weight `2 / (Signal_N + 1)`.
+   --  @field Origin First close of the series, subtracted from every close;
+   --    0.0 before the first bar.
+   --  @field Fast Fast average of the offset closes.
+   --  @field Slow Slow average of the offset closes.
+   --  @field Signal Average of the line values.
+   --  @field Result Latest line, signal and histogram.
    type State is limited record
       Stream : Stream_State;
       Fast_N, Slow_N, Signal_N : Period_Type := 1;

@@ -101,6 +101,11 @@ package Market.Data_Access.Exports is
    function Rows (Item : Dataset) return Fixtures.Bar_Vectors.Vector;
 
 private
+   --  Only `Decode` builds a dataset, after verifying the document and the
+   --  CSV against each other.
+   --  @field Origin Acquisition fields.
+   --  @field Document Canonical provenance document.
+   --  @field Observations Validated bars, in CSV order.
    type Dataset is record
       Origin : Acquisition;
       Document : Unbounded_String;

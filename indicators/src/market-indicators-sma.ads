@@ -62,6 +62,12 @@ package Market.Indicators.SMA is
    --    unchanged.
    procedure Reset (Self : in out State);
 private
+   --  `Update` evaluates everything that can fail before it assigns a field,
+   --  so a failed update leaves the state unchanged.
+   --  @field Stream Series binding and last accepted timestamp.
+   --  @field Closes Ring of the last `N` closes in price ticks, with their
+   --    exact sum; its capacity is the period.
+   --  @field Result Latest average; not ready during warm-up.
    type State is limited record
       Stream : Stream_State;
       Closes : Rolling.Window;
