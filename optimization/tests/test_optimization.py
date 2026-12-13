@@ -20,7 +20,7 @@ def digest(*fields):
 def main():
     root = Path(__file__).resolve().parents[2]
     binary = root / "build/bin/test_optimization"
-    result = subprocess.run([binary], check=True, text=True, stdout=subprocess.PIPE)
+    result = subprocess.run([binary], check=True, text=True, stdout=subprocess.PIPE, timeout=30)
     first, second, definition, completed, *rows, end = result.stdout.splitlines()
     replay = first.removeprefix("replay ")
     days = [date(2024, 1, 1) + timedelta(days=i) for i in range(24)]

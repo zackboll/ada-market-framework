@@ -193,7 +193,7 @@ classified in the reports:
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
 The coverage build measures all published and measured packages (58 at
-MARKET-DOC-018A, on `main` `ead7284` with the portfolio sizing, allocation
+MARKET-DOC-018A, on `main` `466c314` with the portfolio sizing, allocation
 and optimization packages): 0 public, 0 private-unit (every private unit is
 commented since MARKET-DOC-018A), 11 private-part (all in
 `Market.Backtest.Portfolios`, left to MARKET-DOC-018C) and 8

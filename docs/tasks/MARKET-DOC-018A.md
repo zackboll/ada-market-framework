@@ -98,8 +98,8 @@ and the tests.
    the full declarations of private types and their components, so a
    warning count of 0 does not mean every private declaration has a
    comment. A lexical scan of the measured specifications on the
-   integrated tree finds 51 private-part declarations without a comment or
-   with unnamed elements, in 22 files: 28 in the portfolio, strategy
+   integrated tree finds 53 private-part declarations without a comment or
+   with unnamed elements, in 22 files: 30 in the portfolio, strategy
    runner, allocation and optimization packages (MARKET-DOC-018C) and 23
    older declarations in 17 files, among them the indicator `State`
    records, `Market.Bars.Bar`,
@@ -150,3 +150,11 @@ list did not name the new component; a follow-up comment-only commit adds
 it. GNATdoc does not warn about undocumented components of a private
 record that has a description, so only review finds such omissions.
 Commit, tree and hosted CI identities are in the PR.
+
+Main then advanced to `466c314` with OPTIMIZATION-002 (#49), which adds an
+execution policy to the private part of `Market.Optimization` and a
+component to `Market.Optimization.Sweeps.Experiment`. The parent merged it
+without conflict, and this branch merges the parent again. Remeasured:
+private-unit warnings 0, private-part 11 (all in
+`Market.Backtest.Portfolios`); the lexical scan of finding 4 now counts 53
+declarations (30 for MARKET-DOC-018C).

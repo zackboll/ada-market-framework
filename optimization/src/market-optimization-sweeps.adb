@@ -4,6 +4,7 @@ with Ada.Containers.Ordered_Sets;
 with Ada.Exceptions;
 with Ada.Real_Time;
 with Ada.Strings.Fixed;
+with Ada.Unchecked_Deallocation;
 with GNAT.SHA256;
 with System;
 
@@ -93,17 +94,38 @@ package body Market.Optimization.Sweeps is
         " cause=" & Ada.Exceptions.Exception_Name (Fault);
    end Fail;
 
+   type Work_List is array (Positive range <>) of Positive;
+   type Completion is record
+      Result : Outcome;
+      Timing : Timings;
+      Cleaned_At : Time := Time_First;
+      Completed : Boolean := False;
+   end record;
+   type Completions is array (Positive range <>) of Completion;
+   type Completion_Buffer is access Completions;
+   procedure Free is new Ada.Unchecked_Deallocation (Completions, Completion_Buffer);
+
+   procedure Accumulate (Into : in out Timings; From : Timings) is
+   begin
+      Into.Simulation := Into.Simulation + From.Simulation;
+      Into.Trace_Hashing := Into.Trace_Hashing + From.Trace_Hashing;
+      Into.Summary := Into.Summary + From.Summary;
+   end Accumulate;
+
    --  Use an anonymous access formal so adapters can borrow their local
    --  dispatch function without extending its accessibility.
    function Execute
      (Values : Axes; Source : Provenance; Limits : Budget;
       Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
-      Settings : P.Configuration; Measure, With_Account : Boolean;
+       Settings : P.Configuration; Execution : Execution_Policy; Measure, With_Account : Boolean;
       Run_One : not null access function
         (Item : Parameters; Replay_Input : not null access constant Replay.Snapshot;
          Openings : Backtest.Execution_Schedule; Finance : P.Configuration) return P.Result)
       return Experiment
    is
+       function Stamp return Time is (if Measure then Clock else Time_First);
+       Started_At : constant Time := Stamp;
+
       function Grid_Of return Grid is
          function Read_Shape return Extents is
          begin
@@ -158,11 +180,13 @@ package body Market.Optimization.Sweeps is
       Size : constant Natural := Checked_Size;
       Definition, Results : H.Context := H.Initial_Context;
       Finance : Digest;
-      Admitted : array (1 .. Size) of Boolean;
+       Work : Work_List (1 .. Size);
+       Ready : Natural := 0;
 
-      procedure Execute_Row (Item : in out Experiment; Ordinal : Positive) is
-         Row : Rows.Reference_Type := Item.Data.Reference (Ordinal);
-         Started : Time := (if Measure then Clock else Time_First);
+       procedure Execute_Row
+         (Row : Candidate; Replay_Hash, Opening_Hash : Digest;
+          Result : out Outcome; Timing : in out Timings) is
+          Started : Time := Stamp;
          Trace_Hash, Run_Hash : H.Context := H.Initial_Context;
          Trace : Digest;
 
@@ -188,25 +212,181 @@ package body Market.Optimization.Sweeps is
          declare
             Run : constant P.Result := Run_One (Row.Settings, Input, Schedule, Settings);
          begin
-            Lap (Item.Timing.Simulation);
+             Lap (Timing.Simulation);
             P.Write_Trace (Run, Feed_Trace'Access);
             Trace := H.Digest (Trace_Hash);
-            Lap (Item.Timing.Trace_Hashing);
+             Lap (Timing.Trace_Hashing);
             Frame (Run_Hash, "market-optimization-execution-v1");
             Frame (Run_Hash, Row.Configuration_ID);
-            Frame (Run_Hash, Item.Replay_Hash);
-            Frame (Run_Hash, Item.Opening_Hash);
+             Frame (Run_Hash, Replay_Hash);
+             Frame (Run_Hash, Opening_Hash);
             Frame (Run_Hash, Trace);
-            Row.Result := (True, P.Summary (Run), Settings.Starting_Capital, Trace, H.Digest (Run_Hash));
-            Lap (Item.Timing.Summary);
+             Result := (True, P.Summary (Run), Settings.Starting_Capital, Trace, H.Digest (Run_Hash));
+             Lap (Timing.Summary);
          end;
-         Item.Executed := Item.Executed + 1;
-         Frame (Results, "executed");
-         Frame (Results, Row.Result.Identity);
-         Frame (Results, Trace);
-      exception
-         when Fault : others => Fail ("execution", Ordinal, Fault);
       end Execute_Row;
+
+       procedure Run_Sequential (Item : in out Experiment) is
+       begin
+          for Ordinal of Work (1 .. Ready) loop
+             declare
+                Row : Rows.Reference_Type := Item.Data.Reference (Ordinal);
+                Outcome_Of_Row : Outcome;
+             begin
+                Execute_Row (Row, Item.Replay_Hash, Item.Opening_Hash, Outcome_Of_Row, Item.Timing);
+                Row.Result := Outcome_Of_Row;
+             exception
+                when Fault : others => Fail ("execution", Ordinal, Fault);
+             end;
+          end loop;
+       end Run_Sequential;
+
+       procedure Run_Parallel (Item : in out Experiment; Workers : Positive) is
+          use Ada.Exceptions;
+          Start_Pool : constant Time := Stamp;
+          Run_Data : Completion_Buffer;
+
+          protected Dispatch is
+             entry Await_Start (Proceed : out Boolean);
+             procedure Release_Work (Proceed : Boolean);
+             procedure Claim (Ordinal : out Natural);
+             procedure Failed (Ordinal : Natural; Cause : Exception_Id);
+             procedure Failure (Ordinal : out Natural; Cause : out Exception_Id);
+          private
+             Released, Cancelled : Boolean := False;
+             Next : Positive := 1;
+             First_Failed : Natural := Natural'Last;
+             First_Cause : Exception_Id := Null_Id;
+          end Dispatch;
+
+          protected body Dispatch is
+             entry Await_Start (Proceed : out Boolean) when Released is
+             begin
+                Proceed := not Cancelled;
+             end Await_Start;
+
+             procedure Release_Work (Proceed : Boolean) is
+             begin
+                Cancelled := not Proceed;
+                Released := True;
+             end Release_Work;
+
+             procedure Claim (Ordinal : out Natural) is
+             begin
+                if First_Cause /= Null_Id or else Next > Ready then
+                   Ordinal := 0;
+                else
+                   Ordinal := Work (Next);
+                   Next := Next + 1;
+                end if;
+             end Claim;
+
+             procedure Failed (Ordinal : Natural; Cause : Exception_Id) is
+             begin
+                if Ordinal < First_Failed then
+                   First_Failed := Ordinal;
+                   First_Cause := Cause;
+                end if;
+             end Failed;
+
+             procedure Failure (Ordinal : out Natural; Cause : out Exception_Id) is
+             begin
+                Ordinal := First_Failed;
+                Cause := First_Cause;
+             end Failure;
+          end Dispatch;
+
+          task type Worker with Storage_Size => 2 * 1_024 * 1_024;
+
+          task body Worker is
+             Ordinal : Natural := 0;
+             Proceed : Boolean;
+          begin
+             Dispatch.Await_Start (Proceed);
+             if Proceed then
+                loop
+                   Dispatch.Claim (Ordinal);
+                   exit when Ordinal = 0;
+                   declare
+                      --  Element reads/copies without taking a tamper-counted
+                      --  vector reference. No worker ever changes Item.Data.
+                      Row : constant Candidate := Item.Data.Element (Ordinal);
+                      Done : Completion renames Run_Data (Ordinal);
+                   begin
+                      Execute_Row (Row, Item.Replay_Hash, Item.Opening_Hash, Done.Result, Done.Timing);
+                   end;
+                   Run_Data (Ordinal).Cleaned_At := Stamp;
+                   Run_Data (Ordinal).Completed := True;
+                end loop;
+             end if;
+          exception
+             when Fault : others => Dispatch.Failed (Ordinal, Exception_Identity (Fault));
+          end Worker;
+
+          Ordinal : Natural;
+          Cause : Exception_Id;
+          Last_Cleanup : Time := Time_First;
+          Joined_At : Time;
+       begin
+          Run_Data := new Completions (1 .. Size);
+          begin
+             declare
+                Pool : array (1 .. Workers) of Worker;
+             begin
+                --  The block's tasks have all activated before this statement.
+                if Measure then
+                   Item.Wall.Worker_Startup := To_Duration (Stamp - Start_Pool);
+                end if;
+                Dispatch.Release_Work (True);
+             exception
+                when others =>
+                   --  An activation failure reaches this handler inside the
+                   --  tasks' master. Release siblings before its implicit join.
+                   Dispatch.Release_Work (False);
+                   raise;
+             end; --  Join all workers before reading their disjoint result slots.
+          exception
+             when Fault : others =>
+                --  Creation can fail elaborating Pool before activation, when
+                --  the inner handler is not yet in scope. Ada cleans up those
+                --  unactivated tasks on exit from the declaration's master.
+                raise Worker_Startup_Failure with "worker_startup cause=" & Exception_Name (Fault);
+          end;
+          Joined_At := Stamp;
+
+          Dispatch.Failure (Ordinal, Cause);
+          if Cause /= Null_Id then
+             raise Candidate_Failure with (if Ordinal = 0 then "worker" else "execution") &
+               " ordinal=" & Trim (Ordinal'Image) & " cause=" & Exception_Name (Cause);
+          end if;
+
+          for Ordinal of Work (1 .. Ready) loop
+             declare
+                Row : Rows.Reference_Type := Item.Data.Reference (Ordinal);
+                Done : Completion renames Run_Data (Ordinal);
+             begin
+                if not Done.Completed then
+                   --  Fail closed if a worker terminated without publishing,
+                   --  e.g. a caller task used an unsupported abort operation.
+                   raise Candidate_Failure with "execution ordinal=" & Trim (Ordinal'Image) &
+                     " cause=" & Exception_Name (Tasking_Error'Identity);
+                end if;
+                Row.Result := Done.Result;
+                Accumulate (Item.Timing, Done.Timing);
+                if Measure and then Done.Cleaned_At > Last_Cleanup then
+                   Last_Cleanup := Done.Cleaned_At;
+                end if;
+             end;
+          end loop;
+          if Measure then
+             Item.Wall.Worker_Shutdown := To_Duration (Joined_At - Last_Cleanup);
+          end if;
+          Free (Run_Data);
+       exception
+          when others =>
+             Free (Run_Data);
+             raise;
+       end Run_Parallel;
    begin
       P.Check_Configuration (Input.all, Schedule, Settings);
       Finance := H.Digest (Assumptions (Source, Settings, With_Account));
@@ -215,6 +395,7 @@ package body Market.Optimization.Sweeps is
          Item.Replay_Hash := Replay.Digest (Input.all);
          Item.Opening_Hash := Schedule_Digest (Schedule);
          Item.Timing.Measured := Measure;
+          Item.Wall.Measured := Measure;
          Frame (Definition, "market-optimization-definition-v1");
          Frame (Definition, Finance);
          Frame (Definition, Item.Replay_Hash);
@@ -259,6 +440,7 @@ package body Market.Optimization.Sweeps is
                   Parameter_Text : constant String := Checked (Encode (Params, Ordinal));
                   Param_Hash, Config_Hash : H.Context := H.Initial_Context;
                   Param_ID, Config_ID : Digest;
+                   Admitted : Boolean;
                begin
                   Frame (Param_Hash, "market-optimization-parameters-v1");
                   Frame (Param_Hash, Parameter_Text);
@@ -267,28 +449,54 @@ package body Market.Optimization.Sweeps is
                   Frame (Config_Hash, Finance);
                   Frame (Config_Hash, Param_ID);
                   Config_ID := H.Digest (Config_Hash);
-                  Admitted (Ordinal) := Accepted (Params, Ordinal);
-                  if Admitted (Ordinal) then
+                   Admitted := Accepted (Params, Ordinal);
+                   if Admitted then
                      Insert_Unique (Configurations, Config_ID, "duplicate_configuration ordinal=" & Trim (Ordinal'Image));
+                      Ready := Ready + 1;
+                      Work (Ready) := Ordinal;
                   end if;
                   Frame (Definition, Config_ID);
-                  Frame (Definition, (if Admitted (Ordinal) then "admitted" else "excluded"));
+                   Frame (Definition, (if Admitted then "admitted" else "excluded"));
                   Item.Data.Append (Candidate'(Ordinal, Params, Param_ID, Config_ID, (Executed => False)));
                end;
             end loop;
          end;
 
          Item.Definition := H.Digest (Definition);
+          if Execution.Workers /= 0 and then Ready /= 0 and then Execution.Capacity < Cost then
+             raise Invalid_Execution_Policy with "parallel_capacity_per_candidate";
+          end if;
+          if Measure then
+             Item.Wall.Preflight := To_Duration (Stamp - Started_At);
+          end if;
+          if Ready /= 0 then
+             if Execution.Workers = 0 then
+                Item.Wall.Effective_Workers := 1;
+                Run_Sequential (Item);
+             else
+                Item.Wall.Effective_Workers := Natural'Min (Ready, Natural'Min (Execution.Workers, Execution.Capacity / Cost));
+                Run_Parallel (Item, Item.Wall.Effective_Workers);
+             end if;
+          end if;
+          Item.Executed := Ready;
          Frame (Results, "market-optimization-completed-v1");
          Frame (Results, Item.Definition);
-         for Ordinal in 1 .. Size loop
-            if Admitted (Ordinal) then
-               Execute_Row (Item, Ordinal);
+          for Row of Item.Data loop
+             if Row.Result.Executed then
+                Frame (Results, "executed");
+                Frame (Results, Row.Result.Identity);
+                Frame (Results, Row.Result.Trace);
             else
                Frame (Results, "excluded");
             end if;
          end loop;
          Item.Identity := H.Digest (Results);
+          if Measure then
+             Item.Wall.Total := To_Duration (Stamp - Started_At);
+             if Item.Wall.Total > 0.0 then
+                Item.Wall.Candidates_Per_Second := Long_Float (Ready) / Long_Float (Item.Wall.Total);
+             end if;
+          end if;
       end return;
    end Execute;
 
@@ -297,6 +505,15 @@ package body Market.Optimization.Sweeps is
       Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
       Settings : P.Configuration;
       Create : not null access function (Item : Parameters; Finance : P.Configuration) return Strategies.Strategy'Class;
+       Measure : Boolean := False) return Experiment is
+     (Run_Fixed (Values, Source, Limits, Input, Schedule, Settings, Create, Sequential, Measure));
+
+   function Run_Fixed
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
+      Settings : P.Configuration;
+      Create : not null access function (Item : Parameters; Finance : P.Configuration) return Strategies.Strategy'Class;
+      Execution : Execution_Policy;
       Measure : Boolean := False) return Experiment
    is
       function Run_One
@@ -308,7 +525,7 @@ package body Market.Optimization.Sweeps is
          return P.Run (Replay_Input, Self, Openings, Finance);
       end Run_One;
    begin
-      return Execute (Values, Source, Limits, Input, Schedule, Settings, Measure, False, Run_One'Access);
+       return Execute (Values, Source, Limits, Input, Schedule, Settings, Execution, Measure, False, Run_One'Access);
    end Run_Fixed;
 
    function Run_Account
@@ -316,6 +533,15 @@ package body Market.Optimization.Sweeps is
       Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
       Settings : P.Configuration;
       Create : not null access function (Item : Parameters; Finance : P.Configuration) return P.Account_Strategy'Class;
+       Measure : Boolean := False) return Experiment is
+     (Run_Account (Values, Source, Limits, Input, Schedule, Settings, Create, Sequential, Measure));
+
+   function Run_Account
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
+      Settings : P.Configuration;
+      Create : not null access function (Item : Parameters; Finance : P.Configuration) return P.Account_Strategy'Class;
+      Execution : Execution_Policy;
       Measure : Boolean := False) return Experiment
    is
       function Run_One
@@ -327,7 +553,7 @@ package body Market.Optimization.Sweeps is
          return P.Run_With_Account (Replay_Input, Self, Openings, Finance);
       end Run_One;
    begin
-      return Execute (Values, Source, Limits, Input, Schedule, Settings, Measure, True, Run_One'Access);
+       return Execute (Values, Source, Limits, Input, Schedule, Settings, Execution, Measure, True, Run_One'Access);
    end Run_Account;
 
    function Count (Item : Experiment) return Natural is (Natural (Item.Data.Length));
@@ -339,6 +565,7 @@ package body Market.Optimization.Sweeps is
    function Definition_ID (Item : Experiment) return Digest is (Item.Definition);
    function Result_ID (Item : Experiment) return Digest is (Item.Identity);
    function Profile (Item : Experiment) return Timings is (Item.Timing);
+   function Execution_Statistics (Item : Experiment) return Wall_Timings is (Item.Wall);
    function Summary_Bytes (Item : Experiment) return Long_Long_Integer is
      (Long_Long_Integer (Count (Item)) * ((Candidate'Object_Size + System.Storage_Unit - 1) / System.Storage_Unit));
 end Market.Optimization.Sweeps;

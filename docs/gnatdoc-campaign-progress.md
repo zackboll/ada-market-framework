@@ -63,7 +63,7 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `ead7284` | #45 |
+| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `466c314` | #45 |
 | 2 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 1 | #46 |
 | 3 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 2 | #47 |
 | 4 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 3 | #48 |
@@ -103,7 +103,9 @@ access annotations and coverage expansion are retained together with the
 corrected regression guard and its tests, generic formal coverage, and the
 portfolio and optimization packages, tests, examples and guides. The
 prepared descendants merge their reconciled parent in order; see the
-MARKET-DOC-016 task record.
+MARKET-DOC-016 task record. Main then advanced to `466c314` with
+OPTIMIZATION-002 (#49), which MARKET-DOC-016 and its descendants merge in
+the same way, without conflict.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -1024,7 +1026,7 @@ and the private parts of `Market.Indicators`, `Market.Backtest`,
 private-part warnings 48 → 11 (all in `Market.Backtest.Portfolios`,
 deferred while PR #38 changes it). The publication build reports no
 warnings. Ada changes are comments only; public coverage is unchanged.
-GNATdoc does not report undocumented private types and subtypes, so 51
+GNATdoc does not report undocumented private types and subtypes, so 53
 uncommented private-part declarations remain on the integrated tree, for
 MARKET-DOC-018C and 018D.
 Findings (tag-only comments, credential buffers not erased, the deferral):
