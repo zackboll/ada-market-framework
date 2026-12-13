@@ -918,8 +918,79 @@ class GuardTests(unittest.TestCase):
         (self.root / "tool/tool.ads").write_text(text)
         report = self.run_guard()
         self.assertFails(report, "changed subprogram Legacy has no comment", "parameter Fast of Run")
-        self.assertFalse(any("parameter Item" in f or "parameter Count" in f for f in report.failures))
+        self.assertFails(report, "parameter Item of Legacy")
+        self.assertFalse(any("parameter Count" in f for f in report.failures))
         self.assertTrue(any("Run changed but its comment did not" in r for r in report.review))
+
+    def remove_comments(self, *comments: str) -> None:
+        path = self.root / "tool/tool.ads"
+        path.write_text("".join(line for line in path.read_text().splitlines(keepends=True)
+                                if line.strip() not in comments))
+
+    def test_removing_existing_description_and_comment_fails_without_code_change(self):
+        self.remove_comments("--  Internal tool.", "--  Runs Count passes.")
+        report = self.run_guard()
+        self.assertFails(report, "existing package description removed",
+                         "existing documentation removed from Run",
+                         "existing parameter documentation removed: Run.count")
+
+    def test_removing_existing_element_comment_fails_without_code_change(self):
+        self.add_to_tool("""
+           --  State for the tool.
+           type State is record
+              --  Completed passes.
+              Count : Natural;
+           end record;
+           --  Stops the tool.
+           --  @param Limit Maximum passes.
+           procedure Stop (Limit : Natural);
+        """)
+        self.commit("documented elements")
+        self.remove_comments("--  Completed passes.", "--  @param Limit Maximum passes.")
+        self.assertFails(self.run_guard(), "existing component documentation removed: State.count",
+                         "existing parameter documentation removed: Stop.limit")
+
+    def test_new_overload_requires_its_own_parameter_documentation(self):
+        self.add_to_tool("""
+           --  Runs in another mode.
+           procedure Run (Count : Long_Integer);
+        """)
+        self.assertFails(self.run_guard(), "parameter Count of Run")
+
+    def test_documented_new_overload_passes(self):
+        self.add_to_tool("""
+           --  Runs in another mode.
+           --  @param Count Number of passes.
+           procedure Run (Count : Long_Integer);
+        """)
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertEqual(len(report.source_checked), 1)
+        self.assertIn("new subprogram", report.source_checked[0])
+
+    def test_historical_admission_rejects_comment_removal(self):
+        self.scope(lambda d: d["projects"][2].update(publication="measured", support="library",
+                                                     limitation="z"))
+        self.remove_comments("--  Runs Count passes.")
+        write(self.root, "docs/gnatdoc/coverage-baseline.txt",
+              "Tool | procedure Run (Count : Natural) | description\n")
+        self.assertFails(self.run_guard(), "historical gaps require the unchanged base specification")
+
+    def test_same_profile_in_distinct_nested_packages_is_not_shared(self):
+        self.add_to_tool("""
+           --  Nested first.
+           package First is
+              --  Work uses Count passes.
+              procedure Work (Count : Natural);
+           end First;
+           --  Nested second.
+           package Second is
+              procedure Work (Count : Natural);
+           end Second;
+        """)
+        self.commit("nested scope baseline")
+        self.remove_comments("--  Work uses Count passes.")
+        self.assertFails(self.run_guard(), "existing documentation removed from Work")
 
     def test_policy_changes_are_listed_for_review(self):
         write(self.root, "docs/gnatdoc/docs.py", "# changed\n")

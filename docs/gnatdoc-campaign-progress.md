@@ -1031,3 +1031,15 @@ and records evidence for new claims in the PR.
   were built first; counts in reports vary accordingly.
 - Inventory counts are lexical. They agree with GNATdoc for the measured
   packages; deferred projects have not been rendered.
+
+### MARKET-DOC-011R1 — guard corrections
+
+Independent review identified three source-level regression cases. R1 checks
+loss of existing descriptions and element documentation even when code is
+unchanged, matches declarations by enclosing scope and exact profile, and
+requires all current elements of new or changed declarations to have their
+own documentation. Historical admission requires unchanged specification
+path and complete text including comments. Six focused tests supplement the
+original guard qualification. The feature branch also incorporates merged
+PORTFOLIO-001 (PR #38). Earlier coverage figures and historical guard counts
+remain historical evidence; see the PR for final-head qualification.
