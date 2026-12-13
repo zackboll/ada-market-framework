@@ -10,6 +10,7 @@ COLLECTION_TERMINAL := build/collection-terminal
 .PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend build-history-terminal test-history-terminal
 .PHONY: build-collection-terminal test-collection-terminal test-synchronization-terminal build-collection-audit
 .PHONY: build-indicators test-indicators benchmark-indicators test-indicator-web history-test-build
+.PHONY: build-replay test-replay test-replay-sqlite benchmark-replay
 all: build
 
 build:
@@ -31,6 +32,24 @@ test-indicators:
 benchmark-indicators:
 	$(GPRBUILD) -p -j$(JOBS) -P indicators/tests/indicator_benchmark.gpr --subdirs=indicator-opt -cargs:Ada -O2
 	./build/bin/indicator-opt/benchmark_indicators
+
+build-replay:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_replay.gpr
+
+test-replay:
+	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/replay_tests.gpr
+	./build/bin/test_replay
+
+test-replay-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/replay_sqlite_tests/replay_audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	python3 -B replay/tests/sqlite/test_replay_sqlite.py
+
+benchmark-replay:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr --subdirs=replay-opt -cargs:Ada -O2
+	python3 -B replay/tests/sqlite/test_replay_sqlite.py --benchmark
 
 test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_alpaca.gpr

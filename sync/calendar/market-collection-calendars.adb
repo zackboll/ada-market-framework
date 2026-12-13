@@ -65,7 +65,8 @@ package body Market.Collection.Calendars is
       end if;
       Doc := new J.Document (J.Node_Index (7 + 4 * Session_Limit), Bytes'Length);
       J.Parse (Doc.all, Bytes, Valid);
-      return Result : constant Snapshot := (Read_Calendar, GNAT.SHA256.Digest (Bytes)) do
+      return Result : Snapshot := (Read_Calendar, GNAT.SHA256.Digest (Bytes)) do
+         Result.Calendar.Byte_Digest := Result.SHA256;
          Free (Doc);
       end return;
    exception

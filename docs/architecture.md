@@ -47,6 +47,18 @@ the wire grammar, derived-number formatting and JSON; the collection terminal
 inherits this route without a second reader. The synthetic executable does
 not link analysis. See [terminal semantics](indicator-terminal.md).
 
+## Deterministic historical replay
+
+`market_replay.gpr` builds `Market.Replay` on the core, storage interface and
+`Market.Collection` calendar type. It admits ordered source rows against the
+exact supplied calendar and delivers immutable-snapshot release batches on a
+simulated clock. Indicator integration is a consumer, not a core dependency.
+`market_replay_sqlite.gpr` alone adds the concrete SQLite backend and captures
+all selected series in a scoped read-only transaction. The optional existing
+calendar decoder attaches the exact-byte digest; the replay core does not
+parse JSON. These libraries are not used by the historical terminal, whose
+single-statement snapshot behavior is unchanged. See [replay](replay.md).
+
 ## Alpaca data collection
 
 The separate, read-only `market-alpaca` command:

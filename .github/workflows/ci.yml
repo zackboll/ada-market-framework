@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build and run offline checks
-        run: make test test-indicators
+        run: make test test-indicators test-replay
 
   alire:
     runs-on: ubuntu-24.04
@@ -68,6 +68,8 @@ jobs:
           alr -n build
           alr -n exec -- make test
           alr -n exec -- make test-indicators
+          alr -n exec -- make test-replay
+          alr -n exec -- make test-replay-sqlite
           TZ=America/New_York alr -n exec -- make test-alpaca
           alr -n exec -- make test-storage
           TZ=America/New_York alr -n exec -- make test-sync

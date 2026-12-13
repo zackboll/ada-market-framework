@@ -1,0 +1,15 @@
+with "../../gpr/market_replay.gpr";
+with "../../gpr/market_indicators.gpr";
+
+project Replay_Tests is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Object_Dir use "../../build/obj/replay_tests";
+   for Exec_Dir use "../../build/bin";
+   for Main use ("test_replay.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Replay_Tests;
