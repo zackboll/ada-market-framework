@@ -23,6 +23,7 @@ the contract is in the build guide's
 | GNATdoc, enhancer | As MARKET-DOC-003; the enhancer now also installs its pinned guide renderer |
 | Compiler for the examples | Debian GCC/GNAT 14.2.0 locally; hosted CI runs Debian GNAT 14 and the Alire toolchain |
 | Final commit and tree | Recorded in the PR, with hosted CI |
+| Merged (recorded by the campaign close-out) | PR #33 as merge commit `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (parents `f073ff0` and the PR head `8cca65db5ff468182f4ed79996845354e42f7358`), 2026-12-13 UTC; its tree equals the PR head's tree `4a903363962a2d7e1ea481c82a30474ad2ba5b69`. The PR head's six runs passed against `f073ff0` (trial merge `ff61f7e`). The `main` push run 49075301414 deployed it; `verify-live` reported the site serving `b744f02` (29 URLs byte-identical) |
 
 ## Changes
 
