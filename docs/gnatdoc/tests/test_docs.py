@@ -336,6 +336,62 @@ class ToolPinTests(unittest.TestCase):
             docs.remove(docs.ROOT / "docs")
 
 
+class TokenTests(unittest.TestCase):
+    """Code tokens ignore comments and layout but not literal contents."""
+
+    BASE = textwrap.dedent("""\
+        package P is
+           Dash  : constant String := "a--b";  --  a "quoted" comment
+           Quote : constant String := "say ""--"" now";
+           Tick  : constant Character := '-';
+           Mark  : constant Character := '"';
+           Pos   : constant Natural := Character'Pos (';');
+           type E is (A, B);
+        end P;
+        """)
+
+    def test_comments_and_layout_are_ignored(self):
+        documented = textwrap.dedent("""\
+            package P is
+               --  Package description with a "quote" and an apostrophe's tick.
+
+               Dash  : constant String := "a--b";
+               Quote : constant String := "say ""--"" now";  -- trailing
+               Tick  : constant Character := '-';
+               Mark  : constant Character := '"';
+               Pos   : constant Natural := Character'Pos (';');
+               --  Enumeration.
+               type E is (
+                  --  First.
+                  A,
+                  --  Second.
+                  B);
+            end P;
+            """)
+        self.assertIsNone(docs.token_difference(self.BASE, documented))
+
+    def test_literals_containing_comment_markers_are_code(self):
+        tokens = ada_specs.code_tokens(self.BASE)
+        self.assertEqual([t.text for t in tokens if t.kind == "string"],
+                         ['"a--b"', '"say ""--"" now"'])
+        self.assertEqual([t.text for t in tokens if t.kind == "char"], ["'-'", "'\"'", "';'"])
+        # A regular expression that strips `--` to end of line would accept
+        # each of these edits; the token comparison must reject them.
+        for edited in (self.BASE.replace('"a--b"', '"a--c"'),
+                       self.BASE.replace('""--"" now', '""--"" later'),
+                       self.BASE.replace("'-'", "'+'"),
+                       self.BASE.replace("(A, B)", "(A, C)"),
+                       self.BASE.replace("Dash ", "DASH ")):
+            self.assertIsNotNone(docs.token_difference(self.BASE, edited), edited)
+
+    def test_added_or_removed_tokens_are_reported(self):
+        longer = self.BASE + "pragma Elaborate_Body (P);\n"
+        self.assertIn("tokens became", docs.token_difference(self.BASE, longer))
+        self.assertIn("tokens became", docs.token_difference(longer, self.BASE))
+        shorter = self.BASE.replace("   type E is (A, B);\n", "")
+        self.assertIn("'type' at line 7 became 'end'", docs.token_difference(self.BASE, shorter))
+
+
 class ScopeTests(unittest.TestCase):
     """The committed scope, GPRs and enhancer configuration agree."""
 

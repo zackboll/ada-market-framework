@@ -35,8 +35,9 @@ These rules were measured with GNATdoc 26.0.0 (see
   `package Name is`, then a blank line. Without a blank line, the same text is
   also attached to the first declaration. If that position has no comment,
   GNATdoc uses the comment immediately before `package`. With neither, it
-  falls back to the file header, so pages currently show the SPDX line as the
-  description.
+  falls back to the file header (the SPDX line). The block must come before
+  any pragma: in `package Market is pragma Pure;`, a comment after the pragma
+  is ignored, so `Market` puts its description above `pragma Pure;`.
 - **Declarations:** put a comment block immediately above each declaration,
   with no blank line between. A comment documents exactly one declaration: a
   block above several related declarations documents only the first.
@@ -47,7 +48,11 @@ These rules were measured with GNATdoc 26.0.0 (see
 - **Record components and enumeration literals:** a comment immediately above
   the component or literal documents it. A same-line comment after a
   component also documents it (existing `Market.Storage` records use this);
-  prefer the leading form in new code.
+  prefer the leading form in new code. Keep the opening parenthesis of an
+  enumeration on the declaration line (`type Data_Feed is (`) and put each
+  literal's comment above it. GNATdoc drops a snippet line that starts with
+  `(--`, so `type T is` followed by `(--  comment` renders without its
+  parenthesis.
 - **Tags:** `@param Name text`, `@return text` and `@exception Name text` are
   recognized and render as the Parameters, Return Value and Raised exceptions
   sections. Write the description first, then the tags.

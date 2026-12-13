@@ -15,7 +15,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-collection-terminal test-collection-terminal test-synchronization-terminal build-collection-audit
 .PHONY: build-indicators test-indicators benchmark-indicators test-indicator-web history-test-build
 .PHONY: build-replay test-replay test-replay-sqlite benchmark-replay
-.PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory test-docs
+.PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 all: build
 
@@ -215,6 +215,11 @@ docs-coverage-baseline:
 
 docs-inventory:
 	$(DOCS_TOOL) inventory
+
+# Documentation-only changes: Ada code tokens must equal those of TOKEN_BASE.
+TOKEN_BASE ?= origin/main
+docs-tokens:
+	$(DOCS_TOOL) tokens --base "$(TOKEN_BASE)"
 
 test-docs:
 	$(PYTHON) -B docs/gnatdoc/tests/test_docs.py

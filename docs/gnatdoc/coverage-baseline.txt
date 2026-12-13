@@ -6,91 +6,6 @@
 # changed public declaration without documentation) and when a listed gap no
 # longer exists (remove it). Additions need a reviewer-approved reason; see
 # docs/documentation-standard.md.
-Market | package | description (license-header)
-Market.Bars | constant CSV_Header | description
-Market.Bars | exception Invalid_Bar | description
-Market.Bars | function Adjustment (Item : Bar) return Price_Adjustment | description
-Market.Bars | function Adjustment (Item : Bar) return Price_Adjustment | parameter Item
-Market.Bars | function Adjustment (Item : Bar) return Price_Adjustment | return value
-Market.Bars | function Close_Price (Item : Bar) return Price | description
-Market.Bars | function Close_Price (Item : Bar) return Price | parameter Item
-Market.Bars | function Close_Price (Item : Bar) return Price | return value
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | description
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Adjustment
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Closing
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Feed
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter High
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Low
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Opening
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Source
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Symbol
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Timestamp
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | parameter Trade_Volume
-Market.Bars | function Create (Symbol : String; Timestamp : String; Opening : Price; High : Price; Low : Price; Closing : Price; Trade_Volume : Volume; Source : Data_Source; Feed : Data_Feed; Adjustment : Price_Adjustment) return Bar | return value
-Market.Bars | function Feed (Item : Bar) return Data_Feed | description
-Market.Bars | function Feed (Item : Bar) return Data_Feed | parameter Item
-Market.Bars | function Feed (Item : Bar) return Data_Feed | return value
-Market.Bars | function High_Price (Item : Bar) return Price | description
-Market.Bars | function High_Price (Item : Bar) return Price | parameter Item
-Market.Bars | function High_Price (Item : Bar) return Price | return value
-Market.Bars | function Image (Item : Data_Feed) return String | description
-Market.Bars | function Image (Item : Data_Feed) return String | parameter Item
-Market.Bars | function Image (Item : Data_Feed) return String | return value
-Market.Bars | function Image (Item : Data_Source) return String | description
-Market.Bars | function Image (Item : Data_Source) return String | parameter Item
-Market.Bars | function Image (Item : Data_Source) return String | return value
-Market.Bars | function Image (Item : Price_Adjustment) return String | description
-Market.Bars | function Image (Item : Price_Adjustment) return String | parameter Item
-Market.Bars | function Image (Item : Price_Adjustment) return String | return value
-Market.Bars | function Low_Price (Item : Bar) return Price | description
-Market.Bars | function Low_Price (Item : Bar) return Price | parameter Item
-Market.Bars | function Low_Price (Item : Bar) return Price | return value
-Market.Bars | function Open_Price (Item : Bar) return Price | description
-Market.Bars | function Open_Price (Item : Bar) return Price | parameter Item
-Market.Bars | function Open_Price (Item : Bar) return Price | return value
-Market.Bars | function Parse_Adjustment (Text : String) return Price_Adjustment | description
-Market.Bars | function Parse_Adjustment (Text : String) return Price_Adjustment | parameter Text
-Market.Bars | function Parse_Adjustment (Text : String) return Price_Adjustment | return value
-Market.Bars | function Parse_CSV_Row (Line : String) return Bar | parameter Line
-Market.Bars | function Parse_CSV_Row (Line : String) return Bar | return value
-Market.Bars | function Parse_Feed (Text : String) return Data_Feed | description
-Market.Bars | function Parse_Feed (Text : String) return Data_Feed | parameter Text
-Market.Bars | function Parse_Feed (Text : String) return Data_Feed | return value
-Market.Bars | function Parse_Source (Text : String) return Data_Source | description
-Market.Bars | function Parse_Source (Text : String) return Data_Source | parameter Text
-Market.Bars | function Parse_Source (Text : String) return Data_Source | return value
-Market.Bars | function Source (Item : Bar) return Data_Source | description
-Market.Bars | function Source (Item : Bar) return Data_Source | parameter Item
-Market.Bars | function Source (Item : Bar) return Data_Source | return value
-Market.Bars | function Symbol (Item : Bar) return String | description
-Market.Bars | function Symbol (Item : Bar) return String | parameter Item
-Market.Bars | function Symbol (Item : Bar) return String | return value
-Market.Bars | function Timestamp (Item : Bar) return String | description
-Market.Bars | function Timestamp (Item : Bar) return String | parameter Item
-Market.Bars | function Timestamp (Item : Bar) return String | return value
-Market.Bars | function To_CSV (Item : Bar) return String | description
-Market.Bars | function To_CSV (Item : Bar) return String | parameter Item
-Market.Bars | function To_CSV (Item : Bar) return String | return value
-Market.Bars | function Trade_Volume (Item : Bar) return Volume | description
-Market.Bars | function Trade_Volume (Item : Bar) return Volume | parameter Item
-Market.Bars | function Trade_Volume (Item : Bar) return Volume | return value
-Market.Bars | package | description (shared-with-declaration)
-Market.Bars | procedure Validate_Symbol (Text : String) | parameter Text
-Market.Bars | procedure Validate_Timestamp (Text : String) | description
-Market.Bars | procedure Validate_Timestamp (Text : String) | parameter Text
-Market.Bars | type Data_Feed | description
-Market.Bars | type Data_Feed | literal IEX
-Market.Bars | type Data_Feed | literal SIP
-Market.Bars | type Data_Feed | literal Synthetic_Feed
-Market.Bars | type Data_Source | description
-Market.Bars | type Data_Source | literal Alpaca
-Market.Bars | type Data_Source | literal Synthetic
-Market.Bars | type Price_Adjustment | description
-Market.Bars | type Price_Adjustment | literal All_Adjustments
-Market.Bars | type Price_Adjustment | literal Dividend
-Market.Bars | type Price_Adjustment | literal Raw
-Market.Bars | type Price_Adjustment | literal Split
-Market.Bars | type Volume | description
 Market.Collection | constant Max_Query_Rows | description
 Market.Collection | constant Max_Series | description
 Market.Collection | constant Max_Sessions | description
@@ -183,27 +98,6 @@ Market.Collection | type Session | description
 Market.Collection | type Session_Calendar | description
 Market.Collection | type Window | component Key
 Market.Collection | type Window | description
-Market.Fixtures | exception Invalid_Fixture | description
-Market.Fixtures | function Inspect (Path : String) return Summary | description
-Market.Fixtures | function Inspect (Path : String) return Summary | parameter Path
-Market.Fixtures | function Inspect (Path : String) return Summary | return value
-Market.Fixtures | function Load (Path : String) return Bar_Vectors.Vector | parameter Path
-Market.Fixtures | function Load (Path : String) return Bar_Vectors.Vector | return value
-Market.Fixtures | instantiation Bar_Vectors | description
-Market.Fixtures | package | description (license-header)
-Market.Fixtures | procedure Parse (Content : String; Max_Rows, Max_Symbols : Positive; Rows : out Bar_Vectors.Vector; Result : out Summary) | parameter Content
-Market.Fixtures | procedure Parse (Content : String; Max_Rows, Max_Symbols : Positive; Rows : out Bar_Vectors.Vector; Result : out Summary) | parameter Max_Rows
-Market.Fixtures | procedure Parse (Content : String; Max_Rows, Max_Symbols : Positive; Rows : out Bar_Vectors.Vector; Result : out Summary) | parameter Max_Symbols
-Market.Fixtures | procedure Parse (Content : String; Max_Rows, Max_Symbols : Positive; Rows : out Bar_Vectors.Vector; Result : out Summary) | parameter Result
-Market.Fixtures | procedure Parse (Content : String; Max_Rows, Max_Symbols : Positive; Rows : out Bar_Vectors.Vector; Result : out Summary) | parameter Rows
-Market.Fixtures | type Summary | component Adjustment
-Market.Fixtures | type Summary | component Count
-Market.Fixtures | type Summary | component Feed
-Market.Fixtures | type Summary | component First_Timestamp
-Market.Fixtures | type Summary | component Last_Timestamp
-Market.Fixtures | type Summary | component Source
-Market.Fixtures | type Summary | component Symbol_Count
-Market.Fixtures | type Summary | description
 Market.Indicators | constant Max_Period | description
 Market.Indicators | exception Invalid_Parameter | description
 Market.Indicators | exception Invalid_Stream | description

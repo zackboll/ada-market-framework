@@ -50,6 +50,7 @@ Run from the repository root.
 | `make docs-coverage` | Measures documentation of the published and measured packages and compares the gaps with `docs/gnatdoc/coverage-baseline.txt`. Writes `coverage.json` and `coverage.md`. |
 | `make docs-coverage-baseline` | Rewrites the baseline from the current measurement. Review the diff. |
 | `make docs-inventory` | Classifies every tracked `.ads` file by `docs/gnatdoc/api-scope.json` and counts its declarations. Fails if a specification is unclassified. |
+| `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
 | `make docs-tools` | Checks GNATdoc and installs the enhancer only. |
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
 
