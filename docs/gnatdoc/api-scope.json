@@ -30,7 +30,7 @@
      "evidence": "docs/strategies.md: public interface and runner for independently built strategy projects; alire.toml project-files.",
      "limitation": "The strategy interface uses abstract procedures and imports the measured replay closure, which includes Market.Storage. Enhancer 0.1.9 does not accept GNATdoc 26.0.0's abstract subprogram output."},
     {"gpr": "gpr/market_backtest.gpr", "source_dirs": ["backtest/src"], "support": "library", "publication": "measured",
-     "evidence": "docs/backtest.md and docs/portfolio-accounting.md: standalone Ada execution and financial accounting APIs; alire.toml project-files.",
+     "evidence": "docs/backtest.md and docs/portfolio-accounting.md: standalone Ada execution, financial accounting and opt-in allocation APIs (including Market.Backtest.Allocation); alire.toml project-files.",
      "limitation": "GNATdoc documents the transitive strategy and storage interface projects, whose abstract subprogram output the pinned enhancer rejects (DOC-004 U1)."},
     {"gpr": "gpr/market_reference_strategies.gpr", "source_dirs": ["strategies/reference"], "support": "library", "publication": "measured",
      "evidence": "docs/reference-strategies.md: public reference consumers imported via the exposed Alire GPR.",

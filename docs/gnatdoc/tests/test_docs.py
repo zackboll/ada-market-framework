@@ -659,7 +659,7 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
                                     "Market.Backtest.Money", "Market.Backtest.Costs",
                                     "Market.Backtest.Performance", "Market.Backtest.Portfolios",
-                                     "Market.Backtest.Sizing",
+                                    "Market.Backtest.Sizing", "Market.Backtest.Allocation",
                                     "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
                                     "Market.Reference.Dual_SMA", "Market.Reference.RSI"})
         by_unit = {r["unit"]: r for r in data["units"]}

@@ -37,6 +37,7 @@ EXAMPLES = {
         "example_replay": [],
         "example_strategy": [],
         "example_account_feedback": [],
+        "example_portfolio_allocation": [],
     },
     "storage_example.gpr": {
         "example_storage": [DATABASE, DATASET],

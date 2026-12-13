@@ -10,6 +10,7 @@
     {"id": "example-storage", "label": "Storage example", "path": "guides/example-storage.html", "example": "examples/ada/example_storage.adb"},
     {"id": "example-replay", "label": "Replay example", "path": "guides/example-replay.html", "example": "examples/ada/example_replay.adb"},
     {"id": "example-strategy", "label": "Strategy example", "path": "guides/example-strategy.html", "example": "examples/ada/example_strategy.adb"},
-    {"id": "example-account-feedback", "label": "Account feedback example", "path": "guides/example-account-feedback.html", "example": "examples/ada/example_account_feedback.adb"}
+    {"id": "example-account-feedback", "label": "Account feedback example", "path": "guides/example-account-feedback.html", "example": "examples/ada/example_account_feedback.adb"},
+    {"id": "example-portfolio-allocation", "label": "Portfolio allocation example", "path": "guides/example-portfolio-allocation.html", "example": "examples/ada/example_portfolio_allocation.adb"}
   ]
 }
