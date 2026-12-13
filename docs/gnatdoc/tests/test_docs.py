@@ -334,12 +334,14 @@ class MeasurementEnvironmentTests(unittest.TestCase):
             self.assertEqual(missing, ["lib.gpr imports absent.gpr", "lib.gpr imports dep.gpr"])
 
     def test_exclusions_are_the_unmeasured_projects_of_the_closure(self):
+        # market_analysis.gpr is deferred; market_filesystem.gpr is measured.
         closure = [docs.ROOT / docs.COVERAGE_GPR, docs.ROOT / docs.PUBLICATION_GPR,
                    docs.ROOT / "gpr" / "market_storage.gpr", docs.ROOT / "gpr" / "market_filesystem.gpr",
+                   docs.ROOT / "gpr" / "market_analysis.gpr",
                    Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr")]
         with mock.patch.object(docs, "project_closure", return_value=([p.resolve() for p in closure], [])):
             self.assertEqual(docs.coverage_exclusions(), [
-                (docs.ROOT / "gpr" / "market_filesystem.gpr").resolve(),
+                (docs.ROOT / "gpr" / "market_analysis.gpr").resolve(),
                 Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr").resolve()])
 
     def test_missing_alire_dependencies_explain_how_to_measure(self):
@@ -768,11 +770,17 @@ class ScopeTests(unittest.TestCase):
                                     "Research_Simulation", "Alpaca", "Alpaca.Collector",
                                     "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",
                                     "Alpaca.Requests", "Alpaca.Times", "Alpaca.Sync",
-                                    "Alpaca.Storage_Import", "Market.Data_Access.Storage_Import"})
+                                    "Alpaca.Storage_Import", "Market.Data_Access.Storage_Import",
+                                    "Market.Filesystem", "Market.Filesystem.Paths",
+                                    "Market.Filesystem.Privacy", "Market.Data_Access",
+                                    "Market.Data_Access.Client", "Market.Data_Access.Exports",
+                                    "Market.Data_Access.Protocol", "Market.Data_Access.Wire"})
         by_unit = {r["unit"]: r for r in data["units"]}
-        # The credential policy and fixed destination stay private units of
-        # the measured HTTPS project, so GNATdoc never renders them.
-        for unit in ("Alpaca.HTTPS_Credentials", "Alpaca.HTTPS_Destination"):
+        # The credential policy, fixed destination and native filesystem
+        # binding stay private units of measured projects, so GNATdoc never
+        # renders them.
+        for unit in ("Alpaca.HTTPS_Credentials", "Alpaca.HTTPS_Destination",
+                     "Market.Filesystem.Native"):
             self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
                              ("measured", True))
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],

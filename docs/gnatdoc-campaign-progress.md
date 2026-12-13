@@ -24,8 +24,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 2) |
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | In review: PR #40 (stack position 3) |
 | MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 4); hosted CI passed |
-| MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review: PR #42 (stack position 5) |
-| MARKET-DOC-016 | Filesystem and local data access | Planned |
+| MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review: PR #42 (stack position 5); hosted CI passed |
+| MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | Ready on `docs/market-doc-016-filesystem-data-access` (stack position 6); the PR opens when a parent merges, because four PRs already wait on an unmerged parent |
 | MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
 | MARKET-DOC-018 | Internal implementation documentation | Planned |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
@@ -66,6 +66,7 @@ auto-merge.
 | 3 | MARKET-DOC-013 | `docs/market-doc-013-sqlite-calendars` | position 2 | #40 |
 | 4 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | position 3 | #41 |
 | 5 | MARKET-DOC-015 | `docs/market-doc-015-sync-import` | position 4 | #42 |
+| 6 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | position 5 | Not yet opened (stack limit) |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -918,6 +919,20 @@ packages: 39 → 42; declarations 420 → 438; elements 927 → 1000. Measured
 specification files 34 → 37, deferred 23 → 20. Findings (which
 `Synchronize` failures propagate, `Unsafe_Path` from `Verify_Private_Run`,
 consumers): [task record](tasks/MARKET-DOC-015.md).
+
+## MARKET-DOC-016: filesystem policy and local data access
+
+`market_filesystem` and `market_data_access` moved from deferred to
+measured as internal components, so the coverage closure now excludes only
+the Sparrow projects. `Market.Filesystem`, `.Paths`, `.Privacy`,
+`Market.Data_Access`, `.Client`, `.Exports`, `.Protocol` and `.Wire` are
+documented (134 gaps when first measured, 0 now); the private unit
+`Market.Filesystem.Native` is left to MARKET-DOC-018. Measured and
+published packages: 42 → 50; declarations 438 → 489; elements 1000 → 1083.
+Measured specification files 37 → 46, deferred 20 → 11 (the HTTP, terminal
+and analysis units of MARKET-DOC-017). Findings (trailing comments moved,
+`Read_Private_File` of a missing file, structural request decoding): [task
+record](tasks/MARKET-DOC-016.md).
 
 ## Regression strategy
 
