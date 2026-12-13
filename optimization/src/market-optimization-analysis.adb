@@ -184,6 +184,9 @@ package body Market.Optimization.Analysis is
       Free (Item.Values);
    end Finalize;
 
+   --  One pass in raw ordinal order records each decision and lists the
+   --  eligible rows, so List is in ascending ordinal order: ranking
+   --  merge-sorts it, and the frontier keeps the undominated rows in it.
    function Select_Rows (Item : Assessment; By : Objectives; Frontier : Boolean) return Selection is
       Seen : Metric_Flags := (others => False);
       Capacity : constant Natural := Count (Grid_Of (Item));

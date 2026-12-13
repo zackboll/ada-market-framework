@@ -348,13 +348,20 @@ package Market.Optimization.Sweeps is
 private
    --  Candidates indexed by raw ordinal.
    package Rows is new Ada.Containers.Vectors (Positive, Candidate);
+   --  One axis's canonical text as framed in the definition identity: index
+   --  0 is its name, 1 .. N its values.
    package Fields is new Ada.Containers.Vectors
      (Natural, Ada.Strings.Unbounded.Unbounded_String, Ada.Strings.Unbounded."=");
+   --  Axis text by axis number; entries past the grid's dimensions stay empty.
    type Axis_List is array (Positive range 1 .. Max_Axes) of Fields.Vector;
    --  Built in place by the run functions and never changed afterwards; the
    --  vector owns every row.
    --  @field Data One row per raw ordinal, appended in order during
    --    preflight; executed outcomes are filled in after the runs.
+   --  @field Geometry Grid created from the declared axis lengths, set before
+   --    preflight; the default has no candidates.
+   --  @field Metadata Axis names and values recorded while framing the
+   --    definition identity, for Axis_Field_At and analysis import.
    --  @field Executed Number of executed candidates (all admitted ones).
    --  @field Source Declared provenance.
    --  @field Replay_Hash Replay digest (`Replay.Digest`).

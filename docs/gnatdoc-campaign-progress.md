@@ -1071,7 +1071,12 @@ The feature guides already document the public behaviour and are
 referenced, not repeated. Ada changes are comments only; private-part
 warnings 11 → 0 and coverage unchanged (58 packages, 0 gaps). Findings
 (private-part debt that no check reports; adequate feature documentation):
-[task record](tasks/MARKET-DOC-018C.md).
+[task record](tasks/MARKET-DOC-018C.md). After OPTIMIZATION-003 (#51)
+merged as `14e7fe6`, this branch keeps both sides of the one conflict in
+the private part of `Market.Optimization.Sweeps` and comments the 12
+private declarations that #51 added there and in
+`Market.Optimization.Analysis`, whose public documentation and guide are
+adequate.
 
 ## Regression strategy
 

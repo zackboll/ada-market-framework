@@ -513,27 +513,58 @@ package Market.Optimization.Analysis is
 
 private
    use Ada.Strings.Unbounded;
+   --  Every metric of one executed row, read once from its report by Import.
    type Metric_Row is array (Metric_Name) of Metric_Value;
+   --  One raw ordinal's projected summary; no report is retained.
+   --  @field Executed False for a preflight exclusion.
+   --  @field Values Read only for executed rows; all Absent otherwise.
    type Projected is record
       Executed : Boolean := False;
       Values : Metric_Row;
    end record;
+   --  Projected rows indexed by raw ordinal.
    package Report_Rows is new Ada.Containers.Vectors (Positive, Projected);
+   --  One axis's canonical text: index 0 is its name, 1 .. N its values.
    package Text_Rows is new Ada.Containers.Vectors (Natural, Unbounded_String);
+   --  Axis text by axis number; entries past the grid's dimensions stay empty.
    type Fields is array (Positive range 1 .. Max_Axes) of Text_Rows.Vector;
+   --  Filled only by Import, which validates every axis field and reads every
+   --  row once in grid order, and never changed afterwards; a default object
+   --  is empty.
+   --  @field Geometry Cartesian grid; the default has no candidates.
+   --  @field Identity Originating experiment identity; all '0' by default.
+   --  @field Axes Axis names and values, for the slices.
+   --  @field Rows One projected row per raw ordinal.
    type Summary_Set is record
       Geometry : Grid := Create_Grid ([0]);
       Identity : Digest := (others => '0');
       Axes : Fields;
       Rows : Report_Rows.Vector;
    end record;
+   --  Decisions indexed by raw ordinal.
    package Decision_Rows is new Ada.Containers.Vectors (Positive, Decision);
+   --  An owned copy of the input with its filter decisions; the slice and
+   --  neighborhood functions read cells from it.
+   --  @field Input Copy of the evaluated summary set.
+   --  @field Rules Filters as supplied, kept for Rules_Of and Context.
+   --  @field Decisions One filter decision per raw ordinal, in order.
    type Assessment is record
       Input : Summary_Set;
       Rules : Filters;
       Decisions : Decision_Rows.Vector;
    end record;
+   --  Raw ordinals in result order.
    package Ordinals is new Ada.Containers.Vectors (Positive, Positive);
+   --  A ranking or frontier over an owned copy of its assessment.
+   --  @field Base Copy of the assessment, for Assessed and the value readers.
+   --  @field Mode The operation that built the result.
+   --  @field Used Number of objectives; By (1 .. Used) holds them.
+   --  @field By Objectives in the order given; entries past Used are unused.
+   --  @field Decisions The assessment's decisions with Missing_Objective set
+   --    for executed rows, one per raw ordinal.
+   --  @field Order Raw ordinals: every eligible row, ranked, for
+   --    Lexicographic; the undominated eligible rows in ascending order for
+   --    First_Frontier.
    type Selection is record
       Base : Assessment;
       Mode : Selection_Kind := Lexicographic;
