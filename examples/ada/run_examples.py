@@ -38,6 +38,8 @@ EXAMPLES = {
         "example_strategy": [],
         "example_account_feedback": [],
         "example_portfolio_allocation": [],
+        "example_optimization_fixed": [],
+        "example_optimization_account": [],
     },
     "storage_example.gpr": {
         "example_storage": [DATABASE, DATASET],

@@ -7,6 +7,7 @@ with Ada.Unchecked_Deallocation;
 with GNAT.SHA256;
 
 package body Market.Replay is
+   function Content_Digest (Data : Snapshot_Data) return String;
    use type Storage.Series;
    use type Bars.Data_Source, Bars.Data_Feed, Bars.Price_Adjustment;
 
@@ -157,6 +158,7 @@ package body Market.Replay is
       for Slot in Candidate.Keys'Range loop
          Capture (Slot);
       end loop;
+      Candidate.Digest := Content_Digest (Candidate.all);
       Target.Data := Candidate;
    exception
       when Bars.Invalid_Bar | Storage.Invalid_Input =>
@@ -167,7 +169,7 @@ package body Market.Replay is
          raise;
    end Admit;
 
-   function Digest (Input : Snapshot) return String is
+   function Content_Digest (Data : Snapshot_Data) return String is
       use GNAT.SHA256;
       Hash : Context := Initial_Context;
       procedure Field (Value : String) is
@@ -179,11 +181,7 @@ package body Market.Replay is
          Field (Ada.Strings.Fixed.Trim (Value'Image, Ada.Strings.Left));
       end Number;
    begin
-      if Input.Data = null then
-         raise Not_Admitted;
-      end if;
       declare
-         Data : Snapshot_Data renames Input.Data.all;
          Calendar : Collection.Session_Calendar renames Data.Calendar;
       begin
          Field ("market-replay-v1");
@@ -229,7 +227,7 @@ package body Market.Replay is
          end loop;
       end;
       return GNAT.SHA256.Digest (Hash);
-   end Digest;
+   end Content_Digest;
 
    function Admitted (Input : Snapshot) return not null access constant Snapshot_Data is
    begin
@@ -238,6 +236,8 @@ package body Market.Replay is
       end if;
       return Input.Data;
    end Admitted;
+
+   function Digest (Input : Snapshot) return String is (Admitted (Input).Digest);
 
    function Series_Count (Input : Snapshot) return Positive is (Admitted (Input).Key_Count);
 

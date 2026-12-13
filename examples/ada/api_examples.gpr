@@ -5,6 +5,8 @@
 with "../../gpr/market_indicators.gpr";
 with "../../gpr/market_strategies.gpr";
 with "../../gpr/market_backtest.gpr";
+with "../../gpr/market_optimization.gpr";
+with "../../gpr/market_reference_strategies.gpr";
 
 project Api_Examples is
    for Languages use ("Ada");
@@ -12,11 +14,12 @@ project Api_Examples is
    for Source_Files use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
        "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb",
-       "example_portfolio_allocation.adb");
+       "example_portfolio_allocation.adb", "example_optimization_fixed.adb", "example_optimization_account.adb",
+       "optimization_data.ads", "optimization_data.adb", "optimization_allocation.ads", "optimization_allocation.adb");
    for Main use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
        "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb",
-       "example_portfolio_allocation.adb");
+       "example_portfolio_allocation.adb", "example_optimization_fixed.adb", "example_optimization_account.adb");
    for Object_Dir use "../../build/obj/api_examples";
    for Exec_Dir use "../../build/bin";
 

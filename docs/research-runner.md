@@ -4,6 +4,8 @@
 It selects only configured series, opens SQLite read-only through `Market.Replay.SQLite`,
 closes the read transaction after immutable capture and never uses a provider,
 broker, installed collection service, credentials, HTTP listener or browser.
+For typed parameter sweeps in a separate Ada application, use the
+[optimization library](optimization.md); this CLI still runs one configuration.
 It cannot collect missing observations. Neither Python nor Node.js is needed
 by the executable. Python is used by the invented-data qualification targets.
 

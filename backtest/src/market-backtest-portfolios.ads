@@ -265,6 +265,17 @@ package Market.Backtest.Portfolios is
    --  constructed. Finalization frees logs without accessing the input.
    type Result (<>) is limited private;
 
+   --  Check the shared portfolio preconditions without running a strategy or
+   --  allocating a ledger. Both portfolio runners perform the same checks.
+   --  @param Input Admitted immutable snapshot with unique raw USD daily symbols.
+   --  @param Schedule One modeled opening per scoped release in exact order.
+   --  @param Settings Explicit capital, target ceiling, costs and annualization.
+   --  @exception Invalid_Configuration Bad starting capital, key or schedule.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Not_Admitted (Market.Replay) Input has not been admitted.
+   procedure Check_Configuration
+     (Input : Replay.Snapshot; Schedule : Execution_Schedule; Settings : Configuration);
+
    --  Validate configuration and run once with a fresh replay cursor. Return
    --  only after accounting, summary and Finish succeed. A processing failure
    --  stops the run, calls Finish (Failed) and publishes no partial result.

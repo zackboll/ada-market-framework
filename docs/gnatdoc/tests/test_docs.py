@@ -180,6 +180,20 @@ A1, A2, A3, A4 = ("a" * 64, "b" * 64, "c" * 64, "d" * 64)
 
 
 class CoverageTests(unittest.TestCase):
+    def test_library_generic_formals_are_inventoried_and_measured(self):
+        source = ("generic\n   type T is private;\n   with function Build return T;\n"
+                  "   A, B : Natural;\npackage Demo is\nend Demo;\n")
+        unit = ada_specs.scan_text(source, "demo.ads")
+        self.assertEqual(unit.generic_formals, ["T", "Build", "A", "B"])
+        page = coverage.parse_page(native("Demo", "Purpose.", [
+            (A1, "T", "type T is private;", "Value type.", ""),
+            (A2, "Build", "function Build (X : T) return T", "", "<h5>Parameters</h5><dl><dt>X<dd></dl>"),
+        ], {"Generic formal parameters": [A1, A2]}), "demo.html")
+        result = coverage.measure({"Demo": page})
+        self.assertEqual(result.packages["Demo"]["declarations"]["generic formals"], [1, 2])
+        self.assertEqual(result.gaps, ["Demo | function Build (X : T) return T | description",
+                                       "Demo | function Build (X : T) return T | parameter X"])
+
     def page(self, description="Purpose."):
         return coverage.parse_page(native("Demo", description, [
             (A1, "Image", "function Image (Item : Kind) return String", "",
