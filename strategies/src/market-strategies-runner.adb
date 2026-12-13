@@ -45,6 +45,16 @@ package body Market.Strategies.Runner is
       Ceiling : Target_Quantity;
       Consume : not null access procedure (Batch : Decision_Batch))
    is
+   begin
+      Run (Self, Session, Ceiling, Consume, Before_Release => null);
+   end Run;
+
+   procedure Run
+     (Self : in out Strategy'Class; Session : in out Replay.Session;
+      Ceiling : Target_Quantity;
+      Consume : not null access procedure (Batch : Decision_Batch);
+      Before_Release : access procedure (Batch : Replay.Batch))
+   is
       use type Replay.Phase;
    begin
       if Replay.Current (Session).Occurred then
@@ -58,6 +68,9 @@ package body Market.Strategies.Runner is
          begin
             while Replay.Has_Next (Session) loop
                Replay.Advance (Session, Batch);
+               if Before_Release /= null then
+                  Before_Release (Batch);
+               end if;
                declare
                   Decisions : Decision_Set (Batch'Access);
                   Info      : constant Replay.Release := Replay.Information (Batch);

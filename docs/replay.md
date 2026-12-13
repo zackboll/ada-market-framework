@@ -48,6 +48,12 @@ admitted snapshot cannot be overwritten.
 
 ## Clock, events, and indicator integration
 
+Trusted drivers with the admitted snapshot can inspect `Series_Count`,
+`Key_At`, `Release_Count` and `Scheduled_Session` before initializing a
+consumer. These accessors expose only selected identities and exact scoped
+calendar metadata, not unreleased observations or presence. A strategy does
+not receive the snapshot or these additional capabilities.
+
 An `aliased Snapshot` owns the immutable input. `Initialize (Input'Access)`
 returns a limited session borrowing it; the snapshot must outlive its sessions.
 `Current` is a discriminated release value with no time before the first
@@ -180,7 +186,7 @@ payload never exceeds 32 bars. No machine-specific timing threshold is enforced.
 
 Causal replay alone does not eliminate historical revision bias, survivorship
 bias, inaccurate availability assumptions, or incomplete calendar coverage.
-This engine neither models session-open execution events nor permits same-close
-fills using information from that completed bar. The replay library itself does
-not run strategies, model orders, fills or portfolio state, or support intraday
-data, quotes, trades or live events.
+The replay library itself does not run strategies, model openings, orders,
+fills or portfolio state, or support intraday data, quotes, trades or live
+events. The separate [backtest](backtest.md) adds modeled openings strictly
+after the decision release, without changing replay's completed-bar clock.

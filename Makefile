@@ -17,6 +17,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-replay test-replay test-replay-sqlite benchmark-replay
 .PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
+.PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
 all: build
 
 build:
@@ -71,6 +72,23 @@ test-strategy-clock: test-strategies
 benchmark-strategies:
 	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/strategy_tests.gpr --subdirs=strategy-opt benchmark_strategies.adb -cargs:Ada -O2
 	python3 -B strategies/tests/benchmark_strategies.py
+
+build-backtest:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_backtest.gpr
+
+test-backtest:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_backtest.adb
+	./build/bin/test_backtest
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/backtest_example.gpr
+	python3 -B backtest/tests/trace_oracle.py ./build/bin/example_backtest
+
+demo-backtest:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/backtest_example.gpr
+	./build/bin/example_backtest
+
+benchmark-backtest:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=backtest-opt benchmark_backtest.adb -cargs:Ada -O2
+	python3 -B backtest/tests/benchmark_backtest.py
 
 test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_alpaca.gpr

@@ -92,7 +92,7 @@ publication state. Test drivers and doubles are excluded by path.
 | State | Projects | Treatment |
 | --- | --- | --- |
 | published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
-| measured | `market_storage_interface`, `market_collection`, `market_replay` | Measured by coverage only (see Limitations). |
+| measured | `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest` | Measured by coverage only (see Limitations). |
 | deferred | The libraries `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the components (provider, filesystem, analysis, data access, HTTP service and others) | Inventory only. The libraries need Sparrow through Alire; the components' APIs are not yet supported for external use. |
 | excluded | Application projects and test files | Inventory only. |
 
