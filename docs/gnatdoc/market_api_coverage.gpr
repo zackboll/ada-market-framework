@@ -1,0 +1,12 @@
+--  GNATdoc root for documentation coverage (MARKET-DOC-001): the published
+--  projects plus supported library projects that are measured but cannot
+--  be published yet (see api-scope.json). Never used to build a site.
+
+with "market_api_docs.gpr";
+with "../../gpr/market_storage_interface.gpr";
+with "../../gpr/market_collection.gpr";
+with "../../gpr/market_replay.gpr";
+
+abstract project Market_API_Coverage is
+   for Source_Dirs use ();
+end Market_API_Coverage;

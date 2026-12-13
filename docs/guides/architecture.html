@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Portal page source for the generated API documentation (make docs).
+     Links open the repository's Markdown guides on GitHub (main branch). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture guides — Ada Market Framework</title>
+<link rel="stylesheet" href="../assets/gnatdoc-guides.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>{{navigation}}</header>
+<main id="main">
+<h1>Architecture guides</h1>
+<p>The repository's Markdown guides describe component boundaries, contracts
+and qualification. The links open the guides on GitHub's <code>main</code>
+branch, which can be newer than the build you are reading.</p>
+
+<div class="table-scroll"><table>
+<thead><tr><th>Guide</th><th>Covers</th><th>Published API</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/architecture.md">Architecture</a></td>
+<td>Component responsibilities, dependency direction, and the split between the public framework and a private application.</td>
+<td>{{package:Market}}</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/README.md">README</a></td>
+<td>Builds, the CSV dataset contract and its limits, and how a consuming project imports the libraries.</td>
+<td>{{package:Market.Bars}}, {{package:Market.Fixtures}}</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/indicators.md">Technical indicators</a></td>
+<td>Stream rules, formulas, precision, readiness and benchmark results for the indicator library.</td>
+<td>{{package:Market.Indicators}}</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/storage.md">Historical storage</a></td>
+<td>The backend-independent storage contract, the SQLite backend, schema, exact values and provenance.</td>
+<td>Not yet published</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/filesystem.md">Local filesystem</a></td>
+<td>Paths outside Git, file creation, publication and ownership checks, and SQLite locking rules.</td>
+<td>Not yet published</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/incremental-collection.md">Incremental collection</a></td>
+<td>Calendar-relative gap planning and bounded collection.</td>
+<td>Not yet published</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/replay.md">Historical replay</a></td>
+<td>Snapshot admission against a session calendar, the simulated release clock and batches, SQLite capture, content identity, bounds and lifetime.</td>
+<td>Not yet published</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/data-access.md">Credential-isolated data access</a></td>
+<td>The local service trust model, protocol and normalized export.</td>
+<td>Not yet published</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/https-transport.md">HTTPS transport</a></td>
+<td>The Alpaca HTTPS transport contract, the selected implementation and its loopback qualification.</td>
+<td>Not yet published</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/web-architecture.md">Web architecture</a></td>
+<td>The local HTTP service and browser demo: HTTP contract, lifecycle and bounds.</td>
+<td>Not yet published</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/indicator-terminal.md">Indicator terminal</a></td>
+<td>How the history terminals evaluate indicators over stored series.</td>
+<td>{{package:Market.Indicators}}</td></tr>
+<tr><td><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/privacy.md">Privacy and publication</a></td>
+<td>What may and may not be committed or published.</td>
+<td>–</td></tr>
+</tbody>
+</table></div>
+</main>
+</body>
+</html>

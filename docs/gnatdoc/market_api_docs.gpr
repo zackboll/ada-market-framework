@@ -1,0 +1,11 @@
+--  GNATdoc root for the published API reference (MARKET-DOC-001).
+--  It has no sources of its own: GNATdoc documents the public library
+--  units of every imported project. Keep the imports equal to the projects
+--  marked "published" in api-scope.json; `make docs-check` enforces this.
+
+with "../../gpr/market_framework.gpr";
+with "../../gpr/market_indicators.gpr";
+
+abstract project Market_API_Docs is
+   for Source_Dirs use ();
+end Market_API_Docs;

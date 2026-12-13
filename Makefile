@@ -6,11 +6,16 @@ FRONTEND := web/frontend
 TERMINAL := build/terminal
 HISTORY_TERMINAL := build/history-terminal
 COLLECTION_TERMINAL := build/collection-terminal
+PYTHON ?= python3
+# Pinned GNATdoc release (Alire gnatdoc_bin=26.0.0); see docs/api-documentation.md.
+GNATDOC ?= gnatdoc
+DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 
 .PHONY: all build test test-alpaca test-storage test-sync test-web test-history-web test-https test-filesystem build-data-access test-data-access test-export-import check demo clean build-frontend build-terminal test-frontend build-history-terminal test-history-terminal
 .PHONY: build-collection-terminal test-collection-terminal test-synchronization-terminal build-collection-audit
 .PHONY: build-indicators test-indicators benchmark-indicators test-indicator-web history-test-build
 .PHONY: build-replay test-replay test-replay-sqlite benchmark-replay
+.PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory test-docs
 all: build
 
 build:
@@ -175,6 +180,28 @@ test-synchronization-terminal: build-collection-terminal
 
 check: test
 	git diff --check
+
+# API documentation (MARKET-DOC-001). Output stays under build/docs.
+docs-tools:
+	$(DOCS_TOOL) tools
+
+docs:
+	$(DOCS_TOOL) build
+
+docs-check: test-docs docs
+	$(DOCS_TOOL) check
+
+docs-coverage:
+	$(DOCS_TOOL) coverage
+
+docs-coverage-baseline:
+	$(DOCS_TOOL) coverage --write-baseline
+
+docs-inventory:
+	$(DOCS_TOOL) inventory
+
+test-docs:
+	$(PYTHON) -B docs/gnatdoc/tests/test_docs.py
 
 demo: build
 	./build/bin/market inspect tests/fixtures/synthetic_bars.csv

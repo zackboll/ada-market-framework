@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "home": "index.html",
+  "stylesheet": "assets/gnatdoc-guides.css",
+  "guides": [
+    {"id": "architecture", "label": "Architecture guides", "path": "guides/architecture.html"}
+  ]
+}

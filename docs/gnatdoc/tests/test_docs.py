@@ -1,0 +1,392 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Offline tests for the documentation tooling (no GNATdoc or network)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import stat
+import sys
+import tempfile
+import textwrap
+import unittest
+from collections import Counter
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import ada_specs  # noqa: E402
+import coverage  # noqa: E402
+import docs  # noqa: E402
+import site_check  # noqa: E402
+
+
+def write(root: Path, name: str, text: str) -> Path:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(text).lstrip("\n"), encoding="utf-8")
+    return path
+
+
+class SpecScannerTests(unittest.TestCase):
+    def scan(self, text: str, name: str = "demo.ads") -> ada_specs.Unit:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            return ada_specs.scan(write(root, name, text), root)
+
+    def test_visible_and_private_declarations(self):
+        unit = self.scan("""
+            --  SPDX-License-Identifier: Apache-2.0
+
+            with Ada.Strings.Unbounded;
+            private with Demo.Hidden;
+
+            package Demo is
+               --  Purpose of the package.
+
+               --  Distinct decimal price.
+               type Price is delta 0.01 digits 10;
+               A, B : exception;
+               Limit : constant := 4;
+               Name : constant String := "x;y";
+               function Image (Item : Price; Width : Natural := Character'Pos (';')) return String;
+
+               procedure Reset (Item : in out Price) is null;
+            private
+               Hidden : constant Integer := Price'Digits;
+            end Demo;
+            """)
+        self.assertEqual(unit.name, "Demo")
+        self.assertFalse(unit.private_unit)
+        self.assertTrue(unit.license_header)
+        self.assertEqual(unit.description_after_is, "Purpose of the package.")
+        self.assertEqual(unit.withs, ["Ada.Strings.Unbounded", "Demo.Hidden"])
+        visible = {d.name: d for d in unit.visible}
+        self.assertEqual(list(visible), ["Price", "A", "B", "Limit", "Name", "Image", "Reset"])
+        self.assertEqual(visible["Price"].leading_comment, "Distinct decimal price.")
+        self.assertEqual(visible["A"].category, "exception")
+        self.assertEqual(visible["Limit"].kind, "named number")
+        self.assertEqual(visible["Name"].kind, "constant")
+        self.assertEqual(visible["Image"].parameters, ["Item", "Width"])
+        self.assertTrue(visible["Image"].returns)
+        self.assertEqual(visible["Image"].leading_comment, "")   # blank line above
+        self.assertEqual(visible["Reset"].modifiers, ["null"])
+        self.assertEqual([d.name for d in unit.declarations if not d.visible], ["Hidden"])
+        self.assertEqual(unit.private_line, 17)
+
+    def test_records_variants_enumerations_and_overriding(self):
+        unit = self.scan("""
+            package Demo.Child is
+               type Kind is (Alpha, Beta, 'c');
+               type Sample (Ready : Boolean := False) is record
+                  case Ready is
+                     when True =>
+                        At_Time, Amount : Integer;
+                     when False => null;
+                  end case;
+               end record;
+               type Store is limited interface;
+               procedure Open (Item : in out Store) is abstract;
+               overriding procedure Close (Item : in out Store);
+               package Vectors is new Ada.Containers.Vectors (Positive, Integer);
+               type Empty is null record;
+            end Demo.Child;
+            """)
+        decls = {d.name: d for d in unit.visible}
+        self.assertEqual(decls["Kind"].literals, ["Alpha", "Beta", "'c'"])
+        self.assertEqual(decls["Sample"].kind, "record")
+        self.assertEqual(decls["Sample"].discriminants, ["Ready"])
+        self.assertEqual(decls["Sample"].components, ["At_Time", "Amount"])
+        self.assertEqual(decls["Store"].kind, "interface")
+        self.assertEqual(decls["Open"].modifiers, ["abstract"])
+        self.assertEqual(decls["Close"].modifiers, ["overriding"])
+        self.assertEqual(decls["Vectors"].category, "instantiation")
+        self.assertEqual(decls["Empty"].kind, "null record")
+        self.assertIsNone(unit.private_line)
+
+    def test_private_units_and_description_before_header(self):
+        unit = self.scan("""
+            --  Helper that is not part of the public API.
+            private package Demo.Hidden is
+               procedure Run;
+            end Demo.Hidden;
+            """)
+        self.assertTrue(unit.private_unit)
+        self.assertEqual(unit.description_before, "Helper that is not part of the public API.")
+
+    def test_unterminated_package_fails_closed(self):
+        with self.assertRaises(ada_specs.SpecError):
+            self.scan("package Demo is\n   procedure Run;\n")
+
+
+def native(package: str, description: str, sections: list[tuple[str, str, str, str, str]],
+           categories: dict[str, list[str]]) -> str:
+    """Minimal page in GNATdoc 26.0.0's HTML shape.
+
+    ``sections`` holds (anchor, name, code, prose, element markup)."""
+    lists = "".join(f"<h3>{title}</h3><ul>" +
+                    "".join(f"<li><a href=#{a}>x</a>" for a in anchors) + "</ul>"
+                    for title, anchors in categories.items())
+    body = "".join(f"<h4 id={a}>{n}</h4><pre class=ada-code-snippet><code>{c}\n</code></pre>"
+                   f"{('<p>' + p) if p else ''}{e}" for a, n, c, p, e in sections)
+    return (f"<!DOCTYPE html>\n<html class=main>\n<link rel=stylesheet href=gnatdoc.css>"
+            f"<body class=content><h1>{package}</h1><h2>Entities</h2>{lists}"
+            f"<h2>Description</h2>{('<p>' + description) if description else ''}{body}")
+
+
+A1, A2, A3, A4 = ("a" * 64, "b" * 64, "c" * 64, "d" * 64)
+
+
+class CoverageTests(unittest.TestCase):
+    def page(self, description="Purpose."):
+        return coverage.parse_page(native("Demo", description, [
+            (A1, "Image", "function Image (Item : Kind) return String", "",
+             "<h5>Parameters</h5><dl><dt>Item<dd></dl><h5>Return Value</h5><dl><dd></dl>"),
+            (A2, "Image", "function Image (Item : Level) return String", "Level text.",
+             "<h5>Parameters</h5><dl><dt>Item<dd>The level.</dl><h5>Return Value</h5><dl><dd>Text.</dl>"),
+            (A3, "Kind", "type Kind is (Alpha, Beta);", "Kinds.",
+             "<h5>Enumeration Literal</h5><dl><dt>Alpha<dd>First.<dt>Beta<dd></dl>"),
+            (A4, "Failed", "Failed : exception;", "", ""),
+        ], {"Subprograms": [A1, A2], "Simple Types": [A3], "Exceptions": [A4]}), "demo.html")
+
+    def test_overloads_have_distinct_line_free_identities(self):
+        result = coverage.measure({"Demo": self.page()})
+        self.assertEqual(result.gaps, sorted([
+            "Demo | exception Failed | description",
+            "Demo | function Image (Item : Kind) return String | description",
+            "Demo | function Image (Item : Kind) return String | parameter Item",
+            "Demo | function Image (Item : Kind) return String | return value",
+            "Demo | type Kind | literal Beta",
+        ]))
+        row = result.packages["Demo"]
+        self.assertEqual(row["declarations"]["subprograms"], [1, 2])
+        self.assertEqual(row["elements"]["literal"], [1, 2])
+        self.assertEqual(result.warnings_expected, Counter({
+            ("Demo", "entity", "image"): 1, ("Demo", "entity", "failed"): 1,
+            ("Demo", "parameter", "item"): 1, ("Demo", "return value", "image"): 1,
+            ("Demo", "literal", "beta"): 1}))
+
+    def test_license_header_and_double_attribution_are_not_descriptions(self):
+        self.assertEqual(coverage.description_state(self.page("SPDX-License-Identifier: Apache-2.0")),
+                         "license-header")
+        self.assertEqual(coverage.description_state(self.page("Kinds.")), "shared-with-declaration")
+        self.assertEqual(coverage.description_state(self.page("")), "absent")
+        gaps = coverage.measure({"Demo": self.page("Kinds.")}).gaps
+        self.assertIn("Demo | package | description (shared-with-declaration)", gaps)
+
+    def test_unknown_native_shapes_fail_closed(self):
+        markup = native("Demo", "", [(A1, "Run", "procedure Run", "", "")], {"Entries": [A1]})
+        with self.assertRaises(coverage.NativeShapeError):
+            coverage.parse_page(markup, "demo.html")
+        markup = native("Demo", "", [(A1, "Run", "procedure Run", "",
+                                      "<h5>Formals</h5><dl><dt>X<dd></dl>")], {"Subprograms": [A1]})
+        with self.assertRaises(coverage.NativeShapeError):
+            coverage.parse_page(markup, "demo.html")
+
+    def test_ratchet_and_baseline_file(self):
+        self.assertEqual(coverage.ratchet(["a", "b"], ["b", "c"]), (["a"], ["c"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "baseline.txt"
+            coverage.write_baseline(path, ["z", "a"])
+            self.assertEqual(coverage.read_baseline(path), ["a", "z"])
+            path.write_text("# comment\na\na\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                coverage.read_baseline(path)
+
+
+class WarningTests(unittest.TestCase):
+    def test_classification_by_visibility(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            public = ada_specs.scan(write(root, "src/demo.ads", """
+                package Demo is
+                   function Value (X : Integer) return Integer;
+                private
+                   procedure Hidden;
+                end Demo;
+                """), root)
+            private = ada_specs.scan(write(root, "src/demo-inner.ads", """
+                private package Demo.Inner is
+                   procedure Run;
+                end Demo.Inner;
+                """), root)
+        log = "\n".join([
+            "demo.ads:2:13: warning: entity `Value` is not documented",
+            "demo.ads:2:13: warning: parameter `X` is not documented",
+            "demo.ads:2:13: warning: return value is not documented",
+            "demo.ads:4:14: warning: entity `Hidden` is not documented",
+            "demo-inner.ads:2:14: warning: entity `Run` is not documented",
+            'demo.gpr:3:23: warning: object directory "obj" not found',
+            "demo.ads:2:13: warning: something new",
+        ])
+        classes, found, unknown = docs.classify_warnings(log, {public.path: public, private.path: private})
+        self.assertEqual(classes, Counter({"public": 3, "private part": 1, "private unit": 1,
+                                           "project environment": 1}))
+        self.assertEqual(found, Counter({("Demo", "entity", "value"): 1, ("Demo", "parameter", "x"): 1,
+                                         ("Demo", "return value", "value"): 1}))
+        self.assertEqual(unknown, ["demo.ads:2:13: warning: something new"])
+
+
+class SiteCheckTests(unittest.TestCase):
+    def build(self, root: Path) -> tuple[Path, Path]:
+        site, repo = root / "site", root / "repo"
+        write(repo, "docs/guide.md", "# Guide\n")
+        page = f"{A1}.html"
+        write(site, "index.html",
+              '<a href="api/index.html">API</a><a href="guides/g.html">G</a>'
+              '<a href="https://example.test/repo/blob/main/docs/guide.md">Guide</a>')
+        write(site, "assets/gnatdoc-guides.css", "")
+        write(site, "guides/g.html", '<a href="../index.html">Home</a>')
+        index = json.dumps({"schema_version": 1, "records": [{"href": page + "#" + A2}]})
+        write(site, "api/gnatdoc-search-index.json", index)
+        digest = hashlib.sha256(index.encode()).hexdigest()
+        write(site, "api/index.html",
+              f'<div data-schema="1" data-sha256="{digest}" data-count="1"></div>'
+              f'<a href="{page}">Demo</a><a href="#top">top</a><p id="top">')
+        for asset in ("gnatdoc.css", "gnatdoc-theme.css", "gnatdoc-navigation.js",
+                      "gnatdoc-search.css", "presentation.json"):
+            write(site, f"api/{asset}", "")
+        write(site, f"api/{page}", f"<h1>Demo</h1><h4 id={A2}>Run</h4>")
+        return site, repo
+
+    def check(self, site: Path, repo: Path):
+        return site_check.check_site(site, packages={"Demo"}, guides=["g"],
+                                     declarations={"Demo": ["Run"]},
+                                     forbidden_packages={"Demo.Hidden"},
+                                     external_prefix="https://example.test/repo/blob/main/",
+                                     repository=repo)
+
+    def test_valid_site(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            problems, facts = self.check(*self.build(Path(tmp)))
+            self.assertEqual(problems, [])
+            self.assertEqual(facts["package_pages"], 1)
+            self.assertEqual(facts["search_records"], 1)
+
+    def test_detects_publication_defects(self):
+        cases = {
+            "broken link": lambda s: write(s, "guides/g.html", '<a href="../missing.html">x</a>'),
+            "broken fragment": lambda s: write(s, "guides/g.html", f'<a href="../api/{A1}.html#nope">x</a>'),
+            "unexpected published files": lambda s: write(s, "api/source/demo.ads.html", "x"),
+            "host path": lambda s: write(s, "guides/g.html", "built in /home/someone/repo"),
+            "external link outside the allowlist": lambda s: write(
+                s, "guides/g.html", '<a href="https://elsewhere.test/x">x</a>'),
+            "has no file in this tree": lambda s: write(
+                s, "guides/g.html", '<a href="https://example.test/repo/blob/main/docs/none.md">x</a>'),
+            "private or out-of-scope": lambda s: write(s, f"api/{A3}.html", "<h1>Demo.Hidden</h1>"),
+            "rendered declarations differ": lambda s: write(
+                s, f"api/{A1}.html", f"<h1>Demo</h1><h4 id={A2}>Run</h4><h4 id={A3}>Secret</h4>"),
+            "search index digest": lambda s: write(
+                s, "api/gnatdoc-search-index.json",
+                json.dumps({"schema_version": 1, "records": [{"href": f"{A1}.html#{A2}"}]}) + " "),
+        }
+        for expected, mutate in cases.items():
+            with self.subTest(expected), tempfile.TemporaryDirectory() as tmp:
+                site, repo = self.build(Path(tmp))
+                mutate(site)
+                problems, _ = self.check(site, repo)
+                self.assertTrue(any(expected in p for p in problems), problems)
+
+
+class ToolPinTests(unittest.TestCase):
+    def fake_gnatdoc(self, root: Path, output: str) -> Path:
+        program = write(root, "gnatdoc", f"#!/bin/sh\necho '{output}'\nexit 1\n")
+        program.chmod(program.stat().st_mode | stat.S_IXUSR)
+        return program
+
+    def test_gnatdoc_version_and_binary_digest_are_enforced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wrong = self.fake_gnatdoc(Path(tmp), "GNATdoc 26.0.0")
+            with self.assertRaisesRegex(docs.DocsError, "expected 'GNATdoc 26.0.0 \\(20260415\\)'"):
+                docs.gnatdoc_tool(str(wrong))
+            right = self.fake_gnatdoc(Path(tmp), "GNATdoc 26.0.0 (20260415)")
+            with mock.patch.object(docs, "platform_key", return_value="linux-x86_64"), \
+                    self.assertRaisesRegex(docs.DocsError, "qualified Alire gnatdoc_bin"):
+                docs.gnatdoc_tool(str(right))
+            with mock.patch.object(docs, "platform_key", return_value="plan9-mips"), \
+                    self.assertRaisesRegex(docs.DocsError, "no qualified GNATdoc binary"):
+                docs.gnatdoc_tool(str(right))
+            with self.assertRaisesRegex(docs.DocsError, "not found"):
+                docs.gnatdoc_tool(str(Path(tmp) / "absent"))
+
+    def test_enhancer_wheel_digest_is_enforced(self):
+        pin = docs.load_json(docs.TOOLCHAIN)["enhancer"]
+        name = pin["wheel_url"].rsplit("/", 1)[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = write(Path(tmp), name, "not the published wheel")
+            with mock.patch.dict(os.environ, {"ENHANCER_WHEEL": str(wheel)}), \
+                    self.assertRaisesRegex(docs.DocsError, "published v0.1.9 digest"):
+                docs.acquire_wheel(pin)
+            self.assertTrue(wheel.exists())          # a supplied file is never deleted
+            other = write(Path(tmp), "other.whl", "x")
+            with mock.patch.dict(os.environ, {"ENHANCER_WHEEL": str(other)}), \
+                    self.assertRaisesRegex(docs.DocsError, "must name"):
+                docs.acquire_wheel(pin)
+
+    def test_pins_match_the_reviewed_release(self):
+        pins = docs.load_json(docs.TOOLCHAIN)
+        self.assertEqual(pins["enhancer"]["version"], "0.1.9")
+        self.assertRegex(pins["enhancer"]["wheel_sha256"], r"^[0-9a-f]{64}$")
+        self.assertIn("/v0.1.9/", pins["enhancer"]["wheel_url"])
+        self.assertTrue(pins["gnatdoc"]["version_output"].startswith("GNATdoc 26.0.0 "))
+
+    def test_removal_is_confined_to_build_docs(self):
+        with self.assertRaises(docs.DocsError):
+            docs.remove(docs.ROOT / "docs")
+
+
+class ScopeTests(unittest.TestCase):
+    """The committed scope, GPRs and enhancer configuration agree."""
+
+    def test_repository_scope_is_consistent(self):
+        self.assertEqual(docs.scope_problems(), [])
+
+    def test_every_tracked_specification_is_classified(self):
+        data, unclassified = docs.inventory()
+        self.assertEqual(unclassified, [])
+        published = {r["unit"] for r in data["units"]
+                     if r["publication"] == "published" and not r["private_unit"]}
+        self.assertEqual(published, {
+            "Market", "Market.Bars", "Market.Fixtures", "Market.Indicators",
+            "Market.Indicators.ATR", "Market.Indicators.Bollinger", "Market.Indicators.EMA",
+            "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA"})
+        measured = {r["unit"] for r in data["units"] if r["publication"] == "measured"}
+        self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay"})
+        by_unit = {r["unit"]: r for r in data["units"]}
+        self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
+                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "deferred"))
+        self.assertEqual(by_unit["Replay_Test_Data"]["publication"], "excluded")
+
+    def test_unclassified_specification_is_reported(self):
+        with mock.patch.object(docs, "tracked_specs", return_value=["newcomponent/src/thing.ads"]):
+            data, unclassified = docs.inventory()
+        self.assertEqual(unclassified, ["newcomponent/src/thing.ads"])
+        self.assertEqual(data["units"], [])
+
+    def test_scope_disagreement_is_reported(self):
+        scope = docs.load_json(docs.SCOPE)
+        for project in scope["projects"]:
+            if project["gpr"] == "gpr/market_storage_interface.gpr":
+                project["publication"] = "published"
+        with mock.patch.object(docs, "load_json",
+                               side_effect=lambda path: scope if path == docs.SCOPE else
+                               json.loads(path.read_text(encoding="utf-8"))):
+            problems = docs.scope_problems()
+        self.assertTrue(any("storage" in p for p in problems), problems)
+
+    def test_unpublished_library_needs_a_recorded_limitation(self):
+        scope = docs.load_json(docs.SCOPE)
+        for project in scope["projects"]:
+            if project["gpr"] == "gpr/market_replay.gpr":
+                del project["limitation"]
+        with mock.patch.object(docs, "load_json",
+                               side_effect=lambda path: scope if path == docs.SCOPE else
+                               json.loads(path.read_text(encoding="utf-8"))):
+            problems = docs.scope_problems()
+        self.assertEqual(problems, ["gpr/market_replay.gpr: an unpublished library must record "
+                                    "the limitation that blocks its publication"])
+
+
+if __name__ == "__main__":
+    unittest.main()
