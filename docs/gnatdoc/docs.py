@@ -9,6 +9,7 @@ Subcommands (normally run through ``make``):
 ``check``     independent site, scope, warning and reproducibility checks
 ``coverage``  measure documentation coverage and apply the gap baseline
 ``inventory`` lexical inventory of every tracked Ada specification
+``tokens``    show that Ada sources changed only in comments and layout
 
 Only the Python standard library is used. All output goes to ``build/docs``.
 """
@@ -560,6 +561,55 @@ def cmd_coverage(args) -> None:
     print(f"docs-coverage: no new gaps; baseline of {len(measurement.gaps)} accepted gaps is current")
 
 
+def token_difference(before: str, after: str) -> str | None:
+    """Describe the first code token difference, or None if there is none."""
+    first, second = ada_specs.code_tokens(before), ada_specs.code_tokens(after)
+    for index, (a, b) in enumerate(zip(first, second)):
+        if (a.kind, a.text) != (b.kind, b.text):
+            return f"token {index + 1}: {a.text!r} at line {a.line} became {b.text!r} at line {b.line}"
+    if len(first) != len(second):
+        extra = first[len(second)] if len(first) > len(second) else second[len(first)]
+        return f"{len(first)} tokens became {len(second)} (first extra {extra.text!r} at line {extra.line})"
+    return None
+
+
+def cmd_tokens(args) -> None:
+    """Prove that Ada sources differ from a base revision in comments and layout only."""
+    def git(*command: str) -> str:
+        return subprocess.run(["git", "-C", str(ROOT), *command], capture_output=True, text=True,
+                              check=True).stdout
+    base = git("rev-parse", "--verify", f"{args.base}^{{commit}}").strip()
+    patterns = ("*.ads", "*.adb")
+    problems, files = [], []
+    for line in git("diff", "--name-status", "--no-renames", base, "--", *patterns).splitlines():
+        status, path = line.split("\t", 1)
+        if status != "M":
+            problems.append(f"{path}: {'added' if status == 'A' else 'deleted' if status == 'D' else status}")
+            continue
+        before = git("show", f"{base}:{path}")
+        after = (ROOT / path).read_text(encoding="utf-8")
+        difference = token_difference(before, after)
+        if difference:
+            problems.append(f"{path}: {difference}")
+        files.append({"file": path, "tokens": len(ada_specs.code_tokens(after)),
+                      "identical_tokens": difference is None,
+                      "comment_lines": [sum(1 for x in text.splitlines() if x.lstrip().startswith("--"))
+                                        for text in (before, after)]})
+    for path in git("ls-files", "--others", "--exclude-standard", "--", *patterns).splitlines():
+        problems.append(f"{path}: untracked Ada source")
+    write_json(REPORTS / "tokens.json", {"schema_version": 1, "base": base, "source": git_identity(),
+                                         "files": files, "problems": problems})
+    for item in files:
+        print(f"docs-tokens: {item['file']}: {item['tokens']} code tokens unchanged; "
+              f"comment lines {item['comment_lines'][0]} -> {item['comment_lines'][1]}"
+              if item["identical_tokens"] else f"docs-tokens: {item['file']}: CODE CHANGED")
+    if problems:
+        raise DocsError("Ada sources differ from " + base[:12] + " in more than comments and "
+                        "layout:\n  " + "\n  ".join(problems))
+    print(f"docs-tokens: {len(files)} changed Ada files since {base[:12]}; only comments and "
+          "layout changed")
+
+
 def cmd_inventory(args) -> None:
     data, unclassified = inventory()
     write_json(REPORTS / "inventory.json", data)
@@ -579,6 +629,8 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("tools", "build", "check", "inventory"):
         commands.add_parser(name)
+    tokens = commands.add_parser("tokens", help="compare Ada code tokens with a base revision")
+    tokens.add_argument("--base", required=True, help="git revision to compare with")
     measure = commands.add_parser("coverage")
     measure.add_argument("--write-baseline", action="store_true",
                          help="replace the accepted gap baseline with the current gaps")
@@ -587,7 +639,7 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(line_buffering=True)
     try:
         {"tools": cmd_tools, "build": cmd_build, "check": cmd_check, "coverage": cmd_coverage,
-         "inventory": cmd_inventory}[args.command](args)
+         "inventory": cmd_inventory, "tokens": cmd_tokens}[args.command](args)
     except (DocsError, ada_specs.SpecError, coverage.NativeShapeError,
             subprocess.CalledProcessError) as error:
         print(f"docs: error: {error}", file=sys.stderr)

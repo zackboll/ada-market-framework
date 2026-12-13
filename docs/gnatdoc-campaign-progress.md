@@ -8,8 +8,8 @@ Rules for comments: [documentation standard](documentation-standard.md).
 
 | Task | Scope | Status |
 | --- | --- | --- |
-| MARKET-DOC-001 | Tooling, portal, standard, inventory, coverage baseline, regression check; reconciled with REPLAY-001 (R1) | Ready for independent review |
-| DOC-002 | `Market`, `Market.Bars`, `Market.Fixtures` | Proposed |
+| MARKET-DOC-001 | Tooling, portal, standard, inventory, coverage baseline, regression check; reconciled with REPLAY-001 (R1) | Merged: PR #23, `main` `54779627c81f45574e9c7afe987c977eacddb10b` (2026-12-13 UTC) |
+| MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Ready for independent review |
 | DOC-003 | `Market.Indicators` and its six public children | Proposed |
 | DOC-004 | Upstream enhancer fixes (U1–U3 below) | Proposed (ada-gnatdoc-enhancer) |
 | DOC-005 | Publish and document `Market.Storage` | Blocked by DOC-004 (U1) |
@@ -181,7 +181,9 @@ would use it both as the package description and as `Capture`'s description.
 No package has a real description. `Market.Storage`, `Market.Collection`,
 `Market.Replay` and eight of the published packages show the SPDX header;
 `Market.Bars` and
-`Market.Indicators` show their first declaration's comment.
+`Market.Indicators` show their first declaration's comment. (MARKET-DOC-002
+later added descriptions for `Market`, `Market.Bars` and `Market.Fixtures`;
+[below](#market-doc-002-core-packages).)
 `Market.Indicators` also has an unattached lifecycle and concurrency comment
 at the end of its visible part, which is not published. Much of the missing
 behavioral content already exists in tested form in `docs/indicators.md`,
@@ -207,18 +209,158 @@ standard.
 - A comment followed by `private` is not published.
 - With the trailing and `gnat` styles, the leading comment on `Market.Bars.Bar`
   was not attached; the repository uses leading style.
+- (MARKET-DOC-002) In `package Market is pragma Pure;`, a comment after the
+  pragma is ignored and the SPDX header is used; the description must come
+  before the pragma.
+- (MARKET-DOC-002) A snippet line that starts with `(--` is dropped from the
+  rendered declaration, parenthesis included (G1 below). `use type` between
+  the package description and the first declaration does not interfere.
+- (MARKET-DOC-002) Comments inside descriptions render as Markdown: a `--`
+  line separates paragraphs, backticks render as code, and `- ` and `1. `
+  lines render as lists. Underscores in identifiers are not treated as
+  emphasis.
+
+## MARKET-DOC-002: core packages
+
+Started from `origin/main` `54779627c81f45574e9c7afe987c977eacddb10b` (tree
+`c217e83a92bcfcba0fa4a16f654c1cb3ca05e9c9`) and was rebased before delivery
+onto `260d8e216c4b8cbf6dd1e3f336d9d634070eb402` (tree
+`f01b4afaeae1418500cfa2883038230437bb1f51`, STRATEGY-001), with the same
+tools. STRATEGY-001 changed no core specification. It added two measured
+packages, `Market.Strategies` and `Market.Strategies.Runner`, with no gaps, so
+the baseline on that `main` was still 513 entries. MARKET-DOC-002 changes
+comments and layout only in `src/market.ads`, `src/market-bars.ads` and
+`src/market-fixtures.ads`; `make docs-tokens` and GNAT's source checksums show
+that their code is unchanged. Evidence, identities and qualification:
+[task record](tasks/MARKET-DOC-002.md).
+
+### Coverage
+
+| Package | Description | Types | Constants | Exceptions | Subprograms | Instantiations | Parameters | Return values | Components | Literals |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Market` | present | – | – | – | – | – | – | – | – | – |
+| `Market.Bars` | present | 6/6 | 1/1 | 1/1 | 21/21 | – | 30/30 | 19/19 | – | 9/9 |
+| `Market.Fixtures` | present | 1/1 | – | 1/1 | 3/3 | 1/1 | 7/7 | 2/2 | 7/7 | – |
+| `Market.Strategies` (measured, STRATEGY-001) | present | 5/5 | 1/1 | 1/1 | 4/4 | – | 10/10 | – | – | 2/2 |
+| `Market.Strategies.Runner` (measured, STRATEGY-001) | present | 2/2 | – | 1/1 | 5/5 | – | 9/9 | 4/4 | 2/2 | – |
+| **Total** (15 packages) | 5/15 present | 16/57 | 2/10 | 4/24 | 48/103 | 1/5 | 56/208 | 25/63 | 16/86 | 11/20 |
+
+The other ten packages are unchanged from the [baseline table](#coverage-by-package).
+
+| Scope | Package descriptions | Declarations | Elements | Accepted gaps |
+| --- | --- | --- | --- | --- |
+| Published (10 packages) | 3/10 | 37/83 | 74/145 | 124 |
+| `Market.Storage` | 0/1 | 6/34 | 5/91 | 115 |
+| `Market.Collection` | 0/1 | 3/31 | 2/65 | 92 |
+| `Market.Replay` | 0/1 | 6/32 | 0/49 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 19/19 | 27/27 | 0 |
+| Total | 5/15 | 71/199 | 108/377 | 407 |
+
+The baseline went from 513 to 407 entries. `make docs-coverage-baseline`
+reported 0 added and 106 removed (`Market` 1, `Market.Bars` 84,
+`Market.Fixtures` 21) and no other line changed. GNATdoc's public "not
+documented" warnings fell from 500 to 397 in the coverage build and from 220
+to 117 in the published build; none remain for the three specifications
+(before: 83 for `market-bars.ads`, 20 for `market-fixtures.ads`).
+
+### Quality review
+
+All 35 declarations, 74 elements and three package descriptions were written
+from the bodies, `tests/test_market.adb`, `tests/test_cli.sh`, the README's
+dataset contract and the consumers (Alpaca pages and requests, data-access
+export, storage). Behavior the tests do not pin down was established with
+scratch probes on synthetic data against the unmodified library (listed in
+the task record). Alpaca feed and adjustment meanings are attributed to
+Alpaca's documentation rather than stated as properties of this code.
+
+The baseline's group comments were replaced: the `Validate_Symbol` block that
+also described timestamps, prices and the high/low rule now appears as
+separate contracts on `Validate_Symbol`, `Validate_Timestamp` and `Create`;
+the shared `Load`/`Inspect` block is split, and the `Price` comment that also
+described share volumes is now separate `Price` and `Volume` comments. Every
+declaration in the three packages is now behavioral and specific to it.
+
+Deliberately not claimed: calendar, session or market-hours completeness;
+which instant of an interval a timestamp names; task safety beyond "keeps no
+state; synchronize shared objects"; and any meaning of `IEX`, `SIP` or the
+adjustments beyond what the producer states.
+
+### Behavior findings and proposals
+
+Documented as they are; changing them is behavior work for a separate task.
+
+1. **Stream attributes bypass validation.** `Bar'Input` and `Bar'Read` accept
+   any bytes: a probe that patched the stream produced a bar with an opening
+   price of -5.00000000, whose `To_CSV` text `Parse_CSV_Row` then rejects.
+   Proposal: give `Bar` stream attributes that validate through `Create`, or
+   that raise.
+2. **`Fixtures.Parse` is not transactional.** After a failure, `Rows` holds
+   the accepted prefix and `Result` a partial summary with `Symbol_Count` 0.
+   Proposal: build into locals and assign the outputs only on success.
+3. **`Parse` omits the line number** for an unterminated, empty or over-long
+   line (`invalid canonical CSV line`), unlike its other diagnostics.
+   Proposal: report `CSV:line:` there too.
+4. **Wrapped runtime messages.** `Load` and `Inspect` turn unexpected
+   exceptions into `path: message`; for a directory the message is a runtime
+   location (`a-textio.adb:870`), not a reason. Proposal: map the
+   `Ada.IO_Exceptions` cases to explicit reasons.
+5. **Diagnostic order.** When several numeric fields of a row are invalid,
+   which one `Parse_CSV_Row` reports depends on the evaluation order of
+   `Create`'s actual parameters (a probe reported `close` before `open`).
+   Proposal: parse the fields into locals in column order first.
+
+### GNATdoc and enhancer findings
+
+- **G1 (GNATdoc 26.0.0).** A snippet line that starts with `(--` is dropped.
+  Minimal repro (leading style, `--generate public`):
+
+  ```ada
+  package Probe is
+     --  Source doc.
+     type Data_Source is
+       (--  Synthetic doc.
+        Synthetic,
+        --  Alpaca doc.
+        Alpaca);
+  end Probe;
+  ```
+
+  The literal descriptions render, but the snippet is `type Data_Source is`,
+  `Synthetic,`, `Alpaca);`. Consumer fix (used here, now in the standard):
+  `type Data_Source is (` with each literal's comment above it. Upstream:
+  report to GNATdoc; not filed from this task.
+- **U4 (enhancer 0.1.9).** Package search records have no text (0 of 10), so
+  package descriptions are found only by package name. Through U2, the first
+  declaration's record can instead contain the package description as raw
+  comment text: `Market.Bars.Price` matches "timeframe", which occurs only in
+  the package description. Proposal (with U2): index the rendered package
+  description in the package record and build declaration records from
+  rendered text only.
+- **U5 (enhancer 0.1.9).** Names in a generic instantiation's actuals
+  (`Element_Type => Market.Bars.Bar`) and types of an instance
+  (`Bar_Vectors.Vector` in `Load` and `Parse`) are not linked; unchanged from
+  the baseline build. Other `Market.Bars` types are linked from
+  `Market.Fixtures`. Proposal: link actuals that resolve to verified
+  declarations.
+
+### Remaining backlog
+
+407 accepted gaps: `Market.Indicators` and its six children 124 (DOC-003),
+`Market.Storage` 115 (DOC-005), `Market.Collection` 92 and `Market.Replay` 76
+(DOC-010). Ten package descriptions remain.
 
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
 gradually:
 
-1. `docs/gnatdoc/coverage-baseline.txt` lists the 513 accepted gaps (345
-   from MARKET-DOC-001; 168 added in R1 when `Market.Collection` and
-   `Market.Replay` entered the measured scope), one per
-   line, identified by package, declaration and element. Identities use
-   normalized subprogram profiles instead of line numbers, so unrelated edits
-   do not disturb them and overloads stay distinct.
+1. `docs/gnatdoc/coverage-baseline.txt` lists the accepted gaps, one per
+   line: 513 after R1 (345 from MARKET-DOC-001; 168 added in R1 when
+   `Market.Collection` and `Market.Replay` entered the measured scope), 407
+   after MARKET-DOC-002 removed 106. Entries are identified by package,
+   declaration and element. Identities use normalized subprogram profiles
+   instead of line numbers, so unrelated edits do not disturb them and
+   overloads stay distinct.
 2. `make docs-coverage` (run by the "API documentation" workflow) fails on a
    new gap, such as a new undocumented public declaration or parameter, or
    a changed profile of an undocumented subprogram. It also fails on a stale
@@ -322,7 +464,8 @@ Each documentation task changes comments only. It does not change behavior or
 signatures, uses this standard, removes its resolved lines from the baseline,
 and records evidence for new claims in the PR.
 
-- **DOC-002, core packages.** `Market`, `Market.Bars`, `Market.Fixtures`:
+- **DOC-002, core packages.** Done in MARKET-DOC-002 (above).
+  `Market`, `Market.Bars`, `Market.Fixtures`:
   package descriptions; `Price`/`Volume` units and decimal grid;
   timestamp format and UTC; symbol rules; `Invalid_Bar` conditions;
   per-operation validation rules (replacing the `Validate_Symbol` group
@@ -360,7 +503,10 @@ and records evidence for new claims in the PR.
 
 - GNATdoc is qualified for Linux x86-64 only, and only as the Alire release
   binary. The `gnatdoc` found on a developer `PATH` may be a different build.
-- Search works only over HTTP(S) on loopback or a host.
+- Search works only over HTTP(S) on loopback or a host. Package descriptions
+  are not indexed (U4).
+- `make docs-tokens` shows that only comments and layout changed; it cannot
+  show that the comments are correct. Review does that.
 - Warnings about absent object directories depend on whether the libraries
   were built first; counts in reports vary accordingly.
 - Inventory counts are lexical. They agree with GNATdoc for the measured

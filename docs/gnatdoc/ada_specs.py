@@ -118,6 +118,17 @@ def _lex(text: str):
     return tokens, comments, code_lines, columns
 
 
+def code_tokens(text: str) -> list[Token]:
+    """Ada lexical tokens of ``text`` without comments and whitespace.
+
+    String literals (including doubled quotes) and character literals are
+    single tokens, so ``--`` inside them is code, not a comment. Comparing
+    the ``(kind, text)`` pairs of two versions shows whether anything other
+    than comments and layout changed. Identifier case counts as a change.
+    """
+    return _lex(text)[0]
+
+
 class _Parser:
     def __init__(self, path: str, text: str):
         self.path = path
