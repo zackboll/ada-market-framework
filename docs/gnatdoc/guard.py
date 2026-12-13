@@ -6,7 +6,8 @@ feature work cannot add documentation debt without it showing up:
 
 * **Gap baseline.** ``coverage-baseline.txt`` may gain entries only for a
   package that enters the rendered coverage scope in this change and whose
-  specification code is unchanged from the base. Those entries are historical
+  specification text (including comments and placement) is unchanged from the
+  base. Those entries are historical
   gaps admitted with the package and are reported separately. Every other
   addition is new debt and fails. ``make docs-coverage`` then requires the
   measured gaps to equal the baseline, so a new undocumented declaration,
@@ -20,9 +21,12 @@ feature work cannot add documentation debt without it showing up:
   project must be classified in ``api-scope.json``.
 * **Source-level check.** Outside the rendered coverage scope (deferred
   components, applications, and private units), each new or changed visible
-  declaration needs a comment above it, and each new parameter, discriminant,
+  declaration needs a comment above it, and each of its parameters, discriminants,
   component or literal must have its own comment or be named in the
   declaration's comment. A new specification needs a package description.
+  Existing declaration and element documentation may not disappear even when
+  code is unchanged. Changed declarations and new overloads must document all
+  their own elements; they inherit no documentation credit from other profiles.
   This is a lexical presence check: unlike ``make docs-coverage``, which
   measures what GNATdoc renders, it cannot show that a comment is attached
   the way GNATdoc would attach it, and neither check shows that the text is
@@ -37,6 +41,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -196,6 +201,12 @@ def check_baseline(base: Snapshot, head: Snapshot, report: Report) -> None:
             report.failures.append(
                 f"{BASELINE} admits a gap in {spec.unit.name}, whose specification code also "
                 f"changes here; historical gaps are admitted only for unchanged code: {line}")
+        elif (base_units[package].path != spec.path or
+              base.texts[base_units[package].path] != head.texts[spec.path]):
+            report.failures.append(
+                f"{BASELINE} admits a gap in {spec.unit.name}, whose specification text or path "
+                f"changes here; historical gaps require the unchanged base specification "
+                f"including comments and layout: {line}")
         else:
             report.admissions.append(line)
 
@@ -284,6 +295,28 @@ def _elements(declaration: ada_specs.Declaration) -> list[tuple[str, str]]:
             + [("literal", n) for n in declaration.literals])
 
 
+def _family(declaration: ada_specs.Declaration) -> tuple:
+    return declaration.scope, declaration.category, declaration.name.lower()
+
+
+def _identity(declaration: ada_specs.Declaration) -> tuple:
+    return (*_family(declaration), declaration.code)
+
+
+def _documented_elements(declaration: ada_specs.Declaration, *, leading_only: bool = False) -> set[tuple[str, str]]:
+    comment = declaration.leading_comment
+    if not leading_only:
+        comment += " " + declaration.trailing_comment
+    words = {w.lower() for w in WORD.findall(comment)}
+    return {(kind, name.lower()) for kind, name in _elements(declaration)
+            if declaration.element_comments.get(name.lower()) or name.lower() in words}
+
+
+def _doc_signature(declaration: ada_specs.Declaration) -> tuple:
+    return (declaration.leading_comment, declaration.trailing_comment,
+            tuple(sorted(declaration.element_comments.items())))
+
+
 def check_sources(base: Snapshot, head: Snapshot, report: Report) -> None:
     base_units = base.by_unit()
     for spec in sorted(head.specs.values(), key=lambda s: s.path):
@@ -293,35 +326,73 @@ def check_sources(base: Snapshot, head: Snapshot, report: Report) -> None:
         previous = base.specs.get(spec.path)
         if previous is None or previous.unit.name.lower() != unit.name.lower():
             previous = base_units.get(unit.name.lower())
-        if previous is None and not (unit.description_after_is or unit.description_before):
+        described = bool(unit.description_after_is or unit.description_before)
+        if previous is None and not described:
             report.failures.append(f"{spec.path}: new {unit.kind} {unit.name} needs a description "
-                                   "(a comment after `is`, or above the unit)")
+                                   "(a comment after is, or above the unit)")
+        elif previous is not None and not described and (
+                previous.unit.description_after_is or previous.unit.description_before):
+            report.failures.append(f"{spec.path}: existing package description removed: {unit.name}")
+
         old = previous.unit.visible if previous is not None else []
-        old_code = {d.code for d in old}
+        old_groups = defaultdict(list)
+        new_groups = defaultdict(list)
+        for declaration in old:
+            old_groups[_identity(declaration)].append(declaration)
         for declaration in unit.visible:
-            if declaration.code in old_code:
+            new_groups[_identity(declaration)].append(declaration)
+        unmatched_old = defaultdict(list)
+        unmatched_new = defaultdict(list)
+        for key, declarations in old_groups.items():
+            if key not in new_groups:
+                unmatched_old[key[:-1]].extend(declarations)
+        for key, declarations in new_groups.items():
+            if key not in old_groups:
+                unmatched_new[key[:-1]].extend(declarations)
+
+        for key, declarations in new_groups.items():
+            prior = old_groups.get(key, [])
+            if len(prior) > 1 or len(declarations) > 1:
+                # Never guess correspondence of ambiguous same-profile declarations.
+                if Counter(map(_doc_signature, prior)) != Counter(map(_doc_signature, declarations)):
+                    report.failures.append(f"{spec.path}:{declarations[0].line}: ambiguous declaration "
+                                           f"identity for {declarations[0].name}; cannot verify documentation")
                 continue
-            same = [d for d in old if (d.category, d.name.lower())
-                    == (declaration.category, declaration.name.lower())]
-            change = "changed" if same else "new"
+            declaration = declarations[0]
             where = f"{spec.path}:{declaration.line}"
+            if prior:
+                before = prior[0]
+                if (before.leading_comment or before.trailing_comment) and not (
+                        declaration.leading_comment or declaration.trailing_comment):
+                    report.failures.append(f"{where}: existing documentation removed from {declaration.name}")
+                lost = _documented_elements(before) - _documented_elements(declaration)
+                for kind, name in sorted(lost):
+                    report.failures.append(f"{where}: existing {kind} documentation removed: "
+                                           f"{declaration.name}.{name}")
+                continue
+
+            # Exact profiles were reserved first. Unmatched same-name profiles are
+            # not evidence of inherited documentation, even if this is an edit.
+            family = key[:-1]
+            candidates = unmatched_old.get(family, [])
+            changed = len(candidates) == 1 and len(unmatched_new[family]) == 1
+            change = "changed" if changed else "new"
+            if candidates and not changed:
+                report.review.append(f"{where}: ambiguous prior profile for {declaration.name}; "
+                                     "checking all current elements without inherited credit")
             report.source_checked.append(f"{where}: {change} {declaration.category} "
                                          f"{unit.name}.{declaration.name}")
             comment = declaration.leading_comment
             if not comment:
                 report.failures.append(f"{where}: {change} {declaration.category} "
                                        f"{declaration.name} has no comment above it")
-            known = {name.lower() for d in same for _, name in _elements(d)}
-            words = {w.lower() for w in WORD.findall(comment)}
+            documented = _documented_elements(declaration, leading_only=True)
             for kind, name in _elements(declaration):
-                if (name.lower() in known or declaration.element_comments.get(name.lower())
-                        or name.lower() in words):
-                    continue
-                report.failures.append(
-                    f"{where}: {kind} {name} of {declaration.name} is neither named in its "
-                    f"comment (for example `@{'param' if kind == 'parameter' else 'field'} "
-                    f"{name} ...`) nor commented itself")
-            if comment and len(same) == 1 and same[0].leading_comment == comment:
+                if (kind, name.lower()) not in documented:
+                    report.failures.append(
+                        f"{where}: {kind} {name} of {declaration.name} is neither named in its "
+                        f"comment nor commented itself")
+            if changed and comment and candidates[0].leading_comment == comment:
                 report.review.append(f"{where}: {declaration.name} changed but its comment did "
                                      "not; confirm the documented contract still holds")
 

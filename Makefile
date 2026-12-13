@@ -19,9 +19,10 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-guard docs-pages docs-live test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
-.PHONY: test-portfolio demo-portfolio benchmark-portfolio
+.PHONY: test-portfolio demo-portfolio benchmark-portfolio demo-account-feedback demo-portfolio-allocation benchmark-allocation
 .PHONY: build-reference-strategies test-reference-strategies build-backtest-cli test-backtest-cli demo-reference-strategies benchmark-research test-external-research
 .PHONY: test-examples test-examples-storage
+.PHONY: test-optimization test-external-optimization demo-optimization benchmark-optimization
 .PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
 all: build
 
@@ -145,6 +146,10 @@ benchmark-backtest:
 test-portfolio:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_portfolio.adb
 	./build/bin/test_portfolio
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_account_feedback.adb
+	./build/bin/test_account_feedback
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_allocation.adb
+	./build/bin/test_allocation
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
 	python3 -B backtest/tests/portfolio_oracle.py ./build/bin/example_portfolio ./build/bin/test_portfolio
 
@@ -152,9 +157,37 @@ demo-portfolio:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
 	./build/bin/example_portfolio
 
+demo-account-feedback:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_account_feedback.adb
+	./build/bin/example_account_feedback
+
+demo-portfolio-allocation:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_portfolio_allocation.adb
+	./build/bin/example_portfolio_allocation
+
+benchmark-allocation:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=allocation-opt benchmark_allocation.adb -cargs:Ada -O2
+	$(PYTHON) -B backtest/tests/benchmark_allocation.py
+
 benchmark-portfolio:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=portfolio-opt benchmark_backtest.adb -cargs:Ada -O2
 	python3 -B backtest/tests/benchmark_backtest.py --portfolio
+
+test-optimization:
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr test_optimization.adb
+	$(PYTHON) -B optimization/tests/test_optimization.py
+
+test-external-optimization:
+	$(PYTHON) -B optimization/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)"
+
+demo-optimization:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_optimization_fixed.adb example_optimization_account.adb
+	./build/bin/example_optimization_fixed
+	./build/bin/example_optimization_account --all
+
+benchmark-optimization:
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr --subdirs=optimization-opt benchmark_optimization.adb -cargs:Ada -O2
+	$(PYTHON) -B optimization/tests/benchmark_optimization.py
 
 # Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare
