@@ -240,6 +240,8 @@ package Market.Backtest is
    procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String));
 
 private
+   procedure Validate (Input : Replay.Snapshot; Schedule : Execution_Schedule; Keys : Replay.Series_List);
+
    type Decision_Cell (Present : Boolean := False) is record
       case Present is
          when True => Target : Strategies.Target_Quantity;
