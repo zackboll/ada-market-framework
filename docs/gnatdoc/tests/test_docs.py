@@ -611,6 +611,22 @@ class TokenTests(unittest.TestCase):
                        self.BASE.replace("Dash ", "DASH ")):
             self.assertIsNotNone(docs.token_difference(self.BASE, edited), edited)
 
+    def test_character_literal_after_reserved_word(self):
+        # Bodies compare characters after `in` and `when`; a tick there is a
+        # literal, while a tick after a name or `.all` is an attribute.
+        body = textwrap.dedent("""\
+            package body Q is
+               function F (Ch : Character) return Boolean is
+                 (Ch in '!' .. '~' or else (case Ch is when '"' | '\\' => True, when others => False));
+               Size : constant Natural := P.all'Size + Character'Pos ('a');
+            end Q;
+            """)
+        tokens = ada_specs.code_tokens(body)
+        self.assertEqual([t.text for t in tokens if t.kind == "char"],
+                         ["'!'", "'~'", "'\"'", "'\\'", "'a'"])
+        self.assertIn("size", [t.low for t in tokens])
+        self.assertIsNotNone(docs.token_difference(body, body.replace("'!'", "'#'")))
+
     def test_added_or_removed_tokens_are_reported(self):
         longer = self.BASE + "pragma Elaborate_Body (P);\n"
         self.assertIn("tokens became", docs.token_difference(self.BASE, longer))

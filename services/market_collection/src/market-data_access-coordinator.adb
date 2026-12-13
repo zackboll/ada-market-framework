@@ -11,6 +11,13 @@ with Market.Storage.SQLite;
 with Sparrow;
 
 package body Market.Data_Access.Coordinator is
+   --  Concurrency: every protected operation only updates in-memory state
+   --  and returns at once. Service exchanges, exports, SQLite work and
+   --  pacing delays happen in `Work` and its helpers, between `Take` and
+   --  `Finish` (or the `Record_*` and `End_Batch` calls of a batch), never
+   --  inside the protected object, so HTTP handlers are not blocked by I/O.
+   --  Replies are decoded into copies and stored only after every check
+   --  passed, so a malformed reply never leaves a half-updated job.
    use Protocol;
    use type J.Kind, J.Node_Count, Bars.Data_Source, Bars.Data_Feed, Bars.Price_Adjustment;
 
@@ -110,6 +117,8 @@ package body Market.Data_Access.Coordinator is
          end;
          Node := J.Next_Sibling (Doc, Node);
       end loop;
+      --  Identity is the canonical encoding, not the request text, so a
+      --  retry with other member order or spacing is the same submission.
       Item.Canonical := To_Unbounded_String (Encode (Item.Request));
       return Item;
    exception
@@ -181,6 +190,9 @@ package body Market.Data_Access.Coordinator is
             Result := Stopping;
             return;
          end if;
+         --  Consult the ledger before occupancy, so a client that retries
+         --  an admitted submission (for example after a lost response)
+         --  learns its fate instead of being told the terminal is busy.
          for I in 1 .. Records.Used loop
             if Records.Items (I).ID = Item.ID then
                Result := (if Records.Items (I).Canonical /= Item.Canonical then Identifier_Conflict
@@ -376,6 +388,10 @@ package body Market.Data_Access.Coordinator is
          return Page;
       end Windows;
 
+      --  Remaining_Gaps starts at the plan's missing count. Every session
+      --  of a planned window was missing at planning time, so a window
+      --  contributes its length (`Prior_Window_Gaps`) until a recheck
+      --  replaces that contribution with the count actually found.
       procedure Publish_Plan (Result : in out Planning.Plan; At_UTC : Planning.Timestamp; Category : String) is
       begin
          Sync.Snapshot_UTC := At_UTC;
@@ -400,6 +416,13 @@ package body Market.Data_Access.Coordinator is
 
       function Next_Window return Planning.Window is (Planned (Sync.Current_Window));
 
+      --  Budgets are enforced only when a stage starts; a running
+      --  collection, export or import is never interrupted, so a batch can
+      --  end up to one stage after its deadline (a collection is bounded by
+      --  the service's own deadline). A fetch is admitted only if the
+      --  attempts already used plus `Max_Attempts` for this collection fit
+      --  the attempt budget, so the budget holds even if every collection
+      --  needs the maximum.
       procedure Admit_Stage (Stage : Sync_Phase; Server_Stopping : not null access function return Boolean;
                              Admitted : out Boolean) is
       begin
@@ -483,6 +506,11 @@ package body Market.Data_Access.Coordinator is
          Halt := True;
       end Shutdown;
 
+      --  Order: an admitted collection or import is handed out even during
+      --  shutdown, because the client was told it was accepted; probes and
+      --  plan work are dropped once halting. At most one kind of work can be
+      --  pending, because admission excludes the others, so the order only
+      --  matters at shutdown.
       entry Take (Item : out Work_Item)
         when Halt or Data.Probing or Data.Current.State in Accepted | Import_Accepted or
           Sync.State in Planning_Queued | Batch_Queued | Retry_Queued
@@ -535,6 +563,10 @@ package body Market.Data_Access.Coordinator is
       end if;
    end Check_Envelope;
 
+   --  Accepts only the reply shapes the service defines: a completed run
+   --  with consistent counts, or a failure with a known category. Anything
+   --  else raises `Invalid_Message`, which callers treat as an unknown
+   --  outcome, because the service may still have published a run.
    procedure Collect_Once (Request : Protocol.Request; Path : String; Result : in out Job;
                            Run_ID : out Unbounded_String; Service : out Service_State) is
       Reply : constant String := Client.Exchange (Request, Path);
@@ -604,6 +636,11 @@ package body Market.Data_Access.Coordinator is
       Result := Copy;
    end Collect_Once;
 
+   --  The exported dataset must match the collection it came from (as-of
+   --  date, bar count, the symbols that returned bars) and lie inside the
+   --  requested dates; a batch also checks every label against its window.
+   --  All checks finish before `Before_Write` asks for write admission, and
+   --  only then is the database opened for writing.
    procedure Import_Once (Req : Protocol.Request; Run_ID : Unbounded_String;
                           Socket_Path, Database_Path : String; Result : in out Job;
                           Service : in out Service_State; Policy : in out Export_State;
@@ -717,6 +754,12 @@ package body Market.Data_Access.Coordinator is
       when others => This.Publish_Plan (Result, At_UTC, "planning_failure");
    end Build_Plan;
 
+   --  Processes the confirmed windows in order. For each window: wait until
+   --  one second after the previous collection, recheck its coverage (skip
+   --  it if complete), collect it, export and validate the run, import it,
+   --  and recheck again. Every stage first passes `Admit_Stage`; any stop,
+   --  budget end or failure ends the batch with a state that says how far
+   --  it got. An import-only retry starts at the export of the retained run.
    procedure Execute_Batch (This : in out Coordinator; Item : Work_Item; Calendar : Planning.Session_Calendar;
                             Socket_Path, Database_Path : String;
                             Server_Stopping : not null access function return Boolean) is

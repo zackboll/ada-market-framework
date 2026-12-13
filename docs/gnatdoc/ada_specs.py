@@ -25,6 +25,18 @@ TOKEN = re.compile(
 
 SPDX = re.compile(r"^\s*SPDX-License-Identifier:", re.I)
 
+#: Ada 2022 reserved words. A tick after one of them starts a character
+#: literal (``Ch in '!' .. '~'``, ``when '"' =>``), not an attribute. ``all``
+#: is left out because ``X.all'Access`` is an attribute of a dereference.
+RESERVED = frozenset("""
+    abort abs abstract accept access aliased and array at begin body case
+    constant declare delay delta digits do else elsif end entry exception exit
+    for function generic goto if in interface is limited loop mod new not null
+    of or others out overriding package parallel pragma private procedure
+    protected raise range record rem renames requeue return reverse select
+    separate some subtype synchronized tagged task terminate then type until
+    use when while with xor""".split())
+
 
 class SpecError(ValueError):
     """The specification uses a shape this scanner does not support."""
@@ -99,8 +111,10 @@ def _lex(text: str):
         if text[pos] == "'" and pos + 2 < len(text) and text[pos + 2] == "'":
             previous = tokens[-1] if tokens else None
             # A tick after a name or ')' starts an attribute, not a literal.
-            if previous is None or not (previous.kind in ("ident", "string")
-                                        or previous.text == ")"):
+            name = previous is not None and (
+                previous.kind == "string"
+                or (previous.kind == "ident" and previous.low not in RESERVED))
+            if previous is None or not (name or previous.text == ")"):
                 tokens.append(Token("char", text[pos:pos + 3], line))
                 columns[len(tokens) - 1] = pos - line_start + 1
                 code_lines.add(line)

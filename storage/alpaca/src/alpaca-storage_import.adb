@@ -156,6 +156,17 @@ package body Alpaca.Storage_Import is
          raise;
    end Configuration;
 
+   --  The single verifier behind import, verification and export. Nothing
+   --  in the archive is trusted on its own: the directory must contain
+   --  exactly the expected entries; every file must match its manifest
+   --  SHA-256; the request is re-validated by the collector's own
+   --  validator; the raw provider pages are decoded again, with a fresh,
+   --  unique continuation token on every page but the last; and the
+   --  normalized `bars.csv` must equal, row for row, the bars rebuilt from
+   --  those pages. Manifest counts and symbol summaries must equal the
+   --  recomputed values. Only then are the rows imported (or passed to the
+   --  callback). An export view (`Export_View`) also requires owner-only
+   --  directories and files. The whole manifest is kept as provenance.
    function Inspect_Run
      (DB : access Market.Storage.Database'Class; Directory : String;
       Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector);

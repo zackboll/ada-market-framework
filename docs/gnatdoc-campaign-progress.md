@@ -29,7 +29,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | Ready on `docs/market-doc-017-http-analysis` (stack position 7); the PR opens when the stack has room |
 | MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | Ready on `docs/market-doc-017b-terminals` (stack position 8); the PR opens when the stack has room |
 | MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit and private part of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | Ready on `docs/market-doc-018-internals` (stack position 9); the PR opens when the stack has room |
-| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies, and `Market.Backtest.Portfolios` once PR #38 (PORTFOLIO-001) is settled | Planned |
+| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, SQLite backend, planner, replay, backtest, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | Ready on `docs/market-doc-018b-bodies` (stack position 10); the PR opens when the stack has room |
+| MARKET-DOC-018C (part of DOC-018) | `Market.Backtest.Portfolios` (11 private-part warnings) and `Market.Strategies.Runner`, after PR #38 (PORTFOLIO-001) is settled | Waiting for PR #38 |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
@@ -72,6 +73,7 @@ auto-merge.
 | 7 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 6 | Not yet opened (stack limit) |
 | 8 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 7 | Not yet opened (stack limit) |
 | 9 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 8 | Not yet opened (stack limit) |
+| 10 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 9 | Not yet opened (stack limit) |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -987,6 +989,20 @@ deferred while PR #38 changes it). The publication build reports no
 warnings. Ada changes are comments only; public coverage is unchanged.
 Findings (tag-only comments, credential buffers not erased, the deferral):
 [task record](tasks/MARKET-DOC-018A.md).
+
+## MARKET-DOC-018B: complex implementation bodies
+
+The bodies of `Market.Data_Access.Coordinator`, `Market.Data_Access.Service`,
+`Market.Storage.SQLite`, the planner (`Market.Collection`), `Market.Replay`,
+`Market.Backtest` and `Alpaca.Storage_Import` now explain their
+concurrency, admission order, transactions, budgets and verification
+strategy. Ada changes are comments only. Reading these bodies exposed a
+defect in the token check: a character literal after a reserved word
+(`in '!'`, `when '"'`) failed to lex. `docs/gnatdoc/ada_specs.py` is fixed
+and tested; all 222 tracked Ada files lex, and no specification's tokens
+changed. `Market.Backtest.Portfolios` and `Market.Strategies.Runner` wait
+for PR #38 (MARKET-DOC-018C):
+[task record](tasks/MARKET-DOC-018B.md).
 
 ## Regression strategy
 

@@ -40,6 +40,13 @@ package body Market.Replay is
       Seen_In_Batch : array (1 .. Max_Sessions) of Natural := (others => 0);
       Candidate : Snapshot_Pointer;
 
+      --  Reads one series and merges its bars, which must arrive in
+      --  strictly increasing time order, with the scheduled sessions in one
+      --  linear pass. Each bar must sit exactly on a scheduled session
+      --  label, so distinct bars occupy distinct sessions, and a count equal
+      --  to `Scheduled` proves complete coverage. Read is asked for one bar
+      --  more than the remaining budget, so an oversized series raises
+      --  `Limit_Exceeded` instead of being cut short.
       procedure Capture (Slot : Positive) is
          Key : Storage.Series renames Candidate.Keys (Slot);
          Position : Positive := 1;
@@ -106,6 +113,10 @@ package body Market.Replay is
       if Keys'Length > Limits.Series or else Collection.Session_Count (Calendar) > Limits.Sessions then
          raise Limit_Exceeded with "request_limit";
       end if;
+      --  The schedule is the calendar's sessions from Replay_Start through
+      --  Replay_End. Every one of them must be released by the availability
+      --  cutoff, so a replay never schedules a session whose data could
+      --  still change after the snapshot was taken.
       for I in 1 .. Collection.Session_Count (Calendar) loop
          declare
             Item : constant Collection.Session := Collection.Session_At (Calendar, I);
