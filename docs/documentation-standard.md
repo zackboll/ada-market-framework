@@ -150,21 +150,30 @@ documentation task does it. Before requesting review:
 2. **Affected contracts.** Reread the comments of declarations whose behavior
    changes, even if their profile does not (validation, errors, ordering,
    units, bounds, ownership, concurrency), and correct them.
-3. **Guides.** Update the guide under `docs/` that describes a changed
+3. **Implementation.** When a change adds or alters an invariant, algorithm,
+   state transition, ownership rule, transaction, locking assumption,
+   ordering dependency or recovery path, document it where it is
+   implemented, following the [internal standard](#internal-implementation-documentation),
+   and correct body comments the change makes wrong. A new main program
+   starts with a comment giving its purpose, usage, defaults, guide and exit
+   statuses.
+4. **Guides.** Update the guide under `docs/` that describes a changed
    command, option, file or message format, HTTP endpoint, configuration or
    component boundary.
-4. **Examples.** Keep `examples/ada/` compiling with current expected output
+5. **Examples.** Keep `examples/ada/` compiling with current expected output
    (`make test-examples`). Add an example when a new library API is hard to
    use correctly without one.
-5. **Scope.** Classify new specifications and `gpr/*.gpr` projects in
-   `docs/gnatdoc/api-scope.json`. Moving a package out of the measured or
-   published scope needs an owner decision (below).
-6. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
+6. **Scope.** Classify new `gpr/*.gpr` projects and source directories in
+   `docs/gnatdoc/api-scope.json`; `make docs-inventory` fails on a
+   specification or body that no project or exclusion rule covers. Moving a
+   package out of the measured or published scope needs an owner decision
+   (below).
+7. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
    GNATdoc, `make docs-check docs-inventory` and `alr -n exec -- make
    docs-coverage` (the measured scope imports Sparrow; see
    `docs/api-documentation.md`). CI runs all of them on the pull request
    merged into its base branch.
-7. **Pull request.** List the documentation changes and check results. A
+8. **Pull request.** List the documentation changes and check results. A
    change with no observable contract change (an internal refactoring, a test
    or build fix) says why no documentation changed.
 

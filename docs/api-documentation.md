@@ -59,7 +59,7 @@ Run from the repository root.
 | `make docs-check` | Runs the tooling tests and `make docs`, then the independent checks below and a second full build into `build/docs/repro` that must be byte-identical. Writes `check.json`. |
 | `make docs-coverage` | Measures documentation of the published and measured packages and compares the gaps with `docs/gnatdoc/coverage-baseline.txt`. Writes `coverage.json` and `coverage.md`. Needs the pinned Sparrow projects: run it as `alr -n exec -- make docs-coverage` (see [Coverage measurement environment](#coverage-measurement-environment)). |
 | `make docs-coverage-baseline` | Rewrites the baseline from the current measurement. Review the diff. |
-| `make docs-inventory` | Classifies every tracked `.ads` file by `docs/gnatdoc/api-scope.json` and counts its declarations. Fails if a specification is unclassified. |
+| `make docs-inventory` | Classifies every tracked `.ads` and `.adb` file by `docs/gnatdoc/api-scope.json`, gives it a [documentation treatment](#documentation-treatment) and counts its declarations, or its code and comment lines. Fails if a specification or body is unclassified. Writes `inventory.json` and `inventory.md`. |
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
 | `make docs-live` | Compares the live site at `PAGES_URL` (default the published URL) byte for byte with `build/docs/pages/publication.json`, retrying while a deployment propagates. |
 | `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
@@ -141,7 +141,8 @@ Limitations:
 
 The scope is recorded in `docs/gnatdoc/api-scope.json`, which classifies every
 GPR project as `library`, `component` or `application` and assigns a
-publication state. Test drivers and doubles are excluded by path.
+publication state. Test drivers, doubles and example programs (their
+specifications and bodies) are excluded by path.
 
 | State | Projects | Treatment |
 | --- | --- | --- |
@@ -159,6 +160,27 @@ To publish another library: add its GPR to `docs/gnatdoc/market_api_docs.gpr`,
 set it to `published` in `api-scope.json`, and add its source directory and
 packages to `docs/gnatdoc/enhance.toml`. `make docs-check` fails until the
 three agree. Then rebaseline coverage and describe the change in the PR.
+
+## Documentation treatment
+
+`make docs-inventory` derives a treatment for every tracked Ada file from its
+project's support class and publication state, or from the exclusion rule
+that covers it. The treatment states how the file is documented and what
+checks it. Counts at MARKET-DOC-020 (87 specifications, 135 bodies):
+
+| Treatment | Specifications | Bodies | Documentation | Checked by |
+| --- | --- | --- | --- | --- |
+| published library API | 10 | – | API site, guides and compiled examples | `docs-check`, `docs-coverage`, `docs-guard`, `test-examples` |
+| library API awaiting publication | 18 | – | Comments to the public standard, guides | `docs-coverage`, `docs-guard`; publication is blocked (see [Limitations](#limitations)) |
+| measured engineering interface | 26 | – | Comments to the public standard; component guides | `docs-coverage`, `docs-guard` |
+| application-internal interface | 12 | – | Maintainer comments in the specifications of the service compositions | `docs-guard` source-level checks of new and changed declarations |
+| private implementation unit | 15 | – | The [internal standard](documentation-standard.md#internal-implementation-documentation) | GNATdoc private-unit warnings, reported but not gated (all 15 are in measured or published projects) |
+| implementation | – | 76 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent | Review; `docs-tokens` for annotation-only changes |
+| application entry point | – | 11 | A leading comment with purpose, usage, defaults, guide and exit statuses | Review |
+| test or example | 6 | 48 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, the component tests |
+
+No tracked Ada source is generated: the terminal asset bodies are generated
+under `build/`, and the tracked `web/demo/stub` body is ordinary source.
 
 ## Source browsing
 

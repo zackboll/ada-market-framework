@@ -84,7 +84,7 @@
     {"gpr": "gpr/market_data_request.gpr", "source_dirs": ["app/market_data_request"], "support": "application", "publication": "excluded", "evidence": "Executable `market-data-request`."}
   ],
   "excluded": [
-    {"pattern": "(?:.+/)?tests/.+\\.ads", "reason": "test driver, fixture, probe or test double"},
-    {"pattern": "strategies/examples/.+\\.ads", "reason": "synthetic application consuming, not exposing, the framework API"}
+    {"pattern": "(?:.+/)?tests/.+\\.ad[sb]", "reason": "test driver, fixture, probe or test double"},
+    {"pattern": "(?:.+/)?examples/.+\\.ad[sb]", "reason": "synthetic application consuming, not exposing, the framework API"}
   ]
 }

@@ -631,6 +631,60 @@ class _Parser:
             names.extend(group)
 
 
+@dataclass
+class Body:
+    """The compilation unit of a body file: enough to account for it."""
+    kind: str                # package body, subprogram body, subunit
+    name: str
+    code_lines: int          # lines holding code
+    comment_lines: int       # lines holding a comment (a line can hold both)
+
+
+def scan_body(text: str, path: str) -> Body:
+    """Name and kind of the unit in body ``text``, reported as ``path``.
+
+    Only the context clause and the unit header are read. Raises SpecError
+    for any other shape."""
+    tokens, comments, code_lines, _ = _lex(text)
+
+    def low(i: int) -> str:
+        return tokens[i].low if i < len(tokens) else ""
+
+    def name_at(i: int) -> tuple[str, int]:
+        parts = []
+        while i < len(tokens) and tokens[i].kind == "ident":
+            parts.append(tokens[i].text)
+            if low(i + 1) != ".":
+                return ".".join(parts), i + 1
+            i += 2
+        raise SpecError(f"{path}: expected a unit name")
+
+    i = 0
+    while low(i) in ("with", "use", "pragma") or (low(i) in ("limited", "private")
+                                                  and low(i + 1) == "with"):
+        while i < len(tokens) and tokens[i].text != ";":
+            i += 1
+        i += 1
+    parent = ""
+    if low(i) == "separate":
+        if low(i + 1) != "(":
+            raise SpecError(f"{path}: expected `separate (parent)`")
+        parent, i = name_at(i + 2)
+        if low(i) != ")":
+            raise SpecError(f"{path}: expected `)` after the parent of a subunit")
+        i += 1
+    if (low(i) == "package" or (parent and low(i) in ("task", "protected"))) \
+            and low(i + 1) == "body":
+        kind, (name, _) = "package body", name_at(i + 2)
+    elif low(i) in ("procedure", "function"):
+        kind, (name, _) = "subprogram body", name_at(i + 1)
+    else:
+        raise SpecError(f"{path}: not a library unit body or subunit")
+    if parent:
+        kind, name = "subunit", f"{parent}.{name}"
+    return Body(kind, name, len(code_lines), len(comments))
+
+
 def scan(path: Path, root: Path) -> Unit:
     """Inventory one ``.ads`` file. Raises SpecError for unsupported shapes."""
     return scan_text(path.read_text(encoding="utf-8"), path.relative_to(root).as_posix())

@@ -627,6 +627,29 @@ class TokenTests(unittest.TestCase):
         self.assertIn("size", [t.low for t in tokens])
         self.assertIsNotNone(docs.token_difference(body, body.replace("'!'", "'#'")))
 
+    def test_body_unit_follows_its_context_clause(self):
+        body = ada_specs.scan_body(textwrap.dedent("""\
+            --  SPDX-License-Identifier: Apache-2.0
+            limited with A.B; private with C;
+            with D; use D;
+            use type D.T;
+            pragma Ada_2022;
+            package body Market.Thing is  -- trailing
+            end Market.Thing;
+            """), "thing.adb")
+        self.assertEqual((body.kind, body.name, body.code_lines, body.comment_lines),
+                         ("package body", "Market.Thing", 6, 2))
+        sub = ada_specs.scan_body("separate (Market.Web.Server)\nprocedure Serve (X : T) is\n"
+                                  "begin\n   null;\nend Serve;\n", "serve.adb")
+        self.assertEqual((sub.kind, sub.name), ("subunit", "Market.Web.Server.Serve"))
+        main = ada_specs.scan_body("with Ada.Text_IO;\nfunction Main return Integer is (0);\n",
+                                   "main.adb")
+        self.assertEqual((main.kind, main.name), ("subprogram body", "Main"))
+        for text in ("package Spec is\nend Spec;\n", "task body T is begin null; end T;\n",
+                     "separate Market procedure X is begin null; end X;\n", ""):
+            with self.assertRaises(ada_specs.SpecError, msg=text):
+                ada_specs.scan_body(text, "bad.adb")
+
     def test_added_or_removed_tokens_are_reported(self):
         longer = self.BASE + "pragma Elaborate_Body (P);\n"
         self.assertIn("tokens became", docs.token_difference(self.BASE, longer))
@@ -821,6 +844,39 @@ class ScopeTests(unittest.TestCase):
             data, unclassified = docs.inventory()
         self.assertEqual(unclassified, ["newcomponent/src/thing.ads"])
         self.assertEqual(data["units"], [])
+
+    def test_every_tracked_body_is_classified(self):
+        data, unclassified = docs.inventory()
+        self.assertEqual(unclassified, [])
+        by_file = {r["file"]: r for r in data["bodies"]}
+        self.assertEqual(set(by_file), set(docs.tracked_bodies()))
+        # Production bodies either implement a classified specification
+        # (subunits through their parent) or are application main programs.
+        self.assertEqual({r["treatment"] for r in data["bodies"] if r["support"] != "test"},
+                         {"implementation", "application entry point"})
+        self.assertEqual({r["unit"] for r in data["bodies"]
+                          if r["treatment"] == "application entry point"},
+                         {"Market_CLI", "Market_Alpaca", "Market_Backtest_Main",
+                          "Market_Backtest_Terminal", "Market_Collection_Terminal",
+                          "Market_Data_Request", "Market_Data_Service", "Market_History_Server",
+                          "Market_Server", "Market_Storage_CLI", "Market_Sync_CLI"})
+        load = by_file["sync/alpaca/alpaca-sync-load.adb"]
+        self.assertEqual((load["kind"], load["specification"]),
+                         ("subunit", "sync/alpaca/alpaca-sync.ads"))
+        self.assertEqual(by_file["examples/ada/example_bar.adb"]["treatment"], "test or example")
+        treatment = {r["unit"]: r["treatment"] for r in data["units"]}
+        self.assertEqual([treatment[u] for u in ("Market.Bars", "Market.Backtest", "Alpaca.Pages",
+                                                 "Market.Data_Access.Coordinator",
+                                                 "Market.Filesystem.Native", "Replay_Test_Data")],
+                         ["published library API", "library API awaiting publication",
+                          "measured engineering interface", "application-internal interface",
+                          "private implementation unit", "test or example"])
+
+    def test_unclassified_body_is_reported(self):
+        with mock.patch.object(docs, "tracked_bodies", return_value=["newcomponent/src/thing.adb"]):
+            data, unclassified = docs.inventory()
+        self.assertEqual(unclassified, ["newcomponent/src/thing.adb"])
+        self.assertEqual(data["bodies"], [])
 
     def test_scope_disagreement_is_reported(self):
         scope = docs.load_json(docs.SCOPE)
