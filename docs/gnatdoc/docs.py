@@ -10,6 +10,8 @@ Subcommands (normally run through ``make``):
 ``coverage``  measure documentation coverage and apply the gap baseline
 ``inventory`` lexical inventory of every tracked Ada specification
 ``tokens``    show that Ada sources changed only in comments and layout
+``pages``     stage the verified site and its publication record for GitHub Pages
+``live``      compare a live GitHub Pages site with the staged publication record
 
 Only the Python standard library is used. All output goes to ``build/docs``.
 """
@@ -34,6 +36,7 @@ sys.path.insert(0, str(HERE))
 
 import ada_specs  # noqa: E402
 import coverage  # noqa: E402
+import pages  # noqa: E402
 import site_check  # noqa: E402
 
 ROOT = HERE.parents[1]
@@ -610,6 +613,46 @@ def cmd_tokens(args) -> None:
           "layout changed")
 
 
+def cmd_pages(args) -> None:
+    """Stage the site that docs-check verified, with publication.json, for GitHub Pages."""
+    site, staged = OUT / "site", OUT / "pages"
+    for report in ("build.json", "check.json"):
+        if not (REPORTS / report).is_file():
+            raise DocsError(f"missing {report}; run make docs-check first")
+    env = os.environ
+    run = None
+    if env.get("GITHUB_RUN_ID"):
+        run = {"repository": env.get("GITHUB_REPOSITORY"), "workflow": env.get("GITHUB_WORKFLOW"),
+               "event": env.get("GITHUB_EVENT_NAME"), "ref": env.get("GITHUB_REF"),
+               "id": env["GITHUB_RUN_ID"], "attempt": env.get("GITHUB_RUN_ATTEMPT")}
+    remove(staged)
+    try:
+        record = pages.stage(site, staged, load_json(REPORTS / "build.json"),
+                             load_json(REPORTS / "check.json"), git_identity(), run,
+                             allow_modified=args.allow_modified)
+    except pages.PagesError as error:
+        raise DocsError(str(error)) from None
+    print(f"docs-pages: {len(record['files'])} verified files and {pages.RECORD} for "
+          f"{record['source']['commit']} -> {staged.relative_to(ROOT)}")
+
+
+def cmd_live(args) -> None:
+    """Wait for the live site to serve exactly the staged publication."""
+    record = Path(args.record)
+    try:
+        evidence = pages.verify_live(args.base_url, record.read_bytes(),
+                                     args.nonce or str(os.getpid()), timeout=args.timeout)
+    except pages.PagesError as error:
+        if args.evidence:
+            write_json(Path(args.evidence), {"schema_version": 1, "status": "failed",
+                                             "base_url": args.base_url, "error": str(error)})
+        raise DocsError(str(error)) from None
+    if args.evidence:
+        write_json(Path(args.evidence), evidence)
+    print(f"docs-live: {args.base_url} serves {evidence['source']['commit']} "
+          f"({evidence['urls_checked']} URLs byte-identical after {evidence['attempts']} attempts)")
+
+
 def cmd_inventory(args) -> None:
     data, unclassified = inventory()
     write_json(REPORTS / "inventory.json", data)
@@ -631,6 +674,16 @@ def main(argv: list[str] | None = None) -> int:
         commands.add_parser(name)
     tokens = commands.add_parser("tokens", help="compare Ada code tokens with a base revision")
     tokens.add_argument("--base", required=True, help="git revision to compare with")
+    stage = commands.add_parser("pages", help="stage the verified site for GitHub Pages")
+    stage.add_argument("--allow-modified", action="store_true",
+                       help="stage a build of uncommitted changes (local preview only)")
+    live = commands.add_parser("live", help="verify a live GitHub Pages publication")
+    live.add_argument("--base-url", default=pages.PAGES_URL, help="published site URL ending in /")
+    live.add_argument("--record", default=str(OUT / "pages" / pages.RECORD),
+                      help="publication.json staged for this deployment")
+    live.add_argument("--timeout", type=float, default=900, help="seconds to wait for propagation")
+    live.add_argument("--nonce", help="cache-busting query value (default: process id)")
+    live.add_argument("--evidence", help="write the result as JSON to this file")
     measure = commands.add_parser("coverage")
     measure.add_argument("--write-baseline", action="store_true",
                          help="replace the accepted gap baseline with the current gaps")
@@ -639,7 +692,8 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(line_buffering=True)
     try:
         {"tools": cmd_tools, "build": cmd_build, "check": cmd_check, "coverage": cmd_coverage,
-         "inventory": cmd_inventory, "tokens": cmd_tokens}[args.command](args)
+         "inventory": cmd_inventory, "tokens": cmd_tokens, "pages": cmd_pages,
+         "live": cmd_live}[args.command](args)
     except (DocsError, ada_specs.SpecError, coverage.NativeShapeError,
             subprocess.CalledProcessError) as error:
         print(f"docs: error: {error}", file=sys.stderr)

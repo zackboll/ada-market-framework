@@ -5,12 +5,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Every job reads only. The deploy job alone adds the Pages and OIDC token
+# permissions, and runs only for pushes to main.
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push supersedes a running check, but a main publication that has
+  # started is allowed to finish; the next main run then deploys after it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   gnatdoc:
@@ -58,6 +62,18 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Build, verify and measure the API documentation
         run: make docs-check docs-coverage docs-inventory
+      - name: Stage the verified site for GitHub Pages
+        # Runs for every event so pull requests check the staging rules too:
+        # the site must be byte-identical to the verified build of this
+        # commit. Adds publication.json (source revision and file digests).
+        run: make docs-pages
+      - name: Upload the GitHub Pages artifact (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages
+          path: build/docs/pages
+          retention-days: 7
       - name: Upload documentation site
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -67,5 +83,67 @@ jobs:
             build/docs/site
             build/docs/reports/*.json
             build/docs/reports/*.md
+            build/docs/pages/publication.json
           if-no-files-found: ignore
           retention-days: 7
+
+  deploy:
+    # Deploys the artifact that the gnatdoc job of this run verified and
+    # staged. The github-pages environment accepts only main.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: gnatdoc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the verified site to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0
+        with:
+          artifact_name: github-pages
+
+  verify-live:
+    # Fetches every published URL and compares it byte for byte with the
+    # publication record staged by this run. Read-only; no deployment rights.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [gnatdoc, deploy]
+    runs-on: ubuntu-24.04
+    container: debian:13-slim
+    timeout-minutes: 20
+    steps:
+      - name: Install Debian prerequisites
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates python3
+      - name: Check out public framework
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Download this run's publication record
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: api-documentation
+          path: build/docs
+      - name: Compare the live site with the publication record
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          NONCE: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          python3 -I -B docs/gnatdoc/docs.py live --base-url "$PAGE_URL" \
+            --record build/docs/pages/publication.json --nonce "$NONCE" \
+            --evidence build/docs/live-publication.json
+      - name: Upload live verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: live-publication
+          path: build/docs/live-publication.json
+          if-no-files-found: ignore
+          retention-days: 30

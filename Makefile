@@ -15,7 +15,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-collection-terminal test-collection-terminal test-synchronization-terminal build-collection-audit
 .PHONY: build-indicators test-indicators benchmark-indicators test-indicator-web history-test-build
 .PHONY: build-replay test-replay test-replay-sqlite benchmark-replay
-.PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens test-docs
+.PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-pages docs-live test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 all: build
 
@@ -220,6 +220,17 @@ docs-inventory:
 TOKEN_BASE ?= origin/main
 docs-tokens:
 	$(DOCS_TOOL) tokens --base "$(TOKEN_BASE)"
+
+# GitHub Pages: stage the site verified by docs-check with its publication
+# record (PAGES_ARGS=--allow-modified previews uncommitted changes), and
+# compare a live publication with that record.
+PAGES_ARGS ?=
+PAGES_URL ?= https://zackboll.github.io/ada-market-framework/
+docs-pages:
+	$(DOCS_TOOL) pages $(PAGES_ARGS)
+
+docs-live:
+	$(DOCS_TOOL) live --base-url "$(PAGES_URL)"
 
 test-docs:
 	$(PYTHON) -B docs/gnatdoc/tests/test_docs.py

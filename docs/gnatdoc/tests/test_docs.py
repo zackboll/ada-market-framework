@@ -2,13 +2,17 @@
 """Offline tests for the documentation tooling (no GNATdoc or network)."""
 from __future__ import annotations
 
+import functools
 import hashlib
+import http.server
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
 import textwrap
+import threading
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -19,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ada_specs  # noqa: E402
 import coverage  # noqa: E402
 import docs  # noqa: E402
+import pages  # noqa: E402
 import site_check  # noqa: E402
 
 
@@ -390,6 +395,124 @@ class TokenTests(unittest.TestCase):
         self.assertIn("tokens became", docs.token_difference(longer, self.BASE))
         shorter = self.BASE.replace("   type E is (A, B);\n", "")
         self.assertIn("'type' at line 7 became 'end'", docs.token_difference(self.BASE, shorter))
+
+
+class PagesTests(unittest.TestCase):
+    """Only the verified build of the current commit is staged, and verified live."""
+
+    IDENTITY = {"commit": "a" * 40, "tree": "b" * 40, "modified": False}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.site = self.root / "site"
+        write(self.site, "index.html", '<a href="api/index.html">API</a>\n')
+        write(self.site, "api/index.html", '<script src="gnatdoc-navigation.js"></script>\n')
+        write(self.site, "api/gnatdoc-navigation.js", "fetch('gnatdoc-search-index.json')\n")
+        files = site_check.tree(self.site)
+        source = {k: self.IDENTITY[k] for k in ("commit", "tree")} | {"modified": False}
+        tools = {"gnatdoc": {"path": "/local/gnatdoc", "version": "GNATdoc 26.0.0", "release": "r",
+                             "sha256": "c" * 64, "archive_sha256": "d" * 64},
+                 "enhancer": {"path": "/local/enhancer", "version": "0.1.9",
+                              "wheel_sha256": "e" * 64, "wheel_url": "https://example.invalid/w"}}
+        self.build = {"source": source, "tools": tools, "site_files": files,
+                      "site_sha256": pages.tree_digest(files), "native_sha256": "f" * 64}
+        self.check = {"source": dict(source), "problems": [],
+                      "facts": {"reproducible": True, "site_sha256": pages.tree_digest(files)}}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def stage(self, identity=None, **options):
+        return pages.stage(self.site, self.root / "pages", self.build, self.check,
+                           identity or self.IDENTITY, {"id": "7", "attempt": "1"}, **options)
+
+    def test_stages_exact_copy_with_record(self):
+        record = self.stage()
+        staged = site_check.tree(self.root / "pages")
+        self.assertEqual(set(staged), set(self.build["site_files"]) | {pages.RECORD})
+        self.assertEqual(record["source"], self.IDENTITY)
+        self.assertEqual(record["files"], self.build["site_files"])
+        text = (self.root / "pages" / pages.RECORD).read_text()
+        self.assertNotIn("/local/", text)  # tool paths of the build host are not published
+        self.assertEqual(json.loads(text)["run"], {"id": "7", "attempt": "1"})
+
+    def assertRefused(self, fragment, **options):
+        with self.assertRaises(pages.PagesError) as caught:
+            self.stage(**options)
+        self.assertIn(fragment, str(caught.exception))
+        self.assertFalse((self.root / "pages").exists())
+
+    def test_refuses_build_of_another_commit(self):
+        self.assertRefused("not the current commit", identity=dict(self.IDENTITY, commit="9" * 40))
+
+    def test_refuses_uncommitted_changes_unless_previewing(self):
+        modified = dict(self.IDENTITY, modified=True)
+        self.assertRefused("uncommitted changes", identity=modified)
+        self.assertTrue(self.stage(identity=modified, allow_modified=True)["source"]["modified"])
+
+    def test_refuses_site_that_differs_from_verified_build(self):
+        write(self.site, "api/index.html", "<p>changed after verification</p>\n")
+        self.assertRefused("differs from the verified build")
+
+    def test_refuses_extra_hidden_and_root_absolute_files(self):
+        write(self.site, ".nojekyll", "")
+        write(self.site, "guides/x.html", '<a href="/api/index.html">root</a>\n')
+        self.build["site_files"] = site_check.tree(self.site)
+        digest = pages.tree_digest(self.build["site_files"])
+        self.build["site_sha256"] = self.check["facts"]["site_sha256"] = digest
+        with self.assertRaises(pages.PagesError) as caught:
+            self.stage()
+        self.assertIn("hidden files", str(caught.exception))
+        self.assertIn('guides/x.html:1: href="/', str(caught.exception))
+
+    def test_refuses_failed_or_unreproducible_check(self):
+        self.check["problems"] = ["broken link"]
+        self.check["facts"]["reproducible"] = False
+        self.assertRefused("reported 1 problems")
+
+    def serve(self, folder: Path):
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(folder))
+        handler.log_message = lambda *args: None
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}/ada-market-framework/"
+
+    def live(self, record_bytes, url, **options):
+        return pages.verify_live(url, record_bytes, "n", timeout=options.get("timeout", 5),
+                                 interval=0.01, sleep=lambda _: None)
+
+    def test_live_site_under_repository_path_is_verified(self):
+        self.stage()
+        published = self.root / "www" / "ada-market-framework"
+        shutil.copytree(self.root / "pages", published)
+        record = (self.root / "pages" / pages.RECORD).read_bytes()
+        url = self.serve(self.root / "www")
+        evidence = self.live(record, url)
+        self.assertEqual(evidence["status"], "verified")
+        self.assertEqual(evidence["urls_checked"], len(self.build["site_files"]) + 3)
+        (published / "api/gnatdoc-navigation.js").write_text("tampered\n")
+        with self.assertRaises(pages.PagesError) as caught:
+            self.live(record, url, timeout=0.05)
+        self.assertIn("api/gnatdoc-navigation.js: content differs", str(caught.exception))
+
+    def test_live_site_serving_another_publication_is_rejected(self):
+        self.stage()
+        published = self.root / "www" / "ada-market-framework"
+        shutil.copytree(self.root / "pages", published)
+        stale = json.loads((published / pages.RECORD).read_text())
+        stale["source"]["commit"] = "0" * 40
+        (published / pages.RECORD).write_text(json.dumps(stale))
+        record = (self.root / "pages" / pages.RECORD).read_bytes()
+        with self.assertRaises(pages.PagesError) as caught:
+            self.live(record, self.serve(self.root / "www"), timeout=0.05)
+        self.assertIn("publication.json: content differs", str(caught.exception))
+
+    def test_live_check_requires_https_outside_loopback(self):
+        with self.assertRaises(pages.PagesError):
+            self.live(b"{}", "http://zackboll.github.io/ada-market-framework/")
 
 
 class ScopeTests(unittest.TestCase):
