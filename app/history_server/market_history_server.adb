@@ -5,6 +5,20 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
 with Market.Web.Server.History; use Market.Web.Server;
 
+--  Read-only local history server (`gpr/market_history_server.gpr`),
+--  served by `Market.Web.Server.History`. The `MARKET_WEB_PROFILE` build
+--  profile names the executable: `market-history-server` (`demo` or
+--  `terminal`), `market-history-terminal` (`history_terminal`, with the
+--  historical terminal assets), `market-history-collection-assets` or
+--  `market-history-research-assets`. See `docs/historical-api.md` and
+--  `docs/historical-terminal.md`.
+--
+--  Usage: `NAME --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH [--port PORT]`;
+--  each option appears at most once. Listens on 127.0.0.1, port 8080 by
+--  default, until SIGINT or SIGTERM.
+--
+--  Exit status: 0 after a clean stop; 1 startup failure (configuration,
+--  database or listener) or service failure; 2 invalid arguments.
 procedure Market_History_Server is
    Name_Of_Program : constant String := History.Program_Name;
    Database_Path, Token_Path : Unbounded_String;

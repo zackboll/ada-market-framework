@@ -148,7 +148,7 @@ publication state. Test drivers and doubles are excluded by path.
 | published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
 | measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`, `market_sync`, `market_filesystem`, `market_data_access`, `market_analysis`, `market_http` and `market_web_private` | Measured by coverage only (see Limitations). |
 | deferred | None since MARKET-DOC-017A | Inventory only, with the source-level checks of `make docs-guard`; their APIs would not be supported for external use. |
-| excluded | Application projects and test files | Inventory only. |
+| excluded | Application projects and test files | Inventory only. Their service-internal specifications and main procedures carry maintainer comments (MARKET-DOC-016, MARKET-DOC-017B) that are not rendered or measured. |
 
 Within published projects GNATdoc runs with `--generate public`: private
 library units (`Market.Indicators.Rolling`, `Market.Indicators.Smoothing`),

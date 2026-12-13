@@ -8,6 +8,17 @@ with Ada.Text_IO;
 with Market.Bars;
 with Market.Fixtures;
 
+--  `market` (`gpr/market_cli.gpr`): offline inspection of a bar CSV
+--  dataset.
+--
+--  Usage: `market inspect FILE.csv`, `market --help` or `market --version`.
+--  `inspect` validates the file with `Market.Fixtures.Inspect` and prints
+--  `key=value` lines: bars, symbols, first and last timestamps, source,
+--  feed and adjustment. Makes no network requests.
+--
+--  Exit status: 0 success; 1 invalid or unreadable dataset (the validation
+--  message, or a generic line so that no other exception details reach
+--  shared logs); 2 invalid arguments (prints the usage).
 procedure Market_CLI is
    use Ada.Command_Line;
    use Ada.Strings.Unbounded;

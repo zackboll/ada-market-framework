@@ -108,6 +108,14 @@ before application dispatch; these aren't covered by the JSON contract.
   library interface. Routing uses Sparrow; the handler
   additionally compares the original path against the exact allowlist. There
   is no runtime file lookup, writable state or external service access.
+- The authenticated compositions `Market.Web.Server.History`,
+  `Market.Web.Server.History.Collection` (with
+  `Market.Data_Access.Coordinator`) and `Market.Web.Server.Research` (with
+  `Research_Jobs` and `Research_Results`) belong to their application
+  projects. Their specifications describe routes, tokens, task structure,
+  limits and failure categories for maintainers; they are excluded from
+  coverage and are not library interfaces. Each executable's main
+  procedure starts with its usage, defaults and exit statuses.
 - Sparrow copies the route handler settings. The reactor owns sockets and
   calls the nonblocking application handlers synchronously; each request and
   response is owned by the library and not retained by application code.

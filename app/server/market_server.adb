@@ -5,6 +5,19 @@ with Ada.Strings.Fixed;
 with Ada.Text_IO;
 with Market.Web.Server;
 
+--  Local HTTP server for the synthetic chart demo (`gpr/market_server.gpr`),
+--  served by `Market.Web.Server.Run`. The `MARKET_WEB_PROFILE` build
+--  profile names the executable: `market-server` (`demo`),
+--  `market-terminal` (`terminal`, with the terminal assets),
+--  `market-server-no-dashboard` or `market-server-research-assets`. See
+--  `docs/web-architecture.md` and `docs/frontend.md`.
+--
+--  Usage: `NAME [--port PORT | --help | --version]`. Listens on 127.0.0.1,
+--  port 8080 by default, until SIGINT or SIGTERM. Serves synthetic data
+--  only and needs no token or database.
+--
+--  Exit status: 0 after a clean stop; 1 startup or service failure;
+--  2 invalid arguments.
 procedure Market_Server is
    use Ada.Command_Line;
    use Ada.Text_IO;

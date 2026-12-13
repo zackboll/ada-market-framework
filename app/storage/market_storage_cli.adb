@@ -16,6 +16,20 @@ with Market.Data_Access.Storage_Import;
 with Market.Storage; use Market.Storage;
 with Market.Storage.SQLite;
 
+--  `market-storage` (`gpr/market_storage_cli.gpr`): command-line access to
+--  the SQLite bar database. See `docs/storage.md` and `docs/data-access.md`.
+--
+--  Commands: `init` (creates the schema), `summary`, `series`, `import` (an
+--  exported run directory), `import-export` (asks the local market-data
+--  service to export a run, then imports it) and `query` (one series in a
+--  time range; counts and timestamp ranges by default, the normalized
+--  values with `--csv`). `--help` prints the full usage.
+--
+--  Exit status: 0 success; 1 database or dataset error; 2 invalid
+--  arguments; 3 conflicting observation; 4 database or service busy;
+--  for `import-export` also 5 service unavailable, 6 export disabled,
+--  7 invalid export, 8 unsupported export contract and 9 export
+--  unavailable. Standard error carries one fixed category.
 procedure Market_Storage_CLI is
    package Bars renames Market.Bars;
    package Adapter renames Alpaca.Storage_Import;

@@ -6,6 +6,23 @@ with Ada.Text_IO; use Ada.Text_IO;
 with Market.Data_Access;
 with Market.Web.Server.History.Collection; use Market.Web.Server;
 
+--  `market-collection-terminal` (`gpr/market_collection_terminal.gpr`):
+--  the local browser terminal for stored history, collection jobs and
+--  synchronization plans, served by `Market.Web.Server.History.Collection`.
+--  See `docs/collection-terminal.md` and `docs/synchronization-terminal.md`.
+--
+--  Usage: `market-collection-terminal --db PATH --token-file PATH
+--  --collection-token-file PATH [--socket PATH] [--port PORT]
+--  [--calendar PATH] [--batch-seconds 1..3600] [--batch-attempts 10..640]`.
+--  Paths are absolute and each option appears at most once. Defaults: the
+--  socket `Market.Data_Access.Default_Socket`, port 8080 on 127.0.0.1, and
+--  batch budgets of 3,600 seconds and 640 attempts. Without `--calendar`,
+--  synchronization planning is unavailable. A budget of 0 or with more
+--  than five digits is an invalid argument; other budgets outside their
+--  ranges fail at startup. Runs until SIGINT or SIGTERM.
+--
+--  Exit status: 0 after a clean stop; 1 startup or service failure;
+--  2 invalid arguments.
 procedure Market_Collection_Terminal is
    Name : constant String := "market-collection-terminal";
    type Option is (Database, History_Token, Collection_Token, Socket, HTTP_Port, Calendar, Seconds, Attempts);

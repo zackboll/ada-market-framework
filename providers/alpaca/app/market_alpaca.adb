@@ -11,6 +11,19 @@ with Alpaca.Collector;
 with Alpaca.HTTPS;
 with Alpaca.Requests;
 
+--  `market-alpaca` (`gpr/market_alpaca.gpr`): one Alpaca historical bar
+--  collection into a new run directory. See `docs/data-access.md`.
+--
+--  Usage: `market-alpaca collect --request REQUEST.json --output-dir
+--  DIRECTORY` (the two options in either order). Loads the request, then
+--  checks the environment with `Alpaca.HTTPS.Check_Environment` (valid
+--  credentials, no `SSLKEYLOGFILE`, no credential text in the request or
+--  output path), collects with `Alpaca.Collector.Collect`, prints the run
+--  directory and names each requested symbol without bars on standard
+--  error.
+--
+--  Exit status: 0 success; 1 collection failure (`Collection failed:` and
+--  a fixed message); 2 invalid arguments.
 procedure Market_Alpaca is
    type System_Clock is new Alpaca.Collector.Clock with null record;
    overriding function Monotonic (Timer : System_Clock) return Ada.Real_Time.Time is

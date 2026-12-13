@@ -7,6 +7,20 @@ with Market.Data_Access; use Market.Data_Access;
 with Market.Data_Access.Client;
 with Market.Data_Access.Protocol; use Market.Data_Access.Protocol;
 
+--  `market-data-request` (`gpr/market_data_request.gpr`): command-line
+--  client of the local market-data service. See `docs/data-access.md`.
+--
+--  Usage: `market-data-request [--socket PATH] status`,
+--  `market-data-request [--socket PATH] collect --symbols LIST --start DATE
+--  --end DATE --asof DATE` (the four options in any order, each once; LIST
+--  holds 1 to `Max_Symbols` comma-separated symbols of 1 to 32 bytes) or
+--  `market-data-request [--socket PATH] export RUN_ID`. The socket defaults
+--  to `Market.Data_Access.Default_Socket`. Sends one request, which the
+--  service validates, and prints the service's JSON reply.
+--
+--  Exit status: 0 the reply reports success; 1 the reply reports a
+--  failure; 2 invalid arguments (prints the usage); 3 the service is
+--  unavailable, the request is too long or the reply is malformed.
 procedure Market_Data_Request is
    function Parse (At_Arg : Positive) return Request is
       Args : constant Integer := Argument_Count - At_Arg;

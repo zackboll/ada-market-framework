@@ -27,7 +27,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review: PR #42 (stack position 5); hosted CI passed |
 | MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | Ready on `docs/market-doc-016-filesystem-data-access` (stack position 6); hosted push CI passed; the PR opens when a parent merges, because four PRs already wait on an unmerged parent |
 | MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | Ready on `docs/market-doc-017-http-analysis` (stack position 7); the PR opens when the stack has room |
-| MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (internal, not measured) and the application entry points | Planned |
+| MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | Ready on `docs/market-doc-017b-terminals` (stack position 8); the PR opens when the stack has room |
 | MARKET-DOC-018 | Internal implementation documentation | Planned |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
@@ -69,6 +69,7 @@ auto-merge.
 | 5 | MARKET-DOC-015 | `docs/market-doc-015-sync-import` | position 4 | #42 |
 | 6 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | position 5 | Not yet opened (stack limit) |
 | 7 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 6 | Not yet opened (stack limit) |
+| 8 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 7 | Not yet opened (stack limit) |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -954,6 +955,20 @@ declarations 489 → 508; elements 1083 → 1114. Measured specification files
 46 → 57, deferred 11 → 0. Findings (the research page's content security
 policy, a comment before `private package` not attached, the exclusion
 test fixture): [task record](tasks/MARKET-DOC-017A.md).
+
+## MARKET-DOC-017B: terminal compositions and application entry points
+
+The authenticated compositions `Market.Web.Server.History`,
+`Market.Web.Server.History.Collection` and `Market.Web.Server.Research`,
+with `Market.Data_Access.Coordinator`, `Research_Jobs` and
+`Research_Results`, are documented as service-internal engineering
+interfaces of their application projects, which stay excluded. Each of the
+11 main procedures now starts with its executable name, guide, usage,
+defaults and exit statuses. Ada changes are comments only; coverage is
+unchanged (54 packages, 0 gaps). Findings (`market-backtest` exits 1 for
+invalid arguments, the fixed `market-server` name, import-only retries
+refused after operation 128, budgets checked in two places):
+[task record](tasks/MARKET-DOC-017B.md).
 
 ## Regression strategy
 
