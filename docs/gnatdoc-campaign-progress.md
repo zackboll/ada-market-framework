@@ -28,7 +28,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | In review: PR #45 (stack position 1, targets `main`) |
 | MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | In review: PR #46 (stack position 2) |
 | MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | In review: PR #47 (stack position 3) |
-| MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit and private part of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | In review: PR #48 (stack position 4) |
+| MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit, and every private-part declaration GNATdoc reports, of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | In review: PR #48 (stack position 4) |
 | MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies, and `Market.Backtest.Portfolios` once PR #38 (PORTFOLIO-001) is settled | Planned |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
@@ -1024,6 +1024,9 @@ and the private parts of `Market.Indicators`, `Market.Backtest`,
 private-part warnings 48 → 11 (all in `Market.Backtest.Portfolios`,
 deferred while PR #38 changes it). The publication build reports no
 warnings. Ada changes are comments only; public coverage is unchanged.
+GNATdoc does not report undocumented private types and subtypes, so 51
+uncommented private-part declarations remain on the integrated tree, for
+MARKET-DOC-018C and 018D.
 Findings (tag-only comments, credential buffers not erased, the deferral):
 [task record](tasks/MARKET-DOC-018A.md).
 

@@ -345,6 +345,9 @@ private
    --  Everything a snapshot admitted, immutable after `Admit`.
    --  @field Key_Count Number of series.
    --  @field Scheduled Number of scheduled sessions.
+   --  @field Digest Hexadecimal SHA-256 content identity returned by
+   --    `Digest`, computed once by `Admit` after every slot is captured
+   --    and before the data is attached.
    --  @field Keys Series in slot order (sorted, without duplicates).
    --  @field Request Scope the snapshot was admitted for.
    --  @field Calendar Calendar the sessions come from.

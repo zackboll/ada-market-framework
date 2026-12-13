@@ -2,8 +2,9 @@
 
 First part of MARKET-DOC-018 (internal implementation documentation).
 Defines a lightweight internal documentation standard, separate from public
-API coverage, and applies it to every private unit and private part of the
-measured projects except `Market.Backtest.Portfolios`. The comments record
+API coverage, and applies it to every private unit of the measured
+projects and to every private-part declaration that GNATdoc reports there,
+except those of `Market.Backtest.Portfolios`. The comments record
 invariants, numerical methods, ownership, transaction and locking
 assumptions, error recovery and the reasons behind non-obvious choices.
 Ada changes are comments only. Campaign status:
@@ -91,6 +92,20 @@ and the tests.
    is now documented; zeroizing would be a hardening change to the provider.
 3. **`Market.Backtest.Portfolios` is deferred** while PR #38 changes it (11
    private-part warnings remain, all there).
+4. **GNATdoc's private-part warnings are not a complete inventory.**
+   (Found during the current-main reconciliation.) GNATdoc 26.0.0 does not
+   warn about undocumented types and subtypes in a private part, including
+   the full declarations of private types and their components, so a
+   warning count of 0 does not mean every private declaration has a
+   comment. A lexical scan of the measured specifications on the
+   integrated tree finds 51 private-part declarations without a comment or
+   with unnamed elements, in 22 files: 28 in the portfolio, strategy
+   runner, allocation and optimization packages (MARKET-DOC-018C) and 23
+   older declarations in 17 files, among them the indicator `State`
+   records, `Market.Bars.Bar`,
+   `Market.Collection.Session_Calendar`, the Alpaca request, JSON,
+   collector and HTTPS client types, `Market.Data_Access.Exports.Dataset`
+   and the reference strategies (MARKET-DOC-018D).
 
 ## Qualification
 
@@ -102,8 +117,10 @@ functional suites of the annotated components under `alr exec`.
 ## Limitations
 
 - Bodies are not covered beyond what the specification comments explain;
-  MARKET-DOC-018B covers complex implementation bodies and
-  `Market.Backtest.Portfolios`.
+  MARKET-DOC-018B covers complex implementation bodies, and
+  MARKET-DOC-018C `Market.Backtest.Portfolios`.
+- Private types and subtypes that GNATdoc does not report were not all
+  reviewed (finding 4); MARKET-DOC-018C and 018D cover them.
 - Only private parts and private units in the measured projects produce
   GNATdoc warnings; application-internal units are reviewed, not counted.
 
@@ -124,4 +141,12 @@ parts and private units added by main (`Market.Backtest.Sizing`,
 `Market.Optimization.Sweeps`) produce no warning, and all 11 private-part
 warnings are still in `Market.Backtest.Portfolios`. With PR #38 merged,
 that package is no longer blocked: MARKET-DOC-018C documents its current
-private part. Commit, tree and hosted CI identities are in the PR.
+private part.
+
+OPTIMIZATION-001 added a `Digest` component to the private
+`Market.Replay.Snapshot_Data` record (the content digest is now computed
+once by `Admit`). The merge kept this task's record comment, whose field
+list did not name the new component; a follow-up comment-only commit adds
+it. GNATdoc does not warn about undocumented components of a private
+record that has a description, so only review finds such omissions.
+Commit, tree and hosted CI identities are in the PR.

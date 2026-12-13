@@ -211,7 +211,11 @@ Rules:
 `make docs-coverage` reports GNATdoc's warnings for undocumented private
 parts and private units of the measured projects as counts. They indicate
 where declarations lack comments; the counts are not gated, and no tool
-judges whether a body comment is useful. Review does.
+judges whether a body comment is useful. Review does. The counts are also
+incomplete: GNATdoc 26.0.0 does not warn about undocumented types and
+subtypes in a private part, including the full declarations of private
+types and their components, so review the whole private part rather than
+only the reported lines.
 
 ## Coverage, regression checks and review
 
