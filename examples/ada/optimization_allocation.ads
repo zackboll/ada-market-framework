@@ -102,7 +102,7 @@ package Optimization_Allocation is
 
    --  Typed experiment package for the invented rule.
    package Sweep is new Market.Optimization.Sweeps (Parameters, Axes, Shape, Field, Build, Canonical, Valid);
-   --  Run a sequential account-aware experiment with fresh strategy state per candidate.
+   --  Run an account-aware experiment with fresh strategy state per candidate.
    --  @param Values Ordered windows, allocations and constraints.
    --  @param Source Declared example implementation and validation policy.
    --  @param Limits Explicit candidate and workload budgets.
@@ -110,11 +110,13 @@ package Optimization_Allocation is
    --  @param Schedule Explicit modeled openings.
    --  @param Settings Shared portfolio assumptions.
    --  @param Measure Enable aggregate timing measurements.
+   --  @param Execution Sequential by default, or an explicit bounded worker policy.
    --  @return Completed experiment, independent of Input.
    function Run
      (Values : Axes; Source : Sweep.Provenance; Limits : Market.Optimization.Budget;
       Input : not null access constant Market.Replay.Snapshot; Schedule : Market.Backtest.Execution_Schedule;
-      Settings : Market.Backtest.Portfolios.Configuration; Measure : Boolean := False) return Sweep.Experiment;
+       Settings : Market.Backtest.Portfolios.Configuration; Measure : Boolean := False;
+       Execution : Market.Optimization.Execution_Policy := Market.Optimization.Sequential) return Sweep.Experiment;
 
 private
    type Streams is array (1 .. Market.Replay.Max_Series) of Market.Indicators.SMA.State;

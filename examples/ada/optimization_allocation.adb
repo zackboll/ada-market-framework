@@ -105,7 +105,8 @@ package body Optimization_Allocation is
    function Run
      (Values : Axes; Source : Sweep.Provenance; Limits : O.Budget;
       Input : not null access constant R.Snapshot; Schedule : BT.Execution_Schedule;
-      Settings : P.Configuration; Measure : Boolean := False) return Sweep.Experiment
+       Settings : P.Configuration; Measure : Boolean := False;
+       Execution : O.Execution_Policy := O.Sequential) return Sweep.Experiment
    is
       function Create (Item : Parameters; Finance : P.Configuration) return P.Account_Strategy'Class is
       begin
@@ -114,6 +115,6 @@ package body Optimization_Allocation is
          end return;
       end Create;
    begin
-      return Sweep.Run_Account (Values, Source, Limits, Input, Schedule, Settings, Create'Access, Measure);
+       return Sweep.Run_Account (Values, Source, Limits, Input, Schedule, Settings, Create'Access, Execution, Measure);
    end Run;
 end Optimization_Allocation;

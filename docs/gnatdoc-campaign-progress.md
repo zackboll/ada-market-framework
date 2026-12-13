@@ -61,7 +61,7 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `ead7284` | #45 |
+| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `466c314` | #45 |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
 including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
@@ -98,7 +98,9 @@ access annotations and coverage expansion are retained together with the
 corrected regression guard and its tests, generic formal coverage, and the
 portfolio and optimization packages, tests, examples and guides. The
 prepared descendants merge their reconciled parent in order; see the
-MARKET-DOC-016 task record.
+MARKET-DOC-016 task record. Main then advanced to `466c314` with
+OPTIMIZATION-002 (#49), which MARKET-DOC-016 and its descendants merge in
+the same way, without conflict.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,

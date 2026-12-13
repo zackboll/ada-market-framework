@@ -193,7 +193,7 @@ classified in the reports:
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
 The coverage build measures all published and measured packages (54 at
-MARKET-DOC-016 merged with `main` `ead7284`, including the portfolio sizing,
+MARKET-DOC-016 merged with `main` `466c314`, including the portfolio sizing,
 allocation and optimization packages): 0 public, 144 private-unit (including
 the private children of `Market.Storage.SQLite`, the credential policy and
 destination of `Alpaca.HTTPS`, and `Market.Filesystem.Native`), 48
