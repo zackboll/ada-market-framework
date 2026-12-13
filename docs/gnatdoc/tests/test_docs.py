@@ -334,14 +334,15 @@ class MeasurementEnvironmentTests(unittest.TestCase):
             self.assertEqual(missing, ["lib.gpr imports absent.gpr", "lib.gpr imports dep.gpr"])
 
     def test_exclusions_are_the_unmeasured_projects_of_the_closure(self):
-        # market_analysis.gpr is deferred; market_filesystem.gpr is measured.
+        # market_server.gpr is an excluded application; market_filesystem.gpr
+        # is measured.
         closure = [docs.ROOT / docs.COVERAGE_GPR, docs.ROOT / docs.PUBLICATION_GPR,
                    docs.ROOT / "gpr" / "market_storage.gpr", docs.ROOT / "gpr" / "market_filesystem.gpr",
-                   docs.ROOT / "gpr" / "market_analysis.gpr",
+                   docs.ROOT / "gpr" / "market_server.gpr",
                    Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr")]
         with mock.patch.object(docs, "project_closure", return_value=([p.resolve() for p in closure], [])):
             self.assertEqual(docs.coverage_exclusions(), [
-                (docs.ROOT / "gpr" / "market_analysis.gpr").resolve(),
+                (docs.ROOT / "gpr" / "market_server.gpr").resolve(),
                 Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr").resolve()])
 
     def test_missing_alire_dependencies_explain_how_to_measure(self):
@@ -774,13 +775,22 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Filesystem", "Market.Filesystem.Paths",
                                     "Market.Filesystem.Privacy", "Market.Data_Access",
                                     "Market.Data_Access.Client", "Market.Data_Access.Exports",
-                                    "Market.Data_Access.Protocol", "Market.Data_Access.Wire"})
+                                    "Market.Data_Access.Protocol", "Market.Data_Access.Wire",
+                                    "Market.Analysis", "Market.Web", "Market.Web.Server",
+                                    "Sparrow.Http.Requests.Market_Local"})
         by_unit = {r["unit"]: r for r in data["units"]}
         # The credential policy, fixed destination and native filesystem
         # binding stay private units of measured projects, so GNATdoc never
         # renders them.
         for unit in ("Alpaca.HTTPS_Credentials", "Alpaca.HTTPS_Destination",
                      "Market.Filesystem.Native"):
+            self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
+                             ("measured", True))
+        # The HTTP server's route handlers, fixtures, assets and token check
+        # are private children: internal to the server compositions.
+        for unit in ("Market.Web.API", "Market.Web.Assets", "Market.Web.Chart_Data",
+                     "Market.Web.Demo", "Market.Web.Queries", "Market.Web.Terminal_Assets",
+                     "Market.Web.Server.Local_Auth"):
             self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
                              ("measured", True))
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],

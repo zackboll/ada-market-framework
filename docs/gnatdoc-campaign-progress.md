@@ -26,7 +26,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 4); hosted CI passed |
 | MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review: PR #42 (stack position 5); hosted CI passed |
 | MARKET-DOC-016 | `Market.Filesystem` and its children, `Market.Data_Access` and its local children, measured as internal components; [record](tasks/MARKET-DOC-016.md) | Ready on `docs/market-doc-016-filesystem-data-access` (stack position 6); hosted push CI passed; the PR opens when a parent merges, because four PRs already wait on an unmerged parent |
-| MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
+| MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | Ready on `docs/market-doc-017-http-analysis` (stack position 7); the PR opens when the stack has room |
+| MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (internal, not measured) and the application entry points | Planned |
 | MARKET-DOC-018 | Internal implementation documentation | Planned |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
@@ -67,6 +68,7 @@ auto-merge.
 | 4 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | position 3 | #41 |
 | 5 | MARKET-DOC-015 | `docs/market-doc-015-sync-import` | position 4 | #42 |
 | 6 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | position 5 | Not yet opened (stack limit) |
+| 7 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 6 | Not yet opened (stack limit) |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -937,6 +939,21 @@ interfaces; the application project stays excluded. Findings (trailing
 comments moved, `Read_Private_File` of a missing file, structural request
 decoding, where credential text is checked, the ledger's single-writer
 assumption): [task record](tasks/MARKET-DOC-016.md).
+
+## MARKET-DOC-017A: HTTP server and indicator analysis
+
+`market_http`, `market_web_private` and `market_analysis` moved from
+deferred to measured as internal components; no repository project is
+deferred any more. `Market.Web`, `Market.Web.Server` (with its private
+composition part), `Sparrow.Http.Requests.Market_Local` and
+`Market.Analysis` are documented (51 gaps when first measured, 0 now), and
+so are the seven private units (`Market.Web.API`, `.Assets`, `.Chart_Data`,
+`.Demo`, `.Queries`, `.Terminal_Assets`, `Market.Web.Server.Local_Auth`),
+which add no warnings. Measured and published packages: 50 → 54;
+declarations 489 → 508; elements 1083 → 1114. Measured specification files
+46 → 57, deferred 11 → 0. Findings (the research page's content security
+policy, a comment before `private package` not attached, the exclusion
+test fixture): [task record](tasks/MARKET-DOC-017A.md).
 
 ## Regression strategy
 

@@ -146,8 +146,8 @@ publication state. Test drivers and doubles are excluded by path.
 | State | Projects | Treatment |
 | --- | --- | --- |
 | published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
-| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`, `market_sync`, `market_filesystem` and `market_data_access` | Measured by coverage only (see Limitations). |
-| deferred | The other components (analysis, HTTP service and others) | Inventory only, with the source-level checks of `make docs-guard`; their APIs are not yet supported for external use. |
+| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`, `market_sync`, `market_filesystem`, `market_data_access`, `market_analysis`, `market_http` and `market_web_private` | Measured by coverage only (see Limitations). |
+| deferred | None since MARKET-DOC-017A | Inventory only, with the source-level checks of `make docs-guard`; their APIs would not be supported for external use. |
 | excluded | Application projects and test files | Inventory only. |
 
 Within published projects GNATdoc runs with `--generate public`: private
@@ -192,23 +192,25 @@ classified in the reports:
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
-The coverage build measures all published and measured packages (50 at
-MARKET-DOC-016): 0 public, 144 private-unit (including the private children
+The coverage build measures all published and measured packages (54 at
+MARKET-DOC-017A): 0 public, 144 private-unit (including the private children
 of `Market.Storage.SQLite`, the credential policy and destination of
-`Alpaca.HTTPS`, and `Market.Filesystem.Native`), 48 private-part and 8
+`Alpaca.HTTPS`, and `Market.Filesystem.Native`; the private children of
+`Market.Web` are fully commented and add none), 48 private-part and 8
 package-renaming lines,
 plus environment warnings that depend on which object directories exist.
 Any other diagnostic fails the check.
 
 ## Coverage measurement environment
 
-`make docs-coverage` measures `docs/gnatdoc/market_api_coverage.gpr`. Ten
+`make docs-coverage` measures `docs/gnatdoc/market_api_coverage.gpr`. Twelve
 measured projects (`market_storage`, `market_replay_sqlite`,
 `market_session_calendar`, `market_research`, `market_alpaca_provider`,
 `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`,
-`market_sync` and `market_data_access`) import the Sparrow 1.0.0 SQLite and
-JSON bindings that `alire.toml` pins, directly or through other projects, so
-the measurement runs in the crate's Alire environment. From the repository root:
+`market_sync`, `market_data_access`, `market_http` and `market_web_private`)
+import the Sparrow 1.0.0 SQLite, JSON and HTTP bindings that `alire.toml`
+pins, directly or through other projects, so the measurement runs in the
+crate's Alire environment. From the repository root:
 
 ```sh
 alr -n build --stop-after=generation   # once: fetch Sparrow, generate its configuration projects
@@ -300,10 +302,11 @@ publication that has started; the newer run deploys after it.
   [replay probe](gnatdoc-campaign-progress.md#replay-publication-probe)).
   `Market.Replay.SQLite`, the `Market.Collection.Calendars` decoder, the
   research components, the Alpaca provider and HTTPS transport,
-  synchronization, the two storage importers and local data access import
-  Sparrow through Alire, so they are measured but not published. These and
-  the filesystem policy are internal components of the collectors, the
-  storage command and the local market-data service, not a supported API.
+  synchronization, the two storage importers, local data access and the HTTP
+  server import Sparrow through Alire, so they are measured but not
+  published. These, the filesystem policy and the indicator analysis are
+  internal components of the collectors, the storage command, the local
+  market-data service and the server executables, not a supported API.
 - GNATdoc 26.0.0 does not render package renamings, such as the four in
   `Research_Config`, `Alpaca.JSON.J`, `Market.Data_Access.Protocol.J` and
   the two in `Alpaca.Sync`; their

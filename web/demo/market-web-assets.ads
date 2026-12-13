@@ -1,9 +1,12 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 --  Bundled, immutable browser assets. The server opens no runtime files.
+--  The demo page loads `/api/v1/health` and `/api/v1/demo/bars` from the
+--  same origin and renders the values as text.
 private package Market.Web.Assets is
    use ASCII;
 
+   --  The demo page, served at `/`.
    HTML : constant String :=
      "<!doctype html>" & LF &
      "<html lang=""en"">" & LF &
@@ -26,6 +29,7 @@ private package Market.Web.Assets is
      "</main>" & LF &
      "</html>" & LF;
 
+   --  The demo style sheet, served at `/assets/demo.css`.
    CSS : constant String :=
      "body { font: 1rem system-ui, sans-serif; margin: 2rem; }" & LF &
      "main { overflow-x: auto; }" & LF &
@@ -33,6 +37,7 @@ private package Market.Web.Assets is
      "th, td { border: 1px solid #999; padding: .5rem; text-align: right; }" & LF &
      "th:first-child, td:first-child { text-align: left; }" & LF;
 
+   --  The demo script, served at `/assets/demo.js`.
    JS : constant String :=
      "'use strict';" & LF &
      "const statusElement = document.querySelector('#status');" & LF &

@@ -5,8 +5,9 @@
 --  The SQLite storage, replay capture, calendar and research projects
 --  (MARKET-DOC-013), the Alpaca provider and HTTPS transport
 --  (MARKET-DOC-014), synchronization and storage import (MARKET-DOC-015),
---  and local data access (MARKET-DOC-016) import Sparrow through
---  alire.toml, so `make docs-coverage` runs under `alr exec`. docs.py passes
+--  local data access (MARKET-DOC-016) and the HTTP server (MARKET-DOC-017A)
+--  import Sparrow through alire.toml, so `make docs-coverage` runs under
+--  `alr exec`. docs.py passes
 --  every project in the closure that is not measured (the Sparrow projects
 --  and any deferred repository project) through
 --  MARKET_DOCS_EXCLUDED_PROJECTS, so GNATdoc renders only the measured
@@ -31,6 +32,9 @@ with "../../gpr/market_storage_export.gpr";
 with "../../gpr/market_sync.gpr";
 with "../../gpr/market_filesystem.gpr";
 with "../../gpr/market_data_access.gpr";
+with "../../gpr/market_analysis.gpr";
+with "../../gpr/market_http.gpr";
+with "../../gpr/market_web_private.gpr";
 
 abstract project Market_API_Coverage is
    for Source_Dirs use ();
