@@ -224,7 +224,9 @@ judges whether a body comment is useful. Review does. The counts are also
 incomplete: GNATdoc 26.0.0 does not warn about undocumented types and
 subtypes in a private part, including the full declarations of private
 types and their components, so review the whole private part rather than
-only the reported lines.
+only the reported lines. `make docs-guard` closes part of this gap: it
+rejects new private declarations and new private elements without comments
+(below).
 
 ## Coverage, regression checks and review
 
@@ -269,15 +271,22 @@ change). It needs only Python and Git, and fails on:
   above it, any parameter, discriminant, component or literal of a new or
   changed declaration that has no comment of its own and is not named in that
   declaration's comment, or a new specification without a package description;
+- in the private part of any classified specification except tests and
+  examples, rendered or not: a new declaration without a comment directly
+  above it, or an element of a new declaration, or an element added to a
+  changed one, that has no comment of its own and is not named in the
+  declaration's comment. Changing existing private code (a constant's value,
+  an expression) needs no new comment;
 - loss of existing package, declaration or element documentation outside
-  the rendered scope, even when the declaration's code is unchanged.
+  the rendered scope, or in any private part, even when the declaration's
+  code is unchanged.
 
 The last check is lexical. It shows that comments are present where the
 standard puts them; unlike `make docs-coverage`, it cannot show that GNATdoc
 would attach them, and it says nothing about return values or exceptions.
 Unchanged declarations are checked only for loss of existing documentation,
 so existing debt in
-deferred components does not block unrelated work. The guard also lists, for
+deferred components and private parts does not block unrelated work. The guard also lists, for
 independent review, changes to the documentation tooling, workflows,
 `Makefile`, `AGENTS.md` and this standard, and changed declarations whose
 comment stayed the same. Overloads use their own profiles and enclosing scopes;

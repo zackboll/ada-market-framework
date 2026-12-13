@@ -1138,6 +1138,57 @@ class GuardTests(unittest.TestCase):
         report = self.run_guard()
         self.assertEqual((report.failures, report.source_checked), ([], []))
 
+    def test_private_part_cannot_gain_undocumented_declarations(self):
+        # GNATdoc does not report these, even in a measured package.
+        text = (self.root / "store/store.ads").read_text().replace(
+            "   procedure Open;\n", "   procedure Open;\nprivate\n   type Handle is record\n"
+            "      Count : Natural;\n   end record;\n   subtype Small is Natural range 0 .. 9;\n")
+        (self.root / "store/store.ads").write_text(text)
+        report = self.run_guard()
+        self.assertFails(report, "new private type Handle has no comment above it",
+                         "new component Count of private Handle",
+                         "new private subtype Small has no comment above it")
+        documented = text.replace("   type Handle is record\n",
+                                  "   --  Open handle.\n   --  @field Count Users.\n   type Handle is record\n")
+        documented = documented.replace("   subtype Small", "   --  Small counts.\n   subtype Small")
+        (self.root / "store/store.ads").write_text(documented)
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertIn("store/store.ads:9: new private type Store.Handle", report.source_checked)
+
+    def test_changed_private_declaration_documents_added_elements_and_keeps_comments(self):
+        write(self.root, "tool/tool-state.ads", """
+            package Tool.State is
+               --  Tool state.
+               type Item is private;
+            private
+               --  Counters.
+               --  @field Used Calls made.
+               type Item is record
+                  Used : Natural := 0;
+               end record;
+               Limit : constant := 3;
+            end Tool.State;
+            """)
+        self.commit("state")
+        text = (self.root / "tool/tool-state.ads").read_text()
+        (self.root / "tool/tool-state.ads").write_text(
+            text.replace("Used : Natural := 0;", "Used : Natural := 0;\n      Spare : Natural := 0;")
+            .replace("Limit : constant := 3;", "Limit : constant := 4;"))
+        report = self.run_guard()
+        self.assertEqual(report.failures, ["tool/tool-state.ads:7: new component Spare of private Item "
+                                           "is neither named in its comment nor commented itself"])
+        undocumented = text.replace("   --  Counters.\n   --  @field Used Calls made.\n", "")
+        self.assertNotEqual(undocumented, text)
+        (self.root / "tool/tool-state.ads").write_text(undocumented)
+        self.assertFails(self.run_guard(), "existing documentation removed from private Item")
+
+    def test_test_and_example_private_parts_are_not_checked(self):
+        write(self.root, "tool/tests/tool_probe.ads",
+              "package Tool_Probe is\nprivate\n   type Probe is null record;\nend Tool_Probe;\n")
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+
     def test_changed_declarations_need_comments_and_new_elements(self):
         text = (self.root / "tool/tool.ads").read_text()
         text = text.replace("procedure Legacy (Item : Integer);", "procedure Legacy (Item : Long_Integer);")

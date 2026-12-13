@@ -32,8 +32,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | In review: PR #50 (stack position 5) |
 | MARKET-DOC-018C (part of DOC-018) | Private parts and bodies of `Market.Backtest.Portfolios`, `Market.Strategies.Runner`, `Market.Backtest.Allocation`, `Market.Optimization` and `.Sweeps`, and the `Market.Backtest.Sizing` body, as added or changed by PORTFOLIO-001/002 and OPTIMIZATION-001/002 (private-part warnings 11 → 0); [record](tasks/MARKET-DOC-018C.md) | Ready: stack position 6, branch pushed; its PR waits for room under the four-dependent-PR limit |
 | MARKET-DOC-018D (part of DOC-018) | The 23 older uncommented private declarations in measured specifications, which GNATdoc does not report (indicator states, Alpaca client, budget, JSON and request types, export dataset, bar, session calendar, reference strategies); [record](tasks/MARKET-DOC-018D.md) | Ready: stack position 7, branch pushed; its PR waits for room under the four-dependent-PR limit |
-| MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
-| MARKET-DOC-020 | Final documentation audit: every specification and body accounted for and given a documentation treatment by `make docs-inventory`, completion criteria, blocked scope; [record](tasks/MARKET-DOC-020.md) | Ready on `docs/market-doc-020-audit` (stack position 11); the PR opens when the stack has room. Repeat the inventory and coverage on `main` after the stack merges |
+| MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is still the latest enhancer release, rechecked 2026-12-13; unreleased upstream work is not adopted) |
+| MARKET-DOC-020 | Final documentation audit: every specification and body accounted for and given a documentation treatment by `make docs-inventory`, private parts guarded by `make docs-guard`, completion criteria, blocked scope; [record](tasks/MARKET-DOC-020.md) | Ready: stack position 8, branch pushed; its PR waits for room under the four-dependent-PR limit. Repeat the inventory, coverage and guard on `main` after the stack merges |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Part of MARKET-DOC-019; blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies`, `Market.Replay.SQLite` and `Market.Collection.Calendars` | Part of MARKET-DOC-019; blocked by DOC-004 (U1); the last two also need Sparrow, which the publication build does not use (measured since MARKET-DOC-013) |
@@ -1090,16 +1090,21 @@ declarations): [task record](tasks/MARKET-DOC-018D.md).
 
 ## MARKET-DOC-020: final documentation audit
 
-`make docs-inventory` now accounts for all 135 tracked bodies as well as
-the 87 specifications, and fails on an unclassified one; before, 48 test
-and example bodies matched no exclusion rule. Every file gets a
+Refreshed against `main` `466c314` with the portfolio and optimization
+work. `make docs-inventory` accounts for all 151 tracked bodies as well as
+the 93 specifications, fails on an unclassified one, and gives every file a
 documentation treatment
-([Documentation treatment](api-documentation.md#documentation-treatment)),
-and the feature-work checklist now covers implementation documentation.
-Every completion criterion of the campaign is met for the audited stack.
-Blocked: `Market.Backtest.Portfolios` and `Market.Strategies.Runner`
-(MARKET-DOC-018C, after PR #38) and publication (MARKET-DOC-019, U1):
-[task record](tasks/MARKET-DOC-020.md).
+([Documentation treatment](api-documentation.md#documentation-treatment));
+an exclusion rule now decides the treatment of the compiled examples inside
+their project. `make docs-guard` now rejects new private declarations and
+elements without comments, which GNATdoc does not report; replaying the
+PORTFOLIO-002, OPTIMIZATION-001 and OPTIMIZATION-002 merges shows it would
+have rejected the private-part debt that MARKET-DOC-018C removed. The
+feature-work checklist covers implementation documentation. Coverage: 58
+packages, 604 declarations and 1,374 elements, 0 gaps. Every completion
+criterion of the campaign is met for the audited stack. Blocked:
+publication (MARKET-DOC-019, U1; v0.1.9 is still the latest enhancer
+release): [task record](tasks/MARKET-DOC-020.md).
 
 ## Regression strategy
 
