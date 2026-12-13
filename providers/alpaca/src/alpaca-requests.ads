@@ -4,26 +4,97 @@ with Ada.Strings.Unbounded;
 with Alpaca.Times;
 
 package Alpaca.Requests is
+   --  Request files: the JSON configuration of one collection, and the
+   --  query strings built from it. A request file (see
+   --  `examples/alpaca-request.json`) is a JSON object with exactly the
+   --  members `schema_version` (1), `provider` (`alpaca`), `endpoint`
+   --  (`Endpoint`), `request` and `bounds`. `request` has exactly
+   --  `symbols`, `timeframe` (`1Day`), `start`, `end`, `feed` (`sip`),
+   --  `adjustment` (`raw`), `asof`, `currency` (`USD`), `sort` (`asc`) and
+   --  `limit`; `bounds` has exactly the seven members described for
+   --  `Limits`. Duplicate keys are rejected. The format has no credential
+   --  fields.
+
+   --  A validated request; it also keeps the exact file text.
    type Request is private;
+   --  Decodes and validates a request file. Besides the fixed values above:
+   --  1 to 100 distinct symbols of 1 to 32 characters, an uppercase letter
+   --  followed by uppercase letters, digits, `.` or `-`; `start` and `end`
+   --  are RFC 3339 timestamps (`Alpaca.Times.Normalize`) with `start` not
+   --  later; `asof` is a valid `YYYY-MM-DD` date; `limit` is 1 to 10,000.
+   --  @param Text Complete file contents: 1 to `Max_Request_Bytes` bytes.
+   --  @return The request, keeping Text as its provenance.
+   --  @exception Error Text is not a valid version 1 request.
    function Parse (Text : String) return Request;
+   --  Reads a request file and decodes it with `Parse`.
+   --  @param Path Request file path.
+   --  @return The request.
+   --  @exception Error The file cannot be read, is empty or larger than
+   --  `Max_Request_Bytes`, or is not a valid request.
    function Load (Path : String) return Request;
 
+   --  Per-run collection limits from a request's `bounds` member.
+   --  @field Pages `max_pages`: most response pages, 1 to `Max_Pages`.
+   --  @field Bars `max_bars`: most bars in the run, 1 to 10,000.
+   --  @field Response_Bytes `max_response_bytes_per_page`: most bytes in one
+   --  response body, 1 to `Max_Page_Bytes`.
+   --  @field Attempts `max_attempts_per_page`: most attempts for one page,
+   --  1 to 3.
+   --  @field Timeout_Seconds `request_timeout_seconds`: limit of one
+   --  attempt, 1 to 10.
+   --  @field Run_Seconds `run_timeout_seconds`: limit of the whole run, 1 to
+   --  120.
    type Limits is record
       Pages, Bars, Response_Bytes, Attempts, Timeout_Seconds, Run_Seconds : Positive;
+      --  `min_request_interval_milliseconds`: least time between the starts
+      --  of two attempts, 0 to 120,000.
       Interval_MS : Natural;
    end record;
+   --  Largest request file, in bytes.
    Max_Request_Bytes : constant := 16_384;
+   --  Most symbols in one request.
    Max_Symbols : constant := 100;
+   --  Longest symbol, in characters.
    Max_Symbol_Length : constant := 32;
+   --  Largest `max_pages` bound.
    Max_Pages : constant := 20;
+   --  Largest `max_response_bytes_per_page` bound: 1 MiB.
    Max_Page_Bytes : constant := 1_048_576;
+   --  The run limits of Config.
+   --  @param Config Validated request.
+   --  @return Its `bounds`.
    function Bounds (Config : Request) return Limits;
+   --  The requested symbols, in file order.
+   --  @param Config Validated request.
+   --  @return One to `Max_Symbols` distinct symbols.
    function Symbols (Config : Request) return Strings.Vector;
+   --  First instant of the request window.
+   --  @param Config Validated request.
+   --  @return `start`, normalized to UTC.
    function Start_At (Config : Request) return Times.Timestamp;
+   --  Last instant of the request window, inclusive.
+   --  @param Config Validated request.
+   --  @return `end`, normalized to UTC.
    function End_At (Config : Request) return Times.Timestamp;
+   --  Symbol-mapping date sent as `asof`.
+   --  @param Config Validated request.
+   --  @return The date, `YYYY-MM-DD`.
    function Mapping_Date (Config : Request) return String;
+   --  Most bars in one response page, sent as `limit`.
+   --  @param Config Validated request.
+   --  @return 1 to 10,000.
    function Page_Limit (Config : Request) return Positive;
+   --  The exact request file text, recorded in the run manifest.
+   --  @param Config Validated request.
+   --  @return The bytes that `Parse` received.
    function Provenance (Config : Request) return String;
+   --  Query string for one page: the fixed parameters, the symbols joined
+   --  with commas and the timestamps as written in the file, all
+   --  percent-encoded outside `A-Z a-z 0-9 - _ . ~`.
+   --  @param Config Validated request.
+   --  @param Token Continuation token from the previous page, or empty for
+   --  the first page; it is sent as `page_token`.
+   --  @return The query, without the leading `?`.
    function Query (Config : Request; Token : String) return String;
 
 private

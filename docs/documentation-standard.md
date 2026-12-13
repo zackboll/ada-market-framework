@@ -61,7 +61,10 @@ These rules were measured with GNATdoc 26.0.0 (see
   declaration of several components (`Middle, Upper : Value;`) gives every
   name the same text; use one `@field` tag per name to describe them
   separately. `Market.Indicators.Sample` and `Market.Indicators.Bollinger`
-  use both forms.
+  use both forms. A private extension (`is new Parent with private`) is the
+  exception: GNATdoc 26.0.0 rejects `@field` there ("tag `@field` is not
+  allowed") and does not list its discriminants, so describe them in the
+  type's text, as `Alpaca.Datasets.Run` does.
 - **Several exceptions in one declaration** (`Busy, Conflict : exception;`)
   share the comment above it; describe each name in that comment, for
   example as a list.
