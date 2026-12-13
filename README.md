@@ -127,6 +127,8 @@ alr exec -- make test-replay-sqlite
 alr exec -- make test-strategies
 alr exec -- make test-backtest
 alr exec -- make test-portfolio
+alr exec -- make test-reference-strategies
+alr exec -- make test-backtest-cli
 alr exec -- make test-examples
 alr exec -- make test-examples-storage
 alr exec -- make test-alpaca
@@ -268,6 +270,24 @@ make test-strategies                  # Ada only; no SQLite, network or browser
 
 See the [strategy guide](docs/strategies.md) for the synthetic consumer,
 lifecycle, canonical decision format, and private project pinning.
+
+## Run an offline portfolio backtest
+
+`market-backtest` composes read-only SQLite replay, an explicit UTC opening
+schedule and a cash-constrained financial simulation. Choose from four
+[reference strategies](docs/reference-strategies.md): cash, fixed-share
+buy and hold, dual SMA, and Wilder RSI mean reversion. These are qualification
+examples, not recommendations. The demo uses only invented observations.
+
+```sh
+alr exec -- make build-backtest-cli
+./build/bin/market-backtest --demo
+./build/bin/market-backtest --config /absolute/private/research.json --json
+alr exec -- make demo-reference-strategies
+```
+
+See the [research runner guide](docs/research-runner.md) for the strict config,
+report and trace formats, private-data requirements, and external Ada example.
 
 ## Collect Alpaca historical daily bars
 
