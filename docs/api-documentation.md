@@ -200,9 +200,9 @@ publication that has started; the newer run deploys after it.
   [replay probe](gnatdoc-campaign-progress.md#replay-publication-probe)).
   `Market.Replay.SQLite` and the `Market.Collection.Calendars` decoder import
   Sparrow through Alire and are deferred.
-- `Market.Collection`, `Market.Replay` and `Market.Storage` have no package
-  description yet, so GNATdoc shows their SPDX header; the campaign documents
-  them in MARKET-DOC-005A, 010A and 010B.
+- `Market.Collection` and `Market.Replay` have no package description yet,
+  so GNATdoc shows their SPDX header; the campaign documents them in
+  MARKET-DOC-010A and 010B.
 - Guide links point at the Markdown guides on GitHub's `main` branch, not the
   commit being documented (`publication.json` names that commit). The
   enhancer verifies the authored portal against committed, hash-pinned

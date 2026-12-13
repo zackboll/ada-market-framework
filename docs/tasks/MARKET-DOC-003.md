@@ -17,6 +17,7 @@ their code. Campaign status and findings:
 | Enhancer | ada-gnatdoc-enhancer 0.1.9 (pinned wheel) |
 | Compiler for checks and probes | Debian GCC/GNAT 14.2.0 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
+| Merged (recorded by MARKET-DOC-005A) | PR #28 as merge commit `698a5ae8d58e7260e07e0826c7a08957ebff711c` (parents `a53ec94` and the PR head `927b72e`), 2026-12-13 UTC. The `main` push run 49066950528 deployed it; `verify-live` reported the site serving `698a5ae` (23 URLs byte-identical) |
 
 MARKET-DOC-009 and BACKTEST-001 change no indicator source (`git diff
 7b2aace a53ec94 -- indicators/` is empty), so the token and checksum

@@ -11,11 +11,11 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-001 | Tooling, portal, standard, inventory, coverage baseline, regression check; reconciled with REPLAY-001 (R1) | Merged: PR #23, `main` `54779627c81f45574e9c7afe987c977eacddb10b` (2026-12-13 UTC) |
 | MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
 | MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | Merged: PR #26, `main` `a53ec94762d3d7675f2141468e6a5105ec975728` (2026-12-13 UTC); live site verified |
-| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged) | Planned: stack position 2 |
-| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 3 |
-| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 4 |
-| MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: after a stack slot frees |
+| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | Merged: PR #28, `main` `698a5ae8d58e7260e07e0826c7a08957ebff711c` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
+| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 2 |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 3 |
+| MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: stack position 4 |
 | DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
@@ -40,11 +40,10 @@ record.
 
 | Position | Task | Branch | Parent branch |
 | --- | --- | --- | --- |
-| 1 | MARKET-DOC-003 | `docs/market-doc-003-indicators` | `main` at `a53ec94` |
-| 2 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | position 1 |
-| 3 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 2 |
-| 4 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 3 |
-| 5 | MARKET-DOC-008 | `docs/market-doc-008-examples` | prepared locally until a PR merges |
+| 1 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | `main` at `698a5ae` |
+| 2 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 1 |
+| 3 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 2 |
+| 4 | MARKET-DOC-008 | `docs/market-doc-008-examples` | position 3 |
 
 **Restack 1 (2026-12-13).** BACKTEST-001 (PR #27) merged as `fd3a370`, then
 MARKET-DOC-009 (PR #26) as merge commit `a53ec94` (parents `fd3a370` and the
@@ -54,6 +53,13 @@ replayed, and its PR was retargeted to `main`. The later positions were
 rebased onto their new parents in order. BACKTEST-001 changed no source that
 these tasks document; its new `Market.Backtest`, `Market.Replay` and
 `Market.Strategies.Runner` declarations were already fully documented.
+
+**Restack 2 (2026-12-13).** MARKET-DOC-003 (PR #28) merged as merge commit
+`698a5ae` (parents `a53ec94` and the PR head `927b72e`); its tree equals
+the PR head's tree. Position 1's commits already sat on `927b72e`, so
+none was replayed: its PR was retargeted to `main` and a reconciliation
+commit updated this ledger and its task record. The later positions were
+rebased onto their new parents in order.
 
 Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
 indicators 124, `Market.Storage` 115, `Market.Collection` 92,
@@ -274,6 +280,10 @@ standard.
   declaration (`Middle, Upper : Value;`) separately; a comment above such a
   declaration gives every name the same text. `@member` is not recognized
   for components.
+- (MARKET-DOC-005A) A comment above a declaration of several exceptions
+  documents each of them with the same text. A tag name ends at the first
+  `.`: `@exception Market.Bars.Invalid_Bar text` renders the name `Market`
+  and the text `.Bars.Invalid_Bar text`.
 
 ## MARKET-DOC-002: core packages
 
@@ -517,6 +527,57 @@ coverage build has 280 (397 before), all in `Market.Storage`,
 `Market.Collection` 92 (MARKET-DOC-010A) and `Market.Replay` 76
 (MARKET-DOC-010B). Three package descriptions remain.
 
+## MARKET-DOC-005A: storage contract
+
+Documents `Market.Storage` in comments only (`make docs-tokens`: code tokens
+unchanged). The package stays measured, not published (U1), and no abstract
+interface changed. Every comment says whether it states a requirement of
+the interfaces, which every backend must meet, or a property of the SQLite
+backend (`Market.Storage.SQLite.Connection`), marked "SQLite". Evidence:
+[task record](tasks/MARKET-DOC-005A.md).
+
+Measured on `main` `a53ec94` plus MARKET-DOC-003 and this task:
+
+| Scope | Package descriptions | Declarations | Elements | Accepted gaps |
+| --- | --- | --- | --- | --- |
+| Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
+| `Market.Storage` | 1/1 | 34/34 | 91/91 | 0 |
+| `Market.Collection` | 0/1 | 3/31 | 2/65 | 92 |
+| `Market.Replay` | 0/1 | 10/36 | 10/59 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 20/20 | 32/32 | 0 |
+| `Market.Backtest` (BACKTEST-001) | 1/1 | 29/29 | 67/67 | 0 |
+| Total | 14/16 | 179/233 | 347/459 | 168 |
+
+`make docs-coverage-baseline` reported 0 added and 115 removed, all
+`Market.Storage`. Public "not documented" warnings in the coverage build fell
+from 280 to 166, all in `Market.Collection` and `Market.Replay`.
+
+### Behavior findings and proposals
+
+Documented as they are; changing them is behavior work for a separate task.
+
+1. **Symbol errors of the bounded reads.** SQLite's bounded `List_Symbols`
+   and `List_Series` check symbols with `Market.Bars.Validate_Symbol` and
+   so raise `Market.Bars.Invalid_Bar`, while every other argument error of
+   the interface is `Invalid_Input` (`Validate` converts the same check).
+   Callers must handle both; the storage CLI does. Proposal: raise
+   `Invalid_Input` there too.
+2. **Unchecked import preconditions.** `Import_Dataset` requires unique
+   (symbol, timestamp) pairs and a verified dataset, but no backend check
+   reports a duplicate pair as such; adapters guarantee it today.
+   Proposal: check uniqueness in the interface's contract (for example a
+   precondition helper) or report it as `Invalid_Input`.
+3. **An existing digest hides row differences.** When the manifest digest
+   is already stored, `Import_Dataset` returns `Already_Imported` without
+   comparing the rows. Rows are bound to the manifest only by the adapters'
+   hash checks. This is the documented identity rule; a backend-level check
+   would need the stored row set per dataset.
+
+### Remaining backlog
+
+168 accepted gaps: `Market.Collection` 92 (MARKET-DOC-010A) and
+`Market.Replay` 76 (MARKET-DOC-010B). Two package descriptions remain.
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -525,7 +586,8 @@ gradually:
 1. `docs/gnatdoc/coverage-baseline.txt` lists the accepted gaps, one per
    line: 513 after R1 (345 from MARKET-DOC-001; 168 added in R1 when
    `Market.Collection` and `Market.Replay` entered the measured scope), 407
-   after MARKET-DOC-002 removed 106, 283 after MARKET-DOC-003 removed 124.
+   after MARKET-DOC-002 removed 106, 283 after MARKET-DOC-003 removed 124,
+   168 after MARKET-DOC-005A removed 115.
    Entries are identified by package,
    declaration and element. Identities use normalized subprogram profiles
    instead of line numbers, so unrelated edits do not disturb them and
@@ -646,9 +708,10 @@ and records evidence for new claims in the PR.
   `docs/indicators.md` and the indicator tests as evidence.
 - **DOC-004, enhancer.** U1–U3 above, in ada-gnatdoc-enhancer, then adopt the
   release here (re-verify checksums and update `toolchain.json`).
-- **DOC-005, storage contract.** Publish `Market.Storage` and document
-  atomicity, snapshots, cursor semantics, bounds and exceptions from
-  `docs/storage.md` and the storage tests.
+- **DOC-005, storage contract.** Document atomicity, snapshots, cursor
+  semantics, bounds and exceptions from `docs/storage.md` and the storage
+  tests (done in MARKET-DOC-005A, below), then publish `Market.Storage`
+  (MARKET-DOC-005B, blocked by U1).
 - **DOC-006, source browsing.** Enable schema 1 (specifications) with a
   committed pin. Decide who refreshes the pin when a published specification
   changes, and how CI reports a stale pin without blocking unrelated work.
