@@ -589,14 +589,18 @@ holidays, hours, time zone rules or delays, and cannot detect an omitted
 session; coverage is relative to the calendar and the exact series key.
 Evidence: [task record](tasks/MARKET-DOC-010A.md).
 
+Measured on `main` `a53ec94` plus MARKET-DOC-003, MARKET-DOC-005A and this
+task:
+
 | Scope | Package descriptions | Declarations | Elements | Accepted gaps |
 | --- | --- | --- | --- | --- |
 | Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
 | `Market.Storage` | 1/1 | 34/34 | 91/91 | 0 |
 | `Market.Collection` | 1/1 | 31/31 | 65/65 | 0 |
-| `Market.Replay` | 0/1 | 6/32 | 0/49 | 76 |
-| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 19/19 | 27/27 | 0 |
-| Total | 14/15 | 173/199 | 328/377 | 76 |
+| `Market.Replay` | 0/1 | 10/36 | 10/59 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 20/20 | 32/32 | 0 |
+| `Market.Backtest` (BACKTEST-001) | 1/1 | 29/29 | 67/67 | 0 |
+| Total | 15/16 | 207/233 | 410/459 | 76 |
 
 `make docs-coverage-baseline` reported 0 added and 92 removed, all
 `Market.Collection`. Public "not documented" warnings in the coverage build

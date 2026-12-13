@@ -11,8 +11,9 @@ enhancer finding U1 (MARKET-DOC-010C). Campaign status and findings:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-010a-collection` |
-| Parent (stack position 3, MARKET-DOC-005A, PR #29) | `docs/market-doc-005a-storage` at commit `eb5ffa89871f87f7ad6640b05726a52d3381c7dd`, tree `d4a00747fc05a0b057b7cd054df27ede2c3c82be` |
-| `main` under the stack | commit `7b2aace712694919778896dd4aa581b356fde149` |
+| Parent (stack position 2, MARKET-DOC-005A, PR #29) | `docs/market-doc-005a-storage` at commit `c9c10f935fb3a3fe4e9e80948327dd2b638fc804`, tree `ed712f68e8250e265b076a5ab9a4c167883c14a8` |
+| `main` under the stack | commit `a53ec94762d3d7675f2141468e6a5105ec975728` (MARKET-DOC-009 and BACKTEST-001 merged) |
+| Original parent, before restack 1 | `docs/market-doc-005a-storage` at `eb5ffa89871f87f7ad6640b05726a52d3381c7dd` on `main` `7b2aace` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
 
@@ -85,6 +86,9 @@ Sparrow (JSON) through Alire, so the digest claim rests on the code above.
 
 ## Semantics preservation
 
+- `sync/planner/` and `storage/interface/` are identical on `main` `7b2aace`
+  and `a53ec94`, so the comparisons below, made before restack 1, still
+  apply.
 - `make docs-tokens` (base `docs/market-doc-005a-storage`):
   `sync/planner/market-collection.ads` has 530 code tokens, unchanged;
   comment lines went from 9 to 236.
