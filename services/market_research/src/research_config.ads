@@ -41,6 +41,10 @@ package Research_Config is
    --  Reads an owner-only file outside Git, bounded to 512 KiB.
    function Read_Private (Path : String) return Configuration;
 
+   --  Decode a bounded browser selection, using one-based startup series IDs.
+   --  Copy only approved keys and openings; the paths and cutoff stay fixed.
+   function Select_Scope (Approved : Configuration; JSON : String) return Configuration;
+
    --  Checks calendar coverage, cutoff and all scoped openings before SQLite capture.
    procedure Validate_Schedule
      (Scope : R.Scope; Calendar : Market.Collection.Session_Calendar;

@@ -75,6 +75,14 @@ not paths or raw archives. Lock does not cancel a confirmed synchronization
 batch. Keep real plan details, usage counts and screenshots private; publish
 only invented calendar and coverage examples.
 
+The [research terminal](research-terminal.md) has its own independent bearer
+token and only exposes the operator's startup-approved scope and results from
+one retained simulation. It never accepts filesystem paths from browsers or
+contacts a collection service. Lock and current 401 clear application state,
+not an already admitted run. Operator research settings, derived outputs,
+screenshots and browser captures of real observations stay private. As for the
+other loopback operator applications, this is not a same-UID or OS sandbox.
+
 ## Publication and CI
 
 Public builds should use public dependencies and synthetic fixtures. They must

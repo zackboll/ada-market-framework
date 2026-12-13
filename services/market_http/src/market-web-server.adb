@@ -29,13 +29,17 @@ package body Market.Web.Server is
                      Collection_Status, Collection_Job, Collection_Submit, Collection_Import,
                      Collection_Acknowledge, Collection_Check, Synchronization_Status, Synchronization_Windows,
                      Synchronization_Plan, Synchronization_Execute, Synchronization_Stop,
-                     Synchronization_Retry, Synchronization_Ack, Unknown);
-   subtype Known_Endpoint is Endpoint range Health .. Synchronization_Ack;
+                     Synchronization_Retry, Synchronization_Ack,
+                     Research_Config, Research_Status, Research_Apply, Research_Run, Research_Ack,
+                     Research_Summary, Research_Equity, Research_Bars, Research_Events, Research_Decisions, Unknown);
+   subtype Known_Endpoint is Endpoint range Health .. Research_Decisions;
    subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
    subtype History_Endpoint is Endpoint range History_Symbols .. History_Availability;
    subtype Operation_Endpoint is Endpoint range Collection_Status .. Synchronization_Ack;
+   subtype Research_Endpoint is Endpoint range Research_Config .. Research_Decisions;
    function Is_Mutation (Item : Endpoint) return Boolean is
-     (Item in Collection_Submit .. Collection_Check | Synchronization_Plan .. Synchronization_Ack);
+     (Item in Collection_Submit .. Collection_Check | Synchronization_Plan .. Synchronization_Ack |
+              Research_Apply .. Research_Ack);
    function Route_Path (Destination : Known_Endpoint) return String is
      (case Destination is
          when Health     => "/api/v1/health",
@@ -45,7 +49,8 @@ package body Market.Web.Server is
          when CSS        => "/assets/demo.css",
          when JavaScript => "/assets/demo.js",
          when Terminal   => (if Terminal_Assets.Embedded_Profile in Terminal_Assets.Historical | Terminal_Assets.Collection
-                             then "/history" else "/charts"),
+                              then "/history" elsif Terminal_Assets.Embedded_Profile = Terminal_Assets.Research
+                              then "/research" else "/charts"),
          when Terminal_CSS => "/charts-assets/terminal.css",
          when Terminal_JS => "/charts-assets/terminal.js",
          when Terminal_Notices => "/charts-assets/notices.txt",
@@ -66,7 +71,17 @@ package body Market.Web.Server is
          when Synchronization_Execute => "/api/v1/sync/execute",
          when Synchronization_Stop => "/api/v1/sync/stop",
          when Synchronization_Retry => "/api/v1/sync/retry-import",
-         when Synchronization_Ack => "/api/v1/sync/acknowledge");
+         when Synchronization_Ack => "/api/v1/sync/acknowledge",
+         when Research_Config => "/api/v1/research/configuration",
+         when Research_Status => "/api/v1/research/status",
+         when Research_Apply => "/api/v1/research/apply",
+         when Research_Run => "/api/v1/research/runs",
+         when Research_Ack => "/api/v1/research/acknowledge",
+         when Research_Summary => "/api/v1/research/result/summary",
+         when Research_Equity => "/api/v1/research/result/equity",
+         when Research_Bars => "/api/v1/research/result/bars",
+         when Research_Events => "/api/v1/research/result/events",
+         when Research_Decisions => "/api/v1/research/result/decisions");
 
    procedure Send_Terminal (Destination : Terminal_Endpoint; Response : in out Responses.Response) is
       use Terminal_Assets;
@@ -95,6 +110,7 @@ package body Market.Web.Server is
       Destination : Endpoint;
       Historical : History_Handler;
       Operations : Operation_Handler;
+      Research : Research_Handler;
    end record;
 
    overriding procedure Handle
@@ -167,13 +183,15 @@ package body Market.Web.Server is
       elsif not Valid_Body (Request, Mutation) then
          Error_Response (Response, Bad_Request, "unexpected_body", "Unexpected request body or framing.");
       elsif Verb (Request) /= (if Mutation then Post else Get) then
-         Error_Response (Response, Method_Not_Allowed, "method_not_allowed", "Only GET is supported.");
-         Set_Header (Response, "Allow", "GET");
+          Error_Response (Response, Method_Not_Allowed, "method_not_allowed",
+                          (if Mutation then "Only POST is supported." else "Only GET is supported."));
+          Set_Header (Response, "Allow", (if Mutation then "POST" else "GET"));
       elsif This.Destination = Unknown or else Path /= Route_Path (This.Destination) then
          --  Exact raw paths only, even if upstream matches another spelling.
          Error_Response (Response, Not_Found, "not_found", "No such route.");
       elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars | History_Endpoint |
-                                                        Synchronization_Windows then
+                                                         Synchronization_Windows | Research_Run |
+                                                         Research_Summary .. Research_Decisions then
          Error_Response (Response, Bad_Request, "invalid_query", "This route does not accept query parameters.");
       elsif Mutation and then (Header_Count (Request, "Content-Type") /= 1
         or else Header (Request, "Content-Type") /= "application/json"
@@ -212,6 +230,15 @@ package body Market.Web.Server is
                     when Synchronization_Stop => Sync_Stop, when Synchronization_Retry => Sync_Retry,
                     when Synchronization_Ack => Sync_Ack),
                   Request, Response);
+            when Research_Endpoint =>
+               Limit := (if This.Destination in Research_Bars | Research_Equity then 131_072 else 65_536);
+               This.Research
+                 ((case Research_Endpoint (This.Destination) is
+                      when Research_Config => Configuration, when Research_Status => Run_Status,
+                      when Research_Apply => Apply, when Research_Run => Runs, when Research_Ack => Acknowledge_Run,
+                      when Research_Summary => Result_Summary, when Research_Equity => Result_Equity,
+                      when Research_Bars => Result_Bars, when Research_Events => Result_Events,
+                      when Research_Decisions => Result_Decisions), Request, Response);
             when Unknown    => raise Program_Error;
          end case;
       end if;
@@ -256,9 +283,14 @@ package body Market.Web.Server is
       Log_Readiness (Line, "market-collection-terminal");
    end Log_Collection;
 
+   procedure Log_Research (Line : String) is
+   begin
+      Log_Readiness (Line, "market-backtest-terminal");
+   end Log_Research;
+
    procedure Run_Server
      (Port : Listening_Port; History : History_Handler; Hooks : Servers.Worker_Hooks;
-      Operations : Operation_Handler := null)
+       Operations : Operation_Handler := null; Research : Research_Handler := null)
    is
       Routes : Routers.Router (Known_Endpoint'Pos (Known_Endpoint'Last) + 1);
    begin
@@ -267,24 +299,32 @@ package body Market.Web.Server is
       then
          raise Startup_Failure;
       end if;
+      if Research /= null and then
+        (History /= null or else Operations /= null or else Terminal_Assets.Embedded_Profile /= Terminal_Assets.Research)
+      then
+         raise Startup_Failure;
+      end if;
       for Destination in Known_Endpoint loop
          if Destination = Health or else
            (if Destination in Terminal_Endpoint then
               Terminal_Assets.Embedded_Profile =
                 (if Operations /= null then Terminal_Assets.Collection
+                  elsif Research /= null then Terminal_Assets.Research
                  elsif History = null then Terminal_Assets.Synthetic else Terminal_Assets.Historical)
             elsif Destination in History_Endpoint then History /= null
             elsif Destination in Operation_Endpoint then Operations /= null
-            else History = null)
+             elsif Destination in Research_Endpoint then Research /= null
+             else History = null and then Research = null)
          then
             Routers.Add (Routes, (if Is_Mutation (Destination) then Post else Get), Route_Path (Destination),
-                         Local_Route'(Port, Destination, History, Operations),
+                          Local_Route'(Port, Destination, History, Operations, Research),
                          Run => (if Destination in History_Endpoint then Routers.On_Worker else Routers.On_Reactor));
          end if;
       end loop;
-      Routers.Set_Fallback (Routes, Local_Route'(Port, Unknown, null, null));
+       Routers.Set_Fallback (Routes, Local_Route'(Port, Unknown, null, null, null));
       Sparrow.Logs.Configure (Sparrow.Logs.Info, Sparrow.Logs.Text);
       Sparrow.Logs.Set_Sink (if Operations /= null then Log_Collection'Access
+                             elsif Research /= null then Log_Research'Access
                             elsif History = null then Log_Demo'Access else Log_History'Access);
       Servers.Run
         ((Address => Sparrow.IO.Sockets.Loopback,
@@ -294,7 +334,7 @@ package body Market.Web.Server is
            Catch_Signals => True, Access_Log => False, Trust_Trace => False,
           Behind_Proxy => False, Http_2 => False, Compression => False,
           Limits => (Max_Head_Length => 4_096,
-                     Max_Body_Length => (if Operations = null then 0 else Max_Operation_Body),
+                      Max_Body_Length => (if Operations = null and Research = null then 0 else Max_Operation_Body),
                      Max_Streamed_Length => 0),
           others => <>),
           Routes, Hooks);

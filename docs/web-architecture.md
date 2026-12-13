@@ -9,6 +9,14 @@ The optional [`market-history-terminal`](historical-terminal.md) adds an exact
 to that composition; it does not register `/charts`, `/`, or any synthetic API.
 History assets run on the reactor; only the historical API runs on the worker.
 
+The [research terminal](research-terminal.md) is a separate embedded
+`research_terminal` profile. It registers only `/research`, the shared asset
+names, health, and [authenticated research routes](research-api.md). The HTTP
+layer shares exact loopback authority, request framing, CSP and private bearer
+checks; no history reader or collection operations are registered. Its native
+research worker owns capture, simulation, hashing and projection, with only
+bounded immutable result reads on the reactor.
+
 ## Quick start
 
 Install the [Alire toolchain and native prerequisites](../README.md#build-with-alire-recommended), then:

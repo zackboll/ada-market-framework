@@ -15,6 +15,15 @@ package body Market.Backtest.Performance is
               else (True, Ratio (After - Before) / Ratio (Before)));
    end Period_Return;
 
+   procedure Drawdown_Step (Peak : in out Money.Amount; Equity : Money.Amount; Loss : out Money.Amount) is
+   begin
+      if Peak <= 0 or else Equity < 0 then
+         raise Invalid_Series with "invalid_drawdown_equity";
+      end if;
+      Peak := Money.Amount'Max (Peak, Equity);
+      Loss := Peak - Equity;
+   end Drawdown_Step;
+
    function Ordinal (Day : Collection.Date) return Natural is
       Prior : constant array (1 .. 12) of Natural := (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334);
    begin
@@ -109,6 +118,8 @@ package body Market.Backtest.Performance is
          declare
             Day : constant Natural := Ordinal (Item.Day);
             Period : constant Metric := Period_Return (Previous, Item.Equity);
+            Prior_Peak : constant Money.Amount := Peak;
+            Current_Loss : Money.Amount;
          begin
             Bars.Validate_Timestamp (Item.At_Time);
             if Item.At_Time <= Prior_Time or else Day <= Prior_Day then
@@ -122,11 +133,11 @@ package body Market.Backtest.Performance is
             if Item.Stale then
                Result.Stale_Valuations := Result.Stale_Valuations + 1;
             end if;
-            if Item.Equity > Peak then
-               Peak := Item.Equity;
+            Drawdown_Step (Peak, Item.Equity, Current_Loss);
+            if Peak > Prior_Peak then
                Peak_Time := Item.At_Time;
-            elsif Greater (Peak - Item.Equity, Peak, Loss, Loss_Base) then
-               Loss := Peak - Item.Equity;
+            elsif Greater (Current_Loss, Peak, Loss, Loss_Base) then
+               Loss := Current_Loss;
                Loss_Base := Peak;
                Result.Maximum_Drawdown := (True, Ratio (Loss) / Ratio (Loss_Base), Peak_Time, Item.At_Time);
             end if;

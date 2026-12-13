@@ -7,6 +7,13 @@ broker, installed collection service, credentials, HTTP listener or browser.
 It cannot collect missing observations. Neither Python nor Node.js is needed
 by the executable. Python is used by the invented-data qualification targets.
 
+The optional [research terminal](research-terminal.md) reuses the typed
+configuration parser, strategy construction and report/hash code from
+`market_research.gpr`. Its web responses represent approximate ratios as
+scientific-notation strings, but the CLI v1 report, hash framing and canonical
+traces are unchanged. Both applications run the Ada portfolio engine once per
+admitted request.
+
 ```sh
 alr exec -- make build-backtest-cli
 ./build/bin/market-backtest --help

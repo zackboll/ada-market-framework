@@ -43,25 +43,48 @@ package body Research_Report is
       H.Update (Ctx, Text);
    end Frame;
 
-   procedure Write (Item : P.Result; Settings : Configuration; Mode : Format) is
-      Trace_Hash, Schedule_Hash, Identity : H.Context := H.Initial_Context;
-      Buffer : Sparrow.Buffers.Buffer;
-      Writer : W.Writer;
-      Depth : Natural := 0;
-      Finance : constant P.Configuration := P.Settings_Of (Item);
-      Report : constant P.Report := P.Summary (Item);
-      A : P.Balances renames Report.Final;
-      Metrics : F.Summary renames Report.Metrics;
+   procedure Parameters (Choice : Rule; Emit : not null access procedure (Name, Value : String)) is
+   begin
+      case Choice.Kind is
+         when Cash => null;
+         when Buy_Hold => Emit ("target_shares", Shares (Choice.Buy.Long_Target));
+         when Dual_SMA =>
+            Emit ("fast_period", Trim (Choice.SMA.Fast'Image));
+            Emit ("slow_period", Trim (Choice.SMA.Slow'Image));
+            Emit ("target_shares", Shares (Choice.SMA.Long_Target));
+         when RSI =>
+            Emit ("period", Trim (Choice.RSI_Settings.Period'Image));
+            Emit ("entry_threshold", Threshold (Choice.RSI_Settings.Entry_Level));
+            Emit ("exit_threshold", Threshold (Choice.RSI_Settings.Exit_Level));
+            Emit ("target_shares", Shares (Choice.RSI_Settings.Long_Target));
+      end case;
+   end Parameters;
 
+   function Trace_Digest (Item : P.Result) return Digest is
+      Trace_Hash : H.Context := H.Initial_Context;
       procedure Hash_Trace (Bytes : String) is
       begin
          H.Update (Trace_Hash, Bytes);
       end Hash_Trace;
+   begin
+      P.Write_Trace (Item, Hash_Trace'Access);
+      return H.Digest (Trace_Hash);
+   end Trace_Digest;
 
-      procedure Emit_Trace (Bytes : String) is
-      begin
-         Put (Bytes);
-      end Emit_Trace;
+   function Encode
+     (Item : P.Result; Settings : Configuration; Mode : Format; Web : Boolean; Trace_Hash : Digest;
+      Identity_Text : out Digest) return String
+   is
+      Schedule_Hash, Identity : H.Context := H.Initial_Context;
+      Buffer : Sparrow.Buffers.Buffer;
+      Writer : W.Writer;
+      Depth : Natural := 0;
+      use U;
+      Output : Unbounded_String;
+      Finance : constant P.Configuration := P.Settings_Of (Item);
+      Report : constant P.Report := P.Summary (Item);
+      A : P.Balances renames Report.Final;
+      Metrics : F.Summary renames Report.Metrics;
 
       procedure Label (Name, Value : String) is
       begin
@@ -101,6 +124,8 @@ package body Research_Report is
       begin
          if not (Value >= F.Ratio'First and then Value <= F.Ratio'Last) then
             Missing (Name);
+         elsif Web then
+            Text (Name, Trim (Value'Image));
          elsif Mode = JSON then
             W.Key (Writer, Buffer, Sparrow.UTF8_String (Name));
             --  Preserve the framework's extended-precision exponent range.
@@ -175,34 +200,8 @@ package body Research_Report is
          Text (Name, Value);
       end Parameter;
 
-      procedure Parameters is
-         Choice : Rule renames Settings.Strategy;
-      begin
-         Open_Object ("parameters");
-         case Choice.Kind is
-            when Cash => null;
-            when Buy_Hold => Parameter ("target_shares", Shares (Choice.Buy.Long_Target));
-            when Dual_SMA =>
-               Parameter ("fast_period", Trim (Choice.SMA.Fast'Image));
-               Parameter ("slow_period", Trim (Choice.SMA.Slow'Image));
-               Parameter ("target_shares", Shares (Choice.SMA.Long_Target));
-            when RSI =>
-               Parameter ("period", Trim (Choice.RSI_Settings.Period'Image));
-               Parameter ("entry_threshold", Threshold (Choice.RSI_Settings.Entry_Level));
-               Parameter ("exit_threshold", Threshold (Choice.RSI_Settings.Exit_Level));
-               Parameter ("target_shares", Shares (Choice.RSI_Settings.Long_Target));
-         end case;
-         Close_Object;
-      end Parameters;
-
       Annualization : constant String := "scheduled-sample-returns-zero-risk-free-act365-v1";
    begin
-      if Mode = Trace then
-         P.Write_Trace (Item, Emit_Trace'Access);
-         New_Line; --  Console framing, not part of the canonical trace or hash.
-         return;
-      end if;
-      P.Write_Trace (Item, Hash_Trace'Access);
       if Mode = JSON then
          Sparrow.Buffers.Allocate (Buffer, 65_536);
       end if;
@@ -219,17 +218,20 @@ package body Research_Report is
       Frame (Identity, "market-research-run-v1");
       Frame (Identity, P.Replay_Digest (Item));
       Frame (Identity, H.Digest (Schedule_Hash));
-      Frame (Identity, H.Digest (Trace_Hash));
+      Frame (Identity, Trace_Hash);
       Frame (Identity, Annualization);
       Frame (Identity, Name (Settings.Strategy.Kind));
       Frame (Identity, Trim (Market.Reference.Implementation_Version'Image));
       Text ("strategy", Name (Settings.Strategy.Kind));
       Count ("strategy_version", Market.Reference.Implementation_Version);
-      Parameters;
-      Text ("run_sha256", H.Digest (Identity));
+      Open_Object ("parameters");
+      Parameters (Settings.Strategy, Parameter'Access);
+      Close_Object;
+      Identity_Text := H.Digest (Identity);
+      Text ("run_sha256", Identity_Text);
       Text ("replay_sha256", P.Replay_Digest (Item));
       Text ("opening_schedule_sha256", H.Digest (Schedule_Hash));
-      Text ("financial_trace_sha256", H.Digest (Trace_Hash));
+      Text ("financial_trace_sha256", Trace_Hash);
       Text ("replay_start", Settings.Scope.Replay_Start);
       Text ("evaluation_start", Settings.Scope.Evaluation_Start);
       Text ("replay_end", Settings.Scope.Replay_End);
@@ -305,6 +307,17 @@ package body Research_Report is
             Text ("invested_value", M.Image (Position.Market_Value));
             Text ("realized_pnl", M.Image (Position.Realized));
             Text ("unrealized_pnl", M.Image (Position.Unrealized));
+            if Web then
+               if Position.Mark.Present then
+                  Open_Object ("mark");
+                  Text ("price", M.Image (M.Amount'Integer_Value (Position.Mark.Price)));
+                  Text ("available_at", Position.Mark.At_Time);
+                  W.Member (Writer, Buffer, "stale", Position.Mark.Stale);
+                  Close_Object;
+               else
+                  Missing ("mark");
+               end if;
+            end if;
             Target ("desired", Position.Desired);
             Target ("unresolved", Position.Unresolved);
             Close_Object (Mode /= JSON);
@@ -316,12 +329,38 @@ package body Research_Report is
          if not W.Well_Formed (Writer) or else not W.Complete (Writer) or else Buffer.Overflowed then
             raise Program_Error;
          end if;
-         Put_Line (Sparrow.Buffers.Content (Buffer));
+         Output := To_Unbounded_String (Sparrow.Buffers.Content (Buffer));
          Sparrow.Buffers.Free (Buffer);
       end if;
+      return To_String (Output);
    exception
       when others =>
          Sparrow.Buffers.Free (Buffer);
          raise;
+   end Encode;
+
+   function Web_Summary
+     (Item : P.Result; Settings : Configuration; Trace_Hash : Digest; Identity : out Digest) return String is
+     (Encode (Item, Settings, JSON, True, Trace_Hash, Identity));
+
+   procedure Write (Item : P.Result; Settings : Configuration; Mode : Format) is
+      Identity : Digest;
+      procedure Emit_Trace (Bytes : String) is
+      begin
+         Put (Bytes);
+      end Emit_Trace;
+   begin
+      if Mode = Trace then
+         P.Write_Trace (Item, Emit_Trace'Access);
+         New_Line; --  Console framing, not part of the canonical trace or hash.
+      else
+         declare
+            Content : constant String := Encode (Item, Settings, Mode, False, Trace_Digest (Item), Identity);
+         begin
+            if Mode = JSON then
+               Put_Line (Content);
+            end if;
+         end;
+      end if;
    end Write;
 end Research_Report;

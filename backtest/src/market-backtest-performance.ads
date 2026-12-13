@@ -88,6 +88,13 @@ package Market.Backtest.Performance is
    --  @exception Invalid_Series Either amount is negative.
    function Period_Return (Before, After : Money.Amount) return Metric;
 
+   --  Advance an exact running peak and calculate its exact difference from equity.
+   --  @param Peak Previous positive peak (initially starting equity); updated to the greater of Peak and Equity.
+   --  @param Equity Current nonnegative equity.
+   --  @param Loss Updated peak minus Equity; divide by the updated peak for the loss fraction.
+   --  @exception Invalid_Series Peak is nonpositive or Equity is negative.
+   procedure Drawdown_Step (Peak : in out Money.Amount; Equity : Money.Amount; Loss : out Money.Amount);
+
    --  Summarize in one chronological pass using exact peak comparisons and
    --  online sample variance. Any undefined period makes both risk metrics
    --  unavailable rather than conditioning them on the remaining periods.

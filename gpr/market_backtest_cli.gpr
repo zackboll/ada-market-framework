@@ -1,7 +1,4 @@
-with "market_backtest.gpr";
-with "market_reference_strategies.gpr";
-with "market_replay_sqlite.gpr";
-with "market_session_calendar.gpr";
+with "market_research.gpr";
 
 project Market_Backtest_CLI is
    for Languages use ("Ada");

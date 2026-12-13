@@ -1,0 +1,13 @@
+with "market_http.gpr";
+with "market_filesystem.gpr";
+
+project Market_Web_Private is
+   for Languages use ("Ada");
+   for Source_Dirs use ("../services/market_http/private_auth");
+   for Object_Dir use "../build/obj/web_private/" & Market_HTTP.Profile;
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
+   end Compiler;
+end Market_Web_Private;

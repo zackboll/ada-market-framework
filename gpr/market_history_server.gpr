@@ -1,4 +1,5 @@
 with "market_http.gpr";
+with "market_web_private.gpr";
 with "market_storage.gpr";
 with "market_analysis.gpr";
 
@@ -14,6 +15,8 @@ project Market_History_Server is
          for Object_Dir use "../build/obj/market_history_terminal";
       when "collection_terminal" =>
          for Object_Dir use "../build/obj/collection_terminal_history";
+      when "research_terminal" =>
+         for Object_Dir use "../build/obj/research_profile_history";
    end case;
    for Exec_Dir use "../build/bin";
    for Main use ("market_history_server.adb");
@@ -30,6 +33,8 @@ project Market_History_Server is
             for Executable ("market_history_server.adb") use "market-history-terminal";
          when "collection_terminal" =>
             for Executable ("market_history_server.adb") use "market-history-collection-assets";
+         when "research_terminal" =>
+            for Executable ("market_history_server.adb") use "market-history-research-assets";
       end case;
    end Builder;
 end Market_History_Server;

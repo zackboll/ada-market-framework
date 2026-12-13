@@ -97,6 +97,16 @@ bounded summary or streams the existing financial trace. No collector, data
 service, HTTP or broker dependency enters this application. See the
 [runner](research-runner.md) and [reference rules](reference-strategies.md).
 
+`market_research.gpr` owns the shared typed configuration, strategy dispatch and
+report/hash encoding. The separately built `market_backtest_terminal.gpr`
+adds the dedicated Sparrow research composition, one protected admission slot
+and one native execution worker. The worker captures a consistent read-only
+SQLite snapshot, closes SQLite, executes once, then projects drawdowns, indicators
+and fill references before publishing the result. Presentation reads
+only the frozen replay and portfolio. The CLI contract and dependency boundary
+are unchanged. No collection client, provider adapter, libcurl or brokerage
+interface is linked by the terminal. See the [research terminal](research-terminal.md).
+
 ## Alpaca data collection
 
 The separate, read-only `market-alpaca` command:
