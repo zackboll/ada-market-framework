@@ -12,7 +12,7 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
 | MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | Merged: PR #26, `main` `a53ec94762d3d7675f2141468e6a5105ec975728` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged) | Planned: stack position 2 |
+| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 2 |
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 3 |
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 4 |
 | MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: after a stack slot frees |
@@ -274,6 +274,10 @@ standard.
   declaration (`Middle, Upper : Value;`) separately; a comment above such a
   declaration gives every name the same text. `@member` is not recognized
   for components.
+- (MARKET-DOC-005A) A comment above a declaration of several exceptions
+  documents each of them with the same text. A tag name ends at the first
+  `.`: `@exception Market.Bars.Invalid_Bar text` renders the name `Market`
+  and the text `.Bars.Invalid_Bar text`.
 
 ## MARKET-DOC-002: core packages
 
@@ -517,6 +521,54 @@ coverage build has 280 (397 before), all in `Market.Storage`,
 `Market.Collection` 92 (MARKET-DOC-010A) and `Market.Replay` 76
 (MARKET-DOC-010B). Three package descriptions remain.
 
+## MARKET-DOC-005A: storage contract
+
+Documents `Market.Storage` in comments only (`make docs-tokens`: code tokens
+unchanged). The package stays measured, not published (U1), and no abstract
+interface changed. Every comment says whether it states a requirement of
+the interfaces, which every backend must meet, or a property of the SQLite
+backend (`Market.Storage.SQLite.Connection`), marked "SQLite". Evidence:
+[task record](tasks/MARKET-DOC-005A.md).
+
+| Scope | Package descriptions | Declarations | Elements | Accepted gaps |
+| --- | --- | --- | --- | --- |
+| Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
+| `Market.Storage` | 1/1 | 34/34 | 91/91 | 0 |
+| `Market.Collection` | 0/1 | 3/31 | 2/65 | 92 |
+| `Market.Replay` | 0/1 | 6/32 | 0/49 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 19/19 | 27/27 | 0 |
+| Total | 13/15 | 145/199 | 265/377 | 168 |
+
+`make docs-coverage-baseline` reported 0 added and 115 removed, all
+`Market.Storage`. Public "not documented" warnings in the coverage build fell
+from 280 to 166, all in `Market.Collection` and `Market.Replay`.
+
+### Behavior findings and proposals
+
+Documented as they are; changing them is behavior work for a separate task.
+
+1. **Symbol errors of the bounded reads.** SQLite's bounded `List_Symbols`
+   and `List_Series` check symbols with `Market.Bars.Validate_Symbol` and
+   so raise `Market.Bars.Invalid_Bar`, while every other argument error of
+   the interface is `Invalid_Input` (`Validate` converts the same check).
+   Callers must handle both; the storage CLI does. Proposal: raise
+   `Invalid_Input` there too.
+2. **Unchecked import preconditions.** `Import_Dataset` requires unique
+   (symbol, timestamp) pairs and a verified dataset, but no backend check
+   reports a duplicate pair as such; adapters guarantee it today.
+   Proposal: check uniqueness in the interface's contract (for example a
+   precondition helper) or report it as `Invalid_Input`.
+3. **An existing digest hides row differences.** When the manifest digest
+   is already stored, `Import_Dataset` returns `Already_Imported` without
+   comparing the rows. Rows are bound to the manifest only by the adapters'
+   hash checks. This is the documented identity rule; a backend-level check
+   would need the stored row set per dataset.
+
+### Remaining backlog
+
+168 accepted gaps: `Market.Collection` 92 (MARKET-DOC-010A) and
+`Market.Replay` 76 (MARKET-DOC-010B). Two package descriptions remain.
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -525,7 +577,8 @@ gradually:
 1. `docs/gnatdoc/coverage-baseline.txt` lists the accepted gaps, one per
    line: 513 after R1 (345 from MARKET-DOC-001; 168 added in R1 when
    `Market.Collection` and `Market.Replay` entered the measured scope), 407
-   after MARKET-DOC-002 removed 106, 283 after MARKET-DOC-003 removed 124.
+   after MARKET-DOC-002 removed 106, 283 after MARKET-DOC-003 removed 124,
+   168 after MARKET-DOC-005A removed 115.
    Entries are identified by package,
    declaration and element. Identities use normalized subprogram profiles
    instead of line numbers, so unrelated edits do not disturb them and
@@ -646,9 +699,10 @@ and records evidence for new claims in the PR.
   `docs/indicators.md` and the indicator tests as evidence.
 - **DOC-004, enhancer.** U1–U3 above, in ada-gnatdoc-enhancer, then adopt the
   release here (re-verify checksums and update `toolchain.json`).
-- **DOC-005, storage contract.** Publish `Market.Storage` and document
-  atomicity, snapshots, cursor semantics, bounds and exceptions from
-  `docs/storage.md` and the storage tests.
+- **DOC-005, storage contract.** Document atomicity, snapshots, cursor
+  semantics, bounds and exceptions from `docs/storage.md` and the storage
+  tests (done in MARKET-DOC-005A, below), then publish `Market.Storage`
+  (MARKET-DOC-005B, blocked by U1).
 - **DOC-006, source browsing.** Enable schema 1 (specifications) with a
   committed pin. Decide who refreshes the pin when a published specification
   changes, and how CI reports a stale pin without blocking unrelated work.

@@ -61,10 +61,15 @@ These rules were measured with GNATdoc 26.0.0 (see
   name the same text; use one `@field` tag per name to describe them
   separately. `Market.Indicators.Sample` and `Market.Indicators.Bollinger`
   use both forms.
+- **Several exceptions in one declaration** (`Busy, Conflict : exception;`)
+  share the comment above it; describe each name in that comment, for
+  example as a list.
 - **Tags:** `@param Name text`, `@return text`, `@exception Name text` and
   `@field Name text` are recognized and render as the Parameters, Return
   Value, Raised exceptions and Record fields sections. Write the description
-  first, then the tags.
+  first, then the tags. A tag name ends at the first `.`, so name an
+  exception of another package by its simple name and qualify it in the
+  text: `@exception Invalid_Bar (Market.Bars.Invalid_Bar) ...`.
 
 ```ada
 package Market.Example is
