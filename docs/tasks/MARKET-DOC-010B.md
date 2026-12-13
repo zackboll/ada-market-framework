@@ -12,8 +12,9 @@ gaps; the coverage baseline is now empty. Campaign status and findings:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-010b-replay` |
-| Parent (stack position 3, MARKET-DOC-010A, PR #30) | `docs/market-doc-010a-collection` at commit `13faa7a9f029a0ef3be957da4e1688e0c09f8001`, tree `8d167702c721079ef87effd32271abcbddb55c93` |
-| `main` under the stack | commit `a53ec94762d3d7675f2141468e6a5105ec975728` (includes BACKTEST-001's `Market.Replay` metadata functions) |
+| Parent (stack position 2, MARKET-DOC-010A, PR #30) | `docs/market-doc-010a-collection` at commit `ac72204f426f2aafde4022530ab3bf17da230d3f`, tree `4750d4cb6c5b3f7cb17d8812ce7bc3d3eea2adb7` |
+| `main` under the stack | commit `698a5ae8d58e7260e07e0826c7a08957ebff711c` (MARKET-DOC-003 merged; includes BACKTEST-001's `Market.Replay` metadata functions) |
+| Parent before restack 2 | `docs/market-doc-010a-collection` at `13faa7a9f029a0ef3be957da4e1688e0c09f8001` on `main` `a53ec94` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
 
