@@ -766,8 +766,15 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Reference.Dual_SMA", "Market.Reference.RSI",
                                     "Market.Storage.SQLite", "Market.Replay.SQLite",
                                     "Market.Collection.Calendars", "Research_Config", "Research_Report",
-                                    "Research_Simulation"})
+                                    "Research_Simulation", "Alpaca", "Alpaca.Collector",
+                                    "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",
+                                    "Alpaca.Requests", "Alpaca.Times"})
         by_unit = {r["unit"]: r for r in data["units"]}
+        # The credential policy and fixed destination stay private units of
+        # the measured HTTPS project, so GNATdoc never renders them.
+        for unit in ("Alpaca.HTTPS_Credentials", "Alpaca.HTTPS_Destination"):
+            self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
+                             ("measured", True))
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
                           by_unit["Market.Replay.SQLite"]["publication"]), ("library", "measured"))
         self.assertEqual((by_unit["Research_Config"]["support"],

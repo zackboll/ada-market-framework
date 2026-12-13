@@ -22,8 +22,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | Merged: PR #33, `main` `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | Merged: PR #37, `main` `b053937af3760d917d8c327c5b569cfa017a0376` (MARKET-DOC-011R1) |
 | MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | Merged: PR #39, `main` `294a947148b4df16efd76b58d2e33d6ff06fdd4e` |
-| MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | In review: PR #40 (stack position 1, targets `main`) |
-| MARKET-DOC-014 | Alpaca provider (`providers/alpaca/src`, `providers/alpaca/https`) | Planned |
+| MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | Merged: PR #40, `main` `e65edd5dffc78a4f403276e245d6e37aab4607a1` |
+| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 1, targets `main`) |
 | MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
 | MARKET-DOC-016 | Filesystem and local data access | Planned |
 | MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
@@ -61,7 +61,7 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-013 | `docs/market-doc-013-sqlite-calendars` | `main` `294a947` | #40 |
+| 1 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | `main` `e65edd5` | #41 |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
 including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
@@ -74,6 +74,13 @@ corrected documentation guard and PORTFOLIO-001. MARKET-DOC-013 merges that
 main into its branch, retains the portfolio example and all guard tests,
 and retargets to main. Descendants keep their branches. Fresh hosted CI
 qualifies the integrated candidate; see PR #40.
+
+**Restack 3 (campaign 003).** PR #40 merged as `e65edd5`, preserving
+PORTFOLIO-001 and the corrected documentation guard. MARKET-DOC-014 merges
+that main into its branch and retargets to main. The Alpaca annotations,
+coverage expansion, guard corrections and portfolio checks are retained.
+Descendants keep their branches. Fresh hosted CI qualifies the integrated
+candidate; see PR #41.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -900,6 +907,24 @@ files 15 → 24, deferred 42 → 33.
 Findings (invalid stored symbols in the bounded `List_Symbols`, qualified
 `@exception` tags in measured packages, guide drift): [task
 record](tasks/MARKET-DOC-013.md).
+
+## MARKET-DOC-014: Alpaca provider and HTTPS transport
+
+`market_alpaca_provider` and `market_alpaca_http` moved from deferred to
+measured as internal components (consumers: `market-alpaca`, `market-sync`,
+the Alpaca storage adapter and the local market-data service). `Alpaca`,
+`Alpaca.Requests`, `Alpaca.Times`, `Alpaca.Collector`, `Alpaca.Pages`,
+`Alpaca.Datasets`, `Alpaca.JSON` and `Alpaca.HTTPS` are documented (219 gaps
+when first measured, 0 now) from the bodies and the C bridge, with no
+credential, session or dataset access. Historical measured and published
+packages: 31 → 39; declarations 351 → 420; elements 777 → 927. The integrated
+candidate also includes PORTFOLIO-001's measured sizing package; see
+current-head CI for updated counts. Historical measured specification
+files 24 → 34, deferred 33 → 23. The private units
+`Alpaca.HTTPS_Credentials` and `Alpaca.HTTPS_Destination` are left to
+MARKET-DOC-018. Findings (GNATdoc rejects `@field` on private extensions,
+the undocumented late-HTTP-200 retry, credential-file permissions): [task
+record](tasks/MARKET-DOC-014.md).
 
 ## Regression strategy
 

@@ -6,11 +6,39 @@ with Alpaca.Requests;
 with Market.Fixtures;
 
 package Alpaca.Pages is
+   --  Decoder of one Alpaca stock-bars response page into validated
+   --  `Market.Bars.Bar` values (source `Alpaca`, feed `SIP`, adjustment
+   --  `Raw`).
    use Ada.Strings.Unbounded;
    use type Market.Fixtures.Bar_Vectors.Vector;
+   --  Bars collected so far for each requested symbol, keyed and iterated
+   --  in ascending symbol order.
    package Symbol_Bars is new Ada.Containers.Indefinite_Ordered_Maps
      (String, Market.Fixtures.Bar_Vectors.Vector);
 
+   --  Decodes a page and appends its bars. The page is a JSON object with
+   --  `bars`, an object that maps requested symbols to arrays of bar
+   --  objects, `next_page_token`, a nonempty string or null, and optionally
+   --  `currency`, which must be `USD`. Each bar has `t` (an RFC 3339 time
+   --  inside the request window, later than the symbol's previous bar),
+   --  `o`, `h`, `l`, `c` and `vw` (positive numbers with at most eight
+   --  decimal places, in the range of `Market.Bars.Price`, converted
+   --  exactly, exponent notation included), `v` (an
+   --  integer volume up to 9,999,999,999) and `n` (a nonnegative trade
+   --  count); the OHLC values must pass `Market.Bars.Create`. `vw` and `n`
+   --  are checked but not kept. Other members are allowed.
+   --  @param Body_Text Response body, at most the request's
+   --  `max_response_bytes_per_page` bytes.
+   --  @param Config Request that produced the page.
+   --  @param Rows Bars so far; it must hold an entry for every requested
+   --  symbol, and the page's bars are appended to them.
+   --  @param Total Bars in the run so far; increased by the page's bars.
+   --  @param Next_Token Continuation token, or empty after the last page.
+   --  @param Has_Currency Whether the page reported a currency.
+   --  @exception Error The page is too large, not valid JSON, has a
+   --  duplicate key, misses a required member, names an unrequested
+   --  symbol, holds an invalid bar, or exceeds the run's `max_bars` or the
+   --  page's `limit`. Rows and Total may then hold part of the page.
    procedure Decode
      (Body_Text : String; Config : Requests.Request; Rows : in out Symbol_Bars.Map;
       Total : in out Natural; Next_Token : out Unbounded_String; Has_Currency : out Boolean);
