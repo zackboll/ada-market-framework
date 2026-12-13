@@ -113,12 +113,14 @@ existing single build; no second documentation build was added, and the
 Pages, deployment and live-verification jobs and their permissions are
 unchanged. `guard.json` is uploaded with the existing reports artifact.
 
-Applied retroactively (with the merge bases of those changes),
-the guard reports nothing for MARKET-DOC-010B and BACKTEST-002 (their new
-`Market.Backtest` children were fully documented) and fails BACKTEST-003
-with 40 findings and STRATEGY-002 with 16, all in its source-level layer:
-new research, job and local-authentication declarations without comments or
-without named parameters. Those are now MARKET-DOC-012 and 017 backlog.
+Applied retroactively, each merge guarded against its first parent, the
+guard reports nothing for MARKET-DOC-010B (`b2bf0a4`) and BACKTEST-002
+(`35a654c`; its new `Market.Backtest` children were fully documented). It
+fails STRATEGY-002 (`f073ff0`) with 37 findings and BACKTEST-003 (`94e4c3b`
+against `b744f02`) with 79, all in its source-level layer: research
+configuration and report, job, result, terminal-asset and
+local-authentication declarations, parameters, components and literals
+without comments. Those are now MARKET-DOC-012 and 017 backlog.
 
 ## Negative qualification
 

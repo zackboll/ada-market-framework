@@ -840,9 +840,10 @@ and the split between mechanical checks and review:
 [task record](tasks/MARKET-DOC-011.md).
 
 Applied to earlier merges, the guard passes MARKET-DOC-010B and BACKTEST-002
-and fails BACKTEST-003 (40 findings) and STRATEGY-002 (16), all
-undocumented research, job and authentication declarations outside the
-measured scope. That backlog is assigned to MARKET-DOC-012 and 017.
+and fails STRATEGY-002 (37 findings) and BACKTEST-003 (79), all
+undocumented research, job, terminal and authentication declarations and
+elements outside the measured scope. That backlog is assigned to
+MARKET-DOC-012 and 017.
 
 `main` has no branch protection or ruleset, so the checks do not block a
 merge. The task record recommends a ruleset for the owner to decide on.
