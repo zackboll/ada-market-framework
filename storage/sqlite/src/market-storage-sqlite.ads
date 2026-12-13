@@ -243,10 +243,21 @@ package Market.Storage.SQLite is
       return Series_Availability;
 
 private
+   --  Owning pointer to Sparrow's database object, which closes the SQLite
+   --  handle when it is finalized.
    type Database_Owner is access Sparrow.Sqlite.Database;
+
+   --  @field Handle Open database, or null when closed.
+   --  @field Writable The connection was opened for writing.
    type Connection is limited new Ada.Finalization.Limited_Controlled and Database and Bounded_Reader with record
       Handle : Database_Owner;
       Writable : Boolean := False;
    end record;
+
+   --  Closes the connection like `Close`; SQLite rolls back a transaction
+   --  that is still open. `Open` and `With_Read_Snapshot` rely on this when
+   --  an exception propagates, and `Import_Dataset` when its explicit
+   --  `ROLLBACK` fails.
+   --  @param DB Connection being finalized.
    overriding procedure Finalize (DB : in out Connection);
 end Market.Storage.SQLite;

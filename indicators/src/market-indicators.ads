@@ -113,6 +113,19 @@ package Market.Indicators is
    Numerical_Error   : exception;
 
 private
+   --  Identity and ordering of the bars an indicator has accepted. Every
+   --  indicator validates a bar with `Next_Stream` before changing anything
+   --  and stores the result only after its own update succeeded.
+   --  @field Configured Set by `Initialize`; False in a default object, so
+   --    operations can raise `Not_Initialized`.
+   --  @field Name_Length Length of the symbol; 0 until the first bar.
+   --  @field Name Symbol of the first bar (Market.Bars allows 1 to 32
+   --    characters).
+   --  @field Source Data source of the first bar.
+   --  @field Feed Feed of the first bar.
+   --  @field Adjustment Price adjustment of the first bar.
+   --  @field Last_Time Timestamp of the last accepted bar; blank before the
+   --    first, which sorts before every valid timestamp.
    type Stream_State is record
       Configured  : Boolean := False;
       Name_Length : Natural range 0 .. 32 := 0;
@@ -123,24 +136,70 @@ private
       Last_Time   : Timestamp := (others => ' ');
    end record;
 
+   --  Starts a stream; `Initialize` and `Reset` use it.
+   --  @return A configured stream that has accepted no bar.
    function Empty_Stream return Stream_State is
      ((Configured => True, others => <>));
+
+   --  Rejects a default, unconfigured stream.
+   --  @param Stream Stream to check.
+   --  @exception Not_Initialized Stream was never configured.
    procedure Require_Initialized (Stream : Stream_State);
+
+   --  Validates Item against the stream without changing it. The first bar
+   --  fixes the identity; later bars must match it and have a strictly
+   --  later timestamp. Timestamps compare as text, which orders the
+   --  fixed-width UTC format of `Market.Bars` chronologically.
+   --  @param Stream Current stream.
+   --  @param Item Next bar.
+   --  @return The stream after accepting Item.
+   --  @exception Not_Initialized Stream was never configured.
+   --  @exception Invalid_Stream The symbol, source, feed or adjustment
+   --    differs from the first bar, or the timestamp does not increase.
    function Next_Stream
      (Stream : Stream_State; Item : Bars.Bar) return Stream_State;
 
+   --  Validates a period passed to `Initialize`.
+   --  @param Period Requested period.
+   --  @return Period as a `Period_Type`.
+   --  @exception Invalid_Parameter Period is outside 1 to `Max_Period`.
    function Checked_Period (Period : Integer) return Period_Type;
+
+   --  `Value` is unconstrained, and GNAT does not check floating-point
+   --  overflow by default, so arithmetic can yield infinities or NaN
+   --  instead of raising; these functions detect them (a NaN fails both
+   --  comparisons).
+   --  @param X Value to check.
+   --  @return True if X is neither infinite nor NaN.
    function Is_Finite (X : Value) return Boolean;
+
+   --  Passes a finite result through.
+   --  @param X Value to check.
+   --  @return X.
+   --  @exception Numerical_Error X is infinite or NaN.
    function Finite (X : Value) return Value;
 
    --  All valid bars have positive prices, so differences fit the same
    --  signed decimal range. Transfer the exact coefficient before converting.
+   --  A price as an integer count of 1e-8 units, for exact sums.
    type Price_Units is range -(10 ** 18 - 1) .. 10 ** 18 - 1;
+
+   --  Price units per currency unit; the compile-time check below fails if
+   --  the `Market.Bars.Price` grid changes.
    Units_Per_Price : constant := 100_000_000.0;
    pragma Compile_Time_Error
      (Bars.Price'Small /= 1.0 / Units_Per_Price, "price grid changed");
+
+   --  Converts a price to price units exactly.
+   --  @param X Price.
+   --  @return Its exact coefficient on the 1e-8 grid.
    function Units (X : Bars.Price) return Price_Units is
      (Price_Units'Integer_Value (X));
+
+   --  Converts through the exact integer coefficient instead of converting
+   --  the fixed-point value directly.
+   --  @param X Price or price difference.
+   --  @return X as a `Value`.
    function To_Value (X : Bars.Price) return Value is
      (Value (Units (X)) / Units_Per_Price);
 end Market.Indicators;

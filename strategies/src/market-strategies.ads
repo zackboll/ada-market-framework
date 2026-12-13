@@ -85,17 +85,40 @@ package Market.Strategies is
    procedure Finish (Self : in out Strategy; Outcome : Run_Outcome) is abstract;
 
 private
+   --  The target proposed for one series slot in this release, if any.
+   --  @field Present A target was set.
+   --  @field Target The proposed target quantity.
    type Proposal (Present : Boolean := False) is record
       case Present is
          when True => Target : Target_Quantity;
          when False => null;
       end case;
    end record;
+   --  Proposals by series slot of the batch.
    type Proposals is array (1 .. Replay.Max_Series) of Proposal;
+
+   --  The first rule a strategy broke while proposing targets. Once set,
+   --  it is never cleared for the set.
+   --  @enum None No rule broken.
+   --  @enum No_Release The batch carries no release.
+   --  @enum Warm_Up_Target A target was proposed during warm-up.
+   --  @enum Unknown_Slot The slot is outside the batch.
+   --  @enum Key_Mismatch The key differs from the batch's key for the slot.
+   --  @enum Missing_Observation The slot has no observation in this batch.
+   --  @enum Negative_Target The target is negative.
+   --  @enum Above_Ceiling The target exceeds the ceiling.
+   --  @enum Duplicate_Target The slot already has a target.
+   --  @enum Too_Many_Targets More than `Max_Intentions` targets.
    type Decision_Fault is
      (None, No_Release, Warm_Up_Target, Unknown_Slot, Key_Mismatch,
       Missing_Observation, Negative_Target, Above_Ceiling, Duplicate_Target,
       Too_Many_Targets);
+   --  The decisions of one strategy call, bound to the batch it saw.
+   --  @field Input The batch the strategy decides on.
+   --  @field Ceiling Largest allowed target.
+   --  @field Items Proposals by slot.
+   --  @field Count Number of proposals.
+   --  @field Fault First rule broken, or `None`.
    type Decision_Set (Input : not null access constant Replay.Batch) is limited record
       Ceiling : Target_Quantity;
       Items   : Proposals;
@@ -103,6 +126,13 @@ private
       Fault   : Decision_Fault := None;
    end record;
 
+   --  `Set_Target` calls this before and after recording a target, and
+   --  the runner calls it before using the set: a strategy that catches
+   --  the first `Invalid_Decision` can neither continue with, nor return,
+   --  a set that broke a rule.
+   --  @param Decisions Set to check.
+   --  @exception Invalid_Decision The set has a fault; the message is the
+   --    `Decision_Fault` literal.
    procedure Check (Decisions : Decision_Set);
    --  Reject a poisoned set, even if the strategy suppressed the first raise.
 end Market.Strategies;

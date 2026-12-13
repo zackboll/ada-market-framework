@@ -187,16 +187,15 @@ classified in the reports:
 | Class | Meaning | Publication build |
 | --- | --- | --- |
 | public | Undocumented public declaration or element. Equals the coverage gaps except package descriptions. | 0 |
-| private unit | Undocumented declaration in a private library unit; not published. | 48 |
-| private part | Undocumented declaration in a private part; not published. | 23 |
+| private unit | Undocumented declaration in a private library unit; not published. | 0 |
+| private part | Undocumented declaration in a private part; not published. | 0 |
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
 The coverage build measures all published and measured packages (54 at
-MARKET-DOC-017A): 0 public, 144 private-unit (including the private children
-of `Market.Storage.SQLite`, the credential policy and destination of
-`Alpaca.HTTPS`, and `Market.Filesystem.Native`; the private children of
-`Market.Web` are fully commented and add none), 48 private-part and 8
+MARKET-DOC-017A): 0 public, 0 private-unit (every private unit is commented
+since MARKET-DOC-018A), 11 private-part (all in
+`Market.Backtest.Portfolios`, deferred while a feature change is open) and 8
 package-renaming lines,
 plus environment warnings that depend on which object directories exist.
 Any other diagnostic fails the check.
