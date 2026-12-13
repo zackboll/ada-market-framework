@@ -109,4 +109,9 @@ rewritten; only the campaign ledger needed a manual resolution. Main added
 no application main procedure: its new main programs are the compiled
 examples and the portfolio and optimization tests and benchmarks, which
 are not application entry points. The measured scope is unchanged by this
-task. Commit, tree and hosted CI identities are in the PR.
+task. The coverage figures above describe the historical stack; on the
+integrated tree coverage is the parent's: 58 packages, 593/593
+declarations and 1342/1342 elements, 0 gaps; warnings 144 private-unit and
+48 private-part. Inventory: 61 measured, 0 deferred, 20 excluded and 12
+published specification files of 93. Commit, tree and hosted CI
+identities are in the PR.
