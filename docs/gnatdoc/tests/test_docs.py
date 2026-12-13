@@ -268,6 +268,107 @@ class WarningTests(unittest.TestCase):
                                          ("Demo", "return value", "value"): 1}))
         self.assertEqual(unknown, ["demo.ads:2:13: warning: something new"])
 
+    def test_package_renaming_trace_must_match_a_declared_renaming(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            unit = ada_specs.scan(write(root, "src/demo.ads", """
+                package Demo is
+                   --  Shorter name for the bars package.
+                   package B renames Market.Bars;
+                   procedure Run;
+                end Demo;
+                """), root)
+        log = "\n".join([
+            '<PackageRenamingDecl ["B"] demo.ads:3:4-3:33>',
+            '<PackageRenamingDecl ["C"] demo.ads:3:4-3:33>',
+            '<PackageRenamingDecl ["B"] other.ads:3:4-3:33>',
+        ])
+        classes, found, unknown = docs.classify_warnings(log, {unit.path: unit})
+        self.assertEqual(classes, Counter({"package renaming (not rendered)": 1}))
+        self.assertEqual(found, Counter())
+        self.assertEqual(unknown, ['<PackageRenamingDecl ["C"] demo.ads:3:4-3:33>',
+                                   '<PackageRenamingDecl ["B"] other.ads:3:4-3:33>'])
+
+    def test_package_renamings_are_not_rendered_but_need_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            unit = ada_specs.scan(write(root, "src/demo.ads", """
+                package Demo is
+                   --  Demo package.
+
+                   --  Shorter name for the bars package.
+                   package B renames Market.Bars;
+                   package F renames Market.Fixtures;
+                   --  Renamed procedure; GNATdoc renders it.
+                   procedure Go renames Run;
+                end Demo;
+                """), root)
+        self.assertEqual([d.name for d in docs.rendered_declarations(unit)], ["Go"])
+        self.assertEqual(docs.unrendered_problems({unit.path: unit}), [
+            "src/demo.ads:6: package renaming F has no comment above it (GNATdoc 26.0.0 does not "
+            "render package renamings, so this is checked lexically)"])
+
+
+class MeasurementEnvironmentTests(unittest.TestCase):
+    """The coverage closure, its exclusions and the publication isolation."""
+
+    def test_closure_follows_imports_beside_the_importer_then_the_search_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            top = write(root, "repo/docs/top.gpr", """
+                with "../gpr/lib.gpr";
+                limited with "../gpr/other";
+                abstract project Top is
+                end Top;
+                """)
+            write(root, "repo/gpr/lib.gpr", 'with "dep.gpr";\nwith "absent.gpr";\nproject Lib is end Lib;\n')
+            write(root, "repo/gpr/other.gpr", "project Other is end Other;\n")
+            dep = write(root, "cache/dep/dep.gpr", 'with "config/dep_config.gpr";\nproject Dep is end Dep;\n')
+            write(root, "cache/dep/config/dep_config.gpr", "abstract project Dep_Config is end Dep_Config;\n")
+            closure, missing = docs.project_closure(str(top), search_path=str(dep.parent))
+            self.assertEqual([p.relative_to(root.resolve()).as_posix() for p in closure], [
+                "cache/dep/config/dep_config.gpr", "cache/dep/dep.gpr", "repo/docs/top.gpr",
+                "repo/gpr/lib.gpr", "repo/gpr/other.gpr"])
+            self.assertEqual(missing, ["lib.gpr imports absent.gpr"])
+            closure, missing = docs.project_closure(str(top), search_path="")
+            self.assertEqual(missing, ["lib.gpr imports absent.gpr", "lib.gpr imports dep.gpr"])
+
+    def test_exclusions_are_the_unmeasured_projects_of_the_closure(self):
+        closure = [docs.ROOT / docs.COVERAGE_GPR, docs.ROOT / docs.PUBLICATION_GPR,
+                   docs.ROOT / "gpr" / "market_storage.gpr", docs.ROOT / "gpr" / "market_filesystem.gpr",
+                   Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr")]
+        with mock.patch.object(docs, "project_closure", return_value=([p.resolve() for p in closure], [])):
+            self.assertEqual(docs.coverage_exclusions(), [
+                (docs.ROOT / "gpr" / "market_filesystem.gpr").resolve(),
+                Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr").resolve()])
+
+    def test_missing_alire_dependencies_explain_how_to_measure(self):
+        with mock.patch.object(docs, "project_closure",
+                               return_value=([], ["market_storage.gpr imports sparrow_sqlite.gpr"])):
+            with self.assertRaises(docs.DocsError) as raised:
+                docs.coverage_exclusions()
+        self.assertIn("market_storage.gpr imports sparrow_sqlite.gpr", str(raised.exception))
+        self.assertIn("alr -n exec -- make docs-coverage", str(raised.exception))
+
+    def test_publication_cannot_need_an_alire_dependency(self):
+        real = docs.project_closure
+
+        def closure(project, search_path=None):
+            found, missing = real(project, search_path)
+            if project == docs.PUBLICATION_GPR:
+                found = found + [Path("/cache/sparrow_json/sparrow_json.gpr")]
+            return found, missing
+        with mock.patch.object(docs, "project_closure", side_effect=closure):
+            problems = docs.scope_problems()
+        self.assertEqual(problems, [f"{docs.PUBLICATION_GPR} must not need Alire dependencies: "
+                                    "sparrow_json.gpr"])
+
+    def test_repository_publication_closure_is_inside_the_repository(self):
+        closure, missing = docs.project_closure(docs.PUBLICATION_GPR, search_path="")
+        self.assertEqual(missing, [])
+        self.assertTrue(all(p.is_relative_to(docs.ROOT) for p in closure))
+        self.assertIn("../../gpr/market_storage.gpr", docs.gpr_imports(docs.ROOT / docs.COVERAGE_GPR))
+
 
 class SiteCheckTests(unittest.TestCase):
     def build(self, root: Path) -> tuple[Path, Path]:
@@ -654,16 +755,22 @@ class ScopeTests(unittest.TestCase):
             "Market", "Market.Bars", "Market.Fixtures", "Market.Indicators",
             "Market.Indicators.ATR", "Market.Indicators.Bollinger", "Market.Indicators.EMA",
             "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA"})
-        measured = {r["unit"] for r in data["units"] if r["publication"] == "measured"}
+        measured = {r["unit"] for r in data["units"]
+                    if r["publication"] == "measured" and not r["private_unit"]}
         self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
                                     "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
                                     "Market.Backtest.Money", "Market.Backtest.Costs",
                                     "Market.Backtest.Performance", "Market.Backtest.Portfolios",
                                     "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
-                                    "Market.Reference.Dual_SMA", "Market.Reference.RSI"})
+                                    "Market.Reference.Dual_SMA", "Market.Reference.RSI",
+                                    "Market.Storage.SQLite", "Market.Replay.SQLite",
+                                    "Market.Collection.Calendars", "Research_Config", "Research_Report",
+                                    "Research_Simulation"})
         by_unit = {r["unit"]: r for r in data["units"]}
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
-                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "deferred"))
+                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "measured"))
+        self.assertEqual((by_unit["Research_Config"]["support"],
+                          by_unit["Research_Config"]["publication"]), ("component", "measured"))
         self.assertEqual(by_unit["Replay_Test_Data"]["publication"], "excluded")
         self.assertEqual(by_unit["Example_Averages"]["publication"], "excluded")
 

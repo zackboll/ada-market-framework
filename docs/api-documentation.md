@@ -57,7 +57,7 @@ Run from the repository root.
 | --- | --- |
 | `make docs` | Builds `build/docs/site`: pristine GNATdoc output in `build/docs/native/api`, an enhanced copy, and the enhancer's own verification. Writes `build/docs/reports/build.json`. |
 | `make docs-check` | Runs the tooling tests and `make docs`, then the independent checks below and a second full build into `build/docs/repro` that must be byte-identical. Writes `check.json`. |
-| `make docs-coverage` | Measures documentation of the published and measured packages and compares the gaps with `docs/gnatdoc/coverage-baseline.txt`. Writes `coverage.json` and `coverage.md`. |
+| `make docs-coverage` | Measures documentation of the published and measured packages and compares the gaps with `docs/gnatdoc/coverage-baseline.txt`. Writes `coverage.json` and `coverage.md`. Needs the pinned Sparrow projects: run it as `alr -n exec -- make docs-coverage` (see [Coverage measurement environment](#coverage-measurement-environment)). |
 | `make docs-coverage-baseline` | Rewrites the baseline from the current measurement. Review the diff. |
 | `make docs-inventory` | Classifies every tracked `.ads` file by `docs/gnatdoc/api-scope.json` and counts its declarations. Fails if a specification is unclassified. |
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
@@ -146,8 +146,8 @@ publication state. Test drivers and doubles are excluded by path.
 | State | Projects | Treatment |
 | --- | --- | --- |
 | published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
-| measured | `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest` | Measured by coverage only (see Limitations). |
-| deferred | The libraries `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the components (provider, filesystem, analysis, data access, HTTP service and others) | Inventory only. The libraries need Sparrow through Alire; the components' APIs are not yet supported for external use. |
+| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal component `market_research` | Measured by coverage only (see Limitations). |
+| deferred | The other components (provider, filesystem, analysis, data access, HTTP service and others) | Inventory only, with the source-level checks of `make docs-guard`; their APIs are not yet supported for external use. |
 | excluded | Application projects and test files | Inventory only. |
 
 Within published projects GNATdoc runs with `--generate public`: private
@@ -186,22 +186,67 @@ classified in the reports:
 
 | Class | Meaning | Publication build |
 | --- | --- | --- |
-| public | Undocumented public declaration or element. Equals the coverage gaps except package descriptions. | 220 |
+| public | Undocumented public declaration or element. Equals the coverage gaps except package descriptions. | 0 |
 | private unit | Undocumented declaration in a private library unit; not published. | 48 |
 | private part | Undocumented declaration in a private part; not published. | 23 |
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
+| package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
-The coverage build adds `Market.Storage`, `Market.Collection` and
-`Market.Replay`: 500 public, 48 private-unit, 25 private-part and, in a clean
-checkout, 22 environment warnings. Any other diagnostic fails the check.
+The coverage build measures all published and measured packages (31 at
+MARKET-DOC-013): 0 public, 81 private-unit (including the private children
+of `Market.Storage.SQLite`), 46 private-part and 4 package-renaming lines,
+plus environment warnings that depend on which object directories exist.
+Any other diagnostic fails the check.
+
+## Coverage measurement environment
+
+`make docs-coverage` measures `docs/gnatdoc/market_api_coverage.gpr`. Four
+measured projects (`market_storage`, `market_replay_sqlite`,
+`market_session_calendar` and `market_research`) import the Sparrow 1.0.0
+SQLite and JSON bindings that `alire.toml` pins, so the measurement runs in
+the crate's Alire environment. From the repository root:
+
+```sh
+alr -n build --stop-after=generation   # once: fetch Sparrow, generate its configuration projects
+alr -n exec -- make docs-coverage
+```
+
+The first command compiles nothing and writes only the ignored `alire/`
+directory. It uses the Alire toolchain already selected; on a host that has
+only the Debian GNAT, run `alr -n settings --global --set
+toolchain.assistant false` first so that Alire uses that compiler instead of
+downloading one, as the workflow does. Alire also needs the system SQLite,
+curl and OpenSSL development packages that `alire.toml` depends on.
+
+`docs.py` follows the `with` clauses of the coverage root (beside each
+project file, then on `GPR_PROJECT_PATH`) and passes every project in that
+closure that is not measured, namely the Sparrow projects and
+`market_filesystem.gpr`, to GNATdoc's `Documentation'Excluded_Project_Files`
+through `MARKET_DOCS_EXCLUDED_PROJECTS`. GNATdoc then renders exactly the
+measured packages, and `coverage.json` lists the excluded projects. Without
+Sparrow on `GPR_PROJECT_PATH`, `make docs-coverage` stops and names the
+imports it cannot resolve.
+
+The publication does not depend on this environment. `make docs-check`
+fails unless `market_api_docs.gpr` resolves inside the repository without
+`GPR_PROJECT_PATH`, and the workflow builds and verifies the site before
+Alire resolves anything. Sparrow is never documented or published.
+
+GNATdoc 26.0.0 prints `<PackageRenamingDecl [...]>` for each package
+renaming and renders nothing for it. Coverage accepts that line only for a
+renaming declared in a measured package, leaves package renamings out of the
+comparison of rendered and visible declarations, and requires a comment
+above each one instead.
 
 ## Publishing on GitHub Pages
 
 The "API documentation" workflow publishes the reference for `main` only:
 
-1. The `gnatdoc` job runs `make docs-guard`, then `make docs-check
-   docs-coverage docs-inventory` and `make docs-pages` for every push and
-   pull request, so pull requests also check the staging rules. A pull
+1. The `gnatdoc` job runs `make docs-guard` and `make docs-check`, then
+   resolves Sparrow (`alr -n build --stop-after=generation`) and runs `alr -n
+   exec -- make docs-coverage`, `make docs-inventory` and `make docs-pages`
+   for every push and pull request, so pull requests also check the staging
+   rules. A pull
    request run checks out the merge of the pull request into its base branch
    and guards against that base; a push to `main` guards against the
    previous `main`, and other pushes against their fork point from `main`.
@@ -243,14 +288,18 @@ publication that has started; the newer run deploys after it.
   omits `is abstract`, `is null` and `overriding` from rendered profiles, and
   the enhancer rejects the resulting declarations instead of guessing. An
   upstream task is proposed in the campaign document. The SQLite GPR also
-  imports Sparrow through Alire.
+  imports Sparrow through Alire, which the publication build must not need.
 - `Market.Replay` and `Market.Collection` are measured but not published.
   GNATdoc 26.0.0 documents every project a root imports, so publishing
   `market_replay` also publishes `Market.Collection` and `Market.Storage`, and
   the enhancer stops at `Market.Storage` (see the
   [replay probe](gnatdoc-campaign-progress.md#replay-publication-probe)).
-  `Market.Replay.SQLite` and the `Market.Collection.Calendars` decoder import
-  Sparrow through Alire and are deferred.
+  `Market.Replay.SQLite`, the `Market.Collection.Calendars` decoder and the
+  research components import Sparrow through Alire, so they are measured but
+  not published.
+- GNATdoc 26.0.0 does not render package renamings, such as the four in
+  `Research_Config`; their comments are checked lexically, not as rendered
+  text.
 - Guide links point at the Markdown guides on GitHub's `main` branch, not the
   commit being documented (`publication.json` names that commit). The links
   are written in the committed portal sources, and a commit cannot name

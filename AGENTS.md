@@ -32,9 +32,9 @@
   its tests but leaves this undone is not complete.
 - Before requesting review, work through the feature checklist in
   `docs/documentation-standard.md`: run `make test-docs docs-guard` (Python
-  and Git only) and, with GNATdoc, `make docs-check docs-coverage
-  docs-inventory`, then list the documentation changes and check results in
-  the pull request. A change with no observable contract change says why no
+  and Git only) and, with GNATdoc, `make docs-check docs-inventory` and `alr
+  -n exec -- make docs-coverage` (coverage needs Sparrow through Alire), then
+  list the documentation changes and check results in the pull request. A change with no observable contract change says why no
   documentation changed.
 - Run Make and Alire from the repository root. Use `gpr/` paths for direct
   invocations of shared GNAT projects; keep test and dependency-probe GPRs with

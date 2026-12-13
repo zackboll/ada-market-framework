@@ -302,6 +302,9 @@ docs:
 docs-check: test-docs docs
 	$(DOCS_TOOL) check
 
+# The measured scope imports Sparrow through alire.toml (MARKET-DOC-013): run
+# `alr -n build --stop-after=generation` once, then `alr -n exec -- make
+# docs-coverage`. The publication targets above need no Alire dependency.
 docs-coverage:
 	$(DOCS_TOOL) coverage
 
