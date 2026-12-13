@@ -63,6 +63,7 @@ Run from the repository root.
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
 | `make docs-live` | Compares the live site at `PAGES_URL` (default the published URL) byte for byte with `build/docs/pages/publication.json`, retrying while a deployment propagates. |
 | `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
+| `make docs-guard` | Compares the working tree with the merge base of `HEAD` and `DOCS_BASE` (default `origin/main`) and fails on documentation regressions: gap-baseline additions other than historical admissions, unrecorded reductions of the published or measured scope, unclassified new specifications or `gpr/` projects, and new or changed declarations outside the rendered scope without comments (a lexical check). Needs only git and Python. Writes `guard.json`. See the [documentation standard](documentation-standard.md#coverage-regression-checks-and-review). |
 | `make docs-tools` | Checks GNATdoc and installs the enhancer and its guide renderer only. |
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
 | `make test-examples` | Builds `examples/ada/api_examples.gpr` with GNAT, runs each example twice and compares its output with `examples/ada/expected/`. See [Compiled examples](#compiled-examples). |
@@ -198,10 +199,14 @@ checkout, 22 environment warnings. Any other diagnostic fails the check.
 
 The "API documentation" workflow publishes the reference for `main` only:
 
-1. The `gnatdoc` job runs `make docs-check docs-coverage docs-inventory` and
-   then `make docs-pages` for every push and pull request, so pull requests
-   also check the staging rules. Only for a push to `main` does it upload
-   `build/docs/pages` as the Pages artifact.
+1. The `gnatdoc` job runs `make docs-guard`, then `make docs-check
+   docs-coverage docs-inventory` and `make docs-pages` for every push and
+   pull request, so pull requests also check the staging rules. A pull
+   request run checks out the merge of the pull request into its base branch
+   and guards against that base; a push to `main` guards against the
+   previous `main`, and other pushes against their fork point from `main`.
+   Only for a push to `main` does it upload `build/docs/pages` as the Pages
+   artifact.
 2. The `deploy` job deploys that artifact from the same run. It is the only
    job with `pages: write` and `id-token: write`, it runs only for pushes to
    `main`, and the `github-pages` environment accepts only `main`. Pull
@@ -264,4 +269,8 @@ publication that has started; the newer run deploys after it.
 - Only `main` is published, and only its latest build; older revisions are
   not kept. Pull requests can download the `api-documentation` artifact.
 - Coverage measures whether text is attached, not whether it is correct or
-  complete.
+  complete. Outside the measured packages, `make docs-guard` checks only that
+  new and changed declarations have comments, lexically.
+- A pull request's checks ran on its merge with the base branch as it was
+  when the run started. If the base branch moves before merging, the merged
+  result has not been checked unless the checks are rerun.

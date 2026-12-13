@@ -11,6 +11,7 @@ authority for what is rendered and documented; see ``coverage.py``.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -59,6 +60,12 @@ class Declaration:
     modifiers: list[str] = field(default_factory=list)
     leading_comment: str = ""
     trailing_comment: str = ""
+    #: Code tokens of the declaration (identifiers in lower case; comments and
+    #: layout ignored). For a nested package, only its header up to ``is``.
+    code: tuple[str, ...] = ()
+    #: Lower-case parameter, discriminant, component or literal name -> whether
+    #: a comment of its own is attached (on the line above it or beside it).
+    element_comments: dict[str, bool] = field(default_factory=dict)
 
 
 @dataclass
@@ -290,6 +297,29 @@ class _Parser:
                 continue
             self.declaration(unit, visible, level)
 
+    def _signature(self, start: int, end: int) -> tuple[str, ...]:
+        return tuple(t.low for t in self.tokens[start:end])
+
+    def _element_comments(self, items: list[tuple[str, int, int]]) -> dict[str, bool]:
+        """Whether each element ``(name, token index, group)`` has its own comment.
+
+        A comment block on the lines above counts when the element starts its
+        line; a comment beside it counts when no other element group starts on
+        that line. Names declared together share their group's comment.
+        """
+        groups_on_line = Counter()
+        for line, group in {(self.tokens[i].line, g) for _, i, g in items}:
+            groups_on_line[line] += 1
+        result: dict[str, bool] = {}
+        for name, index, group in items:
+            first = self.tokens[group]
+            starts = group == 0 or self.tokens[group - 1].line != first.line
+            above = starts and bool(self.comment_block_above(first.line))
+            line = self.tokens[index].line
+            beside = groups_on_line[line] == 1 and bool(self.trailing_comment(line))
+            result[name.lower()] = result.get(name.lower(), False) or above or beside
+        return result
+
     def _add(self, unit: Unit, declaration: Declaration, first_line: int, last_line: int) -> None:
         declaration.leading_comment = self.comment_block_above(first_line)
         declaration.trailing_comment = self.trailing_comment(last_line)
@@ -300,7 +330,16 @@ class _Parser:
         return self.next(), self.column(index)
 
     def declaration(self, unit: Unit, visible: bool, level: int) -> None:
+        start, count = self.at, len(unit.declarations)
+        self._declaration(unit, visible, level)
+        code = self._signature(start, self.at)
+        for declaration in unit.declarations[count:]:
+            if not declaration.code:
+                declaration.code = code
+
+    def _declaration(self, unit: Unit, visible: bool, level: int) -> None:
         first = self.peek()
+        start = self.at
         modifiers = []
         if self.low() == "overriding":
             modifiers.append("overriding")
@@ -340,7 +379,7 @@ class _Parser:
                 self.next()
             self.next()
             nested = Declaration("package", token.text, token.line, column, visible,
-                                 kind="nested package")
+                                 kind="nested package", code=self._signature(start, self.at))
             self._add(unit, nested, first.line, token.line)
             self.region(unit, token.text, visible, level + 1)
             return
@@ -418,11 +457,17 @@ class _Parser:
                 return self.next()
 
     def _parameters(self) -> list[str]:
-        names: list[str] = []
+        return [name for name, _, _ in self._parameter_items()]
+
+    def _parameter_items(self) -> list[tuple[str, int, int]]:
+        """Names in a formal part or discriminant part, with token indices."""
+        items: list[tuple[str, int, int]] = []
         self.expect("(")
         depth = 1
         expect_name = True
+        group = None
         while depth:
+            index = self.at
             token = self.next()
             if token.text == "(":
                 depth += 1
@@ -430,16 +475,19 @@ class _Parser:
                 depth -= 1
             elif depth == 1 and token.text == ";":
                 expect_name = True
+                group = None
             elif depth == 1 and token.text == ":":
                 expect_name = False
             elif depth == 1 and expect_name and token.kind == "ident":
-                names.append(token.text)
-        return names
+                group = index if group is None else group
+                items.append((token.text, index, group))
+        return items
 
     def subprogram(self, unit: Unit, visible: bool, first: Token, modifiers: list[str]) -> None:
         kind = self.next().low
         token, column = self._defining()
-        parameters = self._parameters() if self.low() == "(" else []
+        items = self._parameter_items() if self.low() == "(" else []
+        parameters = [name for name, _, _ in items]
         start = self.at
         end = self.skip_statement()
         tail = [t.low for t in self.tokens[start:self.at]]
@@ -454,15 +502,17 @@ class _Parser:
         category = {"instance": "instantiation", "renaming": "renaming"}.get(shape, "subprogram")
         declaration = Declaration(category, token.text, token.line, column, visible, kind=kind,
                                   parameters=parameters, returns=(kind == "function"),
-                                  modifiers=modifiers + ([shape] if shape != kind else []))
+                                  modifiers=modifiers + ([shape] if shape != kind else []),
+                                  element_comments=self._element_comments(items))
         self._add(unit, declaration, first.line, end.line)
 
     def type_declaration(self, unit: Unit, visible: bool, first: Token) -> None:
         self.next()
         token, column = self._defining()
-        discriminants = self._parameters() if self.low() == "(" else []
+        items = self._parameter_items() if self.low() == "(" else []
         declaration = Declaration("type", token.text, token.line, column, visible,
-                                  discriminants=[d for d in discriminants if d != "<>"])
+                                  discriminants=[name for name, _, _ in items],
+                                  element_comments=self._element_comments(items))
         if self.low() == ";":
             end = self.next()
             declaration.kind = "incomplete"
@@ -472,12 +522,16 @@ class _Parser:
         if self.low() == "(":
             declaration.kind = "enumeration"
             self.next()
+            literals = []
             while True:
+                index = self.at
                 literal = self.next()
                 declaration.literals.append(literal.text)
+                literals.append((literal.text, index, index))
                 separator = self.next()
                 if separator.text == ")":
                     break
+            declaration.element_comments.update(self._element_comments(literals))
             end = self.skip_statement()
             self._add(unit, declaration, first.line, end.line)
             return
@@ -505,7 +559,9 @@ class _Parser:
             while self.low() != "record":
                 self.next()
             self.next()
-            declaration.components = self._components()
+            components = self._components()
+            declaration.components = [name for name, _, _ in components]
+            declaration.element_comments.update(self._element_comments(components))
             end = self.skip_statement() if self.low() != ";" else self.next()
         else:
             for marker in ("interface", "private", "access", "array", "new", "delta",
@@ -519,8 +575,9 @@ class _Parser:
             end = self.skip_statement()
         self._add(unit, declaration, first.line, end.line)
 
-    def _components(self) -> list[str]:
-        names: list[str] = []
+    def _components(self) -> list[tuple[str, int, int]]:
+        """Component names with the token index of each name and of its group."""
+        names: list[tuple[str, int, int]] = []
         while True:
             word = self.low()
             if word == "end" and self.low(1) == "record":
@@ -541,12 +598,13 @@ class _Parser:
             if word in ("null", "pragma", "for"):
                 self.skip_statement()
                 continue
-            group = [self.next().text]
+            first = self.at
+            group = [(self.next().text, first, first)]
             while self.low() == ",":
                 self.next()
-                group.append(self.next().text)
+                group.append((self.next().text, self.at - 1, first))
             if self.low() != ":":
-                raise SpecError(f"{self.path}: unsupported record component syntax near {group[-1]}")
+                raise SpecError(f"{self.path}: unsupported record component syntax near {group[-1][0]}")
             depth = 0
             while True:
                 token = self.next()
@@ -561,8 +619,12 @@ class _Parser:
 
 def scan(path: Path, root: Path) -> Unit:
     """Inventory one ``.ads`` file. Raises SpecError for unsupported shapes."""
-    text = path.read_text(encoding="utf-8")
-    parser = _Parser(path.relative_to(root).as_posix(), text)
+    return scan_text(path.read_text(encoding="utf-8"), path.relative_to(root).as_posix())
+
+
+def scan_text(text: str, path: str) -> Unit:
+    """Inventory specification ``text`` reported as ``path``."""
+    parser = _Parser(path, text)
     unit = parser.unit()
     if parser.peek() is not None:
         token = parser.peek()

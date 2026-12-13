@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ada_specs  # noqa: E402
 import coverage  # noqa: E402
 import docs  # noqa: E402
+import guard  # noqa: E402
 import pages  # noqa: E402
 import site_check  # noqa: E402
 
@@ -119,6 +121,40 @@ class SpecScannerTests(unittest.TestCase):
             """)
         self.assertTrue(unit.private_unit)
         self.assertEqual(unit.description_before, "Helper that is not part of the public API.")
+
+    def test_element_comments_and_code_signatures(self):
+        unit = self.scan("""
+            package Demo is
+               --  Runs.
+               procedure Run (Count : Natural;  -- passes
+                              Fast  : Boolean);
+               type Mode is (
+                  --  Quick.
+                  Quick,
+                  Slow);
+               type Kind is (A, B);  -- shared
+               type State (Size : Natural) is record
+                  --  Items held.
+                  Items, Spare : Natural;
+                  Flag : Boolean;  -- set when full
+                  Other : Integer;
+               end record;
+               package Nested is
+                  X : constant := 1;
+               end Nested;
+            end Demo;
+            """)
+        decls = {d.name: d for d in unit.visible}
+        self.assertEqual(decls["Run"].element_comments, {"count": True, "fast": False})
+        self.assertEqual(decls["Mode"].element_comments, {"quick": True, "slow": False})
+        self.assertEqual(decls["Kind"].element_comments, {"a": False, "b": False})
+        self.assertEqual(decls["State"].element_comments,
+                         {"size": False, "items": True, "spare": True, "flag": True, "other": False})
+        self.assertEqual(decls["Run"].code[:4], ("procedure", "run", "(", "count"))
+        self.assertEqual(decls["Nested"].code, ("package", "nested", "is"))
+        self.assertEqual(decls["X"].code, ("x", ":", "constant", ":=", "1", ";"))
+        same = self.scan("package Demo is\n   PROCEDURE RUN (COUNT : NATURAL; FAST : BOOLEAN);\nend Demo;\n")
+        self.assertEqual(same.visible[0].code, decls["Run"].code)
 
     def test_unterminated_package_fails_closed(self):
         with self.assertRaises(ada_specs.SpecError):
@@ -648,6 +684,14 @@ class ScopeTests(unittest.TestCase):
             problems = docs.scope_problems()
         self.assertTrue(any("storage" in p for p in problems), problems)
 
+    def test_unlisted_project_file_is_reported(self):
+        real = docs.tracked_files
+        with mock.patch.object(docs, "tracked_files", side_effect=lambda pattern: real(pattern) +
+                               (["gpr/market_new.gpr"] if pattern == "gpr/*.gpr" else [])):
+            problems = docs.scope_problems()
+        self.assertEqual(problems, ["gpr/market_new.gpr is not classified in "
+                                    "docs/gnatdoc/api-scope.json"])
+
     def test_unpublished_library_needs_a_recorded_limitation(self):
         scope = docs.load_json(docs.SCOPE)
         for project in scope["projects"]:
@@ -659,6 +703,240 @@ class ScopeTests(unittest.TestCase):
             problems = docs.scope_problems()
         self.assertEqual(problems, ["gpr/market_replay.gpr: an unpublished library must record "
                                     "the limitation that blocks its publication"])
+
+
+class GuardTests(unittest.TestCase):
+    """docs-guard on a small Git repository (MARKET-DOC-011 negative cases)."""
+
+    SCOPE = {
+        "projects": [
+            {"gpr": "gpr/core.gpr", "source_dirs": ["core"], "support": "library",
+             "publication": "published", "evidence": "x"},
+            {"gpr": "gpr/store.gpr", "source_dirs": ["store"], "support": "library",
+             "publication": "measured", "evidence": "x", "limitation": "y"},
+            {"gpr": "gpr/tool.gpr", "source_dirs": ["tool"], "support": "component",
+             "publication": "deferred", "evidence": "x"},
+        ],
+        "excluded": [{"pattern": "(?:.+/)?tests/.+\\.ads", "reason": "test"}],
+    }
+    SITE_MAP = {"guides": [{"id": "example-core", "example": "examples/ada/example_core.adb"}]}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.json("docs/gnatdoc/api-scope.json", self.SCOPE)
+        self.json("docs/gnatdoc/site-map.json", self.SITE_MAP)
+        write(self.root, "docs/gnatdoc/coverage-baseline.txt", "# accepted gaps\n")
+        for name in ("core", "store", "tool"):
+            write(self.root, f"gpr/{name}.gpr", f"project {name} is end {name};\n")
+        write(self.root, "core/core.ads", """
+            package Core is
+               --  Core values.
+
+               --  Adds one to Item.
+               --  @param Item Value to increase.
+               function Next (Item : Integer) return Integer;
+            end Core;
+            """)
+        write(self.root, "store/store.ads", """
+            package Store is
+               --  Storage contract.
+
+               --  Opens the store.
+               procedure Open;
+            end Store;
+            """)
+        write(self.root, "tool/tool.ads", """
+            package Tool is
+               --  Internal tool.
+
+               procedure Legacy (Item : Integer);
+
+               --  Runs Count passes.
+               procedure Run (Count : Natural);
+            private
+               Hidden : constant := 1;
+            end Tool;
+            """)
+        write(self.root, "tool/tool.adb", "package body Tool is end Tool;\n")
+        write(self.root, "tool/tests/tool_probe.ads", "package Tool_Probe is end Tool_Probe;\n")
+        self.commit("base")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c",
+                               "user.email=t@example.invalid", *args], check=True,
+                              capture_output=True, text=True).stdout
+
+    def commit(self, message: str) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def json(self, name: str, data: dict) -> None:
+        write(self.root, name, json.dumps(data, indent=1) + "\n")
+
+    def scope(self, edit) -> None:
+        data = json.loads(json.dumps(self.SCOPE))
+        edit(data)
+        self.json("docs/gnatdoc/api-scope.json", data)
+
+    def run_guard(self) -> guard.Report:
+        return guard.run(self.root, "main")
+
+    def assertFails(self, report: guard.Report, *fragments: str) -> None:
+        for fragment in fragments:
+            self.assertTrue(any(fragment in f for f in report.failures),
+                            f"{fragment!r} not in {report.failures}")
+
+    def test_unchanged_tree_passes(self):
+        report = self.run_guard()
+        self.assertEqual((report.failures, report.source_checked), ([], []))
+
+    def test_baseline_cannot_accept_a_gap_in_a_measured_package(self):
+        write(self.root, "docs/gnatdoc/coverage-baseline.txt",
+              "Store | procedure Close | description\n")
+        self.assertFails(self.run_guard(), "package the base already measured")
+
+    def test_historical_gaps_are_admitted_only_with_unchanged_code(self):
+        self.scope(lambda d: d["projects"][2].update(publication="measured", support="library",
+                                                     limitation="z"))
+        write(self.root, "docs/gnatdoc/coverage-baseline.txt",
+              "Tool | procedure Legacy (Item : Integer) | description\n")
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertEqual(report.admissions, ["Tool | procedure Legacy (Item : Integer) | description"])
+        text = (self.root / "tool/tool.ads").read_text().replace("procedure Run", "procedure Go")
+        (self.root / "tool/tool.ads").write_text(text)
+        self.assertFails(self.run_guard(), "whose specification code also changes here")
+
+    def test_new_package_cannot_enter_the_baseline(self):
+        write(self.root, "store/store-extra.ads", "package Store.Extra is\n   procedure Go;\nend Store.Extra;\n")
+        write(self.root, "docs/gnatdoc/coverage-baseline.txt", "Store.Extra | procedure Go | description\n")
+        self.assertFails(self.run_guard(), "new in this change")
+
+    def test_measured_package_cannot_leave_coverage_silently(self):
+        self.scope(lambda d: d["projects"][1].update(publication="deferred"))
+        self.assertFails(self.run_guard(), "documentation scope reduced: Store: measured -> deferred")
+        self.scope(lambda d: (d["projects"][1].update(publication="deferred"),
+                              d.update(scope_reductions=[{"unit": "Store", "to": "deferred",
+                                                          "reason": "owner decision"}])))
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertEqual(report.reductions, ["Store: measured -> deferred (reason: owner decision)"])
+
+    def test_published_package_cannot_drop_to_measured_or_disappear(self):
+        self.scope(lambda d: d["projects"][0].update(publication="measured", limitation="z"))
+        self.assertFails(self.run_guard(), "Core: published -> measured")
+        self.scope(lambda d: None)
+        (self.root / "store/store.ads").unlink()
+        self.assertFails(self.run_guard(), "Store: measured -> removed")
+
+    def test_unused_or_incomplete_reduction_records_fail(self):
+        self.scope(lambda d: d.update(scope_reductions=[{"unit": "Store", "to": "deferred",
+                                                         "reason": "x"},
+                                                        {"unit": "Core", "to": "measured"}]))
+        self.assertFails(self.run_guard(), "does not occur", "needs unit, file or guide")
+
+    def test_a_new_exclusion_rule_cannot_hide_production_specifications(self):
+        self.scope(lambda d: (d["projects"].pop(2),
+                              d["excluded"].append({"pattern": "tool/.+\\.ads", "reason": "hide"})))
+        report = self.run_guard()
+        self.assertFails(report, "tool/tool.ads: excluded by a rule added in this change",
+                         "gpr/tool.gpr is not classified")
+
+    def test_removing_a_compiled_example_guide_is_a_reduction(self):
+        self.json("docs/gnatdoc/site-map.json", {"guides": []})
+        self.assertFails(self.run_guard(), "compiled example guide example-core")
+
+    def test_new_projects_and_specifications_must_be_classified(self):
+        write(self.root, "gpr/extra.gpr", "project Extra is end Extra;\n")
+        write(self.root, "extra/extra.ads", "--  Extra.\npackage Extra is\nend Extra;\n")
+        self.assertFails(self.run_guard(), "gpr/extra.gpr is not classified",
+                         "extra/extra.ads (Extra) is not classified")
+
+    def test_new_undocumented_procedure_in_a_deferred_component_fails(self):
+        self.add_to_tool("   procedure Stop;\n")
+        self.assertFails(self.run_guard(), "tool/tool.ads:8: new subprogram Stop has no comment")
+
+    def test_documented_extension_of_a_deferred_component_passes(self):
+        self.add_to_tool("""
+           --  Stops after Limit passes and reports Done.
+           procedure Stop (Limit : Natural; Done : out Boolean);
+
+           --  Run state.
+           --  @field Count Passes completed.
+           type State is record
+              Count : Natural := 0;
+              --  True once stopped.
+              Stopped : Boolean := False;
+              Late : Boolean := False;  -- set after the deadline
+           end record;
+
+           --  Mode of a run: Fast skips validation; Slow does not.
+           type Mode is (Fast, Slow);
+        """)
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertEqual(len(report.source_checked), 3)
+
+    def test_undocumented_parameter_component_and_literal_fail(self):
+        self.add_to_tool("""
+           --  Stops the tool.
+           procedure Stop (Limit : Natural);
+
+           --  Run state.
+           type State is record
+              Count : Natural := 0;
+           end record;
+
+           --  Mode of a run.
+           type Mode is (Fast, Slow);
+        """)
+        self.assertFails(self.run_guard(), "parameter Limit of Stop", "component Count of State",
+                         "literal Fast of Mode", "literal Slow of Mode")
+
+    def test_new_specification_needs_a_package_description(self):
+        write(self.root, "tool/tool-extra.ads", "package Tool.Extra is\nend Tool.Extra;\n")
+        self.assertFails(self.run_guard(), "new package Tool.Extra needs a description")
+
+    def test_private_implementation_changes_and_existing_debt_pass(self):
+        text = (self.root / "tool/tool.ads").read_text().replace("Hidden : constant := 1;",
+                                                                 "Hidden : constant := 2;")
+        (self.root / "tool/tool.ads").write_text(text)
+        write(self.root, "tool/tool.adb", "package body Tool is\n   X : Integer := 0;\nend Tool;\n")
+        report = self.run_guard()
+        self.assertEqual((report.failures, report.source_checked), ([], []))
+
+    def test_changed_declarations_need_comments_and_new_elements(self):
+        text = (self.root / "tool/tool.ads").read_text()
+        text = text.replace("procedure Legacy (Item : Integer);", "procedure Legacy (Item : Long_Integer);")
+        text = text.replace("procedure Run (Count : Natural);", "procedure Run (Count : Natural; Fast : Boolean);")
+        (self.root / "tool/tool.ads").write_text(text)
+        report = self.run_guard()
+        self.assertFails(report, "changed subprogram Legacy has no comment", "parameter Fast of Run")
+        self.assertFalse(any("parameter Item" in f or "parameter Count" in f for f in report.failures))
+        self.assertTrue(any("Run changed but its comment did not" in r for r in report.review))
+
+    def test_policy_changes_are_listed_for_review(self):
+        write(self.root, "docs/gnatdoc/docs.py", "# changed\n")
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertIn("docs/gnatdoc/docs.py", report.review[0])
+
+    def test_unavailable_base_is_reported(self):
+        with self.assertRaises(guard.GuardError):
+            guard.run(self.root, "no-such-revision")
+
+    def add_to_tool(self, text: str) -> None:
+        path = self.root / "tool/tool.ads"
+        path.write_text(path.read_text().replace("private\n", textwrap.dedent(text) + "private\n", 1))
+
+    def test_repository_has_no_regressions_against_itself(self):
+        report = guard.run(docs.ROOT, "HEAD")
+        self.assertEqual(report.failures, [])
 
 
 if __name__ == "__main__":

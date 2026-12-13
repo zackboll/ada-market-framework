@@ -11,6 +11,7 @@ Subcommands (normally run through ``make``):
 ``coverage``  measure documentation coverage and apply the gap baseline
 ``inventory`` lexical inventory of every tracked Ada specification
 ``tokens``    show that Ada sources changed only in comments and layout
+``guard``     reject documentation regressions against a base revision
 ``pages``     stage the verified site and its publication record for GitHub Pages
 ``live``      compare a live GitHub Pages site with the staged publication record
 
@@ -39,6 +40,7 @@ sys.path.insert(0, str(HERE))
 
 import ada_specs  # noqa: E402
 import coverage  # noqa: E402
+import guard  # noqa: E402
 import pages  # noqa: E402
 import site_check  # noqa: E402
 
@@ -249,15 +251,22 @@ def produce(prefix: Path, label: str, gnatdoc: str, enhancer: str) -> tuple[Path
 
 # -- scope and inventory ----------------------------------------------------
 
-def tracked_specs() -> list[str]:
+def tracked_files(pattern: str) -> list[str]:
+    """Tracked files matching a Git pathspec. Outside a Git checkout, a glob;
+    a pattern without ``/`` then searches every directory, as Git does."""
     try:
-        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.ads"],
+        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", pattern],
                                 capture_output=True, check=True).stdout.decode().split("\0")
         return sorted(p for p in listed if p)
     except (OSError, subprocess.CalledProcessError):
         skip = ("build", "alire", "node_modules", ".git")
-        return sorted(p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.ads")
+        found = ROOT.rglob(pattern) if "/" not in pattern else ROOT.glob(pattern)
+        return sorted(p.relative_to(ROOT).as_posix() for p in found
                       if not set(p.relative_to(ROOT).parts) & set(skip))
+
+
+def tracked_specs() -> list[str]:
+    return tracked_files("*.ads")
 
 
 def scope_projects() -> list[dict]:
@@ -317,6 +326,10 @@ def scope_problems() -> list[str]:
         problems.append(f"{PUBLICATION_GPR} must import exactly the published projects")
     if gpr_withs(COVERAGE_GPR) != {PUBLICATION_GPR} | {p["gpr"] for p in measured}:
         problems.append(f"{COVERAGE_GPR} must import {PUBLICATION_GPR} and the measured projects")
+    listed = {p["gpr"] for p in scope_projects()}
+    for gpr in tracked_files("gpr/*.gpr"):
+        if gpr not in listed:
+            problems.append(f"{gpr} is not classified in {SCOPE.relative_to(ROOT)}")
     for project in scope_projects():
         if (project["support"] == "library" and project["publication"] != "published"
                 and not project.get("limitation")):
@@ -717,6 +730,31 @@ def cmd_live(args) -> None:
           f"({evidence['urls_checked']} URLs byte-identical after {evidence['attempts']} attempts)")
 
 
+def cmd_guard(args) -> None:
+    """Compare the working tree with a base revision (MARKET-DOC-011)."""
+    try:
+        report = guard.run(ROOT, args.base)
+    except guard.GuardError as error:
+        raise DocsError(str(error)) from None
+    write_json(REPORTS / "guard.json", dict(report.as_json(), source=git_identity()))
+    sections = (("new specifications", report.new_specs),
+                ("new or changed declarations checked at source level (lexical comment "
+                 "presence, not rendered coverage)", report.source_checked),
+                ("historical gaps admitted with a newly measured package (justify in the PR)",
+                 report.admissions),
+                ("scope reductions recorded for owner approval", report.reductions),
+                ("for review", report.review))
+    print(f"docs-guard: comparing the working tree with {report.base[:12]} "
+          f"(merge base of HEAD and {args.base})")
+    for title, items in sections:
+        if items:
+            print(f"docs-guard: {title}:\n    " + "\n    ".join(items))
+    if report.failures:
+        raise DocsError("documentation regression check failed:\n  " + "\n  ".join(report.failures))
+    print(f"docs-guard: no documentation regressions; {len(report.source_checked)} declarations "
+          f"checked at source level, {len(report.admissions)} historical gaps admitted")
+
+
 def cmd_inventory(args) -> None:
     data, unclassified = inventory()
     write_json(REPORTS / "inventory.json", data)
@@ -738,6 +776,9 @@ def main(argv: list[str] | None = None) -> int:
         commands.add_parser(name)
     tokens = commands.add_parser("tokens", help="compare Ada code tokens with a base revision")
     tokens.add_argument("--base", required=True, help="git revision to compare with")
+    check = commands.add_parser("guard", help="reject documentation regressions against a base")
+    check.add_argument("--base", required=True,
+                       help="git revision; the merge base of HEAD and it is compared")
     stage = commands.add_parser("pages", help="stage the verified site for GitHub Pages")
     stage.add_argument("--allow-modified", action="store_true",
                        help="stage a build of uncommitted changes (local preview only)")
@@ -756,8 +797,8 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(line_buffering=True)
     try:
         {"tools": cmd_tools, "build": cmd_build, "check": cmd_check, "coverage": cmd_coverage,
-         "inventory": cmd_inventory, "tokens": cmd_tokens, "pages": cmd_pages,
-         "live": cmd_live}[args.command](args)
+         "inventory": cmd_inventory, "tokens": cmd_tokens, "guard": cmd_guard,
+         "pages": cmd_pages, "live": cmd_live}[args.command](args)
     except (DocsError, ada_specs.SpecError, coverage.NativeShapeError,
             subprocess.CalledProcessError) as error:
         print(f"docs: error: {error}", file=sys.stderr)
