@@ -23,7 +23,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | In review: PR #37 (stack position 1, targets `main`) |
 | MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 2) |
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | In review: PR #40 (stack position 3) |
-| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review (stack position 4) |
+| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 4) |
 | MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
 | MARKET-DOC-016 | Filesystem and local data access | Planned |
 | MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
@@ -64,7 +64,7 @@ auto-merge.
 | 1 | MARKET-DOC-011 | `docs/market-doc-011-feature-documentation` | `main` `65626fc` | #37 |
 | 2 | MARKET-DOC-012 | `docs/market-doc-012-research` | position 1 | #39 |
 | 3 | MARKET-DOC-013 | `docs/market-doc-013-sqlite-calendars` | position 2 | #40 |
-| 4 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | position 3 | — |
+| 4 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | position 3 | #41 |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
