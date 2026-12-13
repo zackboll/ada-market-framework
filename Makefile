@@ -19,6 +19,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
 .PHONY: test-portfolio demo-portfolio benchmark-portfolio
+.PHONY: build-reference-strategies test-reference-strategies build-backtest-cli test-backtest-cli demo-reference-strategies benchmark-research test-external-research
 all: build
 
 build:
@@ -61,6 +62,35 @@ benchmark-replay:
 
 build-strategies:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_strategies.gpr
+
+build-reference-strategies:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_reference_strategies.gpr
+
+test-reference-strategies:
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/reference_tests.gpr
+	./build/bin/test_reference_strategies
+
+build-backtest-cli:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_backtest_cli.gpr
+
+build-research-fixture: build-backtest-cli
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/backtest_cli/no_network.so app/backtest/tests/no_network.c
+
+.PHONY: build-research-fixture
+
+test-backtest-cli: build-research-fixture
+	$(PYTHON) -B app/backtest/tests/test_research.py
+
+demo-reference-strategies: build-research-fixture
+	$(PYTHON) -B app/backtest/tests/test_research.py --demo
+
+benchmark-research: build-research-fixture
+	$(GPRBUILD) -p -j$(JOBS) -P app/backtest/tests/research_benchmark.gpr --subdirs=research-opt -cargs:Ada -O2
+	$(PYTHON) -B app/backtest/tests/benchmark_research.py
+
+test-external-research: build-research-fixture
+	$(PYTHON) -B app/backtest/tests/test_research.py --external
 
 test-strategies:
 	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/strategy_tests.gpr test_strategies.adb

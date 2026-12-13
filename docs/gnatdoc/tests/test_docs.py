@@ -540,7 +540,9 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
                                     "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
                                     "Market.Backtest.Money", "Market.Backtest.Costs",
-                                    "Market.Backtest.Performance", "Market.Backtest.Portfolios"})
+                                    "Market.Backtest.Performance", "Market.Backtest.Portfolios",
+                                    "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
+                                    "Market.Reference.Dual_SMA", "Market.Reference.RSI"})
         by_unit = {r["unit"]: r for r in data["units"]}
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
                           by_unit["Market.Replay.SQLite"]["publication"]), ("library", "deferred"))
