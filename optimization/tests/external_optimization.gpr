@@ -5,7 +5,7 @@ with "market_indicators.gpr";
 project External_Optimization is
    for Languages use ("Ada");
    for Source_Dirs use (".");
-   for Main use ("example_optimization_fixed.adb", "example_optimization_account.adb");
+   for Main use ("example_optimization_fixed.adb", "example_optimization_account.adb", "example_optimization_analysis.adb");
    for Object_Dir use "obj";
    for Exec_Dir use "bin";
 

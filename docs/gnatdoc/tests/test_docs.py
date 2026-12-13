@@ -780,6 +780,7 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Reference.Dual_SMA", "Market.Reference.RSI",
                                     "Market.Storage.SQLite", "Market.Replay.SQLite",
                                     "Market.Optimization", "Market.Optimization.Sweeps",
+                                    "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
                                     "Market.Collection.Calendars", "Research_Config", "Research_Report",
                                     "Research_Simulation", "Alpaca", "Alpaca.Collector",
                                     "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",

@@ -95,7 +95,10 @@ and hashes, not per-candidate histories. The default executor is sequential;
 an explicit policy can use bounded native workers over the same snapshot.
 Workers own simulation and hashing state; the caller joins them before ordered
 publication. The [optimization guide](optimization.md)
-specifies identity framing and external consumption. No research JSON,
+specifies identity framing and external consumption. The separate
+[analysis API](optimization-analysis.md) projects completed summaries into
+owned filter, ranking, frontier and grid results without retaining replay or
+strategy objects. No research JSON,
 database, network, service or frontend dependency is added to this library.
 
 ## Offline research composition
