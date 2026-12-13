@@ -116,3 +116,47 @@ viewport-triggered rerun, corporate-action processing or real trading. Clear
 retires the result; a restart changes the server instance. Position marks are
 modeled close provenance, not provider acquisition vintage. Local authorization
 does not protect against the operator's own privileged or compromised processes.
+
+## BACKTEST-003-R1 — Drawdown projection correction
+
+On Debian 13 x86-64 with Alire 2.1.1, GNAT Native 14.2.1 and GPRbuild
+25.0.1 (Alire release), the regression ran the uncorrected embedded terminal
+with invented observations: USD `10^27` starting capital, a target of 1,000,000
+shares filled at USD `100` on the next open, zero costs, and closes of
+`7303862278.47392629`, `314160042.53050149`, `9985522992.71404961`, and
+`2995820756.75188080` after the fill session. The server returned
+`finalization_failed`, with no result published.
+
+An independent integer-fraction calculation finds the second loss fraction
+larger by approximately `1.09771072144E-31`. The pinned Ada toolchain's
+`Ratio (loss) / Ratio (peak)` with a 64-bit significand gives, at 24 decimal
+places in the mantissa, first `6.989702235892372978454880E-12` and second
+`6.989702235892372978060449E-12`: the opposite order. At REST precision both
+curve losses serialize as `-6.98970223589237298E-12`. The corrected terminal
+completes and reports the second pair: peak `2000-01-07T21:10:00Z` and trough
+`2000-01-10T21:10:00Z`. The test checks exact equity and independently generated
+content hashes as well as the curve and report. Native tests also cover equal
+peak equity, equal maximum loss fractions at different peaks, zero loss, and
+ordinary drawdown.
+
+The projection checks the running peak and the signed ratio at the trough
+selected by the portfolio, rather than ranking approximate curve values.
+For a no-loss summary it checks that every exact loss is zero. There is no
+tolerance in this runtime check. Exact portfolio selection, ledger accounting,
+canonical traces, research identities, and CLI v1 are unchanged. See the
+[approximate projection convention](../research-api.md#immutable-result-resources).
+
+Local qualification passed from the repository root:
+
+- `TEST_FIREFOX=1 alr exec -- make test-backtest test-portfolio test-backtest-terminal test-backtest-cli JOBS=4`
+  (includes embedded asset verification, research HTTP, 27 frontend unit tests,
+  and Playwright 1.65.2 on pinned Chromium and Firefox).
+- `make docs-check docs-coverage docs-inventory` with the checksum-pinned
+  GNATdoc 26.0.0 binary (41 tooling tests, byte-identical regeneration, zero
+  coverage gaps, 87 specifications classified).
+- `git diff --check` passed. Refreshed `origin/main` was still
+  `b744f026ae6657a74b3285eb4c8a529ea2cd203a`, an ancestor of the corrected branch;
+  the clean merge candidate has the same tree as the qualified branch tip.
+
+The qualification used only invented data. No approval, merge, or deployment
+was performed.

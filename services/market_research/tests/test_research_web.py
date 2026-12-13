@@ -3,7 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from copy import deepcopy
-from decimal import Decimal
+from decimal import Decimal, localcontext
+from fractions import Fraction
 from hashlib import sha256
 import http.client
 import json
@@ -463,6 +464,49 @@ def edge_cases(directory):
     assert db.read_bytes() == before
 
 
+def drawdown_rounding(directory):
+    cfg, calendar, template = fixture(directory, 1, 6, warm=0)
+    cfg.update(starting_capital='1000000000000000000000000000.00000000', maximum_target_quantity='1000000.00000000',
+               fixed_commission='0.00000000', commission_bps=0, slippage_bps=0)
+    set_kind(cfg, 'buy_hold', {'target_shares': '1000000.00000000'})
+    # Initial target, the next opening fill at $100, then the four closing marks.
+    opening = 100 * 10**8
+    closes = [opening, opening, 730_386_227_847_392_629, 31_416_004_253_050_149,
+              998_552_299_271_404_961, 299_582_075_675_188_080]
+    rows = [(*r[:8], opening, max(opening, close), min(opening, close), close, 1)
+            for r, close in zip(template, closes, strict=True)]
+    config = write_private(directory / 'research.json', cfg)
+    write_private(directory / 'research-token', TOKEN)
+    db = make_db(Path(cfg['database']), rows)
+    before = db.read_bytes()
+    # Independent arbitrary-size integer fractions over the eight-decimal grid.
+    equity = [10**35 + (close - opening) * 10**6 for close in closes]
+    first = Fraction(equity[2] - equity[3], equity[2])
+    second = Fraction(equity[4] - equity[5], equity[4])
+    assert second > first
+    with server(directory, config) as (port, _, _, _):
+        run_id = submit(port, get(port, 'configuration')['settings'])
+        status = settle(port, run_id)
+        summary = page(port, 'summary', run_id)
+        assert summary['run_sha256'] == status['run_sha256']
+        points = list(pages(port, 'equity', summary))
+        performance = summary['report']['performance']
+        assert performance['peak_at'] == calendar['sessions'][4]['eligible_utc']
+        assert performance['trough_at'] == calendar['sessions'][5]['eligible_utc']
+        # Check the decimal wire values directly, without another binary64 rounding.
+        curve = [Fraction(point['drawdown']) for point in points]
+        assert [Fraction(point['equity']) * 10**8 for point in points] == equity
+        assert curve[:3] == [0, 0, 0] and curve[4] == 0
+        assert -curve[5] == Fraction(performance['maximum_drawdown'])
+        # Relative, scaled to the loss: reject wrong magnitudes even at 1e-12.
+        for projected, loss in [(curve[3], first), (curve[5], second)]:
+            assert abs(projected + loss) <= loss * Fraction(1, 10**15)
+        with localcontext() as context:
+            context.prec = 80  # Include all monetary digits and resolve the two exact-loss candidates.
+            compare(port, summary, cfg, calendar, rows)
+    assert db.read_bytes() == before
+
+
 def shutdown_drain(directory):
     _, _, _, config, db = provision(directory)
     before = db.read_bytes()
@@ -529,6 +573,8 @@ def main():
         functional(Path(directory))
     with TemporaryDirectory(prefix='research-edge-invented-') as directory:
         edge_cases(Path(directory))
+    with TemporaryDirectory(prefix='research-drawdown-invented-') as directory:
+        drawdown_rounding(Path(directory))
     with TemporaryDirectory(prefix='research-shutdown-invented-') as directory:
         shutdown_drain(Path(directory))
     with TemporaryDirectory(prefix='research-failure-invented-') as directory:

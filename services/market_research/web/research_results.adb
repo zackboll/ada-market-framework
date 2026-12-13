@@ -74,20 +74,36 @@ package body Research_Results is
 
    procedure Project (Item : in out Result; Choice : Rule) is
       Book : P.Result renames Item.Portfolio.all;
+      Maximum : constant F.Drawdown_Extent := P.Summary (Book).Metrics.Maximum_Drawdown;
       Peak : M.Amount := P.Initial_Balances (Book).Equity;
-      Minimum : F.Ratio := 0.0;
+      Peak_At : Market.Collection.Timestamp :=
+        (if Maximum.Has_Loss then P.Session_At (Book, P.Release_Count (Book, R.Warm_Up) + 1).Opening.Opens_At
+         else (others => ' '));
+      Matched_Trough : Boolean := not Maximum.Has_Loss and then Maximum.Magnitude = 0.0;
    begin
       for Index in 1 .. P.Release_Count (Book, R.Evaluation) loop
          declare
+            Value : constant P.Valuation := P.Valuation_At (Book, Index);
+            Prior_Peak : constant M.Amount := Peak;
             Loss : M.Amount;
          begin
-            F.Drawdown_Step (Peak, P.Valuation_At (Book, Index).Account.Equity, Loss);
-            Item.Curve (Index) := (if Loss = 0 then 0.0 else -F.Ratio (Loss) / F.Ratio (Peak));
-            Minimum := F.Ratio'Min (Minimum, Item.Curve (Index));
+            F.Drawdown_Step (Peak, Value.Account.Equity, Loss);
+            if Peak > Prior_Peak then
+               Peak_At := Value.At_Time;
+            end if;
+            Item.Curve (Index) := (if Loss = 0 then 0.0 else -(F.Ratio (Loss) / F.Ratio (Peak)));
+            --  Performance orders exact loss fractions. Check its selected row,
+            --  not the minimum of the rounded projections, which can reorder near ties.
+            if Maximum.Has_Loss and then Value.At_Time = Maximum.Trough_At then
+               Matched_Trough := Loss > 0 and then Peak_At = Maximum.Peak_At and then
+                 Item.Curve (Index) = -Maximum.Magnitude;
+            elsif not Maximum.Has_Loss and then Loss /= 0 then
+               raise Program_Error with "unexpected_projected_drawdown";
+            end if;
          end;
       end loop;
-      if Minimum /= -P.Summary (Book).Metrics.Maximum_Drawdown.Magnitude then
-         raise Program_Error;
+      if not Matched_Trough then
+         raise Program_Error with "projected_drawdown_mismatch";
       end if;
       for Index in 1 .. P.Event_Count (Book) loop
          declare

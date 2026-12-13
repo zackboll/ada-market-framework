@@ -91,7 +91,14 @@ and may skip excluded slots, releases or events:
 - Equity extent is evaluation valuations. Each row gives `sequence` (including
   the warm-up offset), `date`, `available_at`, `equity`, `cash`, `invested`,
   `stale_holdings`, `drawdown`. Separate `baseline.opens_at` is null for no
-  evaluations. Drawdown is the signed fraction from the exact Ada running peak.
+  evaluations. Each drawdown is the signed approximation of `(equity − peak) /
+  peak`: Ada computes the running peak and loss exactly, then converts the loss
+  and peak to floating point for division. Rounding can reverse the order of
+  nearly equal chart points. The report selects the maximum using exact loss
+  fractions (earliest peak and first trough on ties); use its `peak_at` and
+  `trough_at`, not the minimum plotted point, to locate that loss. The reported
+  magnitude is the negation of the drawdown at that trough. With no loss, the
+  curve and magnitude are zero and both timestamps are null.
 - Bars extent is scoped sessions. Each row gives `available_at`, `warmup`, `bar`
   (`timestamp`, `open`, `high`, `low`, `close`, `volume`), `fast`, `slow` and
   `fill`. `fast` is fast SMA or RSI; `slow` is slow SMA only. Not-ready or

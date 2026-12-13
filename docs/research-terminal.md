@@ -84,7 +84,9 @@ instance identifier; no run is replayed automatically.
   drawdown and exact observations. Amber dots show stale held marks. Empty
   evaluation shows the baseline without inventing a valuation. Peak and trough
   are modeled UTC timestamps. Maximum drawdown is shown as a positive loss
-  magnitude; the curve is nonpositive.
+  magnitude; the curve is nonpositive and approximate. For nearly equal losses,
+  rounding can obscure or reverse their order in the chart. Use the reported
+  peak and trough to identify the maximum selected from exact equity.
 - **Admitted prices:** select one completed-run instrument. Gray candles are
   warm-up; exact OHLCV and indicator values are inspectable in a bounded table.
   Dual SMA uses the configured fast and slow periods; RSI has a pane and
