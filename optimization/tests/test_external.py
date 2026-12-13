@@ -32,4 +32,8 @@ with tempfile.TemporaryDirectory(prefix="market-external-optimization-") as scra
         result = subprocess.run([target / "bin" / name], cwd=target, check=True, capture_output=True, timeout=30)
         if result.stderr or result.stdout != (examples / "expected" / f"{name}.txt").read_bytes():
             raise SystemExit(f"external optimization: unexpected output from {name}")
-        print(f"external optimization: {name} agrees with checked expected output")
+        parallel = subprocess.run([target / "bin" / name, "4"], cwd=target, check=True, capture_output=True, timeout=30)
+        stable, profile = parallel.stdout.split(b"Sequential identity matches; ")
+        if parallel.stderr or stable != result.stdout or not profile.startswith(b"effective workers= 4 wall_s="):
+            raise SystemExit(f"external optimization: unexpected parallel output from {name}")
+        print(f"external optimization: {name} agrees with checked output in both modes")
