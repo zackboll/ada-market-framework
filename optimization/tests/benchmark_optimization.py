@@ -16,7 +16,12 @@ KNOWN = {
     "1024": "e3c58f73b99239bd87d9c94afc0ec3a82f608e31da68050753faca55d19c671e",
     "max-replay": "06373db90a3967b2039e9163bae5a09c91b064cca00053413e6ced5d25de6b82",
 }
-CASES = (*KNOWN, "4096", "max-replay-8")
+SEQUENTIAL_BASELINE = tuple(KNOWN)
+KNOWN.update({
+    "4096": "d741a9180111320c126ac883082b85106daa52f75bfbaf5194cb1cf3a90adabb",
+    "max-replay-8": "2f0ede91ca8eb5d23cb9e37f42bff75a375897e4bea3d9b91111bdc965c466d5",
+})
+CASES = tuple(KNOWN)
 WORKERS = (0, 1, 2, 4, 8, 16, 32)
 
 
@@ -45,7 +50,7 @@ def main():
     if args.repeats < 2:
         parser.error("--repeats must be at least 2")
     if not args.parallel:
-        for case in args.case or KNOWN:
+        for case in args.case or SEQUENTIAL_BASELINE:
             print(f"case={case}\n{measure(case, 0)[0]}", end="", flush=True)
         return
 

@@ -93,6 +93,13 @@ package Market.Optimization is
    --  @exception Constraint_Error Ordinal is greater than Count (Item).
    function At_Ordinal (Item : Grid; Ordinal : Positive) return Coordinates;
 
+   --  Encode ordered coordinates in mixed-radix order, in O(number of axes).
+   --  @param Item Cartesian grid.
+   --  @param Indices One-based positions in axis order; array lower bound is ignored.
+   --  @return Raw one-based ordinal, including positions excluded by a sweep.
+   --  @exception Constraint_Error Wrong number of indices or index outside its axis.
+   function To_Ordinal (Item : Grid; Indices : Coordinates) return Positive;
+
 private
    --  Only `Parallel` sets nonzero workers, after checking both ranges.
    --  @field Workers Requested native workers; 0 selects sequential execution.

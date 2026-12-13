@@ -6,6 +6,10 @@ portfolio engine. Import `market_optimization.gpr`; no SQLite, HTTP, research
 JSON configuration, frontend, or provider is part of its dependency closure.
 There is no new CLI configuration, REST endpoint or GUI control.
 
+For post-run filters, ranking, Pareto frontiers and grid sensitivity, see the
+[completed experiment analysis guide](optimization-analysis.md). Analysis uses
+only owned summaries and does not rerun strategies.
+
 ## Define and run a sweep
 
 1. Define an Ada `Parameters` record. Use integers for periods or basis
@@ -148,6 +152,9 @@ worker count is available without profiling, when the library reads no clocks.
 `Count`, `Completed` and `Candidate_At` support typed comparison by stable
 ordinal; overall excluded count is `Count - Completed`. The shared
 provenance, replay digest and schedule digest apply to every row.
+`Grid_Of` and `Axis_Field_At` expose the original Cartesian shape, names and
+canonical value order. `Outcome_At` reads execution status and summary without
+copying caller parameters. Metadata is owned, including for empty grids.
 Executed rows have exact starting capital and the existing `Portfolios.Report`:
 cash, invested value, equity, realized/unrealized P&L, fees, slippage and
 notionals in USD quanta (10⁻⁸ USD); net P&L and the
@@ -199,7 +206,8 @@ before multiplication. The grid itself stores only extents; preflight visits
 axes and enumerates coordinates on demand, retaining exactly one summary row
 per validated ordinal. With `A` axes, lengths `v` and `C` candidates, preflight
 takes `O(C × A + C log C + Σ(v log v))` plus caller work, using `O(C + max(v) + A)`
-auxiliary space. Parallel execution adds a bounded buffer of plain outcomes and
+auxiliary space. Retained canonical fields occupy `O(Σ(v) + A)` bounded strings
+in addition to the summary rows. Parallel execution adds a bounded buffer of plain outcomes and
 timings indexed by raw ordinal. The immutable snapshot and schedule are shared;
 each active worker has at most one live portfolio result, which is released
 before its next claim. Per-worker storage includes the ledger and trace-hash
