@@ -21,8 +21,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | Merged: PR #33, `main` `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | Merged: PR #37, `main` `b053937af3760d917d8c327c5b569cfa017a0376` (MARKET-DOC-011R1) |
-| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 1, targets `main`) |
-| MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment | Planned |
+| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | Merged: PR #39, `main` `294a947148b4df16efd76b58d2e33d6ff06fdd4e` |
+| MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | In review: PR #40 (stack position 1, targets `main`) |
 | MARKET-DOC-014 | Alpaca provider (`providers/alpaca/src`, `providers/alpaca/https`) | Planned |
 | MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
 | MARKET-DOC-016 | Filesystem and local data access | Planned |
@@ -32,7 +32,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Part of MARKET-DOC-019; blocked by DOC-004 (U1) |
-| MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Part of MARKET-DOC-019; blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
+| MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies`, `Market.Replay.SQLite` and `Market.Collection.Calendars` | Part of MARKET-DOC-019; blocked by DOC-004 (U1); the last two also need Sparrow, which the publication build does not use (measured since MARKET-DOC-013) |
 | MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Part of MARKET-DOC-019, which defines the pin process |
 | MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Replaced by MARKET-DOC-012 to 017, which classify each component by its actual consumers |
 
@@ -61,13 +61,19 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-012 | `docs/market-doc-012-research` | `main` `b053937` | #39 |
+| 1 | MARKET-DOC-013 | `docs/market-doc-013-sqlite-calendars` | `main` `294a947` | #40 |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
 including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
 main into its existing branch, preserves all three annotated specifications,
 and retargets to main. Descendants retain their branches; reconcile them
 against the next merged main. Qualification is recorded in PR #39.
+
+**Restack 2 (campaign 003).** PR #39 merged as `294a947`, including the
+corrected documentation guard and PORTFOLIO-001. MARKET-DOC-013 merges that
+main into its branch, retains the portfolio example and all guard tests,
+and retargets to main. Descendants keep their branches. Fresh hosted CI
+qualifies the integrated candidate; see PR #40.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -214,7 +220,8 @@ Publication is deferred for all four libraries
 ([probe](#replay-publication-probe), DOC-010): `Market.Replay` and
 `Market.Collection` are measured instead. `Market.Replay.SQLite` and
 `Market.Collection.Calendars` import Sparrow through Alire, which the
-documentation job does not fetch, so they are inventoried only.
+documentation job did not fetch, so they were inventoried only (measured
+since MARKET-DOC-013).
 
 **Private and implementation-only units** (14 `private package` units):
 `Market.Indicators.Rolling`, `Market.Indicators.Smoothing`, the three
@@ -864,11 +871,35 @@ timing, availability and costs (hypothetical, not realized results), exact
 versus approximate numbers, errors and their codes, output order and
 resource bounds. Comments only. The project stays a `component`: its only
 consumers are the two research applications and a benchmark, so it is an
-internal engineering API, and its comments say so. It stays `deferred`
-until MARKET-DOC-013 provides Sparrow for measurement; a local probe
+internal engineering API, and its comments say so. It was `deferred`
+until MARKET-DOC-013 provided Sparrow for measurement; a local probe
 rendered all three packages without an undocumented-entity warning.
 Before: 13 of 21 visible declarations without a comment. Evidence and
 findings: [task record](tasks/MARKET-DOC-012.md).
+
+## MARKET-DOC-013: SQLite storage, replay capture and calendars
+
+The coverage measurement now runs in the crate's Alire environment
+(`alr -n exec -- make docs-coverage` after `alr -n build
+--stop-after=generation`, which compiles nothing), so the projects that
+import Sparrow 1.0.0 can be measured: `market_storage`,
+`market_replay_sqlite`, `market_session_calendar` and `market_research`
+moved from deferred to measured. `docs.py` excludes every unmeasured
+project of the coverage closure (Sparrow and `market_filesystem.gpr`) from
+GNATdoc, checks that the publication project needs no Alire dependency, and
+handles GNATdoc's untracked output for package renamings. The workflow
+builds and verifies the site before Alire resolves anything.
+
+`Market.Storage.SQLite`, `Market.Replay.SQLite` and
+`Market.Collection.Calendars` are documented (86 gaps when first measured,
+0 on the original stack). Historical measured and published packages:
+25 → 31; declarations 313 → 351; elements 663 → 777. The integrated
+candidate also includes PORTFOLIO-001's measured sizing package; see
+current-head CI for updated counts. Historical measured specification
+files 15 → 24, deferred 42 → 33.
+Findings (invalid stored symbols in the bounded `List_Symbols`, qualified
+`@exception` tags in measured packages, guide drift): [task
+record](tasks/MARKET-DOC-013.md).
 
 ## Regression strategy
 
@@ -1039,7 +1070,8 @@ and records evidence for new claims in the PR.
   admission and its exceptions, the release clock and phases, slot order,
   batch ownership, lifetime and serialization, the digest, and bounds.
   `Market.Replay.SQLite` and `Market.Collection.Calendars` additionally need
-  Sparrow (SQLite and JSON) in the documentation job.
+  Sparrow (SQLite and JSON); the documentation job provides it for coverage
+  since MARKET-DOC-013, but the publication build does not use it.
 
 ## Outstanding limitations
 

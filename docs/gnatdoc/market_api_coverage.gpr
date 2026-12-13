@@ -1,6 +1,13 @@
 --  GNATdoc root for documentation coverage (MARKET-DOC-001): the published
---  projects plus supported library projects that are measured but cannot
---  be published yet (see api-scope.json). Never used to build a site.
+--  projects plus the projects that are measured but cannot be published yet
+--  (see api-scope.json). Never used to build a site.
+--
+--  The SQLite storage, replay capture, calendar and research projects import
+--  Sparrow through alire.toml (MARKET-DOC-013), so `make docs-coverage` runs
+--  under `alr exec`. docs.py passes every project in the closure that is not
+--  measured (the Sparrow projects and deferred repository projects such as
+--  market_filesystem.gpr) through MARKET_DOCS_EXCLUDED_PROJECTS, so GNATdoc
+--  renders only the measured packages.
 
 with "market_api_docs.gpr";
 with "../../gpr/market_storage_interface.gpr";
@@ -10,7 +17,15 @@ with "../../gpr/market_strategies.gpr";
 --  Includes the idealized engine and its Money, Costs, Performance, Portfolios and Sizing children.
 with "../../gpr/market_backtest.gpr";
 with "../../gpr/market_reference_strategies.gpr";
+with "../../gpr/market_storage.gpr";
+with "../../gpr/market_replay_sqlite.gpr";
+with "../../gpr/market_session_calendar.gpr";
+with "../../gpr/market_research.gpr";
 
 abstract project Market_API_Coverage is
    for Source_Dirs use ();
+
+   package Documentation is
+      for Excluded_Project_Files use external_as_list ("MARKET_DOCS_EXCLUDED_PROJECTS", ",");
+   end Documentation;
 end Market_API_Coverage;

@@ -155,8 +155,10 @@ documentation task does it. Before requesting review:
    `docs/gnatdoc/api-scope.json`. Moving a package out of the measured or
    published scope needs an owner decision (below).
 6. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
-   GNATdoc, `make docs-check docs-coverage docs-inventory`. CI runs all of
-   them on the pull request merged into its base branch.
+   GNATdoc, `make docs-check docs-inventory` and `alr -n exec -- make
+   docs-coverage` (the measured scope imports Sparrow; see
+   `docs/api-documentation.md`). CI runs all of them on the pull request
+   merged into its base branch.
 7. **Pull request.** List the documentation changes and check results. A
    change with no observable contract change (an internal refactoring, a test
    or build fix) says why no documentation changed.

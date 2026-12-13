@@ -64,6 +64,14 @@ UNDOCUMENTED = re.compile(
     r"^(?:(?P<kind>entity|parameter|component|enumeration literal) `(?P<name>[^`]+)`"
     r"|(?P<returned>return value)) is not documented$")
 ENVIRONMENT = re.compile(r'^(?:object|library|library ALI) directory "[^"]+" not found$')
+# GNATdoc 26.0.0 prints this trace for each package renaming and renders nothing for it.
+PACKAGE_RENAMING = re.compile(
+    r'^<PackageRenamingDecl \["(?P<name>[^"]+)"\] (?P<file>[^:\s]+):(?P<line>\d+):(?P<column>\d+)-\d+:\d+>$')
+# The coverage root passes this list to Documentation'Excluded_Project_Files.
+EXCLUDED_PROJECTS = "MARKET_DOCS_EXCLUDED_PROJECTS"
+ALIRE_HINT = ("the measured scope imports Sparrow through alire.toml: run `alr -n build "
+              "--stop-after=generation` once from the repository root, then `alr -n exec -- make "
+              "docs-coverage` (see docs/api-documentation.md)")
 FATAL = re.compile(r"error:|fatal:|ignore file due to", re.I)
 
 
@@ -202,11 +210,11 @@ def enhancer_tool() -> dict:
 
 # -- generation -------------------------------------------------------------
 
-def run_gnatdoc(gnatdoc: str, project: str, api: Path, log: Path) -> str:
+def run_gnatdoc(gnatdoc: str, project: str, api: Path, log: Path, extra: tuple[str, ...] = ()) -> str:
     if api.exists():
         raise DocsError(f"GNATdoc output directory already exists: {api}")
     api.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run([gnatdoc, "-P", project, *GNATDOC_ARGS, "-O", str(api)], cwd=ROOT,
+    result = subprocess.run([gnatdoc, "-P", project, *extra, *GNATDOC_ARGS, "-O", str(api)], cwd=ROOT,
                             env=dict(os.environ, LC_ALL="C.UTF-8"), stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, timeout=900)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -301,10 +309,56 @@ def projects_with(publication: set[str]) -> list[dict]:
     return [p for p in scope_projects() if p["publication"] in publication]
 
 
+def gpr_imports(path: Path) -> list[str]:
+    return re.findall(r'^\s*(?:limited\s+)?with\s+"([^"]+)"\s*;', path.read_text(encoding="utf-8"), re.M)
+
+
 def gpr_withs(project: str) -> set[str]:
     path = ROOT / project
-    found = re.findall(r'^\s*with\s+"([^"]+)"\s*;', path.read_text(encoding="utf-8"), re.M)
-    return {(path.parent / item).resolve().relative_to(ROOT).as_posix() for item in found}
+    return {(path.parent / item).resolve().relative_to(ROOT).as_posix() for item in gpr_imports(path)}
+
+
+def project_closure(project: str, search_path: str | None = None) -> tuple[list[Path], list[str]]:
+    """Project files ``project`` imports, directly or not, and the imports not found.
+
+    Like GPR, an import is looked up beside its importer, then in each
+    ``search_path`` directory (default: ``GPR_PROJECT_PATH``)."""
+    if search_path is None:
+        search_path = os.environ.get("GPR_PROJECT_PATH", "")
+    search = [Path(d) for d in search_path.split(os.pathsep) if d]
+    root = (ROOT / project).resolve()
+    seen, missing, queue = {root}, set(), [root]
+    while queue:
+        current = queue.pop()
+        for name in gpr_imports(current):
+            name = name if name.lower().endswith(".gpr") else name + ".gpr"
+            found = next((c.resolve() for c in (d / name for d in (current.parent, *search))
+                          if c.is_file()), None)
+            if found is None:
+                missing.add(f"{current.name} imports {name}")
+            elif found not in seen:
+                seen.add(found)
+                queue.append(found)
+    return sorted(seen), sorted(missing)
+
+
+def coverage_exclusions() -> list[Path]:
+    """Projects in the coverage closure whose packages are not measured.
+
+    These are the Alire dependencies (Sparrow) and the deferred repository
+    projects that measured ones import. GNATdoc rejects an excluded project
+    outside the closure, so the list is computed rather than written down."""
+    closure, missing = project_closure(COVERAGE_GPR)
+    if missing:
+        raise DocsError(f"cannot resolve the projects {COVERAGE_GPR} imports "
+                        f"({'; '.join(missing)}): {ALIRE_HINT}")
+    keep = {(ROOT / p["gpr"]).resolve() for p in projects_with({"published", "measured"})}
+    keep |= {(ROOT / COVERAGE_GPR).resolve(), (ROOT / PUBLICATION_GPR).resolve()}
+    excluded = [p for p in closure if p not in keep]
+    for path in excluded:
+        if "," in str(path):
+            raise DocsError(f"a project path cannot contain a comma: {path}")
+    return excluded
 
 
 def scope_problems() -> list[str]:
@@ -326,6 +380,11 @@ def scope_problems() -> list[str]:
         problems.append(f"{PUBLICATION_GPR} must import exactly the published projects")
     if gpr_withs(COVERAGE_GPR) != {PUBLICATION_GPR} | {p["gpr"] for p in measured}:
         problems.append(f"{COVERAGE_GPR} must import {PUBLICATION_GPR} and the measured projects")
+    closure, missing = project_closure(PUBLICATION_GPR, search_path="")
+    outside = [p.name for p in closure if not p.is_relative_to(ROOT)]
+    if missing or outside:
+        problems.append(f"{PUBLICATION_GPR} must not need Alire dependencies: "
+                        f"{'; '.join(missing + outside)}")
     listed = {p["gpr"] for p in scope_projects()}
     for gpr in tracked_files("gpr/*.gpr"):
         if gpr not in listed:
@@ -408,6 +467,15 @@ def classify_warnings(log: str, units: dict[str, ada_specs.Unit]) -> tuple[Count
     for line in log.splitlines():
         if not line.strip():
             continue
+        renaming = PACKAGE_RENAMING.match(line)
+        if renaming is not None:
+            unit = by_name.get(renaming["file"])
+            if unit is not None and any(d.kind == "package renaming" and d.name == renaming["name"]
+                                        and d.line == int(renaming["line"]) for d in unit.visible):
+                classes["package renaming (not rendered)"] += 1
+            else:
+                unknown.append(line)
+            continue
         match = WARNING.match(line)
         if match is None:
             unknown.append(line)
@@ -443,6 +511,19 @@ def classify_warnings(log: str, units: dict[str, ada_specs.Unit]) -> tuple[Count
             key = (kind, undocumented["name"])
         public[(unit.name, key[0], key[1].lower())] += 1
     return classes, public, unknown
+
+
+def rendered_declarations(unit: ada_specs.Unit) -> list[ada_specs.Declaration]:
+    """Visible declarations that GNATdoc 26.0.0 renders: all but package renamings."""
+    return [d for d in unit.visible if d.kind != "package renaming"]
+
+
+def unrendered_problems(units: dict[str, ada_specs.Unit]) -> list[str]:
+    """Rendered coverage cannot see package renamings, so require their comments lexically."""
+    return [f"{unit.path}:{d.line}: package renaming {d.name} has no comment above it "
+            "(GNATdoc 26.0.0 does not render package renamings, so this is checked lexically)"
+            for unit in units.values() if not unit.private_unit
+            for d in unit.visible if d.kind == "package renaming" and not d.leading_comment]
 
 
 # -- commands ---------------------------------------------------------------
@@ -589,7 +670,9 @@ def cmd_coverage(args) -> None:
     gnatdoc = gnatdoc_tool(args.gnatdoc)
     target = OUT / "coverage"
     remove(target)
-    log = run_gnatdoc(gnatdoc["path"], COVERAGE_GPR, target / "api", REPORTS / "gnatdoc-coverage.log")
+    excluded = coverage_exclusions()
+    log = run_gnatdoc(gnatdoc["path"], COVERAGE_GPR, target / "api", REPORTS / "gnatdoc-coverage.log",
+                      ("-X", f"{EXCLUDED_PROJECTS}={','.join(str(p) for p in excluded)}"))
     pages = coverage.read_site(target / "api")
     units = scan_dirs([d for p in projects_with({"published", "measured"}) for d in p["source_dirs"]])
     by_unit = {u.name: u for u in units.values()}
@@ -599,8 +682,9 @@ def cmd_coverage(args) -> None:
         problems.append(f"measured packages differ from scope: {sorted(set(pages) ^ expected)}")
     for name, page in pages.items():
         unit = by_unit.get(name)
-        if unit is not None and Counter(d.name.lower() for d in unit.visible) != Counter(e.name.lower() for e in page.entries):
+        if unit is not None and Counter(d.name.lower() for d in rendered_declarations(unit)) != Counter(e.name.lower() for e in page.entries):
             problems.append(f"{name}: GNATdoc rendered declarations differ from the visible part")
+    problems += unrendered_problems(units)
     measurement = coverage.measure(pages)
     classes, public, unknown = classify_warnings(log, units)
     problems += [f"unrecognized GNATdoc diagnostic: {line}" for line in unknown]
@@ -610,6 +694,8 @@ def cmd_coverage(args) -> None:
     table = coverage_markdown(measurement)
     write_json(REPORTS / "coverage.json", {
         "schema_version": 1, "source": git_identity(), "gnatdoc": gnatdoc["version"],
+        "excluded_projects": sorted(p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT)
+                                    else f"{p.name} (Alire dependency)" for p in excluded),
         "packages": measurement.packages, "gaps": measurement.gaps,
         "gnatdoc_warnings": dict(classes), "problems": problems})
     (REPORTS / "coverage.md").write_text(table, encoding="utf-8")

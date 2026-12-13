@@ -28,7 +28,8 @@ jobs:
       - name: Install Debian prerequisites
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl gcc git gnat gprbuild make python3 python3-venv unzip
+          apt-get install -y --no-install-recommends ca-certificates curl gcc git gnat gprbuild make python3 python3-venv unzip \
+            libcurl4-openssl-dev libsqlite3-dev libssl-dev
       - name: Check out public framework
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -81,8 +82,25 @@ jobs:
             base=$BEFORE
           fi
           make docs-guard DOCS_BASE="$base"
-      - name: Build, verify and measure the API documentation
-        run: make docs-check docs-coverage docs-inventory
+      - name: Build and verify the published API documentation
+        # The publication project needs no Alire dependency (docs-check
+        # verifies this), so it is built before any is resolved.
+        run: make docs-check
+      - name: Resolve the pinned Sparrow projects for coverage
+        # The measured SQLite storage, replay capture, calendar and research
+        # projects import Sparrow 1.0.0 through alire.toml (MARKET-DOC-013).
+        # Alire fetches the pinned sources, checking them against its index,
+        # and generates their configuration projects. The Debian GNAT
+        # satisfies the toolchain dependency and the -dev packages above the
+        # system ones, so no toolchain is downloaded and nothing is compiled;
+        # the checkout only gains the ignored alire/ directory.
+        run: |
+          alr -n settings --global --set toolchain.assistant false
+          alr -n build --stop-after=generation
+      - name: Measure documentation coverage and classify the inventory
+        run: |
+          alr -n exec -- make docs-coverage
+          make docs-inventory
       - name: Stage the verified site for GitHub Pages
         # Runs for every event so pull requests check the staging rules too:
         # the site must be byte-identical to the verified build of this
