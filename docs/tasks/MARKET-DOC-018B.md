@@ -102,3 +102,7 @@ tree lex. With PR #38 merged, `Market.Backtest.Portfolios` and
 `Market.Strategies.Runner` are no longer blocked; MARKET-DOC-018C
 documents their current form and reviews the new sizing, allocation and
 optimization bodies. Commit, tree and hosted CI identities are in the PR.
+
+Main then advanced to `466c314` with OPTIMIZATION-002 (#49), which changes
+none of the annotated bodies. The parent merged it without conflict, and
+this branch merges the parent again. This task's pull request is #50.

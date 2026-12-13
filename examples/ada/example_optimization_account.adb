@@ -5,6 +5,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
 with Market.Backtest.Money;
 with Market.Backtest.Performance;
+with Market.Optimization;
 with Market.Replay;
 with Optimization_Allocation;
 with Optimization_Data;
@@ -13,6 +14,7 @@ procedure Example_Optimization_Account is
    package BT renames Market.Backtest;
    package F renames BT.Performance;
    package M renames BT.Money;
+   package O renames Market.Optimization;
    package Demo renames Optimization_Allocation;
    package Sweep renames Demo.Sweep;
    use type M.Amount, F.Ratio;
@@ -23,6 +25,12 @@ procedure Example_Optimization_Account is
    Openings : BT.Execution_Schedule (1 .. 45);
    Reads : Natural;
    Show_All : constant Boolean := Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "--all";
+   Is_Parallel : constant Boolean := Ada.Command_Line.Argument_Count /= 0 and then not Show_All;
+   Policy : constant O.Execution_Policy :=
+     (if Is_Parallel then O.Parallel (Integer'Value (Ada.Command_Line.Argument (1))) else O.Sequential);
+   Source : constant Sweep.Provenance :=
+     (To_Unbounded_String ("synthetic-account-sma"), To_Unbounded_String ("1"), To_Unbounded_String ("fast<slow-v1"));
+   Limits : constant O.Budget := (192, 34_560);
 
    --  Rounded display only; the typed performance values remain unchanged.
    type Display_Ratio is delta 0.001 digits 12;
@@ -32,9 +40,8 @@ begin
    Optimization_Data.Generate (Input, Openings, 4, Reads, Missing => True);
    declare
       Experiment : constant Sweep.Experiment := Demo.Run
-        (Values, (To_Unbounded_String ("synthetic-account-sma"), To_Unbounded_String ("1"),
-                  To_Unbounded_String ("fast<slow-v1")),
-         (192, 34_560), Input'Access, Openings, Optimization_Data.Finance);
+         (Values, Source, Limits, Input'Access, Openings, Optimization_Data.Finance,
+          Measure => Is_Parallel, Execution => Policy);
       Highest, Shallowest : Positive := 1;
    begin
       Put_Line ("Invented prices only; no profitability inference.");
@@ -67,5 +74,18 @@ begin
       Put_Line ("Completed" & Sweep.Completed (Experiment)'Image & " candidates; source reads" & Reads'Image);
       Put_Line ("Highest final equity: ordinal" & Highest'Image & "; shallowest drawdown: ordinal" & Shallowest'Image);
       Put_Line ("Experiment " & Sweep.Result_ID (Experiment));
+      if Is_Parallel then
+         declare
+            Baseline : constant Sweep.Experiment := Demo.Run
+              (Values, Source, Limits, Input'Access, Openings, Optimization_Data.Finance);
+            Stats : constant Sweep.Wall_Timings := Sweep.Execution_Statistics (Experiment);
+         begin
+            if Sweep.Result_ID (Experiment) /= Sweep.Result_ID (Baseline) then
+               raise Program_Error with "parallel identity mismatch";
+            end if;
+            Put_Line ("Sequential identity matches; effective workers=" & Stats.Effective_Workers'Image &
+                      " wall_s=" & Stats.Total'Image & " candidates_per_s=" & Stats.Candidates_Per_Second'Image);
+         end;
+      end if;
    end;
 end Example_Optimization_Account;

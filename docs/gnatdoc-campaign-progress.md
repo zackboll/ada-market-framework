@@ -29,7 +29,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-017A (part of DOC-017) | `Market.Web`, `Market.Web.Server` and its private part, the private `Market.Web` children, `Market.Web.Server.Local_Auth`, `Sparrow.Http.Requests.Market_Local` and `Market.Analysis`, measured as internal components; [record](tasks/MARKET-DOC-017A.md) | In review: PR #46 (stack position 2) |
 | MARKET-DOC-017B (part of DOC-017) | History, collection and research compositions (`Market.Web.Server.History`, `.History.Collection`, `.Research`, `Market.Data_Access.Coordinator`, `Research_Jobs`, `Research_Results`) and the 11 main procedures, documented in their application projects (excluded, not measured); [record](tasks/MARKET-DOC-017B.md) | In review: PR #47 (stack position 3) |
 | MARKET-DOC-018A (part of DOC-018) | Internal documentation standard; every private unit, and every private-part declaration GNATdoc reports, of the measured projects except `Market.Backtest.Portfolios` (private-unit warnings 144 → 0, private-part 48 → 11); [record](tasks/MARKET-DOC-018A.md) | In review: PR #48 (stack position 4) |
-| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | In review: PR #49 (stack position 5) |
+| MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | In review: PR #50 (stack position 5) |
 | MARKET-DOC-018C (part of DOC-018) | `Market.Backtest.Portfolios` (11 private-part warnings) and `Market.Strategies.Runner` as changed by PORTFOLIO-001 and -002, and a review of the new sizing, allocation and optimization bodies | Planned; PR #38 merged |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
 | MARKET-DOC-020 | Final documentation audit | Planned, last |
@@ -64,11 +64,11 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `ead7284` | #45 |
+| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `466c314` | #45 |
 | 2 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 1 | #46 |
 | 3 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 2 | #47 |
 | 4 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 3 | #48 |
-| 5 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 4 | #49 |
+| 5 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 4 | #50 |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
 including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
@@ -105,7 +105,9 @@ access annotations and coverage expansion are retained together with the
 corrected regression guard and its tests, generic formal coverage, and the
 portfolio and optimization packages, tests, examples and guides. The
 prepared descendants merge their reconciled parent in order; see the
-MARKET-DOC-016 task record.
+MARKET-DOC-016 task record. Main then advanced to `466c314` with
+OPTIMIZATION-002 (#49), which MARKET-DOC-016 and its descendants merge in
+the same way, without conflict.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -1026,7 +1028,7 @@ and the private parts of `Market.Indicators`, `Market.Backtest`,
 private-part warnings 48 → 11 (all in `Market.Backtest.Portfolios`,
 deferred while PR #38 changes it). The publication build reports no
 warnings. Ada changes are comments only; public coverage is unchanged.
-GNATdoc does not report undocumented private types and subtypes, so 51
+GNATdoc does not report undocumented private types and subtypes, so 53
 uncommented private-part declarations remain on the integrated tree, for
 MARKET-DOC-018C and 018D.
 Findings (tag-only comments, credential buffers not erased, the deferral):

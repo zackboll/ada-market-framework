@@ -2,12 +2,15 @@ with "../../gpr/market_optimization.gpr";
 with "../../gpr/market_indicators.gpr";
 
 project Optimization_Tests is
-   for Languages use ("Ada");
+   type Runtime_Kind is ("portable", "pinned");
+   Fault_Runtime : Runtime_Kind := external ("OPTIMIZATION_FAULT_RUNTIME", "portable");
+   for Languages use ("Ada", "C");
    for Source_Dirs use (".", "../../examples/ada");
    for Source_Files use
-     ("test_optimization.adb", "benchmark_optimization.adb", "optimization_data.ads", "optimization_data.adb",
+     ("test_optimization.adb", "test_optimization_parallel.adb", "worker_faults.c",
+      "benchmark_optimization.adb", "optimization_data.ads", "optimization_data.adb",
       "optimization_allocation.ads", "optimization_allocation.adb");
-   for Main use ("test_optimization.adb", "benchmark_optimization.adb");
+   for Main use ("test_optimization.adb", "test_optimization_parallel.adb", "benchmark_optimization.adb");
    for Object_Dir use "../../build/obj/optimization_tests";
    for Exec_Dir use "../../build/bin";
 
@@ -15,4 +18,18 @@ project Optimization_Tests is
       for Default_Switches ("Ada") use
         ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g", "-O0");
    end Compiler;
+
+   package Binder is
+      for Switches ("test_optimization_parallel.adb") use ("-static");
+   end Binder;
+
+   package Linker is
+      case Fault_Runtime is
+         when "portable" =>
+            for Switches ("test_optimization_parallel.adb") use ("-Wl,--wrap=pthread_create");
+         when "pinned" =>
+            for Switches ("test_optimization_parallel.adb") use
+              ("-Wl,--wrap=system__task_primitives__operations__atcb_allocation__new_atcb", "-Wl,--wrap=pthread_create");
+      end case;
+   end Linker;
 end Optimization_Tests;

@@ -126,3 +126,8 @@ tree: 58 measured and published packages, 593/593 declarations and
 1342/1342 elements, 0 gaps; warnings 0 public, 144 private-unit, 48
 private-part and 8 package-renaming lines. Commit, tree and hosted CI
 identities are in the PR.
+
+Main then advanced to `466c314` with OPTIMIZATION-002 (#49). The parent
+merged it without conflict, and this branch merges the parent again.
+Remeasured: 58 packages, 604/604 declarations and 1374/1374 elements, 0
+gaps; warnings unchanged.

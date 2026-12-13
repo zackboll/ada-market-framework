@@ -16,6 +16,36 @@ package Market.Optimization is
    --  Maximum bytes per caller-provided canonical text field.
    Max_Text : constant := 512;
 
+   --  Maximum number of native worker tasks in one experiment.
+   Max_Workers : constant := 32;
+
+   --  Maximum simultaneous slot-release capacity (four full-size replays).
+   --  This is a workspace proxy, not a byte or operating-system memory limit.
+   Max_Concurrent_Workload : constant := 524_288;
+
+   --  Opaque execution choice, independent of experiment definitions and hashes.
+   --  Default initialization selects caller-task sequential execution.
+   type Execution_Policy is private;
+
+   --  Execute on the caller task and do not create workers.
+   Sequential : constant Execution_Policy;
+
+   --  Requested workers or concurrent capacity is outside its supported range,
+   --  or capacity cannot admit one simulation of a nonempty admitted work list.
+   Invalid_Execution_Policy : exception;
+
+   --  Select bounded native workers. The actual count cannot exceed the number
+   --  of admitted candidates or the capacity divided by the per-run workload.
+   --  @param Workers Requested maximum native tasks, 1 through Max_Workers.
+   --  @param Concurrent_Slot_Releases Simultaneous workspace capacity in
+   --  max(1, series count times scheduled releases) units; 1 through
+   --  Max_Concurrent_Workload. Independent of the cumulative Budget.
+   --  @return Policy suitable for either fixed or account-aware experiments.
+   --  @exception Invalid_Execution_Policy Either limit is outside its range.
+   function Parallel
+     (Workers : Integer; Concurrent_Slot_Releases : Integer := Max_Concurrent_Workload)
+      return Execution_Policy;
+
    --  Lowercase hexadecimal SHA-256 (64 ASCII characters).
    subtype Digest is String (1 .. 64);
 
@@ -64,6 +94,12 @@ package Market.Optimization is
    function At_Ordinal (Item : Grid; Ordinal : Positive) return Coordinates;
 
 private
+   type Execution_Policy is record
+      Workers : Natural range 0 .. Max_Workers := 0;
+      Capacity : Positive range 1 .. Max_Concurrent_Workload := Max_Concurrent_Workload;
+   end record;
+   Sequential : constant Execution_Policy := (others => <>);
+
    type Grid is record
       Axes : Extents (1 .. Max_Axes) := (others => 0);
       Dimensions : Natural range 0 .. Max_Axes := 0;
