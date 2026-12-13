@@ -110,6 +110,19 @@ and the [compiled example](../examples/ada/example_account_feedback.adb), run by
 `make demo-account-feedback`. The dynamic example is a public Ada consumer,
 not a new strategy kind in the research CLI or REST contracts.
 
+To coordinate several instruments in that private project, also use
+`Market.Backtest.Allocation` from the same `market_backtest.gpr`. In
+`On_Account_Release`, compute desired shares (for example via `Sizing`), build
+one `Request_List` with the selected slots, full keys and explicit ranks, and
+call `Plan` once against the callback's batch and account. Inspect each row's
+diagnostics and pass only present `Publish` targets to `Strategies.Set_Target`
+using the corresponding batch key. An empty list or omitted slot retains
+outstanding targets. If a strategy publishes a subset of a plan's approved
+replacements, the planner's estimates need not hold: omitted cancellations
+can leave the very commitments that the plan assumed would be replaced.
+See [allocation semantics](portfolio-accounting.md#portfolio-wide-assessment-and-allocation)
+and `make demo-portfolio-allocation` for a complete compiled consumer.
+
 ## Runner lifecycle and failure
 
 `Runner.Run` requires a cursor that has not advanced (new or explicitly reset).

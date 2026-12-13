@@ -11,10 +11,12 @@ project Api_Examples is
    for Source_Dirs use (".");
    for Source_Files use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
-       "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb");
+       "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb",
+       "example_portfolio_allocation.adb");
    for Main use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
-       "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb");
+       "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb",
+       "example_portfolio_allocation.adb");
    for Object_Dir use "../../build/obj/api_examples";
    for Exec_Dir use "../../build/bin";
 
