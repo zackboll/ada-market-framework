@@ -83,6 +83,7 @@ class Unit:
     description_after_is: str = ""
     description_before: str = ""
     license_header: bool = False
+    generic_formals: list[str] = field(default_factory=list)
 
     @property
     def visible(self) -> list[Declaration]:
@@ -247,16 +248,29 @@ class _Parser:
             private_unit = True
             self.next()
         generic = False
+        formals = []
         if self.low() == "generic":
             generic = True
             self.next()
             while self.low() not in ("package", "procedure", "function"):
+                if self.low() == "type":
+                    self.next()
+                    formals.append(self.next().text)
+                elif self.low() == "with":
+                    self.next()
+                    self.next()  # package, procedure or function
+                    formals.append(self.next().text)
+                elif self.low() != "pragma":
+                    formals.append(self.next().text)  # formal object
+                    while self.low() == ",":
+                        self.next()
+                        formals.append(self.next().text)
                 self.skip_statement()
         start = self.next()
         if start.low not in ("package", "procedure", "function"):
             raise SpecError(f"{self.path}:{start.line}: unsupported library unit {start.text!r}")
         name = self.name()
-        unit = Unit(self.path, name, start.low, private_unit, withs=withs)
+        unit = Unit(self.path, name, start.low, private_unit, withs=withs, generic_formals=formals)
         unit.license_header = any(SPDX.match(self.comments.get(n, "")) for n in self.comments
                                   if n < start.line)
         before = self.comment_block_above(start.line)

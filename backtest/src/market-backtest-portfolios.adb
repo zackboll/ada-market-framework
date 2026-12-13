@@ -59,6 +59,27 @@ package body Market.Backtest.Portfolios is
 
    function Position_At (Item : Result; Slot : Positive; Sequence : Natural) return Position;
 
+   procedure Check_Configuration
+     (Input : Replay.Snapshot; Schedule : Execution_Schedule; Settings : Configuration;
+      Keys : out Replay.Series_List) is
+   begin
+      if Settings.Starting_Capital not in 1 .. Max_Starting_Capital then
+         raise Invalid_Configuration with "starting_capital_range";
+      end if;
+      Costs.Validate (Settings.Commission);
+      for Slot in Keys'Range loop
+         Keys (Slot) := Replay.Key_At (Input, Slot);
+      end loop;
+      Validate (Input, Schedule, Keys);
+   end Check_Configuration;
+
+   procedure Check_Configuration
+     (Input : Replay.Snapshot; Schedule : Execution_Schedule; Settings : Configuration) is
+      Keys : Replay.Series_List (1 .. Replay.Series_Count (Input));
+   begin
+      Check_Configuration (Input, Schedule, Settings, Keys);
+   end Check_Configuration;
+
    function Execute_Run
      (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
       Schedule : Execution_Schedule; Settings : Configuration;
@@ -67,14 +88,7 @@ package body Market.Backtest.Portfolios is
    is
       Keys : Replay.Series_List (1 .. Replay.Series_Count (Input.all));
    begin
-      if Settings.Starting_Capital not in 1 .. Max_Starting_Capital then
-         raise Invalid_Configuration with "starting_capital_range";
-      end if;
-      Costs.Validate (Settings.Commission);
-      for Slot in Keys'Range loop
-         Keys (Slot) := Replay.Key_At (Input.all, Slot);
-      end loop;
-      Validate (Input.all, Schedule, Keys);
+      Check_Configuration (Input.all, Schedule, Settings, Keys);
 
       return Item : Result do
          Item.Data := new Result_Data (Keys'Length, Schedule'Length,
