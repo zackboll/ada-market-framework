@@ -397,6 +397,13 @@ class TokenTests(unittest.TestCase):
         self.assertIn("'type' at line 7 became 'end'", docs.token_difference(self.BASE, shorter))
 
 
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    """Static file handler that keeps request logs out of the test output."""
+
+    def log_message(self, format, *args):
+        pass
+
+
 class PagesTests(unittest.TestCase):
     """Only the verified build of the current commit is staged, and verified live."""
 
@@ -472,8 +479,7 @@ class PagesTests(unittest.TestCase):
         self.assertRefused("reported 1 problems")
 
     def serve(self, folder: Path):
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(folder))
-        handler.log_message = lambda *args: None
+        handler = functools.partial(QuietHandler, directory=str(folder))
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
