@@ -13,7 +13,7 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | Merged: PR #26, `main` `a53ec94762d3d7675f2141468e6a5105ec975728` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | Merged: PR #28, `main` `698a5ae8d58e7260e07e0826c7a08957ebff711c` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 2 |
+| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | In review: stack position 2 |
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 3 |
 | MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: stack position 4 |
 | DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
@@ -578,6 +578,56 @@ Documented as they are; changing them is behavior work for a separate task.
 168 accepted gaps: `Market.Collection` 92 (MARKET-DOC-010A) and
 `Market.Replay` 76 (MARKET-DOC-010B). Two package descriptions remain.
 
+## MARKET-DOC-010A: collection planner
+
+Documents `Market.Collection` in comments only (`make docs-tokens`: code
+tokens unchanged). The package stays measured, not published (U1).
+The comments separate what the caller supplies, the calendar, from what
+the planner does with it. The calendar's sessions, labels, eligibility
+instants and declared span are caller data. The planner adds no sessions,
+holidays, hours, time zone rules or delays, and cannot detect an omitted
+session; coverage is relative to the calendar and the exact series key.
+Evidence: [task record](tasks/MARKET-DOC-010A.md).
+
+| Scope | Package descriptions | Declarations | Elements | Accepted gaps |
+| --- | --- | --- | --- | --- |
+| Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
+| `Market.Storage` | 1/1 | 34/34 | 91/91 | 0 |
+| `Market.Collection` | 1/1 | 31/31 | 65/65 | 0 |
+| `Market.Replay` | 0/1 | 6/32 | 0/49 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 19/19 | 27/27 | 0 |
+| Total | 14/15 | 173/199 | 328/377 | 76 |
+
+`make docs-coverage-baseline` reported 0 added and 92 removed, all
+`Market.Collection`. Public "not documented" warnings in the coverage build
+fell from 166 to 75, all in `Market.Replay`.
+
+### Behavior findings and proposals
+
+Documented as they are; changing them is behavior work for a separate task.
+
+1. **Target keys are checked late.** `Build` checks each target's symbol
+   and rejects duplicates, but not the other key components. The store's
+   `Query` checks the full key, so an invalid key raises
+   `Market.Storage.Invalid_Input` (SQLite), not
+   `Market.Collection.Invalid_Input`, and only when a session is expected.
+   With no expected session, `Build` returns a plan for it. Proposal:
+   validate each target with `Market.Storage.Validate` in `Build` and report
+   `Invalid_Input`.
+2. **A window is not bound to its calendar.** `Includes` and
+   `Count_Missing` check only that a window's session numbers are in range,
+   so a window used with another calendar gives answers about different
+   sessions. The callers keep the calendar with the plan. Proposal, if
+   needed: record the calendar's identity or digest in the plan.
+3. **Unchecked timestamps.** `Includes` compares `Label_UTC` and `Now_UTC`
+   as text without checking them, so a non-canonical value gives `False`
+   or an arbitrary eligibility answer instead of `Invalid_Input`.
+
+### Remaining backlog
+
+76 accepted gaps, all `Market.Replay` (MARKET-DOC-010B). One package
+description remains.
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -587,7 +637,8 @@ gradually:
    line: 513 after R1 (345 from MARKET-DOC-001; 168 added in R1 when
    `Market.Collection` and `Market.Replay` entered the measured scope), 407
    after MARKET-DOC-002 removed 106, 283 after MARKET-DOC-003 removed 124,
-   168 after MARKET-DOC-005A removed 115.
+   168 after MARKET-DOC-005A removed 115, 76 after MARKET-DOC-010A removed
+   92.
    Entries are identified by package,
    declaration and element. Identities use normalized subprogram profiles
    instead of line numbers, so unrelated edits do not disturb them and
@@ -728,7 +779,8 @@ and records evidence for new claims in the PR.
   older revisions are not kept.
 - **DOC-010, replay.** After DOC-004 (U1) is released, publish
   `market_collection` and `market_replay` together with `Market.Storage` and
-  rerun the probe through verification. Document from `docs/replay.md`,
+  rerun the probe through verification. `Market.Collection` is documented
+  (MARKET-DOC-010A, below). Document from `docs/replay.md`,
   `docs/incremental-collection.md` and the replay tests: admission and its
   exceptions, the release clock and phases, slot order, batch ownership,
   lifetime and serialization per operation, digest encoding, and bounds.
