@@ -24,6 +24,9 @@ package body Market.Backtest.Performance is
       Loss := Peak - Equity;
    end Drawdown_Step;
 
+   --  Proleptic Gregorian day number, counting 0001-01-01 as 1. Analyze
+   --  uses 0 as "no observation yet" and takes differences as the ACT/365
+   --  day count of CAGR.
    function Ordinal (Day : Collection.Date) return Natural is
       Prior : constant array (1 .. 12) of Natural := (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334);
    begin
@@ -107,6 +110,12 @@ package body Market.Backtest.Performance is
       First_Day, Prior_Day, Count : Natural := 0;
       Mean, M2 : Ratio := 0.0;
       First_Change, First_Base : Money.Amount := 0;
+      --  Whether every period return so far equals the first one exactly.
+      --  Converting an amount to Ratio rounds once it exceeds the
+      --  floating-point mantissa, so equal rational returns can produce
+      --  unequal Ratio values. A constant series would then get a tiny
+      --  positive deviation and a meaningless, very large Sharpe ratio;
+      --  instead it gets zero volatility and no Sharpe ratio.
       Constant_Return : Boolean := True;
    begin
       if Initial <= 0 then
@@ -133,6 +142,12 @@ package body Market.Backtest.Performance is
             if Item.Stale then
                Result.Stale_Valuations := Result.Stale_Valuations + 1;
             end if;
+            --  Loss fractions are compared exactly. Two different drawdowns
+            --  can convert to the same Ratio, and a floating-point comparison
+            --  would then let rounding choose the reported trough. Only a
+            --  strictly larger fraction replaces the maximum, so the first
+            --  trough attaining it is reported. Peak_Time moves only when the
+            --  peak rises, so it is the first time the peak level was reached.
             Drawdown_Step (Peak, Item.Equity, Current_Loss);
             if Peak > Prior_Peak then
                Peak_Time := Item.At_Time;
@@ -155,6 +170,9 @@ package body Market.Backtest.Performance is
                        not Greater (abs First_Change, First_Base, abs Change, Previous);
                   end;
                end if;
+               --  Welford's update of the mean and of M2, the sum of squared
+               --  deviations; it avoids the cancellation of the sum-of-squares
+               --  formula. The sample variance is M2 / (Count - 1).
                declare
                   Difference : constant Ratio := Period.Value - Mean;
                begin

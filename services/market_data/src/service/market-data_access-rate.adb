@@ -83,6 +83,11 @@ package body Market.Data_Access.Rate is
                declare
                   Stamp : constant Tick := Tick'Value (Text (First .. I - 1));
                begin
+                  --  A worker stamps a reservation at most 120_001 ms ahead
+                  --  (Hard_End, with Collection_Seconds <= 120). A stamp
+                  --  further ahead cannot come from this boot, and it would
+                  --  hold a slot long after any real attempt, so the ledger
+                  --  is rejected as malformed.
                   if Stamp > Seen + 121_000 then
                      raise Invalid_Message;
                   end if;

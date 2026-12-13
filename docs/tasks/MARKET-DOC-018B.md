@@ -34,6 +34,10 @@ causal and verification guarantees of the research pipeline:
 | `Market.Replay` | The cutoff rule for scheduled sessions; the linear merge of each ordered stream with the schedule, why a count proves complete coverage, and overflow detection. |
 | `Market.Backtest` | The causal order per session (fill pending targets at the opening, then decide, then stage) and why the redundant checks raise `Execution_Failure`. |
 | `Alpaca.Storage_Import` | Verification by reconstruction: inventory, hashes, re-validated request, re-decoded pages with unique continuation tokens, and a CSV that must equal the rebuilt bars. |
+| `Market.Backtest.Performance` | The day ordinal; exact constant-return detection (why a constant series must not get a floating-point deviation and a spurious Sharpe ratio); exact drawdown selection and which peak and trough times are reported; Welford's variance update. |
+| `Market.Backtest.Money` | The rounding precondition and the overflow-free tie comparison in `Round`. |
+| `Market.Data_Access.Rate` | Why a stamp more than 121 s ahead makes the ledger malformed (the worker's latest reservation is 120.001 s ahead). |
+| `Market.Web.Server` | What the exact `Host` and `Origin` checks refuse, the single body framing accepted, and why an over-budget response becomes a 500 error with nothing of the oversized body sent. |
 
 `Market.Backtest.Portfolios` stays deferred while PR #38 (PORTFOLIO-001)
 changes it, and so does `Market.Strategies.Runner`, which that PR also
