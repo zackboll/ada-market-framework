@@ -16,6 +16,11 @@ package Alpaca.HTTPS is
    --  URLs, retry hints and HTTP 200 bodies that contain either value
    --  literally are refused or discarded. The design, deadlines and limits
    --  are described in `docs/https-transport.md`.
+   --
+   --  Qualification uses loopback TLS peers with a disposable CA and a
+   --  test destination body; the production destination and system trust
+   --  store are not exercised by the offline tests, and the credential
+   --  checks are literal-text checks, not a general secret detector.
 
    --  HTTPS transport with a bound credential snapshot, taken at the first
    --  `Check_Environment`, `Load_Files` or `Get`. Use one client per

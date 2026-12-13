@@ -18,6 +18,13 @@ package Alpaca is
    --  `docs/https-transport.md` (transport and credentials),
    --  `docs/storage.md` (archive import) and
    --  `docs/incremental-collection.md` (sync).
+   --
+   --  The comments describe what this code accepts, rejects and writes.
+   --  That behavior is qualified offline only, with synthetic responses,
+   --  test transports and loopback HTTPS peers; it does not establish how
+   --  the live Alpaca service responds (its fields, pagination, limits or
+   --  data). The response format accepted here is the provider contract
+   --  this code assumes.
 
    --  The only provider endpoint: Alpaca's historical stock bars, API v2.
    Endpoint : constant String := "https://data.alpaca.markets/v2/stocks/bars";
