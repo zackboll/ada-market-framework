@@ -145,7 +145,9 @@ are field values written in the same unsigned decimal syntax. Fields, in order:
    exact `Market.Bars.To_CSV` v1 row without a newline for a present bar. Modeled
    availability is committed by the calendar release fields in step 2.
 
-The digest is unaffected by file location, insertion order, input key order,
+Admission computes the digest once from the complete snapshot. Reading it
+after admission does not traverse observations again. The digest is
+unaffected by file location, insertion order, input key order,
 consumer pacing, and differences in admission ceilings that admit the same
 content. Calendar byte changes (even formatting) are significant for decoded
 calendars. This is not a provider provenance hash, proof of acquisition vintage,

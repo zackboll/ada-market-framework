@@ -105,6 +105,142 @@ Prefer `Require_Complete` for baseline financial qualification. Under
 zero. Stale statistics and caveats for returns are described in
 [performance](backtest-performance.md).
 
+## Strategy account feedback
+
+`Portfolios.Run_With_Account` calls `On_Account_Release` for an opt-in
+`Account_Strategy`; `Portfolios.Run` still calls `On_Release` without snapshot construction.
+For each release, the same engine settles previously accepted targets at the
+opening, applies fees and slippage, marks all positions at completed closes
+(or retains a previous mark), checks the ledger identities, and constructs one
+account snapshot. Only then does the callback run. The runner validates the
+whole decision set before the engine stages any newly accepted target. It can
+execute no earlier than a subsequent eligible opening, never at this close.
+
+The snapshot contains the release sequence, phase and UTC availability, starting
+capital, target ceiling, exact balances, and one position per canonical full
+series key. A position includes actual shares, remaining basis, realized and
+unrealized P&L, market value and the latest known close with its original UTC
+availability and staleness. A mark can be absent, or stale even when flat. A
+missing release uses no newer price and performs no opening fill for missing
+slots. `Desired` includes a prior accepted zero target or a target already
+reached. `Unresolved` is present only when that target differs from actual
+shares. `Cash` is settled cash, not net of any pending targets. All slot
+calculations in a callback see the same pre-decision state; proposals change
+neither the snapshot nor buying power.
+
+Warm-up delivers initial cash and equity, zero balances other than those two,
+zero holdings, no desired or unresolved targets, and only marks completed so
+far. It does not trade or accept targets. No values are delivered at `Start`
+or `Finish`; empty replay has no account callback. A callback exception has the
+same lifecycle and cleanup as a fixed-share release exception.
+
+The formal is read-only. Each snapshot owns at most 32 positions (including
+bounded-content series keys) and contains no cursor, ledger reference, database
+or broker handle. An explicit value copy, including one held by an Ada
+indefinite container, may outlive the callback, result, and replay input.
+Accessors return owned values; retaining copies costs the caller memory. The
+engine retains no snapshot history. See [private project usage](strategies.md#opt-into-simulated-account-feedback).
+
+### Exact sizing estimates
+
+`Market.Backtest.Sizing` uses the same USD, price and share ticks as settlement,
+without binary floating point. With a positive supplied reference price:
+
+| Helper | Calculation |
+| --- | --- |
+| `Fixed_Notional` | Divide a nonnegative USD allocation by price and floor to `0.00000001` shares. |
+| `Percent_Of_Equity` | Multiply nonnegative marked equity by an explicit 0–10,000 basis-point allocation (0–100%), divide by price and floor once to the share grid. There is no intermediate USD rounding. |
+| `Cash_Budget` | Find the greatest additional quantity at or below the explicit limit whose rounded notional plus commission fits the budget at the supplied execution price. Costs use settlement's ties-to-even rules. Supply a slippage-adjusted reference price if desired. |
+
+Zero allocation or equity produces zero shares; zero budget or purchase limit
+produces zero additional shares. Prices must be positive even in the zero
+cases, and fee policy is validated even if no purchase is possible. Negative
+amounts are rejected. Invalid rate or quantity subtype values and
+unrepresentable targets raise `Constraint_Error`; the target helpers do not
+clamp to the run's ceiling. Enforce that ceiling and any strategy allocation
+limits when proposing a target. A positive sub-grid notional can round to
+zero, just as in settlement, but any fixed fee still applies. The cash helper
+does not reserve funds, combine simultaneous allocations or guarantee a later
+fill. Opening gaps, costs and shared cash remain subject to the same full-fill
+settlement engine and canonical priority.
+
+`make demo-account-feedback` runs the [synthetic reference program](../examples/ada/example_account_feedback.adb).
+It shows one held instrument moving equity while a second instrument at a
+constant closing reference price sizes up, sizes down, then requests zero.
+An opening gap leaves a target unresolved until superseded. None of this adds
+dynamic rules to the versioned research interfaces.
+
+### Portfolio-wide assessment and allocation
+
+`Market.Backtest.Allocation` is an opt-in planner, not a second execution
+model. `Assess` reads one `Account_Snapshot`; `Plan` also takes the matching
+completed `Replay.Batch` and the whole set of desired replacements. It
+validates release metadata, slot identities, presence and current closes.
+Invalid or duplicate requests raise `Invalid_Request`; valid but ineligible
+requests receive diagnostics and leave the existing target untouched. A plan
+and its assessment own their values; the caller may keep them after the
+callback, but they do not update with the account and cannot stage decisions.
+
+- **Actual versus prospective:** marked equity and gross invested value come
+  from the settled ledger. Per-slot concentration is the ledger value divided
+  by equity, floored to whole basis points, and is undefined when the ratio
+  cannot be computed (including zero equity). Projected exposure includes
+  actual shares plus all final positive increases. No proposed or outstanding
+  reduction releases exposure or funds another buy until it actually settles.
+- **Exact cap comparison:** compute each cap as `floor(equity_ticks × bps /
+  10_000)` and required reserve as `ceil(equity_ticks × bps / 10_000)`. Compare
+  each full projected position valued at its last completed close, rounded **up**
+  once to a monetary quantum. Sum those rounded-up position values for the
+  aggregate cap. The resulting planning exposure may differ from the ledger's
+  ties-to-even market value. Already exhausted headroom, even when a fractional
+  increase would round to the same amount, does not allow a new buy. Zero
+  exposure limits prohibit buys; zero reserve sets aside nothing; a 100% reserve
+  generally leaves no budget (and never increases it). Cash and exposure tests
+  both apply; neither replaces the other.
+- **Costs:** available buy budget is settled cash less required reserve and
+  estimated commitments, floored at zero. The reference execution price is the
+  completed close plus explicit adverse slippage rounded up on the price grid.
+  Use settlement's rounded notional and commission (one fixed fee plus the
+  rounded proportional fee per positive increase). A zero budget approves no
+  increases even if a tiny purchase would have zero estimated cost. The planner
+  does not assume sales fund purchases or change the equity denominator, and
+  does not deduct estimated costs twice.
+- **Priority and replacements:** smaller request ranks get capacity first;
+  equal ranks use canonical slots, independent of insertion order. Omitted or
+  ineligible requests retain their old targets, and retained buys consume
+  estimated cash and exposure before any new buy. Eligible replacements remove
+  the old commitment before sizing the new target. An explicit zero is flat;
+  targeting actual shares cancels an outstanding increase, even if the
+  allocator had to reduce the explicit request to that quantity. A constrained
+  increase with no positive allowance and no unresolved target is blocked,
+  without publishing a redundant target. An explicit reduction is allowed
+  during a breach, but no position is implicitly reduced. New increases respect
+  the lower of the allocation and execution share ceilings.
+- **Missing data:** an absent slot never gets an executable target; no target
+  can be published in warm-up. The last known close values actual holdings and
+  estimates retained buy commitments even when stale. Assessments report mark
+  quality, and plans flag when relevant estimates are stale. Missing usable
+  marks on positive holdings or retained buys block new buys portfolio-wide;
+  unknown cost (including an out-of-range adjusted reference price) also
+  blocks new buys when a retained buy depends on it. Incomplete totals are sums
+  of known terms, not evidence that unvalued exposure costs zero. A flat empty
+  slot with no mark does not by itself block buys in other slots.
+
+Reasons are typed flags, not a single winning constraint: preliminary exposure,
+share and cash constraints can each reject the desired increase independently.
+`Purchase_Budget` tests cash after commitments but before the reserve;
+`Cash_Reserve_Limit` means the reserve lowers the cash-only allowable shares.
+Consult `Before` and `Projected` to distinguish actual breaches, prior targets,
+and retained or newly approved commitments. The planner may leave a pre-existing
+or retained breach; it does not force trades or promise to clear breaches.
+
+Run `make demo-portfolio-allocation` for the [compiled synthetic example](../examples/ada/example_portfolio_allocation.adb).
+Allocation priority does not alter the engine's canonical fill order. A later
+opening gap, fee assumption mismatch, unavailable opening, or price move can
+invalidate the estimates; neither a constraint nor a cash reserve is enforced
+at execution time. This API does not add fields to the financial trace or
+change research CLI or REST contracts.
+
 ## Canonical financial trace v1
 
 `Write_Trace` emits consecutive `N:value` fields, without a trailing newline:
@@ -162,5 +298,5 @@ Historical results do not establish future profitability. Fills remain
 idealized, with no liquidity or market-impact model and no corporate-action
 accounting. Raw prices alone do not resolve splits, dividends, survivorship
 or historical revisions. Weighted-average acquisition basis is research
-accounting, not tax reporting. Fixed share targets do not automatically adapt
-to portfolio equity; the strategy receives no account or position feedback.
+accounting, not tax reporting. Targets do not automatically adapt to portfolio
+equity; only the opt-in strategy decides whether and how to size again.

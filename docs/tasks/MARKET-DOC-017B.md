@@ -98,3 +98,15 @@ functional suites that build the changed executables under `alr exec`.
   `make docs-guard` checks them lexically.
 - Exit statuses and messages were read from the source; the programs were
   not run against a live market-data service or provider.
+
+## Current-main reconciliation
+
+The parent was reconciled with `main` `ead7284` (PORTFOLIO-001 and -002,
+OPTIMIZATION-001 and the MARKET-DOC-011R1 guard corrections) and opened as
+PR #46. This candidate merges that reconciled parent (`4d2ccc5`) into the
+prepared branch (`b590cef`) with a merge commit, so no prepared commit is
+rewritten; only the campaign ledger needed a manual resolution. Main added
+no application main procedure: its new main programs are the compiled
+examples and the portfolio and optimization tests and benchmarks, which
+are not application entry points. The measured scope is unchanged by this
+task. Commit, tree and hosted CI identities are in the PR.
