@@ -81,7 +81,34 @@ explicit zero requests flat. Neither assumes a change in holdings. Intention
 keys identify *data series*, not economic instruments. The separate
 [offline backtest](backtest.md) restricts them to one raw USD daily identity per
 symbol and reconciles against simulated holdings, not brokerage orders.
-Nothing in the strategy interface models execution, leverage, cash or fills.
+The base strategy interface does not model execution, leverage, cash or fills.
+
+## Opt into simulated account feedback
+
+For a cash-constrained backtest, derive your concrete type from
+`Market.Backtest.Portfolios.Account_Strategy` instead of directly from
+`Market.Strategies.Strategy`. Implement `Start`, `On_Account_Release` and
+`Finish`, then pass the instance to `Market.Backtest.Portfolios.Run_With_Account`. The
+strategy receives the original completed batch and a read-only account value
+after current opening settlement and closing valuation, but before any new
+target is accepted. The same `Set_Target` validation applies. A proposed target
+does not reserve cash or change the account seen by other slot calculations.
+Warm-up supplies starting balances and only known marks; it never accepts a
+target. An all-missing release still invokes the callback.
+
+In an external private project, use the same pin or offline checkout described
+above, and import `with "market_backtest.gpr";`. Implement the type in that
+project and link it directly. Use the canonical slot and full seven-field key
+from the snapshot (or the batch). Call `Portfolios.Position_At` to distinguish
+actual shares from the last accepted `Desired` target and the `Unresolved`
+target, if any. No live account is consulted. The plain runner and idealized
+backtest and the original `Portfolios.Run` do not supply snapshots: the default
+inherited `On_Release` raises `Account_Feedback_Required` if called there.
+
+See [account semantics and sizing](portfolio-accounting.md#strategy-account-feedback)
+and the [compiled example](../examples/ada/example_account_feedback.adb), run by
+`make demo-account-feedback`. The dynamic example is a public Ada consumer,
+not a new strategy kind in the research CLI or REST contracts.
 
 ## Runner lifecycle and failure
 
@@ -100,6 +127,9 @@ cursor has already advanced. The original overload does not call a hook.
 The overload with `Before_Completion` also supports a trusted synchronous EOF
 check inside processing (even for empty replay). A failure there keeps the
 same cleanup and original-exception guarantees before any successful finish.
+The driver overload with `Dispatch_Release` can replace `On_Release` inside
+that lifecycle, after `Before_Release` and before validation. The portfolio
+engine uses it only for an opt-in account strategy.
 
 | Situation | Result |
 | --- | --- |
