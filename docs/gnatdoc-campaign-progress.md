@@ -530,14 +530,17 @@ the interfaces, which every backend must meet, or a property of the SQLite
 backend (`Market.Storage.SQLite.Connection`), marked "SQLite". Evidence:
 [task record](tasks/MARKET-DOC-005A.md).
 
+Measured on `main` `a53ec94` plus MARKET-DOC-003 and this task:
+
 | Scope | Package descriptions | Declarations | Elements | Accepted gaps |
 | --- | --- | --- | --- | --- |
 | Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
 | `Market.Storage` | 1/1 | 34/34 | 91/91 | 0 |
 | `Market.Collection` | 0/1 | 3/31 | 2/65 | 92 |
-| `Market.Replay` | 0/1 | 6/32 | 0/49 | 76 |
-| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 19/19 | 27/27 | 0 |
-| Total | 13/15 | 145/199 | 265/377 | 168 |
+| `Market.Replay` | 0/1 | 10/36 | 10/59 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 20/20 | 32/32 | 0 |
+| `Market.Backtest` (BACKTEST-001) | 1/1 | 29/29 | 67/67 | 0 |
+| Total | 14/16 | 179/233 | 347/459 | 168 |
 
 `make docs-coverage-baseline` reported 0 added and 115 removed, all
 `Market.Storage`. Public "not documented" warnings in the coverage build fell

@@ -12,8 +12,9 @@ status and findings:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-005a-storage` |
-| Parent (stack position 2, MARKET-DOC-003, PR #28) | `docs/market-doc-003-indicators` at commit `f87f71d70f4d268046bd688fef2ab3d514c896ba`, tree `7b6db2c99671447e27a20ea78890fdd60bc1fc05` |
-| `main` under the stack | commit `7b2aace712694919778896dd4aa581b356fde149` |
+| Parent (stack position 1, MARKET-DOC-003, PR #28) | `docs/market-doc-003-indicators` at commit `927b72e768488e06e2b899942a14c4fb334baa38`, tree `39f3b8fe2b0f8ea1562868497b7d18ca07ed82f6` |
+| `main` under the stack | commit `a53ec94762d3d7675f2141468e6a5105ec975728` (MARKET-DOC-009 and BACKTEST-001 merged) |
+| Original parent, before restack 1 | `docs/market-doc-003-indicators` at `f87f71d70f4d268046bd688fef2ab3d514c896ba` on `main` `7b2aace` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
 
@@ -64,6 +65,8 @@ provider data.
 
 ## Semantics preservation
 
+- `storage/interface/` is identical on `main` `7b2aace` and `a53ec94`, so the
+  comparisons below, made before restack 1, still apply.
 - `make docs-tokens` (base `docs/market-doc-003-indicators`):
   `storage/interface/market-storage.ads` has 630 code tokens, unchanged;
   comment lines went from 24 to 310.
