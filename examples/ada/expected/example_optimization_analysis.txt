@@ -1,0 +1,22 @@
+Synthetic backtest on invented prices:
+ 1 lot= 0.00000000 multiplier= 1 Sharpe= unavailable rejected:BUY_FILLS missing:SHARPE
+ 2 lot= 0.00000000 multiplier= 2 Sharpe= unavailable preflight-excluded
+ 3 lot= 5.00000000 multiplier= 1 Sharpe=-0.066
+ 4 lot= 5.00000000 multiplier= 2 Sharpe=-0.036
+ 5 lot= 15.00000000 multiplier= 1 Sharpe=-0.023
+ 6 lot= 15.00000000 multiplier= 2 Sharpe=-0.004
+rank 1 -> ordinal 6
+rank 2 -> ordinal 5
+rank 3 -> ordinal 4
+rank 4 -> ordinal 3
+Pareto ordinals: 3
+Total return slice by lot x multiplier
+ [ 1: 0.000] [ 2: unavailable]
+ [ 3: 0.000] [ 4: 0.000]
+ [ 5: 0.000] [ 6: 0.000]
+Fabricated summaries (not backtests): isolated peak vs. flat patch;
+neighbor threshold is a return of 0.250, not an investment criterion.
+center 1: 0.750 axis-2 before/after 0/ 2 (0=boundary)
+  potential/executed/eligible/available/usable 2/ 2/ 2/ 2/ 2; min/max 0.000/ 0.000; mean 0.000; worst adverse 0.750; fraction meeting 0.000
+center 16: 0.250 axis-2 before/after 15/ 0 (0=boundary)
+  potential/executed/eligible/available/usable 2/ 2/ 2/ 2/ 2; min/max 0.250/ 0.250; mean 0.250; worst adverse 0.000; fraction meeting 1.000

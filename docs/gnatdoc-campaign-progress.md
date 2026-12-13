@@ -62,7 +62,7 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `466c314` | #45 |
+| 1 | MARKET-DOC-016 | `docs/market-doc-016-filesystem-data-access` | `main` `14e7fe6` | #45 |
 | 2 | MARKET-DOC-017A | `docs/market-doc-017-http-analysis` | position 1 | #46 |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
@@ -102,7 +102,8 @@ portfolio and optimization packages, tests, examples and guides. The
 prepared descendants merge their reconciled parent in order; see the
 MARKET-DOC-016 task record. Main then advanced to `466c314` with
 OPTIMIZATION-002 (#49), which MARKET-DOC-016 and its descendants merge in
-the same way, without conflict.
+the same way, without conflict, and then to `14e7fe6` with OPTIMIZATION-003
+(#51, experiment ranking and sensitivity), merged the same way.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,

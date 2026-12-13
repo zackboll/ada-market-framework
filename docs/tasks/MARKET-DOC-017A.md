@@ -131,3 +131,10 @@ Main then advanced to `466c314` with OPTIMIZATION-002 (#49). The parent
 merged it without conflict, and this branch merges the parent again.
 Remeasured: 58 packages, 604/604 declarations and 1374/1374 elements, 0
 gaps; warnings unchanged.
+
+Main then advanced to `14e7fe6` with OPTIMIZATION-003 (#51), which adds
+`Market.Optimization.Analysis` and `.From_Sweeps`. The parent merged it
+without conflict; this branch merges the parent again, resolving only the
+ledger's stack table and the warning-count paragraph. Remeasured: 60
+packages, 669/669 declarations and 1562/1562 elements, 0 gaps; warnings
+unchanged.

@@ -33,7 +33,7 @@
      "evidence": "docs/backtest.md and docs/portfolio-accounting.md: standalone Ada execution, financial accounting and opt-in allocation APIs (including Market.Backtest.Allocation); alire.toml project-files.",
      "limitation": "GNATdoc documents the transitive strategy and storage interface projects, whose abstract subprogram output the pinned enhancer rejects (DOC-004 U1)."},
     {"gpr": "gpr/market_optimization.gpr", "source_dirs": ["optimization/src"], "support": "library", "publication": "measured",
-     "evidence": "docs/optimization.md: typed parameter grids and sequential experiments; also exposed in alire.toml.",
+     "evidence": "docs/optimization.md and docs/optimization-analysis.md: typed parameter grids, completed experiments and descriptive summary analysis; also exposed in alire.toml.",
      "limitation": "Imports abstract strategy and storage interfaces, whose GNATdoc output the pinned enhancer rejects."},
     {"gpr": "examples/ada/api_examples.gpr", "source_dirs": ["examples/ada"], "support": "application", "publication": "excluded",
      "evidence": "Compiled guide examples and their invented-data helpers; no reusable framework API."},

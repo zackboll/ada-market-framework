@@ -16,7 +16,7 @@ parser.add_argument("--jobs", required=True)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 examples = root / "examples/ada"
-names = ("example_optimization_fixed", "example_optimization_account")
+names = ("example_optimization_fixed", "example_optimization_account", "example_optimization_analysis")
 
 with tempfile.TemporaryDirectory(prefix="market-external-optimization-") as scratch:
     target = Path(scratch)
@@ -32,6 +32,9 @@ with tempfile.TemporaryDirectory(prefix="market-external-optimization-") as scra
         result = subprocess.run([target / "bin" / name], cwd=target, check=True, capture_output=True, timeout=30)
         if result.stderr or result.stdout != (examples / "expected" / f"{name}.txt").read_bytes():
             raise SystemExit(f"external optimization: unexpected output from {name}")
+        if name == "example_optimization_analysis":
+            print(f"external optimization: {name} agrees with checked output")
+            continue
         parallel = subprocess.run([target / "bin" / name, "4"], cwd=target, check=True, capture_output=True, timeout=30)
         stable, profile = parallel.stdout.split(b"Sequential identity matches; ")
         if parallel.stderr or stable != result.stdout or not profile.startswith(b"effective workers= 4 wall_s="):

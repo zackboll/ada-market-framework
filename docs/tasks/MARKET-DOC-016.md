@@ -155,3 +155,11 @@ and merges into this branch without conflict, again with a merge commit.
 Remeasured on that tree: 54 packages, 585/585 declarations and 1343/1343
 elements, 0 gaps; warnings unchanged (0 public, 144 private-unit, 48
 private-part, 8 package-renaming).
+
+Main then advanced to `14e7fe6ae53a53d178c979379af3ec27ec2027d1` with
+OPTIMIZATION-003 (#51, deterministic experiment ranking and parameter
+sensitivity), which adds `Market.Optimization.Analysis` and `.From_Sweeps`
+and changes the optimization specifications, guides, examples and
+documentation scope. It merges into this branch without conflict, again with
+a merge commit. Remeasured: 56 packages, 650/650 declarations and 1531/1531
+elements, 0 gaps; warnings unchanged.

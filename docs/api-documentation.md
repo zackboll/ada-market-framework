@@ -192,9 +192,9 @@ classified in the reports:
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
-The coverage build measures all published and measured packages (58 at
-MARKET-DOC-017A, on `main` `466c314` with the portfolio sizing, allocation
-and optimization packages): 0 public, 144 private-unit (including the
+The coverage build measures all published and measured packages (60 at
+MARKET-DOC-017A, on `main` `14e7fe6` with the portfolio sizing, allocation,
+optimization and optimization analysis packages): 0 public, 144 private-unit (including the
 private children of `Market.Storage.SQLite`, the credential policy and
 destination of `Alpaca.HTTPS`, and `Market.Filesystem.Native`; the private
 children of `Market.Web` are fully commented and add none), 48 private-part
