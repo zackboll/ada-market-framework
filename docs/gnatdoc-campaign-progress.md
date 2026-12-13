@@ -23,8 +23,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | In review: PR #37 (stack position 1, targets `main`) |
 | MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 2) |
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | In review: PR #40 (stack position 3) |
-| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 4) |
-| MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
+| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 4); hosted CI passed |
+| MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review (stack position 5) |
 | MARKET-DOC-016 | Filesystem and local data access | Planned |
 | MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
 | MARKET-DOC-018 | Internal implementation documentation | Planned |
@@ -65,6 +65,7 @@ auto-merge.
 | 2 | MARKET-DOC-012 | `docs/market-doc-012-research` | position 1 | #39 |
 | 3 | MARKET-DOC-013 | `docs/market-doc-013-sqlite-calendars` | position 2 | #40 |
 | 4 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | position 3 | #41 |
+| 5 | MARKET-DOC-015 | `docs/market-doc-015-sync-import` | position 4 | — |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -905,6 +906,18 @@ files 24 → 34, deferred 33 → 23. The private units
 MARKET-DOC-018. Findings (GNATdoc rejects `@field` on private extensions,
 the undocumented late-HTTP-200 retry, credential-file permissions): [task
 record](tasks/MARKET-DOC-014.md).
+
+## MARKET-DOC-015: synchronization and storage import
+
+`market_sync`, `market_storage_alpaca` and `market_storage_export` moved
+from deferred to measured as internal components. `Alpaca.Sync`,
+`Alpaca.Storage_Import` and `Market.Data_Access.Storage_Import` are
+documented (88 gaps when first measured, 0 now); `market_data_access.gpr`
+joins the excluded closure until MARKET-DOC-016. Measured and published
+packages: 39 → 42; declarations 420 → 438; elements 927 → 1000. Measured
+specification files 34 → 37, deferred 23 → 20. Findings (which
+`Synchronize` failures propagate, `Unsafe_Path` from `Verify_Private_Run`,
+consumers): [task record](tasks/MARKET-DOC-015.md).
 
 ## Regression strategy
 
