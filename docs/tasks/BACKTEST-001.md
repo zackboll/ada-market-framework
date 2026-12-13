@@ -73,3 +73,14 @@ retrieval, recording and measurement noise, not isolated component timings.
 Trace encoding uses a counting sink (3,529,144 and 17,389,806 bytes in the
 fill workloads), without filesystem writes. RSS is `wait4` process peak,
 including runtime, snapshot and result, not the size of the result alone.
+
+## Regression and documentation
+
+All commands in the requested serial matrix passed after updating the
+documentation inventory's expected measured package set and rerunning the
+documentation group. The optional previous-client/service compatibility case
+in `test-export-import` skipped because reviewed baseline binaries were not
+provided. No other cases reported a skip. The pinned GNATdoc checks verified
+byte-identical site regeneration, inventory of 70 specifications, and no new
+coverage gaps. The accepted 513-entry baseline and publication gates are
+unchanged; `Market.Backtest` is fully documented in measured coverage.
