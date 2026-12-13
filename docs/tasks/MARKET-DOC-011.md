@@ -195,3 +195,19 @@ docs-coverage docs-inventory docs-guard docs-pages test-examples test` and
   branch at the time it runs.
 - Without a required-checks ruleset (above), the checks inform but do not
   block merging.
+
+## R1 — independent review corrections
+
+The initial qualification above is historical. R1 integrates PORTFOLIO-001
+(PR #38) and corrects three findings. The source guard now compares full
+profiles in their enclosing lexical scopes, checks all elements of new or
+changed declarations without credit from other overloads, and rejects lost
+package, declaration or element documentation even with unchanged code.
+Historical admission requires unchanged specification path and text including
+comments and layout, in addition to the original unchanged-code requirement;
+existing gap admissions remain review items and must match rendered coverage.
+Six focused regression tests exercise comment removal, element removal, new
+overloads (positive and negative), historical admission and nested scope.
+Existing unrelated gaps are not newly required. The source checks remain
+lexical, not a semantic or renderer-level guarantee. Fresh hosted checks
+qualify R1; the earlier counts and retroactive runs above are not R1 evidence.

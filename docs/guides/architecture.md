@@ -18,6 +18,7 @@ end of this page are compiled and run by the checks.
 | [Reference strategies](https://github.com/zackboll/ada-market-framework/blob/main/docs/reference-strategies.md) | Four ready-made strategies (cash, buy and hold, dual moving average, RSI) for qualifying daily-bar runs. | Not yet published |
 | [Simulated execution](https://github.com/zackboll/ada-market-framework/blob/main/docs/backtest.md) | Deterministic daily-bar simulated execution over an admitted replay snapshot. | Not yet published |
 | [Portfolio accounting](https://github.com/zackboll/ada-market-framework/blob/main/docs/portfolio-accounting.md) | Cash-constrained daily portfolio backtests: settlement, exact arithmetic, the ledger and valuation, and the financial trace. | Not yet published |
+| [Typed experiments](https://github.com/zackboll/ada-market-framework/blob/main/docs/optimization.md) | Cartesian indexing, sequential portfolio runs, resource bounds and reproducible identities. | Not yet published |
 | [Credential-isolated data access](https://github.com/zackboll/ada-market-framework/blob/main/docs/data-access.md) | The local service trust model, protocol and normalized export. | Not yet published |
 | [HTTPS transport](https://github.com/zackboll/ada-market-framework/blob/main/docs/https-transport.md) | The Alpaca HTTPS transport contract, the selected implementation and its loopback qualification. | Not yet published |
 | [Web architecture](https://github.com/zackboll/ada-market-framework/blob/main/docs/web-architecture.md) | The local HTTP service and browser demo: HTTP contract, lifecycle and bounds. | Not yet published |
@@ -40,3 +41,7 @@ unchanged. The data are invented.
 | [Storage example](example-storage.html) | Importing a dataset into SQLite once, querying a series and its provenance. | Not yet published |
 | [Replay example](example-replay.html) | Admitting a snapshot and what each release makes visible. | Not yet published |
 | [Strategy example](example-strategy.html) | A minimal strategy run by the replay runner. | Not yet published |
+| [Account feedback example](example-account-feedback.html) | Exact simulated account state, equity-based sizing and later fills. | Not yet published |
+| [Portfolio allocation example](example-portfolio-allocation.html) | Shared budgets, allocation priority, retained buys and opening gaps. | Not yet published |
+| [Fixed-share sweep](example-optimization-fixed.html) | Typed periods and shares with deliberately excluded combinations. | Not yet published |
+| [Account-aware sweep](example-optimization-account.html) | 192 runs varying windows, position allocations and cash reserves. | Not yet published |

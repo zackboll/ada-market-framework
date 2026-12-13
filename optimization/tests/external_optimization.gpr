@@ -1,0 +1,15 @@
+with "market_optimization.gpr";
+with "market_reference_strategies.gpr";
+with "market_indicators.gpr";
+
+project External_Optimization is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Main use ("example_optimization_fixed.adb", "example_optimization_account.adb");
+   for Object_Dir use "obj";
+   for Exec_Dir use "bin";
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato", "-gnatf");
+   end Compiler;
+end External_Optimization;
