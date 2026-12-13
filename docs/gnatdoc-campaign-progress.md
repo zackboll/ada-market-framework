@@ -21,7 +21,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | Merged: PR #33, `main` `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | In review: PR #37 (stack position 1, targets `main`) |
-| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #38 (stack position 2) |
+| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 2) |
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment | Planned |
 | MARKET-DOC-014 | Alpaca provider (`providers/alpaca/src`, `providers/alpaca/https`) | Planned |
 | MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
@@ -62,7 +62,7 @@ auto-merge.
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
 | 1 | MARKET-DOC-011 | `docs/market-doc-011-feature-documentation` | `main` `65626fc` | #37 |
-| 2 | MARKET-DOC-012 | `docs/market-doc-012-research` | position 1 | #38 |
+| 2 | MARKET-DOC-012 | `docs/market-doc-012-research` | position 1 | #39 |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
