@@ -85,6 +85,18 @@ actual USD cash and positions, then values available closing marks before the
 same strategy callback. Exact integer accounting and independent return/risk
 analytics remain offline; neither model has a brokerage interface.
 
+## Offline research composition
+
+`market_reference_strategies.gpr` builds `Market.Reference` and four ordinary
+consumers of the public strategy and indicator libraries. Nothing in the
+framework dispatch depends on those implementations. `market_backtest_cli.gpr`
+adds the bounded research JSON reader, existing calendar decoder and read-only
+SQLite capture. `market-backtest` validates the scope and explicit openings,
+selects one concrete instance, runs the portfolio engine once and publishes a
+bounded summary or streams the existing financial trace. No collector, data
+service, HTTP or broker dependency enters this application. See the
+[runner](research-runner.md) and [reference rules](reference-strategies.md).
+
 ## Alpaca data collection
 
 The separate, read-only `market-alpaca` command:
