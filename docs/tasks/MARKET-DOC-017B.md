@@ -115,3 +115,9 @@ declarations and 1342/1342 elements, 0 gaps; warnings 144 private-unit and
 48 private-part. Inventory: 61 measured, 0 deferred, 20 excluded and 12
 published specification files of 93. Commit, tree and hosted CI
 identities are in the PR.
+
+Main then advanced to `466c314` with OPTIMIZATION-002 (#49), which adds
+no application main procedure. The parent merged it without conflict, and
+this branch merges the parent again. Coverage is again the parent's: 58
+packages, 604/604 declarations and 1374/1374 elements, 0 gaps; inventory
+unchanged.

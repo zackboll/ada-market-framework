@@ -85,13 +85,16 @@ actual USD cash and positions, then values available closing marks before the
 same strategy callback. Exact integer accounting and independent return/risk
 analytics remain offline; neither model has a brokerage interface.
 
-## Typed sequential experiments
+## Typed offline experiments
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
 axis and parameter types and uses the existing portfolio engine for both
 fixed-share and account-aware strategies. It retains only typed summaries
-and hashes, not per-candidate histories. The [optimization guide](optimization.md)
+and hashes, not per-candidate histories. The default executor is sequential;
+an explicit policy can use bounded native workers over the same snapshot.
+Workers own simulation and hashing state; the caller joins them before ordered
+publication. The [optimization guide](optimization.md)
 specifies identity framing and external consumption. No research JSON,
 database, network, service or frontend dependency is added to this library.
 
