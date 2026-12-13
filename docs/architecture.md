@@ -78,9 +78,12 @@ See [strategies](strategies.md).
 runner, with no concrete storage or provider dependency. It validates an
 explicit UTC opening per scoped release before starting the strategy. A trusted
 runner hook reconciles earlier decisions at each modeled opening, before the
-strategy sees the completed bar. The outcome is an owned, bounded log and
-exact long-only share ledger, not cash accounting, a brokerage interface, or
-financial performance analysis. See [backtest](backtest.md).
+strategy sees the completed bar. [BACKTEST-001](backtest.md) retains its
+idealized exact share ledger and canonical trace. The separate
+[`Market.Backtest.Portfolios`](portfolio-accounting.md) model settles against
+actual USD cash and positions, then values available closing marks before the
+same strategy callback. Exact integer accounting and independent return/risk
+analytics remain offline; neither model has a brokerage interface.
 
 ## Alpaca data collection
 

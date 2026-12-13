@@ -18,6 +18,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-pages docs-live test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
+.PHONY: test-portfolio demo-portfolio benchmark-portfolio
 .PHONY: test-examples test-examples-storage
 all: build
 
@@ -90,6 +91,20 @@ demo-backtest:
 benchmark-backtest:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=backtest-opt benchmark_backtest.adb -cargs:Ada -O2
 	python3 -B backtest/tests/benchmark_backtest.py
+
+test-portfolio:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_portfolio.adb
+	./build/bin/test_portfolio
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
+	python3 -B backtest/tests/portfolio_oracle.py ./build/bin/example_portfolio ./build/bin/test_portfolio
+
+demo-portfolio:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
+	./build/bin/example_portfolio
+
+benchmark-portfolio:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=portfolio-opt benchmark_backtest.adb -cargs:Ada -O2
+	python3 -B backtest/tests/benchmark_backtest.py --portfolio
 
 # Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare

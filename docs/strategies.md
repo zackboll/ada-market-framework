@@ -97,6 +97,9 @@ after each replay advance, before `On_Release`, including warm-up and
 all-missing batches. The hook is not passed to the strategy. A hook exception
 prevents delivery of that release and triggers failure cleanup; the replay
 cursor has already advanced. The original overload does not call a hook.
+The overload with `Before_Completion` also supports a trusted synchronous EOF
+check inside processing (even for empty replay). A failure there keeps the
+same cleanup and original-exception guarantees before any successful finish.
 
 | Situation | Result |
 | --- | --- |
