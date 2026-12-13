@@ -12,8 +12,8 @@ status and findings:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-005a-storage` |
-| Parent (stack position 1, MARKET-DOC-003, PR #28) | `docs/market-doc-003-indicators` at commit `927b72e768488e06e2b899942a14c4fb334baa38`, tree `39f3b8fe2b0f8ea1562868497b7d18ca07ed82f6` |
-| `main` under the stack | commit `a53ec94762d3d7675f2141468e6a5105ec975728` (MARKET-DOC-009 and BACKTEST-001 merged) |
+| Parent | `main` at commit `698a5ae8d58e7260e07e0826c7a08957ebff711c`, tree `39f3b8fe2b0f8ea1562868497b7d18ca07ed82f6` (MARKET-DOC-003, PR #28, merged) |
+| Parent before restack 2 | `docs/market-doc-003-indicators` at `927b72e768488e06e2b899942a14c4fb334baa38`, the same tree; that commit is now in `main` |
 | Original parent, before restack 1 | `docs/market-doc-003-indicators` at `f87f71d70f4d268046bd688fef2ab3d514c896ba` on `main` `7b2aace` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |

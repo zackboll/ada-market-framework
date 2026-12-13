@@ -11,11 +11,11 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-001 | Tooling, portal, standard, inventory, coverage baseline, regression check; reconciled with REPLAY-001 (R1) | Merged: PR #23, `main` `54779627c81f45574e9c7afe987c977eacddb10b` (2026-12-13 UTC) |
 | MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
 | MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | Merged: PR #26, `main` `a53ec94762d3d7675f2141468e6a5105ec975728` (2026-12-13 UTC); live site verified |
-| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 2 |
-| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 3 |
-| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 4 |
-| MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: after a stack slot frees |
+| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | Merged: PR #28, `main` `698a5ae8d58e7260e07e0826c7a08957ebff711c` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
+| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 2 |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 3 |
+| MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: stack position 4 |
 | DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
@@ -40,11 +40,10 @@ record.
 
 | Position | Task | Branch | Parent branch |
 | --- | --- | --- | --- |
-| 1 | MARKET-DOC-003 | `docs/market-doc-003-indicators` | `main` at `a53ec94` |
-| 2 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | position 1 |
-| 3 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 2 |
-| 4 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 3 |
-| 5 | MARKET-DOC-008 | `docs/market-doc-008-examples` | prepared locally until a PR merges |
+| 1 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | `main` at `698a5ae` |
+| 2 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 1 |
+| 3 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 2 |
+| 4 | MARKET-DOC-008 | `docs/market-doc-008-examples` | position 3 |
 
 **Restack 1 (2026-12-13).** BACKTEST-001 (PR #27) merged as `fd3a370`, then
 MARKET-DOC-009 (PR #26) as merge commit `a53ec94` (parents `fd3a370` and the
@@ -54,6 +53,13 @@ replayed, and its PR was retargeted to `main`. The later positions were
 rebased onto their new parents in order. BACKTEST-001 changed no source that
 these tasks document; its new `Market.Backtest`, `Market.Replay` and
 `Market.Strategies.Runner` declarations were already fully documented.
+
+**Restack 2 (2026-12-13).** MARKET-DOC-003 (PR #28) merged as merge commit
+`698a5ae` (parents `a53ec94` and the PR head `927b72e`); its tree equals
+the PR head's tree. Position 1's commits already sat on `927b72e`, so
+none was replayed: its PR was retargeted to `main` and a reconciliation
+commit updated this ledger and its task record. The later positions were
+rebased onto their new parents in order.
 
 Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
 indicators 124, `Market.Storage` 115, `Market.Collection` 92,
