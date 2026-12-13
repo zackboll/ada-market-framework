@@ -106,3 +106,22 @@ functional suites of the annotated components under `alr exec`.
   `Market.Backtest.Portfolios`.
 - Only private parts and private units in the measured projects produce
   GNATdoc warnings; application-internal units are reviewed, not counted.
+
+## Current-main reconciliation
+
+PR #38 (PORTFOLIO-001) merged before this candidate, followed by
+PORTFOLIO-002 (#43), OPTIMIZATION-001 (#44) and MARKET-DOC-011R1, and `main`
+reached `ead7284`. The parent was reconciled with that main and opened as
+PR #47. This candidate merges the reconciled parent (`b7fe358`) into the
+prepared branch (`c83acc6`) with a merge commit, so no prepared commit is
+rewritten. The campaign ledger and the warning-count paragraph were
+resolved by hand.
+
+Measured on the integrated tree: 58 packages, 0 gaps; warnings 0 public,
+0 private-unit, 11 private-part and 8 package-renaming lines. The private
+parts and private units added by main (`Market.Backtest.Sizing`,
+`Market.Backtest.Allocation`, `Market.Optimization` and
+`Market.Optimization.Sweeps`) produce no warning, and all 11 private-part
+warnings are still in `Market.Backtest.Portfolios`. With PR #38 merged,
+that package is no longer blocked: MARKET-DOC-018C documents its current
+private part. Commit, tree and hosted CI identities are in the PR.

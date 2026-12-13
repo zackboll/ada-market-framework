@@ -63,7 +63,7 @@ Run from the repository root.
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
 | `make docs-live` | Compares the live site at `PAGES_URL` (default the published URL) byte for byte with `build/docs/pages/publication.json`, retrying while a deployment propagates. |
 | `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
-| `make docs-guard` | Compares the working tree with the merge base of `HEAD` and `DOCS_BASE` (default `origin/main`) and fails on documentation regressions: gap-baseline additions other than historical admissions, unrecorded reductions of the published or measured scope, unclassified new specifications or `gpr/` projects, and new or changed declarations outside the rendered scope without comments (a lexical check). Needs only git and Python. Writes `guard.json`. See the [documentation standard](documentation-standard.md#coverage-regression-checks-and-review). |
+| `make docs-guard` | Compares the working tree with the merge base of `HEAD` and `DOCS_BASE` (default `origin/main`) and fails on documentation regressions: gap-baseline additions other than historical admissions, unrecorded reductions of the published or measured scope, unclassified new specifications or `gpr/` projects, and new or changed declarations outside the rendered scope without comments, or loss of existing documentation there (a lexical check). Needs only git and Python. Writes `guard.json`. See the [documentation standard](documentation-standard.md#coverage-regression-checks-and-review). |
 | `make docs-tools` | Checks GNATdoc and installs the enhancer and its guide renderer only. |
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
 | `make test-examples` | Builds `examples/ada/api_examples.gpr` with GNAT, runs each example twice and compares its output with `examples/ada/expected/`. See [Compiled examples](#compiled-examples). |
@@ -192,12 +192,13 @@ classified in the reports:
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
-The coverage build measures all published and measured packages (54 at
-MARKET-DOC-017A): 0 public, 0 private-unit (every private unit is commented
-since MARKET-DOC-018A), 11 private-part (all in
-`Market.Backtest.Portfolios`, deferred while a feature change is open) and 8
-package-renaming lines,
-plus environment warnings that depend on which object directories exist.
+The coverage build measures all published and measured packages (58 at
+MARKET-DOC-018A, on `main` `ead7284` with the portfolio sizing, allocation
+and optimization packages): 0 public, 0 private-unit (every private unit is
+commented since MARKET-DOC-018A), 11 private-part (all in
+`Market.Backtest.Portfolios`, left to MARKET-DOC-018C) and 8
+package-renaming lines, plus environment warnings that depend on which
+object directories exist.
 Any other diagnostic fails the check.
 
 ## Coverage measurement environment

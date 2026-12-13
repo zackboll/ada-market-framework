@@ -136,3 +136,15 @@ run of the new workflow steps in a clean Debian 13 container.
 - The exclusion list depends on GNATdoc 26.0.0's handling of
   `Excluded_Project_Files`; a GNATdoc update must be checked against it
   (the coverage check fails if an unmeasured package is rendered).
+
+## Current-main reconciliation
+
+PR #39 merged into main as `294a947148b4df16efd76b58d2e33d6ff06fdd4e`. The integrated
+candidate retains the corrected documentation guard and its six added tests,
+PORTFOLIO-001 (including the sizing package, example and functional checks),
+and MARKET-DOC-013's dependency-isolated coverage expansion. Shared tooling
+files were merged by disjoint base-relative line edits. All three Ada
+specifications retain their non-comment tokens relative to main. Historical
+qualification and coverage counts above refer to the original stack, not the
+new integration. Fresh hosted CI must establish the integrated results.
+No local compiler or GNATdoc run was performed by the reconciliation reviewer.

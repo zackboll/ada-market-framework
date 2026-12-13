@@ -9,6 +9,10 @@
     {"id": "example-indicators", "label": "Indicator example", "path": "guides/example-indicators.html", "example": "examples/ada/example_indicators.adb"},
     {"id": "example-storage", "label": "Storage example", "path": "guides/example-storage.html", "example": "examples/ada/example_storage.adb"},
     {"id": "example-replay", "label": "Replay example", "path": "guides/example-replay.html", "example": "examples/ada/example_replay.adb"},
-    {"id": "example-strategy", "label": "Strategy example", "path": "guides/example-strategy.html", "example": "examples/ada/example_strategy.adb"}
+    {"id": "example-strategy", "label": "Strategy example", "path": "guides/example-strategy.html", "example": "examples/ada/example_strategy.adb"},
+    {"id": "example-account-feedback", "label": "Account feedback example", "path": "guides/example-account-feedback.html", "example": "examples/ada/example_account_feedback.adb"},
+    {"id": "example-portfolio-allocation", "label": "Portfolio allocation example", "path": "guides/example-portfolio-allocation.html", "example": "examples/ada/example_portfolio_allocation.adb"},
+    {"id": "example-optimization-fixed", "label": "Fixed-share SMA sweep", "path": "guides/example-optimization-fixed.html", "example": "examples/ada/example_optimization_fixed.adb"},
+    {"id": "example-optimization-account", "label": "Account-aware allocation sweep", "path": "guides/example-optimization-account.html", "example": "examples/ada/example_optimization_account.adb"}
   ]
 }

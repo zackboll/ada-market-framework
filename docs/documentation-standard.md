@@ -232,7 +232,9 @@ the committed `docs/gnatdoc/coverage-baseline.txt`, which is empty:
   measured scope where practical. Otherwise its existing gaps may be admitted
   as historical debt in the same change: `make docs-guard` accepts baseline
   additions only for a package that enters the measured scope in that change
-  and whose specification code equals the base revision's. The pull request
+  and whose specification path and full text (including comments and layout)
+  equal the base revision's. Make annotation changes separately or complete
+  the package before measuring it. The pull request
   justifies each admission, and the campaign ledger tracks them separately.
 
 Changing the profile of an undocumented subprogram changes its identity, so
@@ -251,18 +253,22 @@ change). It needs only Python and Git, and fails on:
 - a new specification or `gpr/*.gpr` project missing from `api-scope.json`;
 - outside the rendered scope (deferred components, applications and private
   units): a new or changed visible declaration without a comment directly
-  above it, a new parameter, discriminant, component or literal that has no
-  comment of its own and is not named in that comment, or a new
-  specification without a package description.
+  above it, any parameter, discriminant, component or literal of a new or
+  changed declaration that has no comment of its own and is not named in that
+  declaration's comment, or a new specification without a package description;
+- loss of existing package, declaration or element documentation outside
+  the rendered scope, even when the declaration's code is unchanged.
 
 The last check is lexical. It shows that comments are present where the
 standard puts them; unlike `make docs-coverage`, it cannot show that GNATdoc
 would attach them, and it says nothing about return values or exceptions.
-Declarations a change does not touch are not checked, so existing debt in
+Unchanged declarations are checked only for loss of existing documentation,
+so existing debt in
 deferred components does not block unrelated work. The guard also lists, for
 independent review, changes to the documentation tooling, workflows,
 `Makefile`, `AGENTS.md` and this standard, and changed declarations whose
-comment stayed the same.
+comment stayed the same. Overloads use their own profiles and enclosing scopes;
+new or changed declarations receive no parameter credit from another overload.
 
 A scope reduction that the owner approves is recorded in the same change in
 `api-scope.json` and stays there as history; a record that matches no
