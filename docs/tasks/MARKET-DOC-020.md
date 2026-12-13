@@ -80,7 +80,7 @@ license headers); this is a measurement, not a target.
 | Zero undocumented gaps in all admitted measured scopes | Met | `make docs-coverage`: 60 packages, 60 descriptions, 669 of 669 declarations (including 8 generic formals) and 1,562 of 1,562 elements documented, 0 gaps, empty baseline |
 | No newly accumulated documentation debt | Met, and extended to private parts | `make docs-guard` against the parent: no regressions. GNATdoc public, private-unit and private-part warnings are 0 (only the 8 package-renaming lines remain). A lexical review finds no uncommented private declaration in a classified production specification (MARKET-DOC-018C and 018D), and the guard now prevents new ones (finding 3) |
 | Useful documentation of significant internal algorithms and lifecycle behavior | Met for the reviewed scope | MARKET-DOC-018A (private units and parts); 018B (17 annotated bodies, 12 reviewed without change); 018C (portfolio ledger, runner, allocation, optimization, sweeps and analysis); 018D (23 private types) |
-| Current architecture and operational guides | Met, mechanically checked | Updated by MARKET-DOC-011 to 018C and by the feature tasks. In 95 tracked Markdown files none of 407 relative links is broken (the ten site-relative example links are verified in the built site by `make docs-check`); every `make` target that a command in a guide names exists (the other hits are the Debian package `make` and Florist's upstream `make gen`); every quoted repository path exists, except generated output (`build/`, the terminal's `charts-assets/`), name prefixes, runtime archive layouts, and hypothetical or since-renamed paths in task records |
+| Current architecture and operational guides | Met, mechanically checked | Updated by MARKET-DOC-011 to 018C and by the feature tasks. In 98 tracked Markdown files none of 420 relative links is broken (the eleven site-relative example links are verified in the built site by `make docs-check`); every `make` target that a command in a guide names exists (the other hits are the Debian package `make` and Florist's upstream `make gen`); every quoted repository path exists, except generated output (`build/`, the terminal's `charts-assets/`), name prefixes, runtime archive layouts, and hypothetical or since-renamed paths in task records |
 | Verified compiled examples | Met | `make test-examples` (10) and `make test-examples-storage` (1) pass; eleven compiled example guides in the site |
 | Accurate publication scope and limitations | Met | [Publication boundaries](../api-documentation.md#publication-boundaries), [Documentation treatment](../api-documentation.md#documentation-treatment) and [Limitations](../api-documentation.md#limitations) agree with `api-scope.json`, which `docs-check` enforces against the GPRs and the enhancer configuration |
 | Permanent feature-development documentation requirements | Met | The feature-work checklist, and CI: `docs-guard` (now with private parts), `docs-coverage`, `docs-inventory` (with bodies), `docs-check` and the example targets |
@@ -139,14 +139,13 @@ failures; `make docs-guard` against `main` now passes for the whole stack.
    types and subtypes, and the guard checked visible declarations only, so
    feature work could add uncommented private declarations unnoticed.
    Replaying four feature merges through the extended guard (each merge
-   commit against its first parent) shows what it would have rejected:
-   PORTFOLIO-002 (`c1ec060`) 13 uncommented private declarations or
-   elements, OPTIMIZATION-001 (`87ad7c7`) 15 in production specifications
-   and 6 in an example that the example rule now excludes, and
-   OPTIMIZATION-002 (`466c314`) 5, and OPTIMIZATION-003 (`14e7fe6`) 29.
-   MARKET-DOC-018A documented the replay's new `Digest` component and
-   MARKET-DOC-018C the rest. Fixed, with
-   negative tests that fail without the change.
+   commit against its first parent) shows what it would have rejected, in
+   uncommented private declarations or elements: PORTFOLIO-002 (`c1ec060`)
+   13; OPTIMIZATION-001 (`87ad7c7`) 15 in production specifications and 6
+   in an example that the example rule now excludes; OPTIMIZATION-002
+   (`466c314`) 5; OPTIMIZATION-003 (`14e7fe6`) 29. MARKET-DOC-018A
+   documented the replay's new `Digest` component and MARKET-DOC-018C the
+   rest. Fixed, with negative tests that fail without the change.
 4. **The examples project hid examples from the example treatment.**
    OPTIMIZATION-001 classified `examples/ada`, which now holds two helper
    specifications, as an excluded application project (`api_examples.gpr`,
