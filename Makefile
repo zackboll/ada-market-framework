@@ -16,6 +16,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-indicators test-indicators benchmark-indicators test-indicator-web history-test-build
 .PHONY: build-replay test-replay test-replay-sqlite benchmark-replay
 .PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory test-docs
+.PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 all: build
 
 build:
@@ -55,6 +56,21 @@ benchmark-replay:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr --subdirs=replay-opt -cargs:Ada -O2
 	python3 -B replay/tests/sqlite/test_replay_sqlite.py --benchmark
+
+build-strategies:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_strategies.gpr
+
+test-strategies:
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/strategy_tests.gpr test_strategies.adb
+	./build/bin/test_strategies
+
+test-strategy-clock: test-strategies
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/strategy_tests/shift_clock.so strategies/tests/shift_clock.c -ldl
+	LD_PRELOAD=$(CURDIR)/build/obj/strategy_tests/shift_clock.so ./build/bin/test_strategies "$$(date -u +%Y)"
+
+benchmark-strategies:
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/strategy_tests.gpr --subdirs=strategy-opt benchmark_strategies.adb -cargs:Ada -O2
+	python3 -B strategies/tests/benchmark_strategies.py
 
 test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_alpaca.gpr
