@@ -19,7 +19,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-pages docs-live test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
-.PHONY: test-portfolio demo-portfolio benchmark-portfolio
+.PHONY: test-portfolio demo-portfolio benchmark-portfolio demo-account-feedback
 .PHONY: build-reference-strategies test-reference-strategies build-backtest-cli test-backtest-cli demo-reference-strategies benchmark-research test-external-research
 .PHONY: test-examples test-examples-storage
 .PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
@@ -145,12 +145,18 @@ benchmark-backtest:
 test-portfolio:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_portfolio.adb
 	./build/bin/test_portfolio
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_account_feedback.adb
+	./build/bin/test_account_feedback
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
 	python3 -B backtest/tests/portfolio_oracle.py ./build/bin/example_portfolio ./build/bin/test_portfolio
 
 demo-portfolio:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/examples/portfolio_example.gpr
 	./build/bin/example_portfolio
+
+demo-account-feedback:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_account_feedback.adb
+	./build/bin/example_account_feedback
 
 benchmark-portfolio:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=portfolio-opt benchmark_backtest.adb -cargs:Ada -O2

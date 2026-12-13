@@ -4,11 +4,12 @@ project Backtest_Tests is
    for Languages use ("Ada");
    for Source_Dirs use (".", "../../replay/tests");
    for Source_Files use ("test_backtest.adb", "benchmark_backtest.adb", "test_portfolio.adb",
+                         "test_account_feedback.adb",
                          "market-backtest-portfolios-test_checks.ads", "market-backtest-portfolios-test_checks.adb",
                          "replay_test_data.ads", "replay_test_data.adb");
    for Object_Dir use "../../build/obj/backtest_tests";
    for Exec_Dir use "../../build/bin";
-   for Main use ("test_backtest.adb", "benchmark_backtest.adb", "test_portfolio.adb");
+   for Main use ("test_backtest.adb", "benchmark_backtest.adb", "test_portfolio.adb", "test_account_feedback.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use

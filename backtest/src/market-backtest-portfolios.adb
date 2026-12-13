@@ -42,9 +42,28 @@ package body Market.Backtest.Portfolios is
       end if;
    end Verify_Identity;
 
-   function Run
+   function Information (Snapshot : Account_Snapshot) return Replay.Release is (Snapshot.Info);
+   function Starting_Capital (Snapshot : Account_Snapshot) return Money.Amount is (Snapshot.Capital);
+   function Target_Ceiling (Snapshot : Account_Snapshot) return Strategies.Target_Quantity is (Snapshot.Ceiling);
+   function Balances_Of (Snapshot : Account_Snapshot) return Balances is (Snapshot.Account);
+   function Instrument_Count (Snapshot : Account_Snapshot) return Positive is (Snapshot.Keys);
+   function Position_At (Snapshot : Account_Snapshot; Slot : Positive) return Position is (Snapshot.Positions (Slot));
+
+   overriding procedure On_Release
+     (Self : in out Account_Strategy; Batch : Replay.Batch; Decisions : in out Strategies.Decision_Set)
+   is
+      pragma Unreferenced (Self, Batch, Decisions);
+   begin
+      raise Account_Feedback_Required with "portfolio_account_feedback_required";
+   end On_Release;
+
+   function Position_At (Item : Result; Slot : Positive; Sequence : Natural) return Position;
+
+   function Execute_Run
      (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
-      Schedule : Execution_Schedule; Settings : Configuration) return Result
+      Schedule : Execution_Schedule; Settings : Configuration;
+      Notify : access procedure
+        (Batch : Replay.Batch; Account : Account_Snapshot; Decisions : in out Strategies.Decision_Set)) return Result
    is
       Keys : Replay.Series_List (1 .. Replay.Series_Count (Input.all));
    begin
@@ -200,6 +219,23 @@ package body Market.Backtest.Portfolios is
                Processed := Sequence;
             end Process_Release;
 
+             procedure Dispatch (Batch : Replay.Batch; Decisions : in out Strategies.Decision_Set)
+             is
+                Info : constant Replay.Release := Replay.Information (Batch);
+                Snapshot : Account_Snapshot (Data.Keys);
+             begin
+                --  The trusted pre-release hook already settled and valued
+                --  this release. No proposal has been accepted or staged yet.
+                Snapshot.Info := Info;
+                Snapshot.Capital := Settings.Starting_Capital;
+                Snapshot.Ceiling := Settings.Ceiling;
+                Snapshot.Account := Account;
+                for Slot in Snapshot.Positions'Range loop
+                   Snapshot.Positions (Slot) := Position_At (Item, Slot, Info.Sequence);
+                end loop;
+                Notify (Batch, Snapshot, Decisions);
+             end Dispatch;
+
             procedure Stage_Targets (Batch : Runner.Decision_Batch) is
                Info : constant Replay.Release := Runner.Information (Batch);
                Slot : Positive := 1;
@@ -268,10 +304,28 @@ package body Market.Backtest.Portfolios is
                Data.Times (Sequence) := (Schedule (Schedule'First + (Sequence - 1)),
                                          Replay.Scheduled_Session (Input.all, Sequence), Replay.Warm_Up);
             end loop;
-            Runner.Run (Self, Cursor, Settings.Ceiling, Stage_Targets'Access, Process_Release'Access, Complete'Access);
+            Runner.Run (Self, Cursor, Settings.Ceiling, Stage_Targets'Access, Process_Release'Access, Complete'Access,
+                        (if Notify /= null then Dispatch'Access else null));
          end;
       end return;
-   end Run;
+   end Execute_Run;
+
+   function Run
+     (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
+      Schedule : Execution_Schedule; Settings : Configuration) return Result is
+     (Execute_Run (Input, Self, Schedule, Settings, Notify => null));
+
+   function Run_With_Account
+     (Input : not null access constant Replay.Snapshot; Self : in out Account_Strategy'Class;
+      Schedule : Execution_Schedule; Settings : Configuration) return Result
+   is
+      procedure Notify (Batch : Replay.Batch; Account : Account_Snapshot; Decisions : in out Strategies.Decision_Set) is
+      begin
+         On_Account_Release (Self, Batch, Account, Decisions);
+      end Notify;
+   begin
+      return Execute_Run (Input, Self, Schedule, Settings, Notify'Access);
+   end Run_With_Account;
 
    function Replay_Digest (Item : Result) return String is (Item.Data.Digest);
    function Settings_Of (Item : Result) return Configuration is (Item.Data.Settings);
@@ -289,17 +343,20 @@ package body Market.Backtest.Portfolios is
    function Intent_At (Item : Result; Origin : Natural; Slot : Positive) return Target_Intent is
      (if Origin = 0 then (Present => False) else Decision_At (Item, Origin, Slot));
 
-   function Position_At (Item : Result; Slot : Positive) return Position is
+   function Position_At (Item : Result; Slot : Positive; Sequence : Natural) return Position is
       Pos : Position_State renames Item.Data.Positions (Slot);
       Desired : constant Target_Intent := Intent_At (Item, Pos.Origin, Slot);
       Mark : constant Closing_Mark :=
         (if Pos.Mark_Sequence = 0 then (Present => False)
          else (True, Pos.Mark, Item.Data.Times (Pos.Mark_Sequence).Completed_Bar.Eligible_UTC,
-               Pos.Mark_Sequence /= Item.Data.Sessions));
+                Pos.Mark_Sequence /= Sequence));
    begin
       return (Item.Data.Series (Slot), Pos.Shares, Pos.Basis, Pos.Realized, Pos.Value, Pos.Unrealized, Mark, Desired,
               (if Desired.Present and then Desired.Target /= Pos.Shares then Desired else (Present => False)));
    end Position_At;
+
+   function Position_At (Item : Result; Slot : Positive) return Position is
+     (Position_At (Item, Slot, Item.Data.Sessions));
 
    function Event_Count (Item : Result) return Natural is (Natural (Item.Data.Log.Length));
 
