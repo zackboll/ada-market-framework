@@ -14,7 +14,7 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | Merged: PR #28, `main` `698a5ae8d58e7260e07e0826c7a08957ebff711c` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | In review: stack position 2 |
-| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 3 |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | In review: stack position 3 |
 | MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: stack position 4 |
 | DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
@@ -632,6 +632,59 @@ Documented as they are; changing them is behavior work for a separate task.
 76 accepted gaps, all `Market.Replay` (MARKET-DOC-010B). One package
 description remains.
 
+## MARKET-DOC-010B: replay
+
+Documents `Market.Replay` in comments only (`make docs-tokens`: code tokens
+unchanged). The package stays measured, not published (U1). Evidence:
+[task record](tasks/MARKET-DOC-010B.md).
+
+The package description states what a consumer of a `Session` sees before
+the first release, after each release, and in the warm-up and evaluation
+phases. Both phases carry the same kind of data with no reset; the phase
+only labels a release, and `Market.Strategies.Runner` rejects targets in
+warm-up. The description limits the causality claim to what the code
+establishes. Ordering is an API-level boundary for holders of a `Session`
+or `Batch` only, not for holders of the `Snapshot` (its `Digest` covers
+every release) or of the source. Availability is the caller's modeled
+`Eligible_UTC`. The replay does not establish freedom from look-ahead bias
+through revisions, calendar or eligibility errors, survivorship or vintage.
+
+Measured on `main` `a53ec94` plus the stacked tasks:
+
+| Scope | Package descriptions | Declarations | Elements | Accepted gaps |
+| --- | --- | --- | --- | --- |
+| Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
+| `Market.Storage` | 1/1 | 34/34 | 91/91 | 0 |
+| `Market.Collection` | 1/1 | 31/31 | 65/65 | 0 |
+| `Market.Replay` | 1/1 | 36/36 | 59/59 | 0 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 20/20 | 32/32 | 0 |
+| `Market.Backtest` (BACKTEST-001) | 1/1 | 29/29 | 67/67 | 0 |
+| Total | 16/16 | 233/233 | 459/459 | 0 |
+
+`make docs-coverage-baseline` reported 0 added and 76 removed, all
+`Market.Replay`; the baseline now holds only its header. The coverage build
+has no public "not documented" warnings left (75 before).
+
+### Behavior findings and proposals
+
+Documented as they are; changing them is behavior work for a separate task.
+
+1. **Source errors reported as request errors.** `Admit` converts
+   `Market.Bars.Invalid_Bar` and `Market.Storage.Invalid_Input` raised
+   anywhere, including inside the caller's `Read`, into `Invalid_Request`.
+   A source that fails that way is reported as a bad request. Proposal:
+   convert only the exceptions of `Admit`'s own checks.
+2. **The session bound counts the whole calendar.** `Bounds.Sessions`
+   limits every session of the calendar, including those outside the
+   replay dates, because the snapshot copies the whole calendar. A short
+   replay over a long calendar can exceed it. This matches the documented
+   memory bound; it is recorded so that callers trim calendars.
+
+### Remaining backlog
+
+None: the baseline is empty and all 16 measured packages have
+descriptions. Publication of the measured packages waits for DOC-004 (U1).
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -642,7 +695,9 @@ gradually:
    `Market.Collection` and `Market.Replay` entered the measured scope), 407
    after MARKET-DOC-002 removed 106, 283 after MARKET-DOC-003 removed 124,
    168 after MARKET-DOC-005A removed 115, 76 after MARKET-DOC-010A removed
-   92.
+   92, and 0 after MARKET-DOC-010B removed 76. With an empty baseline, every
+   public declaration in the measured scope is documented, and any new gap
+   fails the check unless a reviewer accepts adding it.
    Entries are identified by package,
    declaration and element. Identities use normalized subprogram profiles
    instead of line numbers, so unrelated edits do not disturb them and
@@ -783,11 +838,10 @@ and records evidence for new claims in the PR.
   older revisions are not kept.
 - **DOC-010, replay.** After DOC-004 (U1) is released, publish
   `market_collection` and `market_replay` together with `Market.Storage` and
-  rerun the probe through verification. `Market.Collection` is documented
-  (MARKET-DOC-010A, below). Document from `docs/replay.md`,
-  `docs/incremental-collection.md` and the replay tests: admission and its
-  exceptions, the release clock and phases, slot order, batch ownership,
-  lifetime and serialization per operation, digest encoding, and bounds.
+  rerun the probe through verification. `Market.Collection` and
+  `Market.Replay` are documented (MARKET-DOC-010A and 010B, below):
+  admission and its exceptions, the release clock and phases, slot order,
+  batch ownership, lifetime and serialization, the digest, and bounds.
   `Market.Replay.SQLite` and `Market.Collection.Calendars` additionally need
   Sparrow (SQLite and JSON) in the documentation job.
 
