@@ -124,3 +124,26 @@ hosted jobs.
 - `Market.Filesystem.Native` has no declaration comments (MARKET-DOC-018).
 - The service-internal comments are checked by `docs-tokens` only; GNATdoc
   does not render or measure the excluded application project.
+
+## Current-main reconciliation
+
+PR #42 merged as `ead7284706cfb5c7aeccfc23b6864f8c6df20f41`, which contains
+PORTFOLIO-001 (#38), PORTFOLIO-002 (#43), OPTIMIZATION-001 (#44) and the
+MARKET-DOC-011R1 guard corrections. This candidate merges that main into the
+prepared branch (`bf615c2`) with a merge commit; no prepared commit is
+rewritten. The scope, coverage GPR and test changes merged without
+conflict: `api-scope.json` keeps main's optimization and example projects
+and this task's two promotions; the coverage closure imports
+`market_optimization.gpr` as well as the filesystem and data access
+projects; the measured-package test lists both sets. Two Markdown overlaps
+were resolved by hand: the campaign ledger rows and stack table, and the
+warning-count paragraph in `api-documentation.md`, whose counts were
+remeasured.
+
+The tables above describe the historical stack. Measured on the integrated
+tree (GNATdoc 26.0.0 under `alr exec`): 54 measured and published packages,
+574/574 declarations and 1311/1311 elements, 0 gaps; warnings 0 public,
+144 private-unit, 48 private-part and 8 package-renaming lines. The
+portfolio and optimization packages added by main bring no private-unit
+warning. Against main, the annotated Ada files change only comments
+(`make docs-tokens`). Commit, tree and hosted CI identities are in the PR.

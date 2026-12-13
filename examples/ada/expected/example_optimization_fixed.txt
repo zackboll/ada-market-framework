@@ -1,0 +1,11 @@
+Invented prices only; no profitability inference.
+ 1 fast 2; slow 4; shares 10.00000000 equity=10026.48800450 net=26.48800450
+ 2 fast 2; slow 4; shares 25.00000000 equity=10069.22001125 net=69.22001125
+ 3 fast 2; slow 8; shares 10.00000000 equity=9976.49599700 net=-23.50400300
+ 4 fast 2; slow 8; shares 25.00000000 equity=9944.23999250 net=-55.76000750
+ 5 fast 5; slow 4; shares 10.00000000 excluded
+ 6 fast 5; slow 4; shares 25.00000000 excluded
+ 7 fast 5; slow 8; shares 10.00000000 equity=9826.51997450 net=-173.48002550
+ 8 fast 5; slow 8; shares 25.00000000 equity=9569.29993625 net=-430.70006375
+Completed 6 of 8; source reads 2
+Experiment 507802ad5e51789e61539b2b021f4bf9820aa99dc5e0046ff42560857f16b744
