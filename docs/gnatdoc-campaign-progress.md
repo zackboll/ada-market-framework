@@ -32,7 +32,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | Ready on `docs/market-doc-018b-bodies` (stack position 10); the PR opens when the stack has room |
 | MARKET-DOC-018C (part of DOC-018) | `Market.Backtest.Portfolios` (11 private-part warnings) and `Market.Strategies.Runner`, after PR #38 (PORTFOLIO-001) is settled | Waiting for PR #38 |
 | MARKET-DOC-019 | Expanded publication and source navigation (includes 005B, 010C and DOC-006) | Publication blocked by DOC-004 (U1; v0.1.9 is the latest enhancer release) |
-| MARKET-DOC-020 | Final documentation audit | Planned, last |
+| MARKET-DOC-020 | Final documentation audit: every specification and body accounted for and given a documentation treatment by `make docs-inventory`, completion criteria, blocked scope; [record](tasks/MARKET-DOC-020.md) | Ready on `docs/market-doc-020-audit` (stack position 11); the PR opens when the stack has room. Repeat the inventory and coverage on `main` after the stack merges |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Part of MARKET-DOC-019; blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies`, `Market.Replay.SQLite` and `Market.Collection.Calendars` | Part of MARKET-DOC-019; blocked by DOC-004 (U1); the last two also need Sparrow, which the publication build does not use (measured since MARKET-DOC-013) |
@@ -74,6 +74,7 @@ auto-merge.
 | 8 | MARKET-DOC-017B | `docs/market-doc-017b-terminals` | position 7 | Not yet opened (stack limit) |
 | 9 | MARKET-DOC-018A | `docs/market-doc-018-internals` | position 8 | Not yet opened (stack limit) |
 | 10 | MARKET-DOC-018B | `docs/market-doc-018b-bodies` | position 9 | Not yet opened (stack limit) |
+| 11 | MARKET-DOC-020 | `docs/market-doc-020-audit` | position 10 | Not yet opened (stack limit) |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -1007,6 +1008,19 @@ and tested; all 222 tracked Ada files lex, and no specification's tokens
 changed. `Market.Backtest.Portfolios` and `Market.Strategies.Runner` wait
 for PR #38 (MARKET-DOC-018C):
 [task record](tasks/MARKET-DOC-018B.md).
+
+## MARKET-DOC-020: final documentation audit
+
+`make docs-inventory` now accounts for all 135 tracked bodies as well as
+the 87 specifications, and fails on an unclassified one; before, 48 test
+and example bodies matched no exclusion rule. Every file gets a
+documentation treatment
+([Documentation treatment](api-documentation.md#documentation-treatment)),
+and the feature-work checklist now covers implementation documentation.
+Every completion criterion of the campaign is met for the audited stack.
+Blocked: `Market.Backtest.Portfolios` and `Market.Strategies.Runner`
+(MARKET-DOC-018C, after PR #38) and publication (MARKET-DOC-019, U1):
+[task record](tasks/MARKET-DOC-020.md).
 
 ## Regression strategy
 
