@@ -13,7 +13,9 @@ the contract is in the build guide's
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-008-examples` |
-| Parent (restack 4, stack position 1) | `main` at commit `b2bf0a4ef84b259a025f09a7a39b620e569f1b63`, tree `ce8caf2f18a1c88d5afa8434dbe3fa341c82f231` (MARKET-DOC-010B, PR #31, merged) |
+| Parent (restack 5, stack position 1) | `main` at commit `f073ff0c818d221ae863109239b443053e872c9e`, tree `8c0e871656148ffd49b46545a72d561fd1bf2982` (STRATEGY-002, PR #34, merged after MARKET-DOC-010B) |
+| Integration with `main` (restack 5) | Merge commit `3f9e90f7297e95edc4b87612dd2998cfca145b89` (parents `7de609e` and `f073ff0`); outside the Makefile, CI and README, each side's changes are carried over unchanged |
+| Parent before restack 5 | `main` at `b2bf0a4ef84b259a025f09a7a39b620e569f1b63`, tree `ce8caf2f18a1c88d5afa8434dbe3fa341c82f231` (MARKET-DOC-010B, PR #31, merged), incorporated by the owner's merge `7de609e` |
 | Parent before restack 4 | `docs/market-doc-010b-replay` at commit `712044dd8fbb01237c3c05f86035c514f4f3838c`, the same tree; that commit is now in `main` |
 | `main` before restack 4 | commit `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (MARKET-DOC-005A and 010A merged; includes BACKTEST-002) |
 | Integration with the parent | Merge commit `3d987f74f08baaae618cdc8347e2dcfef8e58775` (parents `c58fe3b` and `712044d`); outside the Makefile, CI and README, each side's changes are carried over unchanged |
@@ -31,9 +33,9 @@ the contract is in the build guide's
 | `examples/ada/api_examples.gpr`, `storage_example.gpr` | Consumers of the public `gpr/` projects; output under `build/` |
 | `examples/ada/expected/*.txt` | Expected output of each example |
 | `examples/ada/run_examples.py` | Runs each example twice and compares its output; checks that sources, projects and expected files name the same examples |
-| `Makefile`, `.github/workflows/ci.yml` | `test-examples` (Debian and Alire jobs) and `test-examples-storage` (Alire job), next to BACKTEST-002's `test-portfolio` |
+| `Makefile`, `.github/workflows/ci.yml` | `test-examples` (Debian and Alire jobs) and `test-examples-storage` (Alire job), next to BACKTEST-002's `test-portfolio` and STRATEGY-002's `test-reference-strategies` and `test-backtest-cli` |
 | `docs/guides/example-*.md` | One guide per example: purpose, the program, how to run it, its output, what it shows |
-| `docs/guides/architecture.md` | The architecture guide, converted from HTML with the same rows, plus the strategy, backtest and portfolio accounting guides and a table of the examples |
+| `docs/guides/architecture.md` | The architecture guide, converted from HTML with the same rows, plus the strategy, reference strategy, backtest and portfolio accounting guides and a table of the examples |
 | `docs/guides/architecture.html` | Removed (replaced by the Markdown guide) |
 | `docs/gnatdoc/enhance.toml`, `site-map.json` | `markdown` guide mode; six guides with an `example` source |
 | `docs/gnatdoc/toolchain.json` | Pins of the renderer wheels `markdown-it-py` 3.0.0 and `mdurl` 0.1.2 |
@@ -96,12 +98,12 @@ private part. Only hosted CI shows that it runs.
 | Check | Result |
 | --- | --- |
 | `make test-docs` | 41 tests passed (32 before) |
-| `make docs-check` | 10 packages, 26 files, 479 links and 91 search records; byte-identical regeneration |
+| `make docs-check` | 10 packages, 26 files, 480 links and 91 search records; byte-identical regeneration |
 | `make docs-coverage` | 0 gaps = baseline (no library source changed) |
-| `make docs-inventory` | 75 specifications classified, including BACKTEST-002's (examples have no `.ads`) |
+| `make docs-inventory` | 82 specifications classified, including BACKTEST-002's and STRATEGY-002's (examples have no `.ads`) |
 | `make docs-tokens` | Fails by design: it reports the six added example sources; no existing Ada file changed |
 | `make test-examples` | 5 examples, each run twice, output equal to the expected files |
-| `make test`, `test-indicators`, `test-replay`, `test-strategies`, `test-backtest`, `test-portfolio` | Passed |
+| `make test`, `test-indicators`, `test-replay`, `test-strategies`, `test-backtest`, `test-portfolio`, `test-reference-strategies` | Passed |
 | Browser | Chromium at 1280 and 390 px, light and dark: no page errors; code blocks scroll inside their box; no page overflows horizontally |
 | `git diff --check` | Clean |
 

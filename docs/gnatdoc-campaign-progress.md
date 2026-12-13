@@ -41,7 +41,7 @@ record.
 
 | Position | Task | Branch | Parent branch |
 | --- | --- | --- | --- |
-| 1 | MARKET-DOC-008 | `docs/market-doc-008-examples` | `main` at `b2bf0a4` |
+| 1 | MARKET-DOC-008 | `docs/market-doc-008-examples` | `main` at `f073ff0` |
 
 **Restack 1 (2026-12-13).** BACKTEST-001 (PR #27) merged as `fd3a370`, then
 MARKET-DOC-009 (PR #26) as merge commit `a53ec94` (parents `fd3a370` and the
@@ -84,6 +84,14 @@ all six push/PR workflows passed, including both executions of each
 example. The remaining PR incorporates `b2bf0a4` as a merge parent and
 retargets to `main`; only the campaign ledger and task records change in
 this reconciliation. The final head's qualification is tracked in PR #33.
+
+**Restack 5 (2026-12-13).** STRATEGY-002 (PR #34) merged as `f073ff0`.
+It added `test-reference-strategies` and `test-backtest-cli` at the same
+places in the Makefile, CI and README as MARKET-DOC-008's `test-examples`
+targets, so PR #33 conflicted with `main`. Merge commit `3f9e90f` keeps
+both sets; outside those three files each side's changes are carried over
+unchanged. The architecture guide now also lists the reference strategies
+guide.
 
 Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
 indicators 124, `Market.Storage` 115, `Market.Collection` 92,
@@ -739,7 +747,7 @@ the renderer that mode requires, `markdown-it-py` 3.0.0 and `mdurl` 0.1.2
 | `make test-examples` (Debian and Alire CI jobs), `make test-examples-storage` (Alire job) | Compiles against the public `gpr/` projects with `-gnatwa`; two runs, exit status 0, empty standard error, output equal to the expected file |
 
 The published API scope is unchanged: coverage stays at 0 gaps. The site
-grows from 20 to 26 files (six example guides), 479 checked links and 91
+grows from 20 to 26 files (six example guides), 480 checked links and 91
 search records.
 
 Not adopted, both supported by the enhancer but unsuitable here: example
