@@ -19,6 +19,23 @@
 - Build changed code and run the documented offline checks. Add meaningful
   coverage for changed behavior, especially validation and failure handling;
   avoid tests that merely repeat the implementation.
+- Document what you build in the same pull request; no later documentation
+  task does it for you. For new or changed behavior, update the Ada
+  specification comments (package purpose; subprogram contracts with
+  parameters, results and exceptions; types, record components, enumeration
+  literals and constants; ownership, lifecycle and concurrency; units,
+  precision and time semantics), the affected guides under `docs/`
+  (architecture, developer, CLI and HTTP), the compiled examples in
+  `examples/ada/` when they show the changed API, and
+  `docs/gnatdoc/api-scope.json` for new specifications or `gpr/` projects.
+  Follow `docs/documentation-standard.md`. A feature that builds and passes
+  its tests but leaves this undone is not complete.
+- Before requesting review, work through the feature checklist in
+  `docs/documentation-standard.md`: run `make test-docs docs-guard` (Python
+  and Git only) and, with GNATdoc, `make docs-check docs-coverage
+  docs-inventory`, then list the documentation changes and check results in
+  the pull request. A change with no observable contract change says why no
+  documentation changed.
 - Run Make and Alire from the repository root. Use `gpr/` paths for direct
   invocations of shared GNAT projects; keep test and dependency-probe GPRs with
   their components and build output under root `build/`.
