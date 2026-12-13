@@ -13,8 +13,10 @@ the contract is in the build guide's
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-008-examples` |
-| Parent (stack position 3, MARKET-DOC-010B, PR #31) | `docs/market-doc-010b-replay` at commit `096e81e62348d429b12e38e7238ee29287b143a2`, tree `6abb3358a2ad5a72c6bfad8f8430f2dc122cb3fe` |
-| `main` under the stack | commit `698a5ae8d58e7260e07e0826c7a08957ebff711c` (MARKET-DOC-003 merged) |
+| Parent (stack position 1, MARKET-DOC-010B, PR #31) | `docs/market-doc-010b-replay` at commit `712044dd8fbb01237c3c05f86035c514f4f3838c`, tree `ce8caf2f18a1c88d5afa8434dbe3fa341c82f231` (the owner's merge of `main` `3479ad8` into `096e81e`) |
+| `main` under the stack | commit `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (MARKET-DOC-005A and 010A merged; includes BACKTEST-002) |
+| Integration with the parent | Merge commit `3d987f74f08baaae618cdc8347e2dcfef8e58775` (parents `c58fe3b` and `712044d`); outside the Makefile, CI and README, each side's changes are carried over unchanged |
+| Parent before restack 3 | `docs/market-doc-010b-replay` at `096e81e62348d429b12e38e7238ee29287b143a2` on `main` `698a5ae` |
 | GNATdoc, enhancer | As MARKET-DOC-003; the enhancer now also installs its pinned guide renderer |
 | Compiler for the examples | Debian GCC/GNAT 14.2.0 locally; hosted CI runs Debian GNAT 14 and the Alire toolchain |
 | Final commit and tree | Recorded in the PR, with hosted CI |
@@ -28,9 +30,9 @@ the contract is in the build guide's
 | `examples/ada/api_examples.gpr`, `storage_example.gpr` | Consumers of the public `gpr/` projects; output under `build/` |
 | `examples/ada/expected/*.txt` | Expected output of each example |
 | `examples/ada/run_examples.py` | Runs each example twice and compares its output; checks that sources, projects and expected files name the same examples |
-| `Makefile`, `.github/workflows/ci.yml` | `test-examples` (Debian and Alire jobs) and `test-examples-storage` (Alire job) |
+| `Makefile`, `.github/workflows/ci.yml` | `test-examples` (Debian and Alire jobs) and `test-examples-storage` (Alire job), next to BACKTEST-002's `test-portfolio` |
 | `docs/guides/example-*.md` | One guide per example: purpose, the program, how to run it, its output, what it shows |
-| `docs/guides/architecture.md` | The architecture guide, converted from HTML with the same rows, plus the strategy and backtest guides and a table of the examples |
+| `docs/guides/architecture.md` | The architecture guide, converted from HTML with the same rows, plus the strategy, backtest and portfolio accounting guides and a table of the examples |
 | `docs/guides/architecture.html` | Removed (replaced by the Markdown guide) |
 | `docs/gnatdoc/enhance.toml`, `site-map.json` | `markdown` guide mode; six guides with an `example` source |
 | `docs/gnatdoc/toolchain.json` | Pins of the renderer wheels `markdown-it-py` 3.0.0 and `mdurl` 0.1.2 |
@@ -93,12 +95,12 @@ private part. Only hosted CI shows that it runs.
 | Check | Result |
 | --- | --- |
 | `make test-docs` | 41 tests passed (32 before) |
-| `make docs-check` | 10 packages, 26 files, 478 links and 91 search records; byte-identical regeneration |
+| `make docs-check` | 10 packages, 26 files, 479 links and 91 search records; byte-identical regeneration |
 | `make docs-coverage` | 0 gaps = baseline (no library source changed) |
-| `make docs-inventory` | 70 specifications classified (examples have no `.ads`) |
+| `make docs-inventory` | 75 specifications classified, including BACKTEST-002's (examples have no `.ads`) |
 | `make docs-tokens` | Fails by design: it reports the six added example sources; no existing Ada file changed |
 | `make test-examples` | 5 examples, each run twice, output equal to the expected files |
-| `make test`, `test-indicators`, `test-replay`, `test-strategies`, `test-backtest` | Passed |
+| `make test`, `test-indicators`, `test-replay`, `test-strategies`, `test-backtest`, `test-portfolio` | Passed |
 | Browser | Chromium at 1280 and 390 px, light and dark: no page errors; code blocks scroll inside their box; no page overflows horizontally |
 | `git diff --check` | Clean |
 

@@ -17,6 +17,7 @@ status and findings:
 | Original parent, before restack 1 | `docs/market-doc-003-indicators` at `f87f71d70f4d268046bd688fef2ab3d514c896ba` on `main` `7b2aace` |
 | GNATdoc, enhancer, compiler | As MARKET-DOC-003 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
+| Merged (recorded by MARKET-DOC-008) | PR #29 as merge commit `eba341bfd8a169c6ee100bfa4c547b76aac96127` (parents `35a654c`, BACKTEST-002 on `main`, and the PR head `e76ebcf`), 2026-12-13 UTC; its tree equals the PR head's tree. `e76ebcf` is the owner's merge of `35a654c` into `84ac38e`. The `main` push run 49069948514 deployed it; `verify-live` reported the site serving `eba341b` (23 URLs byte-identical) |
 
 ## Changes
 

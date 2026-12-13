@@ -12,10 +12,10 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
 | MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | Merged: PR #26, `main` `a53ec94762d3d7675f2141468e6a5105ec975728` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | Merged: PR #28, `main` `698a5ae8d58e7260e07e0826c7a08957ebff711c` (2026-12-13 UTC); live site verified |
-| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | In review: stack position 2 |
-| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | In review: stack position 3 |
-| MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | In review: stack position 4 |
+| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | Merged: PR #29, `main` `eba341bfd8a169c6ee100bfa4c547b76aac96127` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | Merged: PR #30, `main` `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
+| MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | In review: stack position 2 |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
@@ -33,17 +33,16 @@ coverage baseline. The first open PR targets `main`; each later PR targets
 its predecessor's branch, so its diff shows only its own task. At most four
 PRs wait on another unmerged PR. The campaign does not merge, approve or
 enable auto-merge on its own PRs. When a parent merges, its descendants are
-rebased onto the merged `main` (without replaying merged commits), the
-next PR is retargeted to `main`, and affected branches are requalified.
+reconciled with the merged `main` without replaying merged commits (by
+rebasing, or from restack 3 by merging, as the owner does), the next PR is
+retargeted to `main`, and affected branches are requalified.
 Exact commit, tree and CI identities are in each PR description and task
 record.
 
 | Position | Task | Branch | Parent branch |
 | --- | --- | --- | --- |
-| 1 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | `main` at `698a5ae` |
-| 2 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 1 |
-| 3 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 2 |
-| 4 | MARKET-DOC-008 | `docs/market-doc-008-examples` | position 3 |
+| 1 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | `main` at `3479ad8` |
+| 2 | MARKET-DOC-008 | `docs/market-doc-008-examples` | position 1 |
 
 **Restack 1 (2026-12-13).** BACKTEST-001 (PR #27) merged as `fd3a370`, then
 MARKET-DOC-009 (PR #26) as merge commit `a53ec94` (parents `fd3a370` and the
@@ -60,6 +59,21 @@ the PR head's tree. Position 1's commits already sat on `927b72e`, so
 none was replayed: its PR was retargeted to `main` and a reconciliation
 commit updated this ledger and its task record. The later positions were
 rebased onto their new parents in order.
+
+**Restack 3 (2026-12-13).** The owner integrated three PRs with merge
+commits. BACKTEST-002 (PR #32) merged as `35a654c`. The owner merged that
+`main` into MARKET-DOC-005A (`e76ebcf`) and merged PR #29 as `eba341b`
+(parents `35a654c` and `e76ebcf`). The owner then did the same for
+MARKET-DOC-010A (`5773a2a`, PR #30 merged as `3479ad8`) and merged `main`
+into MARKET-DOC-010B (`712044d`), retargeting its PR to `main`. Each merged
+tree equals its PR head's tree. Those branches were left as the owner
+pushed them, so the MARKET-DOC-010A and 010B task records name their
+parents before these merges. MARKET-DOC-008 merged `712044d` in the same
+way; its earlier commits are unchanged. BACKTEST-002 added `test-portfolio`
+targets at the same places as MARKET-DOC-008's `test-examples` targets;
+both are kept. BACKTEST-002's new `Market.Backtest` children and the new
+`Market.Strategies.Runner.Run` overload were already fully documented
+(0 gaps).
 
 Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
 indicators 124, `Market.Storage` 115, `Market.Collection` 92,
@@ -714,7 +728,7 @@ the renderer that mode requires, `markdown-it-py` 3.0.0 and `mdurl` 0.1.2
 | `make test-examples` (Debian and Alire CI jobs), `make test-examples-storage` (Alire job) | Compiles against the public `gpr/` projects with `-gnatwa`; two runs, exit status 0, empty standard error, output equal to the expected file |
 
 The published API scope is unchanged: coverage stays at 0 gaps. The site
-grows from 20 to 26 files (six example guides), 478 checked links and 91
+grows from 20 to 26 files (six example guides), 479 checked links and 91
 search records.
 
 Not adopted, both supported by the enhancer but unsuitable here: example
