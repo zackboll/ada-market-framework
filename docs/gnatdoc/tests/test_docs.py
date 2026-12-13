@@ -351,6 +351,12 @@ class ScopeTests(unittest.TestCase):
             "Market", "Market.Bars", "Market.Fixtures", "Market.Indicators",
             "Market.Indicators.ATR", "Market.Indicators.Bollinger", "Market.Indicators.EMA",
             "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA"})
+        measured = {r["unit"] for r in data["units"] if r["publication"] == "measured"}
+        self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay"})
+        by_unit = {r["unit"]: r for r in data["units"]}
+        self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
+                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "deferred"))
+        self.assertEqual(by_unit["Replay_Test_Data"]["publication"], "excluded")
 
     def test_unclassified_specification_is_reported(self):
         with mock.patch.object(docs, "tracked_specs", return_value=["newcomponent/src/thing.ads"]):
@@ -368,6 +374,18 @@ class ScopeTests(unittest.TestCase):
                                json.loads(path.read_text(encoding="utf-8"))):
             problems = docs.scope_problems()
         self.assertTrue(any("storage" in p for p in problems), problems)
+
+    def test_unpublished_library_needs_a_recorded_limitation(self):
+        scope = docs.load_json(docs.SCOPE)
+        for project in scope["projects"]:
+            if project["gpr"] == "gpr/market_replay.gpr":
+                del project["limitation"]
+        with mock.patch.object(docs, "load_json",
+                               side_effect=lambda path: scope if path == docs.SCOPE else
+                               json.loads(path.read_text(encoding="utf-8"))):
+            problems = docs.scope_problems()
+        self.assertEqual(problems, ["gpr/market_replay.gpr: an unpublished library must record "
+                                    "the limitation that blocks its publication"])
 
 
 if __name__ == "__main__":

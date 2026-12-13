@@ -92,8 +92,8 @@ publication state. Test drivers and doubles are excluded by path.
 | State | Projects | Treatment |
 | --- | --- | --- |
 | published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
-| measured | `market_storage_interface` | Measured by coverage only (see Limitations). |
-| deferred | `market_storage` and the components (provider, filesystem, collection, data access, HTTP service and others) | Inventory only. Their APIs are not yet supported for external use or cannot be rendered. |
+| measured | `market_storage_interface`, `market_collection`, `market_replay` | Measured by coverage only (see Limitations). |
+| deferred | The libraries `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the components (provider, filesystem, analysis, data access, HTTP service and others) | Inventory only. The libraries need Sparrow through Alire; the components' APIs are not yet supported for external use. |
 | excluded | Application projects and test files | Inventory only. |
 
 Within published projects GNATdoc runs with `--generate public`: private
@@ -137,8 +137,9 @@ classified in the reports:
 | private part | Undocumented declaration in a private part; not published. | 23 |
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
 
-The coverage build adds `Market.Storage` (334 public warnings, 14 environment
-warnings). Any other diagnostic fails the check.
+The coverage build adds `Market.Storage`, `Market.Collection` and
+`Market.Replay`: 500 public, 48 private-unit, 25 private-part and, in a clean
+checkout, 22 environment warnings. Any other diagnostic fails the check.
 
 ## Limitations
 
@@ -147,6 +148,13 @@ warnings). Any other diagnostic fails the check.
   the enhancer rejects the resulting declarations instead of guessing. An
   upstream task is proposed in the campaign document. The SQLite GPR also
   imports Sparrow through Alire.
+- `Market.Replay` and `Market.Collection` are measured but not published.
+  GNATdoc 26.0.0 documents every project a root imports, so publishing
+  `market_replay` also publishes `Market.Collection` and `Market.Storage`, and
+  the enhancer stops at `Market.Storage` (see the
+  [replay probe](gnatdoc-campaign-progress.md#replay-publication-probe)).
+  `Market.Replay.SQLite` and the `Market.Collection.Calendars` decoder import
+  Sparrow through Alire and are deferred.
 - Most package descriptions show the SPDX header (see the standard).
 - Guide links point at the Markdown guides on GitHub's `main` branch, not the
   commit being documented.

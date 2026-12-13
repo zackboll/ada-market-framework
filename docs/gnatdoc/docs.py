@@ -300,6 +300,10 @@ def scope_problems() -> list[str]:
     if gpr_withs(COVERAGE_GPR) != {PUBLICATION_GPR} | {p["gpr"] for p in measured}:
         problems.append(f"{COVERAGE_GPR} must import {PUBLICATION_GPR} and the measured projects")
     for project in scope_projects():
+        if (project["support"] == "library" and project["publication"] != "published"
+                and not project.get("limitation")):
+            problems.append(f"{project['gpr']}: an unpublished library must record the "
+                            "limitation that blocks its publication")
         text = (ROOT / project["gpr"]).read_text(encoding="utf-8")
         for directory in project["source_dirs"]:
             if f'"../{directory}"' not in text:
@@ -533,8 +537,13 @@ def cmd_coverage(args) -> None:
     if problems:
         raise DocsError("coverage measurement is inconsistent:\n  " + "\n  ".join(problems))
     if args.write_baseline:
+        previous = coverage.read_baseline(BASELINE) if BASELINE.is_file() else []
+        added, removed = coverage.ratchet(measurement.gaps, previous)
         coverage.write_baseline(BASELINE, measurement.gaps)
-        print(f"docs-coverage: wrote {len(measurement.gaps)} accepted gaps to {BASELINE.relative_to(ROOT)}")
+        print(f"docs-coverage: wrote {len(measurement.gaps)} accepted gaps to "
+              f"{BASELINE.relative_to(ROOT)} ({len(added)} added, {len(removed)} removed)")
+        for package, count in sorted(Counter(g.split(" | ", 1)[0] for g in added).items()):
+            print(f"    {count} added in {package}; each addition needs a reviewer-approved reason")
         return
     if not BASELINE.is_file():
         raise DocsError(f"missing {BASELINE.relative_to(ROOT)}; run `make docs-coverage-baseline`")

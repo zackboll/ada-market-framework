@@ -4,6 +4,8 @@
 
 with "market_api_docs.gpr";
 with "../../gpr/market_storage_interface.gpr";
+with "../../gpr/market_collection.gpr";
+with "../../gpr/market_replay.gpr";
 
 abstract project Market_API_Coverage is
    for Source_Dirs use ();

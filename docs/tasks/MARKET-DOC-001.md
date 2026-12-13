@@ -11,6 +11,10 @@ See [API documentation](../api-documentation.md),
 [documentation standard](../documentation-standard.md) and
 [campaign progress](../gnatdoc-campaign-progress.md).
 
+[MARKET-DOC-001R1](MARKET-DOC-001R1.md) reconciled this branch with
+REPLAY-001. The campaign document has the current figures; the
+qualification below is the original run.
+
 ## Toolchain provenance
 
 - GNATdoc: Alire community index `gnatdoc_bin=26.0.0`, archive
