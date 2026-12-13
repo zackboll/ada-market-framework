@@ -1074,6 +1074,19 @@ warnings 11 → 0 and coverage unchanged (58 packages, 0 gaps). Findings
 (private-part debt that no check reports; adequate feature documentation):
 [task record](tasks/MARKET-DOC-018C.md).
 
+Concurrent feature work: PR #51 (OPTIMIZATION-003, `39f8b52`, opened after
+this branch was pushed) changes `Market.Optimization` and
+`Market.Optimization.Sweeps` and adds `Market.Optimization.Analysis`. A
+trial merge with the stack head conflicts only in the private part of
+`market-optimization-sweeps.ads`, where #51 adds `Fields` and `Axis_List`
+next to this task's comments; keeping both sides resolves it. #51 documents
+its public declarations, but its private parts add 29 uncommented
+declarations and components (25 in `Market.Optimization.Analysis`, 4 in
+`Sweeps`), which the MARKET-DOC-020 guard rejects. The campaign does not
+edit #51's packages while it is open: if #51 merges first, the stack
+reconciliation resolves the conflict and documents them; if MARKET-DOC-020
+merges first, #51's own guard job reports them.
+
 ## MARKET-DOC-018D: private types that GNATdoc does not report
 
 A lexical review of all tracked specifications found 23 uncommented private

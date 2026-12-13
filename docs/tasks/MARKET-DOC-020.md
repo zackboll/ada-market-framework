@@ -83,7 +83,7 @@ headers); this is a measurement, not a target.
 | Verified compiled examples | Met | `make test-examples` (9) and `make test-examples-storage` (1) pass; ten compiled example guides in the site |
 | Accurate publication scope and limitations | Met | [Publication boundaries](../api-documentation.md#publication-boundaries), [Documentation treatment](../api-documentation.md#documentation-treatment) and [Limitations](../api-documentation.md#limitations) agree with `api-scope.json`, which `docs-check` enforces against the GPRs and the enhancer configuration |
 | Permanent feature-development documentation requirements | Met | The feature-work checklist, and CI: `docs-guard` (now with private parts), `docs-coverage`, `docs-inventory` (with bodies), `docs-check` and the example targets |
-| New feature PRs maintain their own documentation | Met for public documentation; private parts now guarded | PORTFOLIO-001/002 and OPTIMIZATION-001/002 added public declarations without coverage gaps, guides (`docs/portfolio-accounting.md`, `docs/optimization.md`) and four compiled examples. Their private parts were not documented (finding 3) |
+| New feature PRs maintain their own documentation | Met for public documentation; private parts now guarded | PORTFOLIO-001/002 and OPTIMIZATION-001/002 added public declarations without coverage gaps, guides (`docs/portfolio-accounting.md`, `docs/optimization.md`) and four compiled examples. Their private parts were not documented (finding 3), nor are those of the open OPTIMIZATION-003 (see [Concurrent feature work](#concurrent-feature-work)) |
 
 The guide check is mechanical: it shows that links, targets and paths
 resolve, not that every statement in every guide is still true. Coverage
@@ -100,6 +100,30 @@ does that.
 
 `Market.Backtest.Portfolios` and `Market.Strategies.Runner`, blocked in the
 original audit by PR #38, are documented by MARKET-DOC-018C.
+
+## Concurrent feature work
+
+PR #51 (OPTIMIZATION-003, head `39f8b5265d43bd9ef898a6c37fa662dd1866247a`
+on `main` `466c314`) opened after MARKET-DOC-018C was pushed. It changes
+`Market.Optimization` and `Market.Optimization.Sweeps`, adds
+`Market.Optimization.Analysis` and `.From_Sweeps`, and is not part of this
+audit. A trial merge of #51 into this branch, in a scratch worktree:
+
+- conflicts only in the private part of `market-optimization-sweeps.ads`,
+  where #51 adds `Fields` and `Axis_List` next to the MARKET-DOC-018C
+  comments; keeping both sides resolves it;
+- passes the visible-declaration checks of `make docs-guard`, since #51
+  documents its public declarations;
+- fails the new private-part check with 29 uncommented private
+  declarations and components: 25 in `Market.Optimization.Analysis`, and
+  `Fields`, `Axis_List`, `Experiment.Geometry` and `Experiment.Metadata` in
+  `Sweeps`.
+
+The campaign does not edit #51's packages while it is open. If #51 merges
+first, the stack is reconciled with `main` as before, and the
+reconciliation resolves the conflict and documents those 29 items. If this
+guard merges first, the pull request check of #51 compares it with `main`
+and reports them.
 
 ## Findings
 
