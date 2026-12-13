@@ -783,7 +783,8 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Collection.Calendars", "Research_Config", "Research_Report",
                                     "Research_Simulation", "Alpaca", "Alpaca.Collector",
                                     "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",
-                                    "Alpaca.Requests", "Alpaca.Times"})
+                                    "Alpaca.Requests", "Alpaca.Times", "Alpaca.Sync",
+                                    "Alpaca.Storage_Import", "Market.Data_Access.Storage_Import"})
         by_unit = {r["unit"]: r for r in data["units"]}
         # The credential policy and fixed destination stay private units of
         # the measured HTTPS project, so GNATdoc never renders them.

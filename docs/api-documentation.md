@@ -146,8 +146,8 @@ publication state. Test drivers and doubles are excluded by path.
 | State | Projects | Treatment |
 | --- | --- | --- |
 | published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
-| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider` and `market_alpaca_http` | Measured by coverage only (see Limitations). |
-| deferred | The other components (filesystem, analysis, data access, Alpaca storage import and sync, HTTP service and others) | Inventory only, with the source-level checks of `make docs-guard`; their APIs are not yet supported for external use. |
+| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export` and `market_sync` | Measured by coverage only (see Limitations). |
+| deferred | The other components (filesystem, local data access, analysis, HTTP service and others) | Inventory only, with the source-level checks of `make docs-guard`; their APIs are not yet supported for external use. |
 | excluded | Application projects and test files | Inventory only. |
 
 Within published projects GNATdoc runs with `--generate public`: private
@@ -192,22 +192,24 @@ classified in the reports:
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
-The coverage build measures all published and measured packages (39 on the
-original MARKET-DOC-014 stack, plus the PORTFOLIO-001 sizing package in the
-integrated candidate). Historical warning counts: 0 public, 110 private-unit (including the private children
+The coverage build measures all published and measured packages (42 on the
+original MARKET-DOC-015 stack, plus the portfolio sizing, allocation and
+optimization packages in the integrated candidate). Historical warning
+counts: 0 public, 110 private-unit (including the private children
 of `Market.Storage.SQLite` and the credential policy and destination of
-`Alpaca.HTTPS`), 48 private-part and 5 package-renaming lines,
+`Alpaca.HTTPS`), 48 private-part and 7 package-renaming lines,
 plus environment warnings that depend on which object directories exist.
 Any other diagnostic fails the check.
 
 ## Coverage measurement environment
 
-`make docs-coverage` measures `docs/gnatdoc/market_api_coverage.gpr`. Six
+`make docs-coverage` measures `docs/gnatdoc/market_api_coverage.gpr`. Nine
 measured projects (`market_storage`, `market_replay_sqlite`,
-`market_session_calendar`, `market_research`, `market_alpaca_provider` and
-`market_alpaca_http`) import the Sparrow 1.0.0 SQLite and JSON bindings that
-`alire.toml` pins, so the measurement runs in the crate's Alire
-environment. From the repository root:
+`market_session_calendar`, `market_research`, `market_alpaca_provider`,
+`market_alpaca_http`, `market_storage_alpaca`, `market_storage_export` and
+`market_sync`) import the Sparrow 1.0.0 SQLite and JSON bindings that
+`alire.toml` pins, directly or through other projects, so the measurement
+runs in the crate's Alire environment. From the repository root:
 
 ```sh
 alr -n build --stop-after=generation   # once: fetch Sparrow, generate its configuration projects
@@ -223,10 +225,11 @@ curl and OpenSSL development packages that `alire.toml` depends on.
 
 `docs.py` follows the `with` clauses of the coverage root (beside each
 project file, then on `GPR_PROJECT_PATH`) and passes every project in that
-closure that is not measured, namely the Sparrow projects and
-`market_filesystem.gpr`, to GNATdoc's `Documentation'Excluded_Project_Files`
-through `MARKET_DOCS_EXCLUDED_PROJECTS`. GNATdoc then renders exactly the
-measured packages, and `coverage.json` lists the excluded projects. Without
+closure that is not measured, namely the Sparrow projects,
+`market_filesystem.gpr` and `market_data_access.gpr`, to GNATdoc's
+`Documentation'Excluded_Project_Files` through
+`MARKET_DOCS_EXCLUDED_PROJECTS`. GNATdoc then renders exactly the measured
+packages, and `coverage.json` lists the excluded projects. Without
 Sparrow on `GPR_PROJECT_PATH`, `make docs-coverage` stops and names the
 imports it cannot resolve.
 
@@ -298,13 +301,14 @@ publication that has started; the newer run deploys after it.
   the enhancer stops at `Market.Storage` (see the
   [replay probe](gnatdoc-campaign-progress.md#replay-publication-probe)).
   `Market.Replay.SQLite`, the `Market.Collection.Calendars` decoder, the
-  research components and the Alpaca provider and HTTPS transport import
-  Sparrow through Alire, so they are measured but not published. The Alpaca
-  packages are internal components of the collectors and the local
-  market-data service, not a supported API.
+  research components, the Alpaca provider and HTTPS transport,
+  synchronization and the two storage importers import Sparrow through
+  Alire, so they are measured but not published. The Alpaca, synchronization
+  and import packages are internal components of the collectors, the
+  storage command and the local market-data service, not a supported API.
 - GNATdoc 26.0.0 does not render package renamings, such as the four in
-  `Research_Config` and `Alpaca.JSON.J`; their comments are checked
-  lexically, not as rendered text.
+  `Research_Config`, `Alpaca.JSON.J` and the two in `Alpaca.Sync`; their
+  comments are checked lexically, not as rendered text.
 - Guide links point at the Markdown guides on GitHub's `main` branch, not the
   commit being documented (`publication.json` names that commit). The links
   are written in the committed portal sources, and a commit cannot name

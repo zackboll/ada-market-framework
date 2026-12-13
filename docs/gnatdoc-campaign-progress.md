@@ -23,8 +23,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | Merged: PR #37, `main` `b053937af3760d917d8c327c5b569cfa017a0376` (MARKET-DOC-011R1) |
 | MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | Merged: PR #39, `main` `294a947148b4df16efd76b58d2e33d6ff06fdd4e` |
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment; storage, replay capture, calendar and research projects measured; [record](tasks/MARKET-DOC-013.md) | Merged: PR #40, `main` `e65edd5dffc78a4f403276e245d6e37aab4607a1` |
-| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | In review: PR #41 (stack position 1, targets `main`) |
-| MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
+| MARKET-DOC-014 | Alpaca provider and HTTPS transport (`providers/alpaca/src`, `providers/alpaca/https`), measured as internal components; [record](tasks/MARKET-DOC-014.md) | Merged: PR #41, `main` `947028fa0227b96b08d926d8e8349c6586e1a036` |
+| MARKET-DOC-015 | `Alpaca.Sync`, `Alpaca.Storage_Import`, `Market.Data_Access.Storage_Import` (synchronization, archive import and export import), measured as internal components; [record](tasks/MARKET-DOC-015.md) | In review: PR #42 (stack position 1, targets `main`) |
 | MARKET-DOC-016 | Filesystem and local data access | Planned |
 | MARKET-DOC-017 | HTTP and terminal engineering interfaces | Planned |
 | MARKET-DOC-018 | Internal implementation documentation | Planned |
@@ -61,7 +61,7 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-014 | `docs/market-doc-014-alpaca` | `main` `e65edd5` | #41 |
+| 1 | MARKET-DOC-015 | `docs/market-doc-015-sync-import` | `main` `87ad7c7` | #42 |
 
 **Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
 including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
@@ -81,6 +81,14 @@ that main into its branch and retargets to main. The Alpaca annotations,
 coverage expansion, guard corrections and portfolio checks are retained.
 Descendants keep their branches. Fresh hosted CI qualifies the integrated
 candidate; see PR #41.
+
+**Restack 4 (campaign 003).** PR #41 merged as `947028f`. Main subsequently
+advanced to `87ad7c7` with OPTIMIZATION-001 (#44), in addition to
+PORTFOLIO-001 and PORTFOLIO-002. MARKET-DOC-015 merges that main into its
+branch and retargets to main. The corrected regression guard, portfolio
+and optimization packages, tests and examples, generic formal coverage,
+and synchronization and import coverage expansion are retained.
+Fresh hosted CI qualifies the integrated candidate; see PR #42.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -925,6 +933,21 @@ files 24 → 34, deferred 33 → 23. The private units
 MARKET-DOC-018. Findings (GNATdoc rejects `@field` on private extensions,
 the undocumented late-HTTP-200 retry, credential-file permissions): [task
 record](tasks/MARKET-DOC-014.md).
+
+## MARKET-DOC-015: synchronization and storage import
+
+`market_sync`, `market_storage_alpaca` and `market_storage_export` moved
+from deferred to measured as internal components. `Alpaca.Sync`,
+`Alpaca.Storage_Import` and `Market.Data_Access.Storage_Import` are
+documented (88 gaps when first measured, 0 on the original stack);
+`market_data_access.gpr` joins the excluded closure until MARKET-DOC-016.
+Historical measured and published packages: 39 → 42; declarations 420 → 438;
+elements 927 → 1000. The integrated candidate also includes measured
+portfolio sizing, allocation and optimization packages, plus generic formal
+coverage. See current-head CI for updated counts. Historical measured
+specification files 34 → 37, deferred 23 → 20. Findings (which
+`Synchronize` failures propagate, `Unsafe_Path` from `Verify_Private_Run`,
+consumers): [task record](tasks/MARKET-DOC-015.md).
 
 ## Regression strategy
 
