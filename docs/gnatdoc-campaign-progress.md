@@ -19,8 +19,8 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
-| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed |
-| MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Proposed |
+| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed; needs an owner decision on who refreshes the source-view pin (see [source browsing](api-documentation.md#source-browsing)) |
+| MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Proposed; needs owner decisions on which components become supported APIs |
 
 Update this table and the coverage section when a task merges. Coverage
 numbers come from `make docs-coverage` (`build/docs/reports/coverage.md`).
@@ -69,6 +69,11 @@ package's entries only (283, 168, 76 and 0 remaining).
 **Resume point.** The next task is the first row above without a PR. A new
 session reads this section, the last task record, and the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`), then continues from there.
+With MARKET-DOC-008 submitted, no row is eligible without outside input:
+DOC-004 is upstream enhancer work, MARKET-DOC-005B and 010C wait for its U1
+release (v0.1.9 is the latest), and MARKET-DOC-006 and 007 wait for owner
+decisions. What remains is restacking and requalifying the open PRs as their
+parents merge.
 
 ## Baseline (MARKET-DOC-001, reconciled in R1)
 
