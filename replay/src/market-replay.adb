@@ -231,6 +231,30 @@ package body Market.Replay is
       return GNAT.SHA256.Digest (Hash);
    end Digest;
 
+   function Admitted (Input : Snapshot) return not null access constant Snapshot_Data is
+   begin
+      if Input.Data = null then
+         raise Not_Admitted;
+      end if;
+      return Input.Data;
+   end Admitted;
+
+   function Series_Count (Input : Snapshot) return Positive is (Admitted (Input).Key_Count);
+
+   function Key_At (Input : Snapshot; Slot : Positive) return Storage.Series is
+     (Admitted (Input).Keys (Slot));
+
+   function Release_Count (Input : Snapshot) return Natural is (Admitted (Input).Scheduled);
+
+   function Scheduled_Session (Input : Snapshot; Sequence : Positive) return Collection.Session is
+      Data : Snapshot_Data renames Admitted (Input).all;
+   begin
+      if Sequence > Data.Scheduled then
+         raise Constraint_Error with "invalid_scheduled_release";
+      end if;
+      return Collection.Session_At (Data.Calendar, Data.First_Session + Sequence - 1);
+   end Scheduled_Session;
+
    function Initialize (Input : not null access constant Snapshot) return Session is
    begin
       if Input.Data = null then

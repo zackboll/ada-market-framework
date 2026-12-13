@@ -69,6 +69,26 @@ package Market.Strategies.Runner is
       Ceiling : Target_Quantity;
       Consume : not null access procedure (Batch : Decision_Batch));
 
+   --  Run with the same lifecycle and validation, but call Before_Release
+   --  after advancing replay and before dispatching each strategy release,
+   --  including warm-up and all-missing releases. The hook is trusted driver
+   --  code, not a strategy callback. It receives the current admitted batch;
+   --  it must not leak unreleased information or reenter Self or Session.
+   --  @param Self Strategy instance to initialize, advance and finish.
+   --  @param Session Admitted replay session before its first advance.
+   --  @param Ceiling Inclusive per-intention share ceiling, including zero.
+   --  @param Consume Synchronous callback for each accepted evaluation batch.
+   --  @param Before_Release Synchronous hook borrowed only for this invocation;
+   --  null disables it. If it raises, the strategy does not receive that batch.
+   --  @exception Session_Not_Fresh Session already advanced; no hooks run.
+   --  @exception Invalid_Decision A proposal was rejected and its batch is not
+   --  delivered. Hook and other failures propagate with existing cleanup rules.
+   procedure Run
+     (Self : in out Strategy'Class; Session : in out Replay.Session;
+      Ceiling : Target_Quantity;
+      Consume : not null access procedure (Batch : Decision_Batch);
+      Before_Release : access procedure (Batch : Replay.Batch));
+
 private
    type Intention_List is array (Positive range <>) of Intention;
    type Decision_Batch (Count : Natural) is record

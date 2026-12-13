@@ -24,6 +24,8 @@ This repository currently provides:
   MACD, Bollinger Bands, and Wilder ATR.
 - Deterministic daily replay and a provider-independent Ada strategy interface
   for validated, long-only target-position intentions.
+- An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
+  schedules, exact next-session-open simulated fills, and a canonical trace.
 - A command-line inspector, invented fixtures, and offline regression checks.
 - A separate `market-alpaca` command for historical daily bars and dataset provenance.
 - A reusable SQLite library and separate `market-storage` CLI for verified
@@ -117,6 +119,7 @@ alr exec -- make test-indicators
 alr exec -- make test-replay
 alr exec -- make test-replay-sqlite
 alr exec -- make test-strategies
+alr exec -- make test-backtest
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync

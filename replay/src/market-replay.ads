@@ -48,6 +48,34 @@ package Market.Replay is
    --  of the event-consumer clock or an identifier for the acquisition vintage.
    function Digest (Input : Snapshot) return String;
 
+   --  Count the selected complete identities, even when no releases are scheduled.
+   --  @param Input Admitted immutable snapshot.
+   --  @return Number of stable series slots, from 1 through Max_Series.
+   --  @exception Not_Admitted Input has not been admitted.
+   function Series_Count (Input : Snapshot) return Positive;
+
+   --  Read a selected key in the same canonical slot order as released batches.
+   --  @param Input Admitted immutable snapshot.
+   --  @param Slot One-based index through Series_Count (Input).
+   --  @return Independently owned complete series identity.
+   --  @exception Not_Admitted Input has not been admitted.
+   --  @exception Constraint_Error Slot is outside the selected range.
+   function Key_At (Input : Snapshot; Slot : Positive) return Storage.Series;
+
+   --  Count releases in replay scope, including all-missing releases.
+   --  @param Input Admitted immutable snapshot.
+   --  @return Number of releases, from 0 through Max_Sessions.
+   --  @exception Not_Admitted Input has not been admitted.
+   function Release_Count (Input : Snapshot) return Natural;
+
+   --  Read calendar metadata only, without exposing any bar or presence flag.
+   --  @param Input Admitted immutable snapshot.
+   --  @param Sequence One-based release sequence through Release_Count (Input).
+   --  @return Exact date, observation label and completed-bar release timestamp.
+   --  @exception Not_Admitted Input has not been admitted.
+   --  @exception Constraint_Error Sequence is outside the scheduled range.
+   function Scheduled_Session (Input : Snapshot; Sequence : Positive) return Collection.Session;
+
    type Phase is (Warm_Up, Evaluation);
    type Release (Occurred : Boolean := False) is record
       case Occurred is

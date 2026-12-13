@@ -78,9 +78,10 @@ reject negative values. `Target_Quantity` is the nonnegative subtype. No
 floating point is needed to express `0.00000001`, `100.12345678`, or the maximum
 `9_999_999_999.99999999`. Omission leaves the existing target unchanged, whereas
 explicit zero requests flat. Neither assumes a change in holdings. Intention
-keys identify *data series*, not economic instruments; a future execution layer
-must map identities, decide eligibility and reconcile targets against holdings
-and outstanding orders. Nothing here models execution, leverage, cash or fills.
+keys identify *data series*, not economic instruments. The separate
+[offline backtest](backtest.md) restricts them to one raw USD daily identity per
+symbol and reconciles against simulated holdings, not brokerage orders.
+Nothing in the strategy interface models execution, leverage, cash or fills.
 
 ## Runner lifecycle and failure
 
@@ -91,11 +92,17 @@ consumer sees intentions in canonical replay slot order, not proposal order.
 It may keep an owned copy of a `Decision_Batch`. The runner retains no published
 decision history, uses no workers, and does no I/O or wall-clock waiting.
 
+The overload with `Before_Release` also invokes a trusted synchronous driver
+after each replay advance, before `On_Release`, including warm-up and
+all-missing batches. The hook is not passed to the strategy. A hook exception
+prevents delivery of that release and triggers failure cleanup; the replay
+cursor has already advanced. The original overload does not call a hook.
+
 | Situation | Result |
 | --- | --- |
 | Session already advanced | Raise `Session_Not_Fresh` before invoking any hooks. |
 | EOF (including empty replay) | Call `Finish (Completed)` once. |
-| `Start`, replay, `On_Release`, validation or consumer fails | Stop and call `Finish (Failed)` once, even if initialization only partly succeeded. Propagate the original exception even if cleanup raises. |
+| `Start`, replay, pre-release hook, `On_Release`, validation or consumer fails | Stop and call `Finish (Failed)` once, even if initialization only partly succeeded. Propagate the original exception even if cleanup raises. |
 | `Finish (Completed)` fails | Propagate its exception; do not call `Finish` again. |
 
 Validation completes before the consumer sees any intention from a release.

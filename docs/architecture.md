@@ -3,9 +3,9 @@
 ## Current scope
 
 The Ada market-data core and offline fixture CLI are independent of the first
-provider, the Alpaca historical-bars collector. Strategy evaluation is offline
-and ends at target positions. Broker execution, dynamic plugin loaders, and a
-trading dashboard are deferred.
+provider, the Alpaca historical-bars collector. Offline strategies produce
+target positions; the daily backtest can reconcile them into simulated fills.
+Broker execution, dynamic plugin loaders, and a trading dashboard are deferred.
 
 The immediate goal is a reproducible path from a small fixture to validated bars
 and useful command-line output. Synthetic fixtures make that path usable without
@@ -71,6 +71,16 @@ is an API boundary, not isolation from arbitrary code. The separate synthetic
 example opts into indicators and uses one state per full replay key. A private
 project can link a pinned framework without publishing strategy code.
 See [strategies](strategies.md).
+
+## Simulated daily execution
+
+`market_backtest.gpr` builds `Market.Backtest` over replay and the strategy
+runner, with no concrete storage or provider dependency. It validates an
+explicit UTC opening per scoped release before starting the strategy. A trusted
+runner hook reconciles earlier decisions at each modeled opening, before the
+strategy sees the completed bar. The outcome is an owned, bounded log and
+exact long-only share ledger, not cash accounting, a brokerage interface, or
+financial performance analysis. See [backtest](backtest.md).
 
 ## Alpaca data collection
 
@@ -178,9 +188,10 @@ and [synchronization terminal](synchronization-terminal.md) guides.
 
 ## Deferred capabilities
 
-A future execution component will map series to economic instruments, reconcile
-target positions against holdings and outstanding orders, own broker access, and
-enforce its own limits. Strategy code does not need broker credentials.
+A future brokerage execution component would need a security mapping,
+holdings and outstanding orders, broker access and independent limits. The
+simulated daily backtest is not such a component. Strategy code does not need
+broker credentials.
 
 Paper execution comes before any live execution, as a separate, explicit task.
 The bootstrap has no order submission path. A data-only adapter does not by

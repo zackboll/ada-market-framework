@@ -33,6 +33,12 @@ below describe that tree. Tools: GNATdoc `26.0.0 (20260415)` and
 ada-gnatdoc-enhancer 0.1.9. The baseline adds documentation tooling only; no
 Ada source changed.
 
+**BACKTEST-001:** `Market.Backtest` enters measured coverage with no accepted
+gaps. Its imported strategy and storage projects still prevent publication
+under DOC-004 (U1). The new `Market.Replay` metadata and
+`Market.Strategies.Runner` overload are also measured with no new gaps. The
+historical baseline and publication configuration are unchanged.
+
 ### Inventory
 
 `make docs-inventory` classifies all 66 tracked specifications

@@ -13,6 +13,7 @@ project-files = [
     "gpr/market_replay.gpr",
     "gpr/market_replay_sqlite.gpr",
     "gpr/market_strategies.gpr",
+    "gpr/market_backtest.gpr",
     "gpr/market_session_calendar.gpr",
     "gpr/market_cli.gpr",
     "gpr/market_filesystem.gpr",
