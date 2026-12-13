@@ -40,3 +40,4 @@ unchanged. The data are invented.
 | [Storage example](example-storage.html) | Importing a dataset into SQLite once, querying a series and its provenance. | Not yet published |
 | [Replay example](example-replay.html) | Admitting a snapshot and what each release makes visible. | Not yet published |
 | [Strategy example](example-strategy.html) | A minimal strategy run by the replay runner. | Not yet published |
+| [Account feedback example](example-account-feedback.html) | Exact simulated account state, equity-based sizing and later fills. | Not yet published |

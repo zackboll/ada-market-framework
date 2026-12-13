@@ -4,16 +4,17 @@
 
 with "../../gpr/market_indicators.gpr";
 with "../../gpr/market_strategies.gpr";
+with "../../gpr/market_backtest.gpr";
 
 project Api_Examples is
    for Languages use ("Ada");
    for Source_Dirs use (".");
    for Source_Files use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
-      "example_replay.adb", "example_strategy.adb");
+       "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb");
    for Main use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
-      "example_replay.adb", "example_strategy.adb");
+       "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb");
    for Object_Dir use "../../build/obj/api_examples";
    for Exec_Dir use "../../build/bin";
 
