@@ -21,7 +21,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | Merged: PR #33, `main` `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | In review: PR #37 (stack position 1, targets `main`) |
-| MARKET-DOC-012 | Research configuration, simulation and report components | Planned |
+| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #38 (stack position 2) |
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment | Planned |
 | MARKET-DOC-014 | Alpaca provider (`providers/alpaca/src`, `providers/alpaca/https`) | Planned |
 | MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
@@ -62,6 +62,7 @@ auto-merge.
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
 | 1 | MARKET-DOC-011 | `docs/market-doc-011-feature-documentation` | `main` `65626fc` | #37 |
+| 2 | MARKET-DOC-012 | `docs/market-doc-012-research` | position 1 | #38 |
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -847,6 +848,22 @@ MARKET-DOC-012 and 017.
 
 `main` has no branch protection or ruleset, so the checks do not block a
 merge. The task record recommends a ruleset for the owner to decide on.
+
+## MARKET-DOC-012: research components
+
+`Research_Config`, `Research_Report` and `Research_Simulation`
+(`gpr/market_research.gpr`) are documented: configuration admission and
+file policy, research identity and hash framing, strategy parameters and
+bounds, dataset selection, simulation and portfolio settings, modeled
+timing, availability and costs (hypothetical, not realized results), exact
+versus approximate numbers, errors and their codes, output order and
+resource bounds. Comments only. The project stays a `component`: its only
+consumers are the two research applications and a benchmark, so it is an
+internal engineering API, and its comments say so. It stays `deferred`
+until MARKET-DOC-013 provides Sparrow for measurement; a local probe
+rendered all three packages without an undocumented-entity warning.
+Before: 13 of 21 visible declarations without a comment. Evidence and
+findings: [task record](tasks/MARKET-DOC-012.md).
 
 ## Regression strategy
 
