@@ -1,0 +1,27 @@
+2024-01-02T21:00:00Z close 100.00000000
+  SMA(3): not ready
+  EMA(3): not ready
+  RSI(3): not ready
+2024-01-03T21:00:00Z close 102.00000000
+  SMA(3): not ready
+  EMA(3): not ready
+  RSI(3): not ready
+2024-01-04T21:00:00Z close 101.00000000
+  SMA(3): 101.0000
+  EMA(3): 101.0000
+  RSI(3): not ready
+2024-01-05T21:00:00Z close 104.00000000
+  SMA(3): 102.3333
+  EMA(3): 102.5000
+  RSI(3): 83.3333
+2024-01-08T21:00:00Z close 103.00000000
+  SMA(3): 102.6667
+  EMA(3): 102.7500
+  RSI(3): 66.6667
+2024-01-09T21:00:00Z close 106.00000000
+  SMA(3): 104.3333
+  EMA(3): 104.3750
+  RSI(3): 82.4561
+older bar rejected with Invalid_Stream
+  SMA(3) after the rejection: 104.3333
+  SMA(3) after Reset: not ready

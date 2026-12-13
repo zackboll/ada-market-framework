@@ -1,0 +1,7 @@
+release 3 2024-01-04: 1 intention(s)
+  EXAMPLE target 10.00000000
+release 4 2024-01-05: 1 intention(s)
+  EXAMPLE target 0.00000000
+release 5 2024-01-08: 1 intention(s)
+  EXAMPLE target 10.00000000
+finished: COMPLETED

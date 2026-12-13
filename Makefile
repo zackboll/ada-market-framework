@@ -18,6 +18,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-pages docs-live test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
+.PHONY: test-examples test-examples-storage
 all: build
 
 build:
@@ -89,6 +90,17 @@ demo-backtest:
 benchmark-backtest:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=backtest-opt benchmark_backtest.adb -cargs:Ada -O2
 	python3 -B backtest/tests/benchmark_backtest.py
+
+# Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
+# build them against the public library projects, run each twice and compare
+# the output with examples/ada/expected/. The SQLite example needs Alire.
+test-examples:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr
+	python3 -B examples/ada/run_examples.py
+
+test-examples-storage:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/storage_example.gpr
+	python3 -B examples/ada/run_examples.py --storage
 
 test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_alpaca.gpr

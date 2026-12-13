@@ -3,9 +3,11 @@
 The Ada API reference is generated from library specifications with GNATdoc
 and finished with [ada-gnatdoc-enhancer](https://github.com/zackboll/ada-gnatdoc-enhancer),
 which adds package navigation, documentation search, syntax highlighting,
-verified type links, light and dark themes, and an authored portal. The build
-needs no credentials, provider access, datasets or private code, and writes
-only below `build/docs`. It does not build or change the Ada libraries.
+verified type links, light and dark themes, and an authored portal with
+Markdown guides. The guides include [compiled examples](#compiled-examples).
+The documentation build needs no credentials, provider access, datasets or
+private code, and writes only below `build/docs`. It does not build or change
+the Ada libraries.
 
 The reference for `main` is published at
 <https://zackboll.github.io/ada-market-framework/> (see
@@ -20,7 +22,8 @@ Coverage and planned work: [campaign progress](gnatdoc-campaign-progress.md).
 | --- | --- | --- |
 | GNATdoc | Alire `gnatdoc_bin=26.0.0` (`gnatdoc-x86_64-linux-26.0.0-1.tar.gz`) | `--version` must print `GNATdoc 26.0.0 (20260415)` and the executable's SHA-256 must match `docs/gnatdoc/toolchain.json` |
 | ada-gnatdoc-enhancer | v0.1.9 wheel from the GitHub release | SHA-256 from the release's `SHA256SUMS`, installed with `pip --require-hashes --no-deps --no-index` |
-| Python | 3.11 or newer, with `venv` (`python3-venv` on Debian) | the standard library only |
+| Guide renderer | `markdown-it-py` 3.0.0 and `mdurl` 0.1.2 wheels from PyPI (MIT licence), the exact versions the enhancer's `guides` extra requires | SHA-256 recorded in `toolchain.json` from PyPI, installed together with the enhancer |
+| Python | 3.11 or newer, with `venv` (`python3-venv` on Debian) | the standard library only, outside the enhancer's environment |
 | GNAT | the compiler used for the regular build (Debian `gnat` 14 or Alire), with the `gcc` driver on `PATH` (Debian package `gcc`) | GNATdoc locates the Ada runtime through `gcc`; nothing is compiled |
 
 GNATdoc is not downloaded by the build. Fetch the release with Alire into a
@@ -38,10 +41,13 @@ the version string and the binary digest. Another build that also reports
 output looks identical. Only the Linux x86-64 binary is qualified; other
 platforms stop with "no qualified GNATdoc binary".
 
-`make docs-tools` downloads the enhancer wheel into `build/docs/tools/` and
-installs it into a private virtual environment there. Without network access,
-set `ENHANCER_WHEEL` to a copy of the release wheel with its published file name;
-the digest is checked either way and the file is never modified.
+`make docs-tools` downloads the enhancer and renderer wheels into
+`build/docs/tools/downloads/` and installs them into a private virtual
+environment there; nothing else is resolved or installed. Without network
+access, set `ENHANCER_WHEEL` to a copy of the release wheel with its published
+file name, and place the two renderer wheels in `build/docs/tools/downloads/`
+under their published names. Every digest is checked either way; a supplied
+file is never modified, and a downloaded file with a wrong digest is deleted.
 
 ## Targets
 
@@ -57,8 +63,10 @@ Run from the repository root.
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
 | `make docs-live` | Compares the live site at `PAGES_URL` (default the published URL) byte for byte with `build/docs/pages/publication.json`, retrying while a deployment propagates. |
 | `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
-| `make docs-tools` | Checks GNATdoc and installs the enhancer only. |
+| `make docs-tools` | Checks GNATdoc and installs the enhancer and its guide renderer only. |
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
+| `make test-examples` | Builds `examples/ada/api_examples.gpr` with GNAT, runs each example twice and compares its output with `examples/ada/expected/`. See [Compiled examples](#compiled-examples). |
+| `make test-examples-storage` | The same for the SQLite example; needs Alire (`alr exec -- make test-examples-storage`). |
 
 To read the site, serve it on loopback, then open `http://127.0.0.1:8000/`:
 
@@ -76,8 +84,10 @@ Navigation and links also work from files.
 
 Independently of the enhancer (`docs/gnatdoc/site_check.py`):
 
-- The site holds exactly the expected files: the portal, the guide page, the
+- The site holds exactly the expected files: the portal, the guide pages, the
   enhancer assets and one page per published package.
+- Each example guide's output fence equals its example's expected output
+  (see [Compiled examples](#compiled-examples)).
 - The set of package pages equals the public units of the published projects.
   No other tracked unit (private, deferred, application or test) has a page.
 - Each page shows exactly the declarations of the unit's visible part.
@@ -89,6 +99,42 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
 - No host paths (`/home/`, `/tmp/`, `file:` and the repository location) appear.
 - The scope, GPR imports and enhancer configuration agree.
 - Every GNATdoc diagnostic has a known shape (see Warnings).
+
+## Compiled examples
+
+The guides in `docs/guides/` are Markdown, listed in
+`docs/gnatdoc/site-map.json` and rendered by the enhancer's `markdown` guide
+mode. Six of them show a complete example program from `examples/ada/`: a
+validated bar, a synthetic dataset, indicators and their readiness, SQLite
+storage, replay, and a minimal strategy. Three checks keep each page, its
+program and the program's behavior in step:
+
+| Check | What it requires |
+| --- | --- |
+| The enhancer, during `make docs` | A guide whose site-map entry names an `example` contains exactly one Ada fence, byte-identical to that file apart from leading and trailing newlines. Any other guide has no Ada fence. |
+| `make docs-check` | Every `examples/ada/example_*.adb` is the example of exactly one guide, whose only `text` fence equals `examples/ada/expected/<name>.txt`. |
+| `make test-examples`, `make test-examples-storage` | The examples compile against the public library projects (`gpr/`), with all warnings enabled. Each runs twice from the repository root, exits with status 0, writes nothing to standard error and prints exactly the expected file. The storage example gets a new database in a new owner-only temporary directory each time. |
+
+Hosted CI runs `make test-examples` in the Debian job and both targets in the
+Alire job. The storage example needs the Sparrow SQLite binding, which only
+Alire provides, so it is not built by plain GNAT. The data are invented and
+the examples use no network, credentials or downloaded datasets.
+
+To change an example, edit the program, run `make test-examples`, and update
+both its expected output and the guide's Ada and `text` fences. The fences must
+be copied exactly.
+
+Limitations:
+
+- The Ada fences are rendered as plain preformatted text, with no syntax
+  highlighting or API links. The enhancer's highlighting and verified example
+  links need its `authored-markdown` mode, whose manifest pins the digest of
+  every generated API page, so every documentation change would also need a
+  new manifest. Its compiler-verified call links additionally need Libadalang
+  and a GNAT 16 toolchain that this build does not use. Prose links in the
+  guides (`api:` targets) are verified.
+- Markdown headings get no `id` attributes, so guides cannot link to their own
+  sections.
 
 ## Publication boundaries
 
@@ -201,11 +247,11 @@ publication that has started; the newer run deploys after it.
   `Market.Replay.SQLite` and the `Market.Collection.Calendars` decoder import
   Sparrow through Alire and are deferred.
 - Guide links point at the Markdown guides on GitHub's `main` branch, not the
-  commit being documented (`publication.json` names that commit). The
-  enhancer verifies the authored portal against committed, hash-pinned
-  inputs, so a commit cannot name itself in them; rewriting the links after
-  verification would bypass that check. Revision-pinned links need enhancer
-  support (campaign finding U6).
+  commit being documented (`publication.json` names that commit). The links
+  are written in the committed portal sources, and a commit cannot name
+  itself in its own files; rewriting the links after the build would publish
+  a site that differs from the verified one. Revision-pinned links need
+  enhancer support (campaign finding U6).
 - Search result text repeats each declaration and includes raw comment
   markers. This is an enhancer presentation defect; matches and links are
   correct.

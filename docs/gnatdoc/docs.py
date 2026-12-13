@@ -6,14 +6,17 @@ Subcommands (normally run through ``make``):
 
 ``tools``     verify GNATdoc and install the pinned, digest-checked enhancer
 ``build``     pristine GNATdoc output, then enhance and verify a copy
-``check``     independent site, scope, warning and reproducibility checks
+``check``     independent site, scope, warning and reproducibility checks, and the
+              outputs shown by the example guides
 ``coverage``  measure documentation coverage and apply the gap baseline
 ``inventory`` lexical inventory of every tracked Ada specification
 ``tokens``    show that Ada sources changed only in comments and layout
 ``pages``     stage the verified site and its publication record for GitHub Pages
 ``live``      compare a live GitHub Pages site with the staged publication record
 
-Only the Python standard library is used. All output goes to ``build/docs``.
+These scripts use only the Python standard library; the enhancer and its pinned
+Markdown guide renderer run in an isolated virtual environment. All output goes
+to ``build/docs``.
 """
 from __future__ import annotations
 
@@ -47,6 +50,8 @@ CONFIG = "docs/gnatdoc/enhance.toml"
 PUBLICATION_GPR = "docs/gnatdoc/market_api_docs.gpr"
 COVERAGE_GPR = "docs/gnatdoc/market_api_coverage.gpr"
 SITE_MAP = HERE / "site-map.json"
+GUIDES = ROOT / "docs" / "guides"
+EXAMPLES = ROOT / "examples" / "ada"
 SCOPE = HERE / "api-scope.json"
 TOOLCHAIN = HERE / "toolchain.json"
 BASELINE = HERE / "coverage-baseline.txt"
@@ -132,13 +137,15 @@ def gnatdoc_tool(requested: str) -> dict:
             "release": pin["alire_release"], "archive_sha256": pin["archive_sha256"]}
 
 
-def acquire_wheel(pin: dict) -> Path:
+def acquire_wheel(pin: dict, override: str | None = "ENHANCER_WHEEL") -> Path:
+    """Return the pinned wheel, downloaded or named by the ``override``
+    environment variable, after checking its SHA-256 against the pin."""
     name = pin["wheel_url"].rsplit("/", 1)[1]
-    supplied = os.environ.get("ENHANCER_WHEEL")
+    supplied = os.environ.get(override) if override else None
     if supplied:
         wheel = Path(supplied).resolve()
         if wheel.name != name:
-            raise DocsError(f"ENHANCER_WHEEL must name {name}")
+            raise DocsError(f"{override} must name {name}")
     else:
         wheel = TOOLS / "downloads" / name
         if not wheel.is_file():
@@ -159,29 +166,36 @@ def acquire_wheel(pin: dict) -> Path:
 
 
 def enhancer_tool() -> dict:
-    """Install the pinned enhancer wheel into an isolated virtual environment."""
-    pin = load_json(TOOLCHAIN)["enhancer"]
+    """Install the pinned enhancer wheel and the pinned wheels of its Markdown
+    guide renderer (the enhancer's ``guides`` extra) into an isolated virtual
+    environment, without resolving any other dependency."""
+    pins = load_json(TOOLCHAIN)
+    pin, renderer = pins["enhancer"], pins["guide_renderer"]
+    digests = [pin["wheel_sha256"]] + [r["wheel_sha256"] for r in renderer]
     venv = TOOLS / f"enhancer-{pin['version']}"
     program = venv / "bin" / "gnatdoc-enhancer"
     stamp = venv / "verified-wheel.sha256"
     if not (program.is_file() and stamp.is_file()
-            and stamp.read_text(encoding="utf-8").strip() == pin["wheel_sha256"]):
-        wheel = acquire_wheel(pin)
+            and stamp.read_text(encoding="utf-8").split() == digests):
+        lines = [f"ada-gnatdoc-enhancer @ {acquire_wheel(pin).as_uri()} "
+                 f"--hash=sha256:{pin['wheel_sha256']}"]
+        lines += [f"{r['name']} @ {acquire_wheel(r, None).as_uri()} --hash=sha256:{r['wheel_sha256']}"
+                  for r in renderer]
         remove(venv)
         subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
         requirement = venv / "enhancer-requirement.txt"
-        requirement.write_text(f"ada-gnatdoc-enhancer @ {wheel.as_uri()} "
-                               f"--hash=sha256:{pin['wheel_sha256']}\n", encoding="utf-8")
+        requirement.write_text("\n".join(lines) + "\n", encoding="utf-8")
         subprocess.run([str(venv / "bin" / "python"), "-I", "-m", "pip", "install", "--isolated",
                         "--disable-pip-version-check", "--no-input", "--no-deps", "--no-index",
                         "--only-binary=:all:", "--require-hashes", "-r", str(requirement)],
                        check=True)
-        stamp.write_text(pin["wheel_sha256"] + "\n", encoding="utf-8")
+        stamp.write_text("\n".join(digests) + "\n", encoding="utf-8")
     result = subprocess.run([str(program), "--version"], capture_output=True, text=True, timeout=60)
     if result.returncode != 0 or result.stdout.strip() != pin["version"]:
         raise DocsError(f"{program} is not ada-gnatdoc-enhancer {pin['version']}")
     return {"path": str(program), "version": pin["version"], "wheel_sha256": pin["wheel_sha256"],
-            "wheel_url": pin["wheel_url"]}
+            "wheel_url": pin["wheel_url"],
+            "guide_renderer": [{k: r[k] for k in ("name", "version", "wheel_sha256")} for r in renderer]}
 
 
 # -- generation -------------------------------------------------------------
@@ -425,6 +439,8 @@ def cmd_tools(args) -> None:
     enhancer = enhancer_tool()
     print(f"docs: GNATdoc {gnatdoc['version']} at {gnatdoc['path']} (sha256 {gnatdoc['sha256']})")
     print(f"docs: ada-gnatdoc-enhancer {enhancer['version']} (wheel sha256 {enhancer['wheel_sha256']})")
+    for r in enhancer["guide_renderer"]:
+        print(f"docs: guide renderer {r['name']} {r['version']} (wheel sha256 {r['wheel_sha256']})")
 
 
 def cmd_build(args) -> None:
@@ -446,6 +462,52 @@ def cmd_build(args) -> None:
     print(f"docs: GNATdoc warnings {dict(classes)}; report {REPORTS.relative_to(ROOT)}/build.json")
 
 
+TEXT_FENCE = re.compile(r"^```text\n(.*?)^```[ \t]*$", re.S | re.M)
+
+
+def example_problems(site_map: dict, root: Path = ROOT) -> list[str]:
+    """Check the example guides (MARKET-DOC-008). The enhancer already
+    requires each guide's only Ada fence to equal its ``example`` source; here
+    every ``examples/ada/example_*.adb`` must be the example of exactly one
+    guide, and that guide's only ``text`` fence must equal
+    ``examples/ada/expected/<name>.txt``, the output that ``make
+    test-examples`` compares with the program's actual output."""
+    problems: list[str] = []
+    examples = root / EXAMPLES.relative_to(ROOT)
+    shown: dict[str, str] = {}
+    for guide in site_map["guides"]:
+        example = guide.get("example")
+        if example is None:
+            continue
+        source = Path(example)
+        if (source.parent.as_posix() != EXAMPLES.relative_to(ROOT).as_posix()
+                or not re.fullmatch(r"example_[a-z0-9_]+\.adb", source.name)
+                or not (root / source).is_file()):
+            problems.append(f"guide {guide['id']}: {example} is not an example source in "
+                            f"{EXAMPLES.relative_to(ROOT)}")
+            continue
+        if source.stem in shown:
+            problems.append(f"guide {guide['id']}: {example} is already shown by guide "
+                            f"{shown[source.stem]}")
+            continue
+        shown[source.stem] = guide["id"]
+        expected = examples / "expected" / f"{source.stem}.txt"
+        markdown = root / GUIDES.relative_to(ROOT) / f"{guide['id']}.md"
+        if not expected.is_file():
+            problems.append(f"{example}: no expected output {expected.relative_to(root)}")
+            continue
+        fences = TEXT_FENCE.findall(markdown.read_text(encoding="utf-8")) if markdown.is_file() else []
+        if len(fences) != 1:
+            problems.append(f"{markdown.relative_to(root)}: needs exactly one text fence, the "
+                            f"output of {example}; found {len(fences)}")
+        elif fences[0] != expected.read_text(encoding="utf-8"):
+            problems.append(f"{markdown.relative_to(root)}: the text fence differs from "
+                            f"{expected.relative_to(root)}")
+    for name in sorted({p.stem for p in examples.glob("example_*.adb")} - shown.keys()):
+        problems.append(f"{EXAMPLES.relative_to(ROOT)}/{name}.adb is not the example of any guide")
+    return problems
+
+
 def cmd_check(args) -> None:
     site = OUT / "site"
     if not (site / "index.html").is_file():
@@ -455,7 +517,9 @@ def cmd_check(args) -> None:
     units = scan_dirs([d for p in published for d in p["source_dirs"]])
     packages = {u.name for u in units.values() if not u.private_unit}
     every = {ada_specs.scan(ROOT / s, ROOT).name for s in tracked_specs()}
-    guides = [g["id"] for g in load_json(SITE_MAP)["guides"]]
+    site_map = load_json(SITE_MAP)
+    guides = [g["id"] for g in site_map["guides"]]
+    problems += example_problems(site_map)
     prefix = load_json(SCOPE)["guide_url_prefix"]
     site_problems, facts = site_check.check_site(
         site, packages=packages, guides=guides,

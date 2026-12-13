@@ -1,0 +1,19 @@
+--  The SQLite storage example (MARKET-DOC-008). It needs the Sparrow SQLite
+--  binding through Alire, so only `alr exec -- make test-examples-storage`
+--  builds it; see api_examples.gpr for the others.
+
+with "../../gpr/market_storage.gpr";
+
+project Storage_Example is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Source_Files use ("example_storage.adb");
+   for Main use ("example_storage.adb");
+   for Object_Dir use "../../build/obj/storage_example";
+   for Exec_Dir use "../../build/bin";
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-gnatwa", "-g", "-O0");
+   end Compiler;
+end Storage_Example;

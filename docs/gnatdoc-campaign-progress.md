@@ -15,8 +15,8 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | In review: stack position 2 |
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | In review: stack position 3 |
-| MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: stack position 4 |
-| DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
+| MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | In review: stack position 4 |
+| DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
 | MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed |
@@ -685,6 +685,65 @@ Documented as they are; changing them is behavior work for a separate task.
 None: the baseline is empty and all 16 measured packages have
 descriptions. Publication of the measured packages waits for DOC-004 (U1).
 
+## MARKET-DOC-008: compiled examples
+
+Adds six complete example programs in `examples/ada/`: a validated bar, a
+synthetic dataset, indicators and readiness, SQLite storage, replay, and a
+minimal strategy. Each is shown verbatim, with its expected output, by a
+Markdown guide on the site. No library source changes. Evidence:
+[task record](tasks/MARKET-DOC-008.md); the build guide's
+[compiled examples](api-documentation.md#compiled-examples) section has the
+contract.
+
+**Mechanism.** The released enhancer 0.1.9 `markdown` guide mode: a site-map
+guide entry that names an `example` must contain exactly one Ada fence,
+byte-identical to that file. The portal moved from `html` to `markdown` mode
+for this, so the architecture guide is now Markdown, and the build installs
+the renderer that mode requires, `markdown-it-py` 3.0.0 and `mdurl` 0.1.2
+(MIT; hash-pinned in `toolchain.json`).
+
+| Check | Requires |
+| --- | --- |
+| Enhancer, in `make docs` | Each example guide's only Ada fence equals its program |
+| `make docs-check` | Every `examples/ada/example_*.adb` backs exactly one guide; the guide's only `text` fence equals `examples/ada/expected/<name>.txt` |
+| `make test-examples` (Debian and Alire CI jobs), `make test-examples-storage` (Alire job) | Compiles against the public `gpr/` projects with `-gnatwa`; two runs, exit status 0, empty standard error, output equal to the expected file |
+
+The published API scope is unchanged: coverage stays at 0 gaps. The site
+grows from 20 to 26 files (six example guides), 478 checked links and 91
+search records.
+
+Not adopted, both supported by the enhancer but unsuitable here: example
+highlighting and lexical API links in example fences (U8), and
+compiler-verified call links, which need Libadalang, GNAT 16.1.0 and the
+enhancer's source checkout in a qualified environment.
+
+- **U8 (enhancer 0.1.9).** The `markdown` guide mode allows one Ada fence
+  per guide and renders it without highlighting or links, and its headings
+  get no `id`, so a guide cannot link to its own sections. Example
+  highlighting and links need `authored-markdown`, whose manifest must equal
+  the digest of every native API page (`native_sha256`). Any comment change
+  in a published package would then need a regenerated manifest and pin.
+  Proposal: allow the example options in `markdown` mode, or let an authored
+  manifest verify native destinations at build time without pinning page
+  digests; add heading anchors.
+
+Corrections found while writing the guides: the landing page said many
+declarations were undocumented, false for the published scope since
+MARKET-DOC-003; and the build guide called the portal inputs hash-pinned,
+while `presentation.json` pins only API pages and Ada sources. Both are
+corrected.
+
+### Remaining limitations
+
+- The storage example builds and runs only in the hosted Alire job, which
+  provides the Sparrow SQLite binding; locally it was checked with
+  `gcc -gnatc` against a stub of the one Sparrow type its parent's private
+  part names.
+- Storage, replay and strategy examples link to GitHub, not API pages, until
+  those packages are published (U1, MARKET-DOC-005B and 010C).
+- `make docs-tokens` reports the added example sources by design: this task
+  adds code and is not comment-only.
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -828,9 +887,10 @@ and records evidence for new claims in the PR.
 - **DOC-007, deferred components.** Decide which components become supported
   APIs (filesystem, data access, SQLite with Sparrow available to the
   documentation build), then publish them through `api-scope.json`.
-- **DOC-008, examples.** Compile examples found in comments, or require them
-  to be verbatim from compiled example programs, and enforce it in
-  `docs-check`.
+- **DOC-008, examples.** Done in MARKET-DOC-008 (above), by the second
+  option: guides show compiled example programs verbatim, the enhancer and
+  `docs-check` enforce it, and `make test-examples` checks their output.
+  Comments still hold no multi-line examples (documentation standard).
 - **DOC-009, publication.** Host the site (for example GitHub Pages from
   `main`) and link guides to the documented commit rather than `main`.
   MARKET-DOC-009 publishes `main` on GitHub Pages and records its revision in

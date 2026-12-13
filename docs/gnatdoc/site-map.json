@@ -3,6 +3,12 @@
   "home": "index.html",
   "stylesheet": "assets/gnatdoc-guides.css",
   "guides": [
-    {"id": "architecture", "label": "Architecture guides", "path": "guides/architecture.html"}
+    {"id": "architecture", "label": "Architecture guides", "path": "guides/architecture.html"},
+    {"id": "example-bar", "label": "Bar example", "path": "guides/example-bar.html", "example": "examples/ada/example_bar.adb"},
+    {"id": "example-dataset", "label": "Dataset example", "path": "guides/example-dataset.html", "example": "examples/ada/example_dataset.adb"},
+    {"id": "example-indicators", "label": "Indicator example", "path": "guides/example-indicators.html", "example": "examples/ada/example_indicators.adb"},
+    {"id": "example-storage", "label": "Storage example", "path": "guides/example-storage.html", "example": "examples/ada/example_storage.adb"},
+    {"id": "example-replay", "label": "Replay example", "path": "guides/example-replay.html", "example": "examples/ada/example_replay.adb"},
+    {"id": "example-strategy", "label": "Strategy example", "path": "guides/example-strategy.html", "example": "examples/ada/example_strategy.adb"}
   ]
 }

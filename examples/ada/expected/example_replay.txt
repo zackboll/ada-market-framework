@@ -1,0 +1,15 @@
+series: 2, releases: 4
+snapshot digest: c42a45f62df6d3153863cc8ccf0821f87680dc63c1f32c3330b6845760604805
+before the first Advance, a release occurred: FALSE
+release 1 2024-01-02 WARM_UP, visible from 2024-01-02T21:15:00Z
+  EXAMPLEA: close 10.00000000
+  EXAMPLEB: close 20.00000000
+release 2 2024-01-03 WARM_UP, visible from 2024-01-03T21:15:00Z
+  EXAMPLEA: close 11.00000000
+  EXAMPLEB: no bar in this release
+release 3 2024-01-04 EVALUATION, visible from 2024-01-04T21:15:00Z
+  EXAMPLEA: close 12.00000000
+  EXAMPLEB: close 19.00000000
+release 4 2024-01-05 EVALUATION, visible from 2024-01-05T21:15:00Z
+  EXAMPLEA: close 13.00000000
+  EXAMPLEB: close 18.00000000

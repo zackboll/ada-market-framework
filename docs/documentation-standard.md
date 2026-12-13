@@ -112,10 +112,14 @@ that do not apply; do not write "none" or restate the signature.
 
 An example in documentation must compile against the current API.
 
-- Until example extraction is implemented (campaign task DOC-008), do not put
-  multi-line code examples in Ada comments. Link a repository guide or test
-  that is compiled by an existing make target instead, and keep the comment to
-  one-line call forms that appear in the specification.
+- Do not put multi-line code examples in Ada comments: nothing compiles
+  them. Keep a comment to one-line call forms that appear in the
+  specification, and link a compiled example or test instead.
+- A complete example belongs in `examples/ada/` with its expected output,
+  shown verbatim by a guide in `docs/guides/` (see
+  [compiled examples](api-documentation.md#compiled-examples)). `make
+  test-examples` and `make docs-check` keep the program, its output and the
+  page in step.
 - Examples must use synthetic data and never credentials, account details,
   downloaded datasets or private strategy logic.
 

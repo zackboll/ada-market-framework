@@ -336,9 +336,91 @@ class ToolPinTests(unittest.TestCase):
         self.assertIn("/v0.1.9/", pins["enhancer"]["wheel_url"])
         self.assertTrue(pins["gnatdoc"]["version_output"].startswith("GNATdoc 26.0.0 "))
 
+    def test_guide_renderer_pins_match_the_enhancer_requirement(self):
+        renderer = docs.load_json(docs.TOOLCHAIN)["guide_renderer"]
+        # ada-gnatdoc-enhancer 0.1.9 refuses any other renderer versions.
+        self.assertEqual([(r["name"], r["version"]) for r in renderer],
+                         [("markdown-it-py", "3.0.0"), ("mdurl", "0.1.2")])
+        for r in renderer:
+            self.assertRegex(r["wheel_sha256"], r"^[0-9a-f]{64}$")
+            self.assertTrue(r["wheel_url"].startswith("https://files.pythonhosted.org/"))
+            self.assertTrue(r["wheel_url"].endswith(f"-{r['version']}-py3-none-any.whl"))
+
+    def test_renderer_wheel_is_checked_and_cannot_be_substituted(self):
+        pin = docs.load_json(docs.TOOLCHAIN)["guide_renderer"][0]
+        name = pin["wheel_url"].rsplit("/", 1)[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            tampered = write(Path(tmp), f"downloads/{name}", "not the published wheel")
+            substitute = write(Path(tmp), f"elsewhere/{name}", "also not the wheel")
+            with mock.patch.object(docs, "TOOLS", Path(tmp)), \
+                    mock.patch.dict(os.environ, {"ENHANCER_WHEEL": str(substitute)}), \
+                    self.assertRaisesRegex(docs.DocsError, "published v3.0.0 digest"):
+                docs.acquire_wheel(pin, None)
+            self.assertFalse(tampered.exists())      # a bad download is removed
+            self.assertTrue(substitute.exists())     # the override was not consulted
+
     def test_removal_is_confined_to_build_docs(self):
         with self.assertRaises(docs.DocsError):
             docs.remove(docs.ROOT / "docs")
+
+
+class ExampleGuideTests(unittest.TestCase):
+    """The output fence of each example guide (MARKET-DOC-008)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        write(self.root, "examples/ada/example_demo.adb", "procedure Example_Demo is null;\n")
+        self.expected = write(self.root, "examples/ada/expected/example_demo.txt", "line 1\nline 2\n")
+        self.guide = write(self.root, "docs/guides/example-demo.md",
+                           "# Demo\n\n```ada\nprocedure Example_Demo is null;\n```\n\n"
+                           "```sh\n./build/bin/example_demo\n```\n\n```text\nline 1\nline 2\n```\n")
+        self.site_map = {"guides": [
+            {"id": "architecture", "label": "Guides", "path": "guides/architecture.html"},
+            {"id": "example-demo", "label": "Demo", "path": "guides/example-demo.html",
+             "example": "examples/ada/example_demo.adb"}]}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def problems(self) -> list[str]:
+        return docs.example_problems(self.site_map, self.root)
+
+    def test_guide_showing_the_expected_output_passes(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_output_that_differs_from_the_expected_file_is_reported(self):
+        self.expected.write_text("line 1\nline 3\n", encoding="utf-8")
+        self.assertEqual(self.problems(), ["docs/guides/example-demo.md: the text fence differs "
+                                           "from examples/ada/expected/example_demo.txt"])
+
+    def test_guide_needs_exactly_one_output_fence(self):
+        text = self.guide.read_text(encoding="utf-8")
+        self.guide.write_text(text + "\n```text\nmore\n```\n", encoding="utf-8")
+        self.assertIn("found 2", self.problems()[0])
+        self.guide.write_text(text.replace("```text", "```"), encoding="utf-8")
+        self.assertIn("found 0", self.problems()[0])
+
+    def test_every_example_source_needs_a_guide(self):
+        write(self.root, "examples/ada/example_other.adb", "procedure Example_Other is null;\n")
+        self.assertEqual(self.problems(),
+                         ["examples/ada/example_other.adb is not the example of any guide"])
+
+    def test_example_must_be_an_example_source_with_expected_output(self):
+        self.site_map["guides"][1]["example"] = "src/market.ads"
+        self.assertIn("is not an example source", self.problems()[0])
+        self.site_map["guides"][1]["example"] = "examples/ada/example_demo.adb"
+        self.expected.unlink()
+        self.assertIn("no expected output", self.problems()[0])
+
+    def test_one_example_cannot_back_two_guides(self):
+        self.site_map["guides"].append({"id": "example-copy", "label": "Copy",
+                                        "path": "guides/example-copy.html",
+                                        "example": "examples/ada/example_demo.adb"})
+        self.assertIn("already shown by guide example-demo", self.problems()[0])
+
+    def test_repository_example_guides_are_consistent(self):
+        self.assertEqual(docs.example_problems(docs.load_json(docs.SITE_MAP)), [])
 
 
 class TokenTests(unittest.TestCase):

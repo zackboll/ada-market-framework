@@ -1,0 +1,24 @@
+--  Compiler-verified API examples (MARKET-DOC-008). Each main is shown
+--  verbatim in a guide under docs/guides/; `make test-examples` builds and
+--  runs them and compares their output with expected/.
+
+with "../../gpr/market_indicators.gpr";
+with "../../gpr/market_strategies.gpr";
+
+project Api_Examples is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Source_Files use
+     ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
+      "example_replay.adb", "example_strategy.adb");
+   for Main use
+     ("example_bar.adb", "example_dataset.adb", "example_indicators.adb",
+      "example_replay.adb", "example_strategy.adb");
+   for Object_Dir use "../../build/obj/api_examples";
+   for Exec_Dir use "../../build/bin";
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-gnatwa", "-g", "-O0");
+   end Compiler;
+end Api_Examples;
