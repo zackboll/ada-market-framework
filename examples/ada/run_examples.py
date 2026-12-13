@@ -36,6 +36,7 @@ EXAMPLES = {
         "example_indicators": [],
         "example_replay": [],
         "example_strategy": [],
+        "example_account_feedback": [],
     },
     "storage_example.gpr": {
         "example_storage": [DATABASE, DATASET],

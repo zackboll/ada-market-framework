@@ -7,7 +7,8 @@ with Market.Backtest.Performance;
 package Market.Backtest.Portfolios is
    --  Cash-constrained next-open execution and weighted-average USD accounting
    --  over immutable daily replay. Targets reconcile in full or remain pending;
-   --  no margin, shorting, strategy account feedback or brokerage access.
+   --  no margin, shorting or brokerage access. Strategies may opt into
+   --  read-only feedback after valuation and before proposing new targets.
 
    --  Maximum starting capital in monetary units (10**27 USD).
    Max_Starting_Capital : constant := 10 ** 35;
@@ -56,11 +57,11 @@ package Market.Backtest.Portfolios is
       end case;
    end record;
 
-   --  Owned final holdings, target provenance, mark and accounting for a slot.
+   --  Owned holdings, target provenance, mark and accounting for a slot.
    type Position is record
       --  Complete selected replay key.
       Key : Storage.Series;
-      --  Actual final long holdings; initially zero.
+      --  Actual long holdings; initially zero.
       Shares : Strategies.Target_Quantity;
       --  Unreleased acquisition cost, including buy fees.
       Basis : Money.Amount;
@@ -77,6 +78,70 @@ package Market.Backtest.Portfolios is
       --  Latest target if not equal to Shares; otherwise absent.
       Unresolved : Pending_Target;
    end record;
+
+   --  Owned, copyable pre-decision state for one release and at most
+   --  Replay.Max_Series positions. Cannot be default constructed outside
+   --  this package. No ledger, cursor or I/O reference is retained.
+   type Account_Snapshot (<>) is private;
+
+   --  Read the callback's completed release metadata.
+   --  @param Snapshot Account state supplied by the portfolio runner.
+   --  @return Occurred release with one-based sequence, phase and UTC availability.
+   function Information (Snapshot : Account_Snapshot) return Replay.Release;
+
+   --  Read the original USD funding.
+   --  @param Snapshot Account state supplied by the portfolio runner.
+   --  @return Starting equity in monetary quanta, unchanged throughout the run.
+   function Starting_Capital (Snapshot : Account_Snapshot) return Money.Amount;
+
+   --  Read the inclusive per-instrument target limit for this run.
+   --  @param Snapshot Account state supplied by the portfolio runner.
+   --  @return Maximum target on the exact share grid, possibly zero.
+   function Target_Ceiling (Snapshot : Account_Snapshot) return Strategies.Target_Quantity;
+
+   --  Count selected instruments, whether marked, held or absent.
+   --  @param Snapshot Account state supplied by the portfolio runner.
+   --  @return Number of canonical replay series slots.
+   function Instrument_Count (Snapshot : Account_Snapshot) return Positive;
+
+   --  Read one position before accepting any proposals for this release.
+   --  @param Snapshot Account state supplied by the portfolio runner.
+   --  @param Slot One-based slot in the same full-key order as Replay.Batch.
+   --  @return Owned position including actual shares, available mark and the
+   --  latest previously accepted target even if already filled. Unresolved is
+   --  present only when that target differs from actual shares.
+   --  @exception Constraint_Error Slot exceeds Instrument_Count (Snapshot).
+   function Position_At (Snapshot : Account_Snapshot; Slot : Positive) return Position;
+
+   --  Opt in to portfolio feedback; implement Start, On_Account_Release and
+   --  Finish, then call Run_With_Account. Serialize use of each instance and
+   --  do not reenter it. Plain runners do not supply an account snapshot.
+   type Account_Strategy is abstract limited new Strategies.Strategy with private;
+
+   --  The default plain release callback was reached without account feedback.
+   Account_Feedback_Required : exception;
+
+   --  Default fallback when run without Run_With_Account. The account runner
+   --  does not call this primitive.
+   --  @param Self Instance requiring portfolio feedback.
+   --  @param Batch Current replay batch; ignored by the default implementation.
+   --  @param Decisions Decision scratch space; not modified.
+   --  @exception Account_Feedback_Required Always raised by this implementation.
+   overriding procedure On_Release
+     (Self : in out Account_Strategy; Batch : Replay.Batch; Decisions : in out Strategies.Decision_Set);
+
+   --  Receive the current completed release and its read-only account state.
+   --  Runs once per release, even when all bars are missing. Warm-up shows
+   --  starting balances, no holdings or targets, and causal marks only.
+   --  @param Self Caller-owned instance and strategy state.
+   --  @param Batch Current completed replay batch, with matching canonical slots.
+   --  @param Account Pre-decision snapshot, unaffected by any proposals made
+   --  here. The formal is read-only; an owned copy can outlive the callback/run.
+   --  @param Decisions Empty callback-scoped set; Set_Target rules still apply,
+   --  including the prohibition on warm-up and absent-observation targets.
+   procedure On_Account_Release
+     (Self : in out Account_Strategy; Batch : Replay.Batch; Account : Account_Snapshot;
+      Decisions : in out Strategies.Decision_Set) is abstract;
 
    --  Retained opening outcomes; a present opening without a delta is omitted.
    type Disposition is
@@ -154,6 +219,11 @@ package Market.Backtest.Portfolios is
       Sell_Notional : Money.Amount := 0;
    end record;
 
+   --  Read the exact account after opening fills and completed closing marks.
+   --  @param Snapshot Account state supplied by the portfolio runner.
+   --  @return Owned balances. Cash is not reserved for unresolved targets.
+   function Balances_Of (Snapshot : Account_Snapshot) return Balances;
+
    --  One valuation per evaluation release, including all-missing sessions.
    type Valuation is record
       --  One-based release sequence including any warm-up offset.
@@ -198,6 +268,7 @@ package Market.Backtest.Portfolios is
    --  Validate configuration and run once with a fresh replay cursor. Return
    --  only after accounting, summary and Finish succeed. A processing failure
    --  stops the run, calls Finish (Failed) and publishes no partial result.
+   --  Dispatch the original On_Release without constructing a snapshot.
    --  @param Input Admitted immutable snapshot with unique raw USD daily symbols.
    --  @param Self Caller-owned strategy; serialize its use during the run.
    --  @param Schedule One modeled opening per scoped release in exact order.
@@ -210,6 +281,25 @@ package Market.Backtest.Portfolios is
    --  @exception Replay.Not_Admitted Input has not been admitted.
    function Run
      (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
+      Schedule : Execution_Schedule; Settings : Configuration) return Result;
+
+   --  Use the same cash settlement, lifecycle, validation and result as Run,
+   --  but dispatch On_Account_Release with causal pre-decision state instead
+   --  of On_Release. The engine retains no snapshot history.
+   --  @param Input Admitted immutable snapshot with unique raw USD daily symbols.
+   --  @param Self Caller-owned account strategy; serialize use during the run.
+   --  @param Schedule One modeled opening per scoped release in exact order.
+   --  @param Settings Explicit capital, target ceiling, costs and annualization.
+   --  @return Independent result with no reference to Input or Self.
+   --  @exception Invalid_Configuration Bad starting capital, key or schedule.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Invalid_Execution_Price (Market.Backtest.Costs) Invalid adjusted opening price.
+   --  @exception Execution_Failure Ledger, chronology or result check failed.
+   --  @exception Not_Admitted (Market.Replay) Input has not been admitted.
+   --  @exception Invalid_Decision (Market.Strategies) Invalid proposal; no part
+   --  of its batch is staged. Callback exceptions propagate unchanged.
+   function Run_With_Account
+     (Input : not null access constant Replay.Snapshot; Self : in out Account_Strategy'Class;
       Schedule : Execution_Schedule; Settings : Configuration) return Result;
 
    --  Read the exact replay content identity.
@@ -300,6 +390,16 @@ package Market.Backtest.Portfolios is
    procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String));
 
 private
+   type Account_Strategy is abstract limited new Strategies.Strategy with null record;
+   type Position_Views is array (Series_Slot range <>) of Position;
+   type Account_Snapshot (Keys : Series_Slot) is record
+      Info : Replay.Release (Occurred => True);
+      Capital : Money.Amount;
+      Ceiling : Strategies.Target_Quantity;
+      Account : Balances;
+      Positions : Position_Views (1 .. Keys);
+   end record;
+
    type Position_State is record
       Shares : Strategies.Target_Quantity := 0.0;
       Basis, Realized, Value, Unrealized : Money.Amount := 0;

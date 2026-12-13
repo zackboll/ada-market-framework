@@ -20,8 +20,8 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | Merged: PR #30, `main` `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | Merged: PR #33, `main` `b744f026ae6657a74b3285eb4c8a529ea2cd203a` (2026-12-13 UTC); live site verified |
-| MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | In review: PR #37 (stack position 1, targets `main`) |
-| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 2) |
+| MARKET-DOC-011 | Documentation in feature development: `AGENTS.md`, feature checklist, `make docs-guard` in the API documentation workflow; [record](tasks/MARKET-DOC-011.md) | Merged: PR #37, `main` `b053937af3760d917d8c327c5b569cfa017a0376` (MARKET-DOC-011R1) |
+| MARKET-DOC-012 | `Research_Config`, `Research_Report`, `Research_Simulation` (internal engineering API); [record](tasks/MARKET-DOC-012.md) | In review: PR #39 (stack position 1, targets `main`) |
 | MARKET-DOC-013 | `Market.Storage.SQLite`, `Market.Replay.SQLite`, `Market.Collection.Calendars`; Sparrow in the measurement environment | Planned |
 | MARKET-DOC-014 | Alpaca provider (`providers/alpaca/src`, `providers/alpaca/https`) | Planned |
 | MARKET-DOC-015 | Synchronization, Alpaca storage import and export | Planned |
@@ -61,8 +61,13 @@ auto-merge.
 
 | Position | Task | Branch | Parent | PR |
 | --- | --- | --- | --- | --- |
-| 1 | MARKET-DOC-011 | `docs/market-doc-011-feature-documentation` | `main` `65626fc` | #37 |
-| 2 | MARKET-DOC-012 | `docs/market-doc-012-research` | position 1 | #39 |
+| 1 | MARKET-DOC-012 | `docs/market-doc-012-research` | `main` `b053937` | #39 |
+
+**Restack 1 (campaign 003).** PR #37 (MARKET-DOC-011R1) merged as `b053937`,
+including PORTFOLIO-001 and the guard corrections. MARKET-DOC-012 merges that
+main into its existing branch, preserves all three annotated specifications,
+and retargets to main. Descendants retain their branches; reconcile them
+against the next merged main. Qualification is recorded in PR #39.
 
 **Resume point.** Read this section, the open campaign PRs
 (`gh pr list --search "MARKET-DOC in:title"`) and the newest task record,
@@ -1048,3 +1053,15 @@ and records evidence for new claims in the PR.
   were built first; counts in reports vary accordingly.
 - Inventory counts are lexical. They agree with GNATdoc for the measured
   packages; deferred projects have not been rendered.
+
+### MARKET-DOC-011R1 — guard corrections
+
+Independent review identified three source-level regression cases. R1 checks
+loss of existing descriptions and element documentation even when code is
+unchanged, matches declarations by enclosing scope and exact profile, and
+requires all current elements of new or changed declarations to have their
+own documentation. Historical admission requires unchanged specification
+path and complete text including comments. Six focused tests supplement the
+original guard qualification. The feature branch also incorporates merged
+PORTFOLIO-001 (PR #38). Earlier coverage figures and historical guard counts
+remain historical evidence; see the PR for final-head qualification.
