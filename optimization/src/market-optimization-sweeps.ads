@@ -144,8 +144,9 @@ package Market.Optimization.Sweeps is
       Candidates_Per_Second : Long_Float := 0.0;
    end record;
 
-   --  Owned, immutable completed experiment, including typed summary rows but
-   --  no replay, strategy, cursor, portfolio log or complete financial trace.
+   --  Owned, immutable completed experiment with typed summary rows and
+   --  ordered Cartesian metadata. No replay, strategy, cursor, portfolio log
+   --  or complete financial trace is retained.
    --  Finalization releases owned storage; no default construction or copying.
    type Experiment (<>) is limited private;
 
@@ -281,6 +282,26 @@ package Market.Optimization.Sweeps is
    --  @exception Constraint_Error Ordinal is greater than Count (Item).
    function Candidate_At (Item : Experiment; Ordinal : Positive) return Candidate;
 
+   --  Read the Cartesian shape without copying any candidate parameters.
+   --  @param Item Completed experiment.
+   --  @return Owned grid for Shape_Of, At_Ordinal and To_Ordinal, including exclusions.
+   function Grid_Of (Item : Experiment) return Grid;
+
+   --  Read one canonical field retained from definition framing.
+   --  @param Item Completed experiment.
+   --  @param Axis One-based axis number in definition order.
+   --  @param Index Zero for the name; otherwise the one-based value position.
+   --  @return Independent canonical text, available even for empty grids.
+   --  @exception Constraint_Error Axis or value index is outside the grid.
+   function Axis_Field_At (Item : Experiment; Axis : Positive; Index : Natural) return String;
+
+   --  Read execution status and summary without copying typed parameters.
+   --  @param Item Completed experiment; serialize calls borrowing this object.
+   --  @param Ordinal One-based raw Cartesian position.
+   --  @return Explicit exclusion or independent copy of the executed outcome.
+   --  @exception Constraint_Error Ordinal is greater than Count (Item).
+   function Outcome_At (Item : Experiment; Ordinal : Positive) return Outcome;
+
    --  Read declared provenance shared by every row.
    --  @param Item Completed experiment.
    --  @return Owned copy of strategy name, version and validation policy.
@@ -326,8 +347,13 @@ package Market.Optimization.Sweeps is
 
 private
    package Rows is new Ada.Containers.Vectors (Positive, Candidate);
+   package Fields is new Ada.Containers.Vectors
+     (Natural, Ada.Strings.Unbounded.Unbounded_String, Ada.Strings.Unbounded."=");
+   type Axis_List is array (Positive range 1 .. Max_Axes) of Fields.Vector;
    type Experiment is limited record
       Data : Rows.Vector;
+      Geometry : Grid := Create_Grid ([0]);
+      Metadata : Axis_List;
       Executed : Natural := 0;
       Source : Provenance;
       Replay_Hash, Opening_Hash, Definition, Identity : Digest;

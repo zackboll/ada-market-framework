@@ -53,4 +53,23 @@ package body Market.Optimization is
          end loop;
       end return;
    end At_Ordinal;
+
+   function To_Ordinal (Item : Grid; Indices : Coordinates) return Positive is
+      Offset : Natural := 0;
+      Axis : Natural := 0;
+   begin
+      if Indices'Length /= Item.Dimensions or else Item.Candidates = 0 then
+         raise Constraint_Error with "coordinate_dimensions";
+      end if;
+      for Index of Indices loop
+         Axis := Axis + 1;
+         if Index > Item.Axes (Axis) then
+            raise Constraint_Error with "coordinate_index";
+         end if;
+         --  Each valid prefix is strictly below its checked prefix product,
+         --  which cannot exceed the full nonempty grid cardinality.
+         Offset := Offset * Item.Axes (Axis) + (Index - 1);
+      end loop;
+      return Offset + 1;
+   end To_Ordinal;
 end Market.Optimization;

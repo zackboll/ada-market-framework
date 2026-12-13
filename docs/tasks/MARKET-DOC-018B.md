@@ -106,3 +106,7 @@ optimization bodies. Commit, tree and hosted CI identities are in the PR.
 Main then advanced to `466c314` with OPTIMIZATION-002 (#49), which changes
 none of the annotated bodies. The parent merged it without conflict, and
 this branch merges the parent again. This task's pull request is #50.
+
+Main then advanced to `14e7fe6` with OPTIMIZATION-003 (#51), which also
+changes none of the annotated bodies. The parent merged it, and this branch
+merges the parent again without conflict.
