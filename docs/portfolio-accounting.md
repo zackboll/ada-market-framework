@@ -1,0 +1,166 @@
+# Cash-constrained daily portfolio backtest
+
+Import `market_backtest.gpr` and use `Market.Backtest.Portfolios`. This is a
+separate execution model, result type and financial trace; the [idealized
+Backtest v1](backtest.md) remains unchanged. The libraries do not link SQLite,
+providers, networking or brokerage adapters. [The synthetic consumer](../backtest/examples/example_portfolio.adb)
+uses only public Ada interfaces; `make demo-portfolio` needs only GNAT.
+
+## Configuration and result
+
+Admit a replay snapshot and pass the same explicit UTC opening schedule as the
+idealized model. The same raw USD daily, unique symbol, scope, opening-time and
+replay workload restrictions apply. Pass a `Portfolios.Configuration` with
+starting capital, maximum target shares per instrument (including zero), fixed
+commission and commission basis points, slippage basis points, the
+`Cash_Constrained_Next_Open` model and periods per year. No configuration is
+inferred. Capital must be from $0.00000001 through $10²⁷ inclusive. One USD cash
+account starts with zero holdings and earns no interest; there are no external
+cash flows, shorts, margin or borrowing. Invalid configuration fails before
+strategy initialization; rate/quantity subtypes can reject invalid inputs when
+the configuration is built.
+
+`Run` dispatches the existing strategy once. Its result owns the configuration,
+digest, schedule, accepted decisions, events, valuations, valuation marks,
+final positions and report. `Session_At` resolves timing, `Decision_At` reads
+any accepted target, and `Event_At` returns actual execution or deferral data.
+`Initial_Balances` is separate from `Valuation_At`; `Mark_At` resolves the
+closing price and original availability known at a valuation. `Position_At`
+includes an optional latest desired target and unresolved target. `Summary`
+includes exact balances and counts and approximate performance metrics. The
+limited result needs no live snapshot or strategy. Caller-owned strategy state
+does not roll back. On a processing error, including the trusted valuation or
+EOF checks, the runner calls `Finish (Failed)` once and preserves the first
+exception. A failed `Finish (Completed)` also publishes no result and is not
+called again. There is no implicit retry or resume.
+
+## Settlement and exact arithmetic
+
+`Market.Backtest.Money.Amount` is a signed integer count of $0.00000001 ticks,
+with coefficient magnitude at most `10**37 - 1`. `Parse` accepts ASCII USD
+decimals with optional minus and up to eight fractional digits; it rejects
+extra precision, malformed input and overflow. `Image` always emits eight
+places and uses a minus sign only on negatives. Prices and shares keep their
+original eight-place grids and 18-digit coefficients. All accounting uses
+checked integers. Multiplication uses the full price × share product before
+rounding. `Released_Basis` splits the basis into quotient and remainder before
+multiplying by sold share ticks, so the first product fits the basis range
+and the second has at most 36 digits. Proportional fee calculation similarly
+splits by 10,000. Monetary arithmetic rounds to nearest with ties to even.
+Nothing is silently clamped; overflow raises an exception.
+
+For a pending target at a present open, `Market.Backtest.Costs` calculates
+`open × (10_000 ± slippage_bps)/10_000` in price ticks. Buy prices round up,
+sell prices down. Zero slippage preserves the stored open exactly. Valid
+slippage is 0–9,999 integral bps; a nonpositive or out-of-range adjusted
+price stops the run, even if the proposed fill would be unaffordable. No
+subsequent OHLCV field participates. Multiply adjusted price by absolute
+quantity change to get rounded notional. Commission is a fixed amount (0
+through $10²⁰) plus `rounded_notional × rate/10_000`, rounded half to even;
+the rate is 0–10,000 integral bps. A positive fill can have zero notional:
+the minimum positive price and quantity multiply to $10⁻¹⁶ before rounding;
+the share change is real and a fixed fee still applies. Minimum-price sells
+with positive slippage round to an invalid zero execution price.
+
+At each opening, record missing dispositions in canonical series order, then
+attempt all eligible sells in canonical order, then buys in canonical order.
+Sales can fund purchases at that same modeled opening. Later closes cannot
+affect priority. Canonical buy priority can change allocations under a tight
+cash constraint. Each candidate is attempted once in full: a buy requires
+notional plus fee; a sale with negative net proceeds requires enough available
+cash to fund the shortfall. There are no partial fills. A deferral does not
+alter cash, holdings or costs; its event quotes the proposed fee, not an amount
+charged. The target remains live until reached or superseded; omission changes
+nothing and explicit zero requests flat. A missing opening (recorded even when
+no target is pending) never uses a retained close as an execution price.
+
+Modeled slippage cost is the absolute difference between executed rounded
+notional and rounded notional at the stored open, for actual fills only. It
+does not include any fee difference and is not debited again. Gross notionals,
+fees and slippage are reported separately.
+
+## Ledger and valuation
+
+- A buy increases holdings and adds notional plus commission to acquisition
+  basis. A sell releases `remaining_basis × sold / held_before` and realizes
+  `notional − commission − released_basis`. Full liquidation releases all
+  remaining basis exactly, even after repeated fractional partial sales.
+- After opening settlement, the driver applies only completed close marks
+  available at that release. Each mark stores its original modeled availability
+  (not the observation label). It retains the last known close if the current
+  observation is missing and fails if a holding has no valid known close.
+- `market_value = round(shares × mark)`, `unrealized = market_value − basis`,
+  `equity = cash + market_value`. The driver verifies at every release that
+  cash is nonnegative and equity equals `capital + realized + unrealized`.
+- The driver values every scheduled evaluation release, including all-missing
+  ones, before delivering the original completed batch. Only then does the
+  strategy stage validated targets for later opens. Warm-up may establish marks
+  and strategy state, but cannot trade or appear in the performance curve.
+  Empty evaluation has only the initial baseline. EOF neither invents a session
+  nor liquidates; final equity includes open holdings at their last marks.
+
+Prefer `Require_Complete` for baseline financial qualification. Under
+`Allow_Missing`, stale marks retain stale prices, not fabricated observations.
+`Stale_Holdings` counts held slots with older marks; cash-only valuations have
+zero. Stale statistics and caveats for returns are described in
+[performance](backtest-performance.md).
+
+## Canonical financial trace v1
+
+`Write_Trace` emits consecutive `N:value` fields, without a trailing newline:
+`N` is the unpadded ASCII byte count followed by `:` and the exact value.
+Nonmonetary counts and slot/sequence indices are unpadded ASCII integers; USD,
+prices and shares use eight-place exact decimal. The console example's
+`--trace` mode appends a newline outside the trace. Field order:
+
+1. `market-portfolio-v1`, replay digest, `cash-constrained-next-open`,
+   execution version, `weighted-average-usd`, accounting version, capital,
+   ceiling, fixed commission, commission bps, slippage bps, periods per year,
+   key count and the seven replay key fields for each canonical slot.
+2. Session count, then for each session: `opening`, sequence, date, UTC opening
+   time, expected observation label. Each event is `fill`, `missing` or
+   `insufficient-cash`, then slot and origin sequence (zero for no target).
+   For nonmissing events: side, proposed quantity, shares before, shares after,
+   stored open, execution price, rounded notional, proposed commission, cash
+   after, basis after, released basis, realized P&L, actual slippage.
+3. Each session's `release`, UTC availability and phase (`warm-up` or
+   `evaluation`) terminate the events. Evaluation adds account fields (cash,
+   basis, realized, unrealized, market value, equity, commission, slippage,
+   buy notional, sell notional), stale held count and, per slot, mark sequence
+   followed by mark price if the sequence is nonzero. Next come targets in
+   slot order, empty for omission or warm-up. All origins resolve through the
+   recorded schedule and accepted decision cells.
+4. `final`, the same ten account fields, intention count, buys, sells, total
+   notional, cash deferral count, missing count, unresolved count, net profit,
+   undefined return count and stale valuation count. For each final position:
+   shares, remaining basis, realized, market value, unrealized, mark sequence
+   and price if nonzero, desired origin, unresolved origin.
+
+The financial trace excludes approximate ratios deliberately. Exact inputs and
+the annualization assumption are retained so ratios can be recomputed. Neither
+trace is a complete research manifest; identify strategy implementation and
+initial configuration separately. A sink exception can leave a prefix, but
+does not change the successful result.
+
+## Resource bounds and limits
+
+For at most 32 slots and 4,096 sessions, there are at most 131,072 decision
+cells, dispositions and mark references, and 4,096 evaluation valuations. On
+qualified x86-64 GNAT, the full event capacity uses 20 MiB (160 bytes per row),
+decisions 2 MiB, close and mark grids 1.25 MiB, valuations 0.625 MiB; timings,
+stale counts, positions and keys keep owned result payload under 25 MiB before
+allocator overhead. The EOF scratch series is at most 0.25 MiB. No input bars or
+references to the input are retained: only opening and closing price ticks and
+compact slot/sequence metadata. Work is linear over the slot/session grid
+apart from initial key validation, the replay digest and strategy work; traces
+stream with bounded field buffers. With a maximum $10²⁰ notional and less than
+or equal to $2×10²⁰ commission per fill, accumulated settlement and ledger
+inputs stay well within the monetary range for the bounded run. The checked
+signed 128-bit intermediates need no unbounded numerical storage.
+
+Historical results do not establish future profitability. Fills remain
+idealized, with no liquidity or market-impact model and no corporate-action
+accounting. Raw prices alone do not resolve splits, dividends, survivorship
+or historical revisions. Weighted-average acquisition basis is research
+accounting, not tax reporting. Fixed share targets do not automatically adapt
+to portfolio equity; the strategy receives no account or position feedback.

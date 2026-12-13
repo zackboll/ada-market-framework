@@ -26,6 +26,10 @@ This repository currently provides:
   for validated, long-only target-position intentions.
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
+- A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)
+  with explicit starting USD, transaction costs, exact P&L and equity, and
+  [return and risk analytics](docs/backtest-performance.md). Try
+  `make demo-portfolio` for a report on invented observations.
 - A command-line inspector, invented fixtures, and offline regression checks.
 - A separate `market-alpaca` command for historical daily bars and dataset provenance.
 - A reusable SQLite library and separate `market-storage` CLI for verified
@@ -120,6 +124,7 @@ alr exec -- make test-replay
 alr exec -- make test-replay-sqlite
 alr exec -- make test-strategies
 alr exec -- make test-backtest
+alr exec -- make test-portfolio
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
