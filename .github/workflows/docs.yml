@@ -52,6 +52,10 @@ jobs:
           set -- "$RUNNER_TEMP"/gnatdoc/gnatdoc_bin_26.0.0_*/bin/gnatdoc
           test "$#" -eq 1 && test -x "$1"
           echo "GNATDOC=$1" >> "$GITHUB_ENV"
+      - name: Let the reports record the checked-out commit
+        # The container runs as root and the runner user owns the checkout,
+        # so Git refuses to read it unless it is marked safe.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Build, verify and measure the API documentation
         run: make docs-check docs-coverage docs-inventory
       - name: Upload documentation site

@@ -77,6 +77,11 @@ No package has a real description, before or after.
   accept new gaps.
 - The inventory test now asserts the measured set and the replay
   classifications.
+- The first R1 CI run showed that the uploaded reports recorded no source
+  commit (`"source": null`). The container runs as root and the checkout
+  belongs to the runner user, so Git refused to read it. This defect dates
+  from MARKET-DOC-001. The documentation workflow now marks the checkout as a
+  safe Git directory, so the reports carry the commit and tree.
 
 ## Qualification
 
