@@ -14,8 +14,8 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | Merged: PR #28, `main` `698a5ae8d58e7260e07e0826c7a08957ebff711c` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged); [record](tasks/MARKET-DOC-005A.md) | Merged: PR #29, `main` `eba341bfd8a169c6ee100bfa4c547b76aac96127` (2026-12-13 UTC); live site verified |
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured); [record](tasks/MARKET-DOC-010A.md) | Merged: PR #30, `main` `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (2026-12-13 UTC); live site verified |
-| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | In review: stack position 2 |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured); [record](tasks/MARKET-DOC-010B.md) | Merged: PR #31, `main` `b2bf0a4ef84b259a025f09a7a39b620e569f1b63` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-008 (DOC-008) | Compiled API examples shown verbatim in Markdown guides; [record](tasks/MARKET-DOC-008.md) | In review: PR #33, stack position 1 |
 | DOC-004 | Upstream enhancer fixes (U1–U8) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
@@ -41,8 +41,7 @@ record.
 
 | Position | Task | Branch | Parent branch |
 | --- | --- | --- | --- |
-| 1 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | `main` at `3479ad8` |
-| 2 | MARKET-DOC-008 | `docs/market-doc-008-examples` | position 1 |
+| 1 | MARKET-DOC-008 | `docs/market-doc-008-examples` | `main` at `b2bf0a4` |
 
 **Restack 1 (2026-12-13).** BACKTEST-001 (PR #27) merged as `fd3a370`, then
 MARKET-DOC-009 (PR #26) as merge commit `a53ec94` (parents `fd3a370` and the
@@ -75,6 +74,17 @@ both are kept. BACKTEST-002's new `Market.Backtest` children and the new
 `Market.Strategies.Runner.Run` overload were already fully documented
 (0 gaps).
 
+**Restack 4 (2026-12-13).** PR #31 (MARKET-DOC-010B) merged as
+`b2bf0a4` (parents `3479ad8` and `712044d`). Its tree equals the
+former parent branch's tree (`ce8caf2`). The main API documentation run
+[49071133381](https://github.com/zackboll/ada-market-framework/actions/runs/49071133381)
+deployed and verified 23 byte-identical URLs. PR #33's prior head `2c47d7f`
+and its CI trial merge `8b2efd0` have identical trees (`abf22d4`), and
+all six push/PR workflows passed, including both executions of each
+example. The remaining PR incorporates `b2bf0a4` as a merge parent and
+retargets to `main`; only the campaign ledger and task records change in
+this reconciliation. The final head's qualification is tracked in PR #33.
+
 Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
 indicators 124, `Market.Storage` 115, `Market.Collection` 92,
 `Market.Replay` 76. Each annotation task is expected to remove its own
@@ -86,8 +96,9 @@ session reads this section, the last task record, and the open campaign PRs
 With MARKET-DOC-008 submitted, no row is eligible without outside input:
 DOC-004 is upstream enhancer work, MARKET-DOC-005B and 010C wait for its U1
 release (v0.1.9 is the latest), and MARKET-DOC-006 and 007 wait for owner
-decisions. What remains is restacking and requalifying the open PRs as their
-parents merge.
+decisions. What remains is qualification and owner merge of PR #33, then
+verification of the published site. No stacked PR depends on an unmerged
+parent.
 
 ## Baseline (MARKET-DOC-001, reconciled in R1)
 

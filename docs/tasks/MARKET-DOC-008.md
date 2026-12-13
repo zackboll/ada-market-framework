@@ -13,8 +13,9 @@ the contract is in the build guide's
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-008-examples` |
-| Parent (stack position 1, MARKET-DOC-010B, PR #31) | `docs/market-doc-010b-replay` at commit `712044dd8fbb01237c3c05f86035c514f4f3838c`, tree `ce8caf2f18a1c88d5afa8434dbe3fa341c82f231` (the owner's merge of `main` `3479ad8` into `096e81e`) |
-| `main` under the stack | commit `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (MARKET-DOC-005A and 010A merged; includes BACKTEST-002) |
+| Parent (restack 4, stack position 1) | `main` at commit `b2bf0a4ef84b259a025f09a7a39b620e569f1b63`, tree `ce8caf2f18a1c88d5afa8434dbe3fa341c82f231` (MARKET-DOC-010B, PR #31, merged) |
+| Parent before restack 4 | `docs/market-doc-010b-replay` at commit `712044dd8fbb01237c3c05f86035c514f4f3838c`, the same tree; that commit is now in `main` |
+| `main` before restack 4 | commit `3479ad8c8ac5a5dc036de88a8c2eda950597f4de` (MARKET-DOC-005A and 010A merged; includes BACKTEST-002) |
 | Integration with the parent | Merge commit `3d987f74f08baaae618cdc8347e2dcfef8e58775` (parents `c58fe3b` and `712044d`); outside the Makefile, CI and README, each side's changes are carried over unchanged |
 | Parent before restack 3 | `docs/market-doc-010b-replay` at `096e81e62348d429b12e38e7238ee29287b143a2` on `main` `698a5ae` |
 | GNATdoc, enhancer | As MARKET-DOC-003; the enhancer now also installs its pinned guide renderer |
@@ -104,7 +105,17 @@ private part. Only hosted CI shows that it runs.
 | Browser | Chromium at 1280 and 390 px, light and dark: no page errors; code blocks scroll inside their box; no page overflows horizontally |
 | `git diff --check` | Clean |
 
-Hosted CI results and the final identities are recorded in the PR.
+Hosted CI on `2c47d7fa1b1ae0001a759f8ef0d07469a3fd9954` (tree `abf22d42100823e9bba29851a870adf6db812022`)
+passed all three push and all three PR workflows. The PR trial merge
+`8b2efd0c5cc713cfcd4c5470b19ba425edeadacd` had the identical tree.
+[Offline Ada checks](https://github.com/zackboll/ada-market-framework/actions/runs/49070853272)
+confirmed exact output in two executions of each of the six examples,
+including SQLite; [API documentation](https://github.com/zackboll/ada-market-framework/actions/runs/49070853257)
+passed all 41 documentation tests and generated 26 site files;
+[Production terminal checks](https://github.com/zackboll/ada-market-framework/actions/runs/49070853264)
+passed. Restack 4 incorporates the now-merged parent without changing any
+example, guide, library, build script or workflow; only these task records
+and the campaign ledger change. Final-head qualification is tracked in PR #33.
 
 ## Limitations
 
