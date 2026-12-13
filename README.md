@@ -29,7 +29,8 @@ This repository currently provides:
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)
   with explicit starting USD, transaction costs, exact P&L and equity, and
   [return and risk analytics](docs/backtest-performance.md). Try
-  `make demo-portfolio` for a report on invented observations.
+  `make demo-portfolio` for a report on invented observations, or
+  `make demo-account-feedback` for equity-based sizing and later settlement.
 - A command-line inspector, invented fixtures, and offline regression checks.
 - A separate `market-alpaca` command for historical daily bars and dataset provenance.
 - A reusable SQLite library and separate `market-storage` CLI for verified
