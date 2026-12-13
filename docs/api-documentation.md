@@ -200,7 +200,9 @@ publication that has started; the newer run deploys after it.
   [replay probe](gnatdoc-campaign-progress.md#replay-publication-probe)).
   `Market.Replay.SQLite` and the `Market.Collection.Calendars` decoder import
   Sparrow through Alire and are deferred.
-- Most package descriptions show the SPDX header (see the standard).
+- `Market.Collection`, `Market.Replay` and `Market.Storage` have no package
+  description yet, so GNATdoc shows their SPDX header; the campaign documents
+  them in MARKET-DOC-005A, 010A and 010B.
 - Guide links point at the Markdown guides on GitHub's `main` branch, not the
   commit being documented (`publication.json` names that commit). The
   enhancer verifies the authored portal against committed, hash-pinned
@@ -210,6 +212,9 @@ publication that has started; the newer run deploys after it.
 - Search result text repeats each declaration and includes raw comment
   markers. This is an enhancer presentation defect; matches and links are
   correct.
+- Search finds packages, types, subtypes and subprograms, but not
+  exceptions, constants or generic instances (campaign finding U7); their
+  package pages document them.
 - Without the `gcc` driver GNATdoc 26.0.0 still exits successfully, but it
   skips bodies ("ignore file due to missing dependencies") and fails generic
   instantiations ("internal error"). The build treats these lines as fatal.

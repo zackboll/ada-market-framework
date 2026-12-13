@@ -11,12 +11,12 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | MARKET-DOC-001 | Tooling, portal, standard, inventory, coverage baseline, regression check; reconciled with REPLAY-001 (R1) | Merged: PR #23, `main` `54779627c81f45574e9c7afe987c977eacddb10b` (2026-12-13 UTC) |
 | MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
 | MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children | Planned: stack position 2 |
+| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | In review: stack position 2 |
 | MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged) | Planned: stack position 3 |
 | MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 4 |
 | MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 5 |
 | MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: after a stack slot frees |
-| DOC-004 | Upstream enhancer fixes (U1–U6) | Proposed (ada-gnatdoc-enhancer) |
+| DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
 | MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed |
@@ -259,6 +259,13 @@ standard.
   line separates paragraphs, backticks render as code, and `- ` and `1. `
   lines render as lists. Underscores in identifiers are not treated as
   emphasis.
+- (MARKET-DOC-003) A comment above or beside a record discriminant documents
+  it but is also prepended to the first component's text (G2 below).
+  `@field Name text` in the type's description documents a discriminant or
+  component without that effect, and documents each name of a shared
+  declaration (`Middle, Upper : Value;`) separately; a comment above such a
+  declaration gives every name the same text. `@member` is not recognized
+  for components.
 
 ## MARKET-DOC-002: core packages
 
@@ -409,6 +416,85 @@ after the PR merges, because the deploy job runs only for pushes to `main`.
   from a `--source-revision` option, checking that the value is a 40-digit
   SHA and that the file exists in that revision.
 
+## MARKET-DOC-003: indicators
+
+Documents `Market.Indicators` and `SMA`, `EMA`, `RSI`, `MACD`, `Bollinger`
+and `ATR` in comments only (`make docs-tokens`: code tokens unchanged in all
+seven specifications). Evidence for each claim: [task
+record](tasks/MARKET-DOC-003.md).
+
+### Coverage
+
+| Package | Description | Types | Constants | Exceptions | Subprograms | Parameters | Return values | Components |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Market.Indicators` | present | 4/4 | 1/1 | 4/4 | – | – | – | 3/3 |
+| `Market.Indicators.ATR` | present | 1/1 | – | – | 5/5 | 7/7 | 2/2 | – |
+| `Market.Indicators.Bollinger` | present | 2/2 | – | – | 5/5 | 8/8 | 2/2 | 6/6 |
+| `Market.Indicators.EMA` | present | 1/1 | – | – | 5/5 | 7/7 | 2/2 | – |
+| `Market.Indicators.MACD` | present | 2/2 | – | – | 6/6 | 10/10 | 3/3 | 3/3 |
+| `Market.Indicators.RSI` | present | 1/1 | – | – | 5/5 | 7/7 | 2/2 | – |
+| `Market.Indicators.SMA` | present | 1/1 | – | – | 5/5 | 7/7 | 2/2 | – |
+
+| Scope | Package descriptions | Declarations | Elements | Accepted gaps |
+| --- | --- | --- | --- | --- |
+| Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
+| `Market.Storage` | 0/1 | 6/34 | 5/91 | 115 |
+| `Market.Collection` | 0/1 | 3/31 | 2/65 | 92 |
+| `Market.Replay` | 0/1 | 6/32 | 0/49 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 19/19 | 27/27 | 0 |
+| Total | 12/15 | 117/199 | 179/377 | 283 |
+
+The baseline went from 407 to 283 entries: `make docs-coverage-baseline`
+reported 0 added and 124 removed, all `Market.Indicators*`. The published
+build has no public "not documented" warnings left (117 before); the
+coverage build has 280 (397 before), all in `Market.Storage`,
+`Market.Collection` and `Market.Replay`.
+
+- **G2 (GNATdoc 26.0.0).** The documentation of a record discriminant is also
+  prepended to the first component. Minimal repro (leading style,
+  `--generate public`):
+
+  ```ada
+  package Probe is
+     --  Package description.
+
+     --  Type doc.
+     type T (
+        --  Ready doc.
+        Ready : Boolean := False) is record
+        case Ready is
+           when True =>
+              --  First doc.
+              First : Integer;
+           when False => null;
+        end case;
+     end record;
+  end Probe;
+  ```
+
+  `Ready` renders "Ready doc." and `First` renders "Ready doc. First doc.".
+  The same happens with the comment beside the discriminant, after it, on the
+  discriminant line, or after `is record` (which leaves `Ready`
+  undocumented), with or without blank lines, and for records without a
+  variant part. Consumer fix (used here, now in the standard): `@field Ready
+  text` in the type's description. Upstream: report to GNATdoc; not filed
+  from this task.
+- **U7 (enhancer 0.1.9).** Search has records only for packages, types,
+  subtypes, functions and procedures (`search.py` skips other declaration
+  kinds). Exceptions, constants, named numbers and generic instances are
+  not found by name: "Invalid_Stream" lists the six `Update` operations that
+  mention it but not the exception, "Max_Period" finds `Period_Type` and
+  the `Initialize` operations but not the constant, and
+  `Market.Bars.Invalid_Bar` and `Market.Fixtures.Bar_Vectors` have no
+  records. Their pages document them. Proposal: add symbol records for these
+  kinds, verified like the others against the public declarations.
+
+### Remaining backlog
+
+283 accepted gaps: `Market.Storage` 115 (MARKET-DOC-005A),
+`Market.Collection` 92 (MARKET-DOC-010A) and `Market.Replay` 76
+(MARKET-DOC-010B). Three package descriptions remain.
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -417,7 +503,8 @@ gradually:
 1. `docs/gnatdoc/coverage-baseline.txt` lists the accepted gaps, one per
    line: 513 after R1 (345 from MARKET-DOC-001; 168 added in R1 when
    `Market.Collection` and `Market.Replay` entered the measured scope), 407
-   after MARKET-DOC-002 removed 106. Entries are identified by package,
+   after MARKET-DOC-002 removed 106, 283 after MARKET-DOC-003 removed 124.
+   Entries are identified by package,
    declaration and element. Identities use normalized subprogram profiles
    instead of line numbers, so unrelated edits do not disturb them and
    overloads stay distinct.
@@ -530,10 +617,11 @@ and records evidence for new claims in the PR.
   timestamp format and UTC; symbol rules; `Invalid_Bar` conditions;
   per-operation validation rules (replacing the `Validate_Symbol` group
   comment); CSV contract from the README.
-- **DOC-003, indicators.** Package description and lifecycle/concurrency from
-  the unattached comment; `Value` precision; `Sample`; each exception; for each
-  indicator the formula, warm-up and readiness, reset behavior and numerical
-  limits, using `docs/indicators.md` and the indicator tests as evidence.
+- **DOC-003, indicators.** Done in MARKET-DOC-003 (below). Package
+  description and lifecycle/concurrency from the unattached comment; `Value`
+  precision; `Sample`; each exception; for each indicator the formula,
+  warm-up and readiness, reset behavior and numerical limits, using
+  `docs/indicators.md` and the indicator tests as evidence.
 - **DOC-004, enhancer.** U1–U3 above, in ada-gnatdoc-enhancer, then adopt the
   release here (re-verify checksums and update `toolchain.json`).
 - **DOC-005, storage contract.** Publish `Market.Storage` and document
