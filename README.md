@@ -409,8 +409,9 @@ separate private repository that depends on this library. Credentials, licensed
 market data, account records, and runtime logs remain outside both repositories.
 
 - [Architecture and dependency direction](docs/architecture.md)
-- [Ada API documentation](docs/api-documentation.md) (`make docs`) and its
-  [writing standard](docs/documentation-standard.md)
+- [Ada API reference](https://zackboll.github.io/ada-market-framework/),
+  published from `main`; [building it](docs/api-documentation.md)
+  (`make docs`) and its [writing standard](docs/documentation-standard.md)
 - [Privacy and publication rules](docs/privacy.md)
 - [Security guidance](SECURITY.md)
 - [Bootstrap scope and checks](docs/tasks/BOOTSTRAP-001.md)

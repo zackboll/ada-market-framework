@@ -9,18 +9,52 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | Task | Scope | Status |
 | --- | --- | --- |
 | MARKET-DOC-001 | Tooling, portal, standard, inventory, coverage baseline, regression check; reconciled with REPLAY-001 (R1) | Merged: PR #23, `main` `54779627c81f45574e9c7afe987c977eacddb10b` (2026-12-13 UTC) |
-| MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Ready for independent review |
-| DOC-003 | `Market.Indicators` and its six public children | Proposed |
-| DOC-004 | Upstream enhancer fixes (U1–U3 below) | Proposed (ada-gnatdoc-enhancer) |
-| DOC-005 | Publish and document `Market.Storage` | Blocked by DOC-004 (U1) |
-| DOC-006 | Specification source browsing and pin ownership | Proposed |
-| DOC-007 | Support decisions for deferred components | Proposed |
-| DOC-010 | Publish and document `Market.Replay`, `Market.Collection`, `Market.Replay.SQLite` and `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
-| DOC-008 | Compiler-verified examples in comments | Proposed |
-| DOC-009 | Hosted, versioned publication | Proposed |
+| MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
+| MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
+| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children | Planned: stack position 2 |
+| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged) | Planned: stack position 3 |
+| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 4 |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 5 |
+| MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: after a stack slot frees |
+| DOC-004 | Upstream enhancer fixes (U1–U6) | Proposed (ada-gnatdoc-enhancer) |
+| MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
+| MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies` and the deferred `Market.Replay.SQLite`, `Market.Collection.Calendars` | Blocked by DOC-004 (U1); the deferred two also need Sparrow in the documentation build |
+| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Proposed |
+| MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Proposed |
 
 Update this table and the coverage section when a task merges. Coverage
 numbers come from `make docs-coverage` (`build/docs/reports/coverage.md`).
+
+## Campaign stack and resume point
+
+MARKET-DOC-CAMPAIGN-002 (from 2026-12-13) works through the tasks above as a
+stack of pull requests, because each one updates this ledger and the
+coverage baseline. The first open PR targets `main`; each later PR targets
+its predecessor's branch, so its diff shows only its own task. At most four
+PRs wait on another unmerged PR. The campaign does not merge, approve or
+enable auto-merge on its own PRs. When a parent merges, its descendants are
+rebased onto the merged `main` (without replaying merged commits), the
+next PR is retargeted to `main`, and affected branches are requalified.
+Exact commit, tree and CI identities are in each PR description and task
+record.
+
+| Position | Task | Branch | Parent branch |
+| --- | --- | --- | --- |
+| 1 | MARKET-DOC-009 | `docs/market-doc-009-pages` | `main` at `7b2aace` |
+| 2 | MARKET-DOC-003 | `docs/market-doc-003-indicators` | position 1 |
+| 3 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | position 2 |
+| 4 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 3 |
+| 5 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 4 |
+| 6 | MARKET-DOC-008 | `docs/market-doc-008-examples` | prepared locally until a PR merges |
+
+Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
+indicators 124, `Market.Storage` 115, `Market.Collection` 92,
+`Market.Replay` 76. Each annotation task is expected to remove its own
+package's entries only (283, 168, 76 and 0 remaining).
+
+**Resume point.** The next task is the first row above without a PR. A new
+session reads this section, the last task record, and the open campaign PRs
+(`gh pr list --search "MARKET-DOC in:title"`), then continues from there.
 
 ## Baseline (MARKET-DOC-001, reconciled in R1)
 
@@ -355,6 +389,26 @@ Documented as they are; changing them is behavior work for a separate task.
 `Market.Storage` 115 (DOC-005), `Market.Collection` 92 and `Market.Replay` 76
 (DOC-010). Ten package descriptions remain.
 
+## MARKET-DOC-009: GitHub Pages publication
+
+Publishes the verified site for `main` at
+<https://zackboll.github.io/ada-market-framework/> from the "API
+documentation" workflow. How it works and what is published:
+[API documentation](api-documentation.md#publishing-on-github-pages); evidence:
+[task record](tasks/MARKET-DOC-009.md). The repository's Pages source was
+already "GitHub Actions" and the `github-pages` environment allows only
+`main`, so no owner action was needed. Live publication can be observed only
+after the PR merges, because the deploy job runs only for pushes to `main`.
+
+- **U6 (enhancer 0.1.9).** Authored guide links cannot name the documented
+  commit. The portal is verified against committed inputs pinned by SHA-256,
+  and a commit cannot contain its own identifier, so the links point to
+  `blob/main`. Rewriting them after verification would bypass the enhancer's
+  check. Proposal: a guide token such as `{{source:docs/replay.md}}` that the
+  enhancer resolves to `https://github.com/<repository>/blob/<revision>/<path>`
+  from a `--source-revision` option, checking that the value is a 40-digit
+  SHA and that the file exists in that revision.
+
 ## Regression strategy
 
 New public API must be documented; the existing backlog may be paid down
@@ -496,6 +550,9 @@ and records evidence for new claims in the PR.
   `docs-check`.
 - **DOC-009, publication.** Host the site (for example GitHub Pages from
   `main`) and link guides to the documented commit rather than `main`.
+  MARKET-DOC-009 publishes `main` on GitHub Pages and records its revision in
+  `publication.json`. Revision-pinned guide links need enhancer support (U6);
+  older revisions are not kept.
 - **DOC-010, replay.** After DOC-004 (U1) is released, publish
   `market_collection` and `market_replay` together with `Market.Storage` and
   rerun the probe through verification. Document from `docs/replay.md`,

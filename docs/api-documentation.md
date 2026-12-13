@@ -7,6 +7,10 @@ verified type links, light and dark themes, and an authored portal. The build
 needs no credentials, provider access, datasets or private code, and writes
 only below `build/docs`. It does not build or change the Ada libraries.
 
+The reference for `main` is published at
+<https://zackboll.github.io/ada-market-framework/> (see
+[Publishing](#publishing-on-github-pages)).
+
 How to write the comments: [documentation standard](documentation-standard.md).
 Coverage and planned work: [campaign progress](gnatdoc-campaign-progress.md).
 
@@ -50,6 +54,8 @@ Run from the repository root.
 | `make docs-coverage` | Measures documentation of the published and measured packages and compares the gaps with `docs/gnatdoc/coverage-baseline.txt`. Writes `coverage.json` and `coverage.md`. |
 | `make docs-coverage-baseline` | Rewrites the baseline from the current measurement. Review the diff. |
 | `make docs-inventory` | Classifies every tracked `.ads` file by `docs/gnatdoc/api-scope.json` and counts its declarations. Fails if a specification is unclassified. |
+| `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
+| `make docs-live` | Compares the live site at `PAGES_URL` (default the published URL) byte for byte with `build/docs/pages/publication.json`, retrying while a deployment propagates. |
 | `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
 | `make docs-tools` | Checks GNATdoc and installs the enhancer only. |
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
@@ -142,6 +148,44 @@ The coverage build adds `Market.Storage`, `Market.Collection` and
 `Market.Replay`: 500 public, 48 private-unit, 25 private-part and, in a clean
 checkout, 22 environment warnings. Any other diagnostic fails the check.
 
+## Publishing on GitHub Pages
+
+The "API documentation" workflow publishes the reference for `main` only:
+
+1. The `gnatdoc` job runs `make docs-check docs-coverage docs-inventory` and
+   then `make docs-pages` for every push and pull request, so pull requests
+   also check the staging rules. Only for a push to `main` does it upload
+   `build/docs/pages` as the Pages artifact.
+2. The `deploy` job deploys that artifact from the same run. It is the only
+   job with `pages: write` and `id-token: write`, it runs only for pushes to
+   `main`, and the `github-pages` environment accepts only `main`. Pull
+   requests never deploy.
+3. The `verify-live` job (read-only) fetches every published file, the site
+   root and a direct package link (`api/index.html?package=Market`) and
+   compares them byte for byte with this run's `publication.json`. It retries
+   for up to 15 minutes while the deployment propagates, then uploads its
+   result as the `live-publication` artifact.
+
+Published files are exactly the verified site (20 files) plus
+`publication.json`. It records the source commit and tree, the workflow run,
+the GNATdoc and enhancer pins, and the SHA-256 of every file; the GitHub
+deployment also records the commit. Reports, logs, native GNATdoc output and
+sources are not published. The site uses only relative links, so it works
+under the `/ada-market-framework/` path; `make docs-pages` rejects
+root-absolute URLs. To preview that path locally, serve a directory that
+contains the staged site as `ada-market-framework/`:
+
+```sh
+make docs-check docs-pages PAGES_ARGS=--allow-modified
+mkdir -p /tmp/pages && cp -r build/docs/pages /tmp/pages/ada-market-framework
+python3 -m http.server --bind 127.0.0.1 8000 -d /tmp/pages
+# open http://127.0.0.1:8000/ada-market-framework/
+```
+
+The repository's Pages source must be "GitHub Actions" (Settings → Pages →
+Build and deployment → Source). A concurrent push to `main` does not cancel a
+publication that has started; the newer run deploys after it.
+
 ## Limitations
 
 - `Market.Storage` and the SQLite backend are not published. GNATdoc 26.0.0
@@ -158,13 +202,18 @@ checkout, 22 environment warnings. Any other diagnostic fails the check.
   Sparrow through Alire and are deferred.
 - Most package descriptions show the SPDX header (see the standard).
 - Guide links point at the Markdown guides on GitHub's `main` branch, not the
-  commit being documented.
+  commit being documented (`publication.json` names that commit). The
+  enhancer verifies the authored portal against committed, hash-pinned
+  inputs, so a commit cannot name itself in them; rewriting the links after
+  verification would bypass that check. Revision-pinned links need enhancer
+  support (campaign finding U6).
 - Search result text repeats each declaration and includes raw comment
   markers. This is an enhancer presentation defect; matches and links are
   correct.
 - Without the `gcc` driver GNATdoc 26.0.0 still exits successfully, but it
   skips bodies ("ignore file due to missing dependencies") and fails generic
   instantiations ("internal error"). The build treats these lines as fatal.
-- The site is built locally and as a CI artifact; it is not deployed.
+- Only `main` is published, and only its latest build; older revisions are
+  not kept. Pull requests can download the `api-documentation` artifact.
 - Coverage measures whether text is attached, not whether it is correct or
   complete.
