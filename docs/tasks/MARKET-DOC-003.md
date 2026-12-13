@@ -11,15 +11,16 @@ their code. Campaign status and findings:
 | Item | Value |
 | --- | --- |
 | Branch | `docs/market-doc-003-indicators` |
-| Parent (stack position 1, MARKET-DOC-009, PR #26) | `docs/market-doc-009-pages` at commit `d5d254b667727fd267bc1e680a7424b05a15af70`, tree `1f5ba0c79cb3b348d6bdcc23c78535fca9d598c0` |
-| `main` under the stack | commit `7b2aace712694919778896dd4aa581b356fde149` (MARKET-DOC-002, PR #25) |
+| Parent | `main` at commit `a53ec94762d3d7675f2141468e6a5105ec975728`, tree `cc5be4438b38265cebb3913c49db27149dd8f01b` (MARKET-DOC-009, PR #26, merged after BACKTEST-001, PR #27) |
+| Original parent, before restack 1 | `docs/market-doc-009-pages` at `d5d254b667727fd267bc1e680a7424b05a15af70` on `main` `7b2aace712694919778896dd4aa581b356fde149` |
 | GNATdoc | 26.0.0 (20260415), Alire release binary (`toolchain.json`) |
 | Enhancer | ada-gnatdoc-enhancer 0.1.9 (pinned wheel) |
 | Compiler for checks and probes | Debian GCC/GNAT 14.2.0 |
 | Final commit and tree | Recorded in the PR, with hosted CI |
 
-MARKET-DOC-009 changes no Ada source, so `main` `7b2aace` is the base for
-the token and checksum comparisons below.
+MARKET-DOC-009 and BACKTEST-001 change no indicator source (`git diff
+7b2aace a53ec94 -- indicators/` is empty), so the token and checksum
+comparisons below against `7b2aace` hold for the new parent.
 
 ## Changes
 

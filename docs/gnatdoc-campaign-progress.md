@@ -10,11 +10,11 @@ Rules for comments: [documentation standard](documentation-standard.md).
 | --- | --- | --- |
 | MARKET-DOC-001 | Tooling, portal, standard, inventory, coverage baseline, regression check; reconciled with REPLAY-001 (R1) | Merged: PR #23, `main` `54779627c81f45574e9c7afe987c977eacddb10b` (2026-12-13 UTC) |
 | MARKET-DOC-002 (DOC-002) | `Market`, `Market.Bars`, `Market.Fixtures`; [record](tasks/MARKET-DOC-002.md) | Merged: PR #25, `main` `7b2aace712694919778896dd4aa581b356fde149` (2026-12-13 UTC) |
-| MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
-| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | In review: stack position 2 |
-| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged) | Planned: stack position 3 |
-| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 4 |
-| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 5 |
+| MARKET-DOC-009 (DOC-009) | GitHub Pages publication of `main`; [record](tasks/MARKET-DOC-009.md) | Merged: PR #26, `main` `a53ec94762d3d7675f2141468e6a5105ec975728` (2026-12-13 UTC); live site verified |
+| MARKET-DOC-003 (DOC-003) | `Market.Indicators` and its six public children; [record](tasks/MARKET-DOC-003.md) | In review: stack position 1 (see [campaign stack](#campaign-stack-and-resume-point)) |
+| MARKET-DOC-005A (part of DOC-005) | Document `Market.Storage` (measured; publication unchanged) | Planned: stack position 2 |
+| MARKET-DOC-010A (part of DOC-010) | Document `Market.Collection` (measured) | Planned: stack position 3 |
+| MARKET-DOC-010B (part of DOC-010) | Document `Market.Replay` (measured) | Planned: stack position 4 |
 | MARKET-DOC-008 (DOC-008) | Compiler-verified examples | Planned: after a stack slot frees |
 | DOC-004 | Upstream enhancer fixes (U1–U7) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Blocked by DOC-004 (U1) |
@@ -40,12 +40,20 @@ record.
 
 | Position | Task | Branch | Parent branch |
 | --- | --- | --- | --- |
-| 1 | MARKET-DOC-009 | `docs/market-doc-009-pages` | `main` at `7b2aace` |
-| 2 | MARKET-DOC-003 | `docs/market-doc-003-indicators` | position 1 |
-| 3 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | position 2 |
-| 4 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 3 |
-| 5 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 4 |
-| 6 | MARKET-DOC-008 | `docs/market-doc-008-examples` | prepared locally until a PR merges |
+| 1 | MARKET-DOC-003 | `docs/market-doc-003-indicators` | `main` at `a53ec94` |
+| 2 | MARKET-DOC-005A | `docs/market-doc-005a-storage` | position 1 |
+| 3 | MARKET-DOC-010A | `docs/market-doc-010a-collection` | position 2 |
+| 4 | MARKET-DOC-010B | `docs/market-doc-010b-replay` | position 3 |
+| 5 | MARKET-DOC-008 | `docs/market-doc-008-examples` | prepared locally until a PR merges |
+
+**Restack 1 (2026-12-13).** BACKTEST-001 (PR #27) merged as `fd3a370`, then
+MARKET-DOC-009 (PR #26) as merge commit `a53ec94` (parents `fd3a370` and the
+PR head `d5d254b`). The MARKET-DOC-003 commit was rebased onto `a53ec94` with
+`git rebase --onto origin/main d5d254b`, so no MARKET-DOC-009 commit was
+replayed, and its PR was retargeted to `main`. The later positions were
+rebased onto their new parents in order. BACKTEST-001 changed no source that
+these tasks document; its new `Market.Backtest`, `Market.Replay` and
+`Market.Strategies.Runner` declarations were already fully documented.
 
 Backlog at campaign start (`main` `7b2aace`, re-measured): 407 accepted gaps:
 indicators 124, `Market.Storage` 115, `Market.Collection` 92,
@@ -404,8 +412,16 @@ documentation" workflow. How it works and what is published:
 [API documentation](api-documentation.md#publishing-on-github-pages); evidence:
 [task record](tasks/MARKET-DOC-009.md). The repository's Pages source was
 already "GitHub Actions" and the `github-pages` environment allows only
-`main`, so no owner action was needed. Live publication can be observed only
-after the PR merges, because the deploy job runs only for pushes to `main`.
+`main`, so no owner action was needed.
+
+**Live publication observed.** PR #26 merged as `a53ec94762d3d7675f2141468e6a5105ec975728`. The
+push run [49065573070](https://github.com/zackboll/ada-market-framework/actions/runs/49065573070)
+built, deployed and verified it: its `verify-live` job reported "serves
+`a53ec94762d3d7675f2141468e6a5105ec975728` (23 URLs byte-identical after 1 attempts)". An
+independent fetch afterwards matched all 20 files of the live
+`publication.json`, which names commit `a53ec94`, tree
+`cc5be4438b38265cebb3913c49db27149dd8f01b` (the tree of that commit) and
+run 49065573070.
 
 - **U6 (enhancer 0.1.9).** Authored guide links cannot name the documented
   commit. The portal is verified against committed inputs pinned by SHA-256,
@@ -435,14 +451,20 @@ record](tasks/MARKET-DOC-003.md).
 | `Market.Indicators.RSI` | present | 1/1 | – | – | 5/5 | 7/7 | 2/2 | – |
 | `Market.Indicators.SMA` | present | 1/1 | – | – | 5/5 | 7/7 | 2/2 | – |
 
+Measured on `main` `a53ec94`, which includes BACKTEST-001 (PR #27), plus this
+task. Declarations are types, constants, exceptions, subprograms and
+instantiations; elements are parameters, return values, components and
+enumeration literals.
+
 | Scope | Package descriptions | Declarations | Elements | Accepted gaps |
 | --- | --- | --- | --- | --- |
 | Published (10 packages) | 10/10 | 83/83 | 145/145 | 0 |
 | `Market.Storage` | 0/1 | 6/34 | 5/91 | 115 |
 | `Market.Collection` | 0/1 | 3/31 | 2/65 | 92 |
-| `Market.Replay` | 0/1 | 6/32 | 0/49 | 76 |
-| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 19/19 | 27/27 | 0 |
-| Total | 12/15 | 117/199 | 179/377 | 283 |
+| `Market.Replay` | 0/1 | 10/36 | 10/59 | 76 |
+| `Market.Strategies`, `Market.Strategies.Runner` | 2/2 | 20/20 | 32/32 | 0 |
+| `Market.Backtest` (BACKTEST-001) | 1/1 | 29/29 | 67/67 | 0 |
+| Total | 13/16 | 151/233 | 261/459 | 283 |
 
 The baseline went from 407 to 283 entries: `make docs-coverage-baseline`
 reported 0 added and 124 removed, all `Market.Indicators*`. The published
