@@ -40,6 +40,13 @@ credential. The comments state the credential rules (environment variable
 names, file format, header names and the literal-text checks) without
 values.
 
+Offline and authenticated behavior: the comments describe what the code
+accepts, rejects and writes. The `Alpaca` and `Alpaca.HTTPS` descriptions
+state that this is qualified offline only (synthetic responses, test
+transports, loopback TLS peers with a disposable CA and a test destination
+body), and that it does not establish how the live service responds.
+No authenticated collection was run for this task.
+
 ## Coverage
 
 | Measure | Before (DOC-013) | After |
