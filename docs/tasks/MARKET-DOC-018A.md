@@ -158,3 +158,12 @@ without conflict, and this branch merges the parent again. Remeasured:
 private-unit warnings 0, private-part 11 (all in
 `Market.Backtest.Portfolios`); the lexical scan of finding 4 now counts 53
 declarations (30 for MARKET-DOC-018C).
+
+Main then advanced to `14e7fe6` with OPTIMIZATION-003 (#51), which adds
+`Market.Optimization.Analysis` with ten uncommented private declarations
+and adds `Fields` and `Axis_List` to the private part of
+`Market.Optimization.Sweeps`. The parent merged it, and this branch merges
+the parent again, resolving only the warning-count paragraph. Remeasured:
+60 packages, 0 gaps; private-unit warnings 0, private-part 11 (all in
+`Market.Backtest.Portfolios`); the lexical scan of finding 4 now counts 65
+declarations in 23 files (42 for MARKET-DOC-018C).

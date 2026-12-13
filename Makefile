@@ -23,6 +23,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-reference-strategies test-reference-strategies build-backtest-cli test-backtest-cli demo-reference-strategies benchmark-research test-external-research
 .PHONY: test-examples test-examples-storage
 .PHONY: test-optimization test-optimization-parallel test-external-optimization demo-optimization demo-optimization-parallel benchmark-optimization benchmark-optimization-parallel
+.PHONY: test-optimization-analysis demo-optimization-analysis benchmark-optimization-analysis
 .PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
 all: build
 
@@ -174,8 +175,9 @@ benchmark-portfolio:
 	python3 -B backtest/tests/benchmark_backtest.py --portfolio
 
 test-optimization: test-optimization-parallel
-	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr test_optimization.adb
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr test_optimization.adb test_optimization_analysis.adb
 	$(PYTHON) -B optimization/tests/test_optimization.py
+	./build/bin/test_optimization_analysis
 
 OPTIMIZATION_STRESS_RUNS ?= 12
 OPTIMIZATION_FAULT_RUNTIME ?= portable
@@ -204,6 +206,18 @@ benchmark-optimization:
 benchmark-optimization-parallel:
 	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr --subdirs=optimization-opt benchmark_optimization.adb -cargs:Ada -O2
 	$(PYTHON) -B optimization/tests/benchmark_optimization.py --parallel
+
+test-optimization-analysis:
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr test_optimization_analysis.adb
+	./build/bin/test_optimization_analysis
+
+demo-optimization-analysis:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_optimization_analysis.adb
+	./build/bin/example_optimization_analysis
+
+benchmark-optimization-analysis:
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr --subdirs=optimization-analysis-opt benchmark_optimization_analysis.adb -cargs:Ada -O2
+	$(PYTHON) -B optimization/tests/benchmark_optimization_analysis.py
 
 # Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare
