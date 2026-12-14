@@ -36,6 +36,10 @@
   -n exec -- make docs-coverage` (coverage needs Sparrow through Alire), then
   list the documentation changes and check results in the pull request. A change with no observable contract change says why no
   documentation changed.
+- The documentation site publishes `src/` and `indicators/src/` whole. If
+  you change a file there, review it as published text, refresh the source
+  evidence with `make docs-source-pin-adopt`, and list the files it newly
+  authorizes or changes in the pull request.
 - Run Make and Alire from the repository root. Use `gpr/` paths for direct
   invocations of shared GNAT projects; keep test and dependency-probe GPRs with
   their components and build output under root `build/`.

@@ -48,5 +48,14 @@ manifest = "docs/gnatdoc/site-map.json"
 [security]
 external_hosts = ["github.com"]
 
-# Source browsing ([source_view]) is deliberately not enabled; see
+# Source browsing (MARKET-DOC-021A/B). The table pins reviewed evidence of the
+# pristine GNATdoc output and of every published file; `make
+# docs-source-pin-adopt` writes it, docs-guard and docs-check verify it, and
+# a pull request that changes it needs independent review. See
 # docs/api-documentation.md#source-browsing.
+
+[source_view]
+schema_version = 2
+mode = "public-specifications-and-bodies"
+native_manifest = "docs/gnatdoc/source-native-bodies.json"
+native_manifest_sha256 = "046b900477d9eb4ff9df20c509a0bc602e28795252a4241ba6ec07750aa160fb"

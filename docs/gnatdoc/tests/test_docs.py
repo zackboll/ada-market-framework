@@ -27,6 +27,7 @@ import docs  # noqa: E402
 import guard  # noqa: E402
 import pages  # noqa: E402
 import site_check  # noqa: E402
+import source_check  # noqa: E402
 
 
 def write(root: Path, name: str, text: str) -> Path:
@@ -489,6 +490,12 @@ class ToolPinTests(unittest.TestCase):
         self.assertRegex(pins["enhancer"]["wheel_sha256"], r"^[0-9a-f]{64}$")
         self.assertIn("/v0.1.9/", pins["enhancer"]["wheel_url"])
         self.assertTrue(pins["gnatdoc"]["version_output"].startswith("GNATdoc 26.0.0 "))
+        # The source-view pin utility ships only in the same release's sdist.
+        self.assertIn("/v0.1.9/", pins["enhancer"]["sdist_url"])
+        self.assertTrue(pins["enhancer"]["sdist_url"].endswith("-0.1.9.tar.gz"))
+        self.assertRegex(pins["enhancer"]["sdist_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(pins["enhancer"]["pin_script"]["path"],
+                         "ada_gnatdoc_enhancer-0.1.9/scripts/pin_source_view.py")
 
     def test_guide_renderer_pins_match_the_enhancer_requirement(self):
         renderer = docs.load_json(docs.TOOLCHAIN)["guide_renderer"]
@@ -670,6 +677,286 @@ class TokenTests(unittest.TestCase):
         self.assertIn("tokens became", docs.token_difference(longer, self.BASE))
         shorter = self.BASE.replace("   type E is (A, B);\n", "")
         self.assertIn("'type' at line 7 became 'end'", docs.token_difference(self.BASE, shorter))
+
+
+DEMO_SPEC = """package Demo is
+   --  Demo.
+
+   --  Adds one.
+   --  @param Item Value.
+   function Next (Item : Integer) return Integer;
+
+   --  Adds Step.
+   --  @param Item Value.
+   --  @param Step Increment.
+   function Next (Item : Integer; Step : Integer) return Integer;
+
+   --  Raised never.
+   Failure : exception;
+end Demo;
+"""
+DEMO_BODY = """package body Demo is
+   function Next (Item : Integer; Step : Integer) return Integer is
+   begin
+      return Item + Step;
+   end Next;
+
+   function Next (Item : Integer) return Integer is (Item + 1);
+end Demo;
+"""
+
+
+def source_page(path: str, text: str, nav: str = "") -> str:
+    """Markup shaped like the enhancer's source pages."""
+    lines = source_check.source_lines(text)
+    body = "".join(f'<span class="source-line" id="L{n}"><a class="source-line-number" '
+                   f'href="#L{n}" aria-label="Line {n}"></a><span class="ada-keyword"></span>'
+                   f'{line.replace("&", "&amp;").replace("<", "&lt;")}</span>'
+                   for n, line in enumerate(lines, 1))
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    return (f'<!DOCTYPE html><html><head><link rel="stylesheet" href="x.css"></head>'
+            f'<body><h1>{path}</h1><p>SHA-256: <samp>{digest}</samp></p>{nav}'
+            f'<pre class="source-code"><code>{body}</code></pre></body></html>')
+
+
+class SourceViewTests(unittest.TestCase):
+    """Source-view evidence and pages (MARKET-DOC-021A/B, 022 negative cases)."""
+
+    def build(self, root: Path, schema: int = 2) -> tuple[source_check.Settings, Path, Path]:
+        repo, site, native = root / "repo", root / "site", root / "native"
+        write(repo, "src/demo.ads", DEMO_SPEC)
+        write(repo, "src/demo.adb", DEMO_BODY)
+        write(repo, "src/demo-hidden.ads", "private package Demo.Hidden is\nend Demo.Hidden;\n")
+        write(native, "api/index.html", "<p>index</p>")
+        write(native, "api/gnatdoc.css", "")
+        write(native, f"api/{A1}.html", "<h1>Demo</h1>")
+        files = {f"api/{n}": hashlib.sha256((native / "api" / n).read_bytes()).hexdigest()
+                 for n in ("index.html", "gnatdoc.css", f"{A1}.html")}
+        digest = {p: hashlib.sha256((repo / p).read_bytes()).hexdigest()
+                  for p in ("src/demo.ads", "src/demo.adb")}
+        if schema == 1:
+            data = {"schema_version": 1, "files": files, "sources": {"src/demo.ads": digest["src/demo.ads"]}}
+        else:
+            data = {"schema_version": 2, "mode": source_check.MODES[2], "files": files,
+                    "sources": {"src/demo.ads": {"package": "Demo", "sha256": digest["src/demo.ads"]}},
+                    "bodies": {"src/demo.adb": {"package": "Demo", "sha256": digest["src/demo.adb"]}}}
+        raw = json.dumps(data, sort_keys=True).encode()
+        manifest = repo / "docs/source.json"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_bytes(raw)
+        setting = source_check.Settings(schema, source_check.MODES[schema], "docs/source.json",
+                                        hashlib.sha256(raw).hexdigest())
+        spec_link = "View source" if schema == 1 else "View specification"
+
+        def links(spec_line: int, body_line: int | None) -> str:
+            result = f'<a class="view-source" href="source/src/demo.ads.html#L{spec_line}">{spec_link}</a>'
+            if schema == 2 and body_line:
+                result += f' <a class="view-source" href="source/src/demo.adb.html#L{body_line}">View body</a>'
+            return result
+        write(site, f"api/{A1}.html",
+              f"<h1>Demo</h1>{links(1, 1)}"
+              f"<h4 id={A2}>Next</h4>{links(6, 7)}<pre class=ada-code-snippet><code>"
+              f"function Next (Item : Integer) return Integer</code></pre>"
+              f"<h4 id={A3}>Next</h4>{links(11, 2)}<pre class=ada-code-snippet><code>"
+              f"function Next (Item : Integer; Step : Integer) return Integer</code></pre>"
+              f"<h4 id={A4}>Failure</h4><pre class=ada-code-snippet><code>Failure : exception;"
+              f"</code></pre>")
+        spec_nav = body_nav = ""
+        if schema == 2:
+            spec_nav = ('<nav><p><a href="demo.adb.html#L1">View body</a></p><ul>'
+                        '<li><a href="#L6">Demo.Next (line 6)</a> <a href="demo.adb.html#L7">x</a></li>'
+                        '<li><a href="#L11">Demo.Next (line 11)</a> <a href="demo.adb.html#L2">x</a></li>'
+                        '</ul></nav>')
+            body_nav = ('<nav><p><a href="demo.ads.html#L1">View specification</a></p><ul>'
+                        '<li><a href="#L7">Demo.Next (line 7)</a> <a href="demo.ads.html#L6">x</a></li>'
+                        '<li><a href="#L2">Demo.Next (line 2)</a> <a href="demo.ads.html#L11">x</a></li>'
+                        '</ul></nav>')
+            write(site, "api/source/src/demo.adb.html", source_page("src/demo.adb", DEMO_BODY, body_nav))
+        write(site, "api/source/src/demo.ads.html", source_page("src/demo.ads", DEMO_SPEC, spec_nav))
+        return setting, repo, site
+
+    def problems(self, setting, repo: Path, site: Path) -> list[str]:
+        data, problems = source_check.evidence_problems(repo, setting, ["src"])
+        self.assertIsNotNone(data, problems)
+        problems += source_check.native_problems(repo.parent / "native", data, setting.manifest)
+        page, self.facts = source_check.page_problems(site, repo, setting, data)
+        return problems + page
+
+    def test_valid_specification_and_body_pages(self):
+        for schema in (1, 2):
+            with self.subTest(schema=schema), tempfile.TemporaryDirectory() as tmp:
+                setting, repo, site = self.build(Path(tmp), schema)
+                self.assertEqual(self.problems(setting, repo, site), [])
+                self.assertEqual(self.facts.spec_links, 2)
+                self.assertEqual(self.facts.body_links, 2 if schema == 2 else 0)
+                self.assertEqual(self.facts.unlinked, [("Demo", "Failure", "exception")])
+                self.assertEqual(source_check.expected_files(
+                    json.loads((repo / setting.manifest).read_text()), schema),
+                    {"api/gnatdoc-source.css", "api/source/src/demo.ads.html"}
+                    | ({"api/source/src/demo.adb.html"} if schema == 2 else set()))
+
+    def test_missing_stale_and_mismatched_evidence(self):
+        def stale(setting, repo, site):
+            (repo / "src/demo.ads").write_text(DEMO_SPEC.replace("Adds one.", "Adds 1."))
+            return setting
+
+        def new_spec(setting, repo, site):
+            write(repo, "src/extra.ads", "package Extra is\nend Extra;\n")
+            return setting
+
+        def body_change(setting, repo, site):
+            (repo / "src/demo.adb").write_text(DEMO_BODY.replace("Item + 1", "1 + Item"))
+            return setting
+
+        def rewrite(edit):
+            def mutate(setting, repo, site):
+                path = repo / setting.manifest
+                data = json.loads(path.read_text())
+                edit(data)
+                raw = json.dumps(data).encode()
+                path.write_bytes(raw)
+                return source_check.Settings(setting.schema, setting.mode, setting.manifest,
+                                             hashlib.sha256(raw).hexdigest())
+            return mutate
+
+        cases = {
+            "is missing": lambda st, r, s: (r / st.manifest).unlink() or st,
+            "pins source-view evidence": lambda st, r, s: source_check.Settings(
+                st.schema, st.mode, st.manifest, "0" * 64),
+            "src/demo.ads: changed since": stale,
+            "src/demo.adb: changed since": body_change,
+            "eligible specification of Extra is not in": new_spec,
+            "is not an eligible specification": rewrite(
+                lambda d: d["sources"].update({"src/demo-hidden.ads": {"package": "Demo.Hidden",
+                                                                       "sha256": "0" * 64}})),
+            "recorded for package Other": rewrite(
+                lambda d: d["sources"]["src/demo.ads"].update({"package": "Other"})),
+            "not schema-2 source-view evidence": rewrite(lambda d: d.update({"extra": 1})),
+            f"api/{A1}.html (Demo) changed": rewrite(
+                lambda d: d["files"].update({f"api/{A1}.html": "0" * 64})),
+            "api/gnatdoc.css is new": rewrite(lambda d: d["files"].pop("api/gnatdoc.css")),
+            "api/index.html is gone": lambda st, r, s: (r.parent / "native/api/index.html").unlink() or st,
+        }
+        for expected, mutate in cases.items():
+            with self.subTest(expected), tempfile.TemporaryDirectory() as tmp:
+                setting, repo, site = self.build(Path(tmp))
+                setting = mutate(setting, repo, site)
+                data, problems = source_check.evidence_problems(repo, setting, ["src"])
+                if data is not None:
+                    problems += source_check.native_problems(Path(tmp) / "native", data,
+                                                             setting.manifest)
+                self.assertTrue(any(expected in p for p in problems), problems)
+
+    def test_published_pages_must_show_the_file_and_verified_links(self):
+        spec_page, body_page = "api/source/src/demo.ads.html", "api/source/src/demo.adb.html"
+        package_page = f"api/{A1}.html"
+
+        def edit(name, old, new):
+            def mutate(site):
+                text = (site / name).read_text()
+                self.assertIn(old, text)
+                (site / name).write_text(text.replace(old, new, 1))
+            return mutate
+        cases = {
+            "the code text differs": edit(spec_page, "Adds one.", "Adds two."),
+            "line anchors are not": edit(spec_page, 'id="L3"', 'id="L33"'),
+            "empty #L<n> link": edit(spec_page, 'aria-label="Line 4"', 'aria-label="Line four"'),
+            "shows SHA-256": edit(spec_page, "<samp>", "<samp>0"),
+            "link inside the source text": edit(spec_page, '<span class="ada-keyword"></span>',
+                                                '<a href="https://example.test/">x</a>'),
+            "script or event handler": edit(spec_page, "<pre", '<script></script><pre'),
+            "missing source page": lambda site: (site / body_page).unlink(),
+            # Overloads: each heading must open the declaration it shows.
+            "is not the one shown under this heading": edit(
+                package_page, 'demo.ads.html#L6">View specification', 'demo.ads.html#L11">View specification'),
+            "declares no Next": edit(package_page, 'demo.ads.html#L6"', 'demo.ads.html#L5"'),
+            # A body link must reach the only body with the same profile.
+            "but the matching subprogram bodies are on lines [7]": edit(
+                package_page, 'demo.adb.html#L7"', 'demo.adb.html#L2"'),
+            "a exception has no body destination": edit(
+                package_page, "<pre class=ada-code-snippet><code>Failure",
+                '<a class="view-source" href="source/src/demo.ads.html#L14">View specification</a>'
+                '<a class="view-source" href="source/src/demo.adb.html#L1">View body</a>'
+                "<pre class=ada-code-snippet><code>Failure"),
+            "package links of Demo": edit(package_page, 'demo.adb.html#L1"', 'demo.adb.html#L2"'),
+            "is not a verified correspondence": edit(body_page, 'demo.ads.html#L6">x', 'demo.ads.html#L5">x'),
+            "no corresponding-operation link": edit(
+                spec_page, '<li><a href="#L11">Demo.Next (line 11)</a> <a href="demo.adb.html#L2">x</a></li>', ""),
+        }
+        for expected, mutate in cases.items():
+            with self.subTest(expected), tempfile.TemporaryDirectory() as tmp:
+                setting, repo, site = self.build(Path(tmp))
+                mutate(site)
+                problems = self.problems(setting, repo, site)
+                self.assertTrue(any(expected in p for p in problems), problems)
+
+    def test_body_destinations_need_one_matching_body(self):
+        unit = ada_specs.scan_text(DEMO_SPEC, "demo.ads")
+        one, two = [d for d in unit.visible if d.name == "Next"]
+        tokens = ada_specs.code_tokens(DEMO_BODY)
+        self.assertEqual((source_check.body_lines(tokens, one), source_check.body_lines(tokens, two)),
+                         ([7], [2]))
+        stub = ada_specs.code_tokens(DEMO_BODY.replace("is (Item + 1);", "is separate;"))
+        self.assertEqual(source_check.body_lines(stub, one), [])
+        declared = ada_specs.code_tokens("package body Demo is\n   function Next (Item : Integer) "
+                                         "return Integer;\nend Demo;\n")
+        self.assertEqual(source_check.body_lines(declared, one), [])
+
+    def test_settings_require_a_supported_pinned_table(self):
+        self.assertIsNone(source_check.settings({}))
+        good = {"schema_version": 1, "mode": "public-specifications",
+                "native_manifest": "docs/x.json", "native_manifest_sha256": "a" * 64}
+        self.assertEqual(source_check.settings({"source_view": good}).schema, 1)
+        for bad in ({"schema_version": 2}, {"mode": "public-specifications-and-bodies"},
+                    {"native_manifest": "../x.json"}, {"native_manifest_sha256": "abc"},
+                    {"extra": 1}):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                source_check.settings({"source_view": dict(good, **bad)})
+
+    def test_configuration_table_is_replaced_not_duplicated(self):
+        text = '[sources]\ndirectories = ["src"]\n\n[source_view]\nschema_version = 1\n\n[x]\ny = 1\n'
+        self.assertNotIn("source_view", docs.without_source_view(text))
+        self.assertIn("[x]", docs.without_source_view(text))
+        updated = docs.with_source_view(text, 2, "docs/b.json", "f" * 64)
+        self.assertEqual(updated.count("[source_view]"), 1)
+        self.assertEqual(source_check.settings(__import__("tomllib").loads(updated)).manifest,
+                         "docs/b.json")
+
+    def test_ci_never_adopts_evidence(self):
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+                self.assertRaisesRegex(docs.DocsError, "CI and publication only verify"):
+            docs.cmd_source_pin(mock.Mock(adopt=True, schema=None, gnatdoc="gnatdoc"))
+
+    def test_pin_utility_comes_from_the_reviewed_source_distribution(self):
+        pin = docs.load_json(docs.TOOLCHAIN)["enhancer"]
+        name = pin["sdist_url"].rsplit("/", 1)[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = write(Path(tmp), name, "not the release")
+            with mock.patch.object(docs, "TOOLS", Path(tmp) / "tools"), \
+                    mock.patch.dict(os.environ, {"ENHANCER_SDIST": str(fake)}), \
+                    self.assertRaisesRegex(docs.DocsError, "published v0.1.9 digest"):
+                docs.pin_tool()
+            # An archive with the right digest but another script is refused.
+            archive = Path(tmp) / "x" / name
+            archive.parent.mkdir()
+            script = write(Path(tmp), "pin_source_view.py", "print('substitute')\n")
+            import tarfile
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(script, arcname=pin["pin_script"]["path"])
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            with mock.patch.object(docs, "TOOLS", Path(tmp) / "tools"), \
+                    mock.patch.object(docs, "load_json", return_value={
+                        "enhancer": dict(pin, sdist_sha256=digest)}), \
+                    mock.patch.dict(os.environ, {"ENHANCER_SDIST": str(archive)}), \
+                    self.assertRaisesRegex(docs.DocsError, "differs from the reviewed utility"):
+                docs.pin_tool()
+
+    def test_repository_evidence_matches_the_tree(self):
+        setting = docs.source_settings()
+        if setting is None:
+            self.skipTest("source browsing is disabled")
+        _, problems = source_check.evidence_problems(docs.ROOT, setting, docs.source_directories())
+        self.assertEqual(problems, [])
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -1071,7 +1358,7 @@ class GuardTests(unittest.TestCase):
         self.scope(lambda d: d.update(scope_reductions=[{"unit": "Store", "to": "deferred",
                                                          "reason": "x"},
                                                         {"unit": "Core", "to": "measured"}]))
-        self.assertFails(self.run_guard(), "does not occur", "needs unit, file or guide")
+        self.assertFails(self.run_guard(), "does not occur", "needs unit, file, guide or source_view")
 
     def test_a_new_exclusion_rule_cannot_hide_production_specifications(self):
         self.scope(lambda d: (d["projects"].pop(2),
@@ -1280,6 +1567,48 @@ class GuardTests(unittest.TestCase):
         report = self.run_guard()
         self.assertEqual(report.failures, [])
         self.assertIn("docs/gnatdoc/docs.py", report.review[0])
+
+    def enable_source_view(self) -> None:
+        """Pin core/core.ads (the published package) as schema-1 evidence."""
+        digest = hashlib.sha256((self.root / "core/core.ads").read_bytes()).hexdigest()
+        raw = json.dumps({"schema_version": 1, "files": {}, "sources": {"core/core.ads": digest}})
+        write(self.root, "docs/gnatdoc/source-native.json", raw)
+        write(self.root, "docs/gnatdoc/enhance.toml", docs.with_source_view(
+            '[sources]\ndirectories = ["core"]\n', 1, "docs/gnatdoc/source-native.json",
+            hashlib.sha256(raw.encode()).hexdigest()))
+
+    def test_stale_source_view_evidence_fails_before_gnatdoc(self):
+        self.enable_source_view()
+        self.commit("source view")
+        path = self.root / "core/core.ads"
+        path.write_text(path.read_text().replace("Adds one", "Adds 1"))
+        self.assertFails(self.run_guard(), "source-view evidence: core/core.ads: changed since",
+                         "make docs-source-pin")
+        self.enable_source_view()                       # refreshed evidence passes
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertTrue(any("source-view authorization evidence changed" in r
+                            and "changed: core/core.ads" in r for r in report.review), report.review)
+
+    def test_newly_authorized_files_are_listed_for_review(self):
+        self.enable_source_view()
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertTrue(any("disabled -> public-specifications" in r
+                            and "newly authorized: core/core.ads" in r for r in report.review))
+
+    def test_disabling_source_browsing_is_a_scope_reduction(self):
+        self.enable_source_view()
+        self.commit("source view")
+        write(self.root, "docs/gnatdoc/enhance.toml", '[sources]\ndirectories = ["core"]\n')
+        self.assertFails(self.run_guard(),
+                         "documentation scope reduced: source browsing: public-specifications -> disabled")
+        self.scope(lambda d: d.update(scope_reductions=[
+            {"source_view": "public-specifications", "to": "disabled", "reason": "owner decision"}]))
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertIn("source browsing: public-specifications -> disabled (reason: owner decision)",
+                      report.reductions)
 
     def test_unavailable_base_is_reported(self):
         with self.assertRaises(guard.GuardError):

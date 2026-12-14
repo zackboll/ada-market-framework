@@ -1,0 +1,98 @@
+{
+  "bodies": {
+    "indicators/src/market-indicators-atr.adb": {
+      "package": "Market.Indicators.ATR",
+      "sha256": "8dfa84dcdbfd4263bd14f8acd3a2d889e4fc6214c4b014887e30e8461fc1f8d8"
+    },
+    "indicators/src/market-indicators-bollinger.adb": {
+      "package": "Market.Indicators.Bollinger",
+      "sha256": "3a56a802d2181a4146600348accad376ed4fd72b7d448aa2ec999f01dff68a1c"
+    },
+    "indicators/src/market-indicators-ema.adb": {
+      "package": "Market.Indicators.EMA",
+      "sha256": "82fdd37e3514978ae426e4e97c6f489c92587ee2920427ba28208936c6110b60"
+    },
+    "indicators/src/market-indicators-macd.adb": {
+      "package": "Market.Indicators.MACD",
+      "sha256": "d56427f170baceba3f8e39a4a65ae85e2855357959c728c23f66d2c299cb4fb8"
+    },
+    "indicators/src/market-indicators-rsi.adb": {
+      "package": "Market.Indicators.RSI",
+      "sha256": "c7be7bb539cd9c9c98909e4030c4b49b22eaa16fa4257a02a50115c4a049d835"
+    },
+    "indicators/src/market-indicators-sma.adb": {
+      "package": "Market.Indicators.SMA",
+      "sha256": "8edd229fd9b372c9e7897a7b291fd76bae369df7f722c3f7e639d17e420b3bdf"
+    },
+    "indicators/src/market-indicators.adb": {
+      "package": "Market.Indicators",
+      "sha256": "b3944d427b04addc9aa3831fb7a748f4be783495441ce2e9384b448941e15e92"
+    },
+    "src/market-bars.adb": {
+      "package": "Market.Bars",
+      "sha256": "664342ef65d7f565614c0d0a253bfdb6878c7e24a3988259852baa2f5621183c"
+    },
+    "src/market-fixtures.adb": {
+      "package": "Market.Fixtures",
+      "sha256": "fcf4fb2b5822dbe938a9bf2e02e7a1e06ba9074d9986c75dbddebb38c1a4df3f"
+    }
+  },
+  "files": {
+    "api/07d0bc0a6dc783e427a83327d354c0f96d6fc65639d53979ddca9f5d024ba4dd.html": "06f921c47fb1197d6380a5b20ece5831863ea119473956ba50b67160d943832c",
+    "api/2d3b2455f01b74d8af30b8f4bd0072db412e263b59d34cd1f9dc5bc9a54638f8.html": "18f23cd585918794b64d59f6bb6319997cc94c860425c928c836255c91a487a6",
+    "api/2f93b5aa216c39478e38d3af319c0fe4bcbb522e09accb1fb4424cda6867e079.html": "b94f09ca4ed391cbb7c241ecdd04102d7b36d64a9a9929a3c9d77392a8d5eebf",
+    "api/4229923f0b251645755bd4c054fb41a7a21c149e260d6cd36d65a30f9fc8648a.html": "bd05a52ecb96d58e0ee72befa0cf28ab5491d5aec5ad632cc2431bd37fa5f492",
+    "api/8b49134e8fb46e713d007b6e6debd1572115f3693da65108626cecaecfc85bd9.html": "fe1f618af9f66521b33e57aa751a30530014b2b2e43e5dababaa945de537b9ab",
+    "api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html": "bbd0747fff80e0997695d28604da13c657f4e2089eae2be4e321382b0a9b59a0",
+    "api/afdc287c7c18af9279bc139a6e741fff1f6cb5039259590551644866a823353e.html": "29648435a68fdde8d0075599e9e4b014c25915b846edd6b02bb942e32f7cf095",
+    "api/de1e4d4cf299e87d2998c9c2733343ed29e46811facc6c6148b45b4d10e1f24a.html": "57ee110c8945c587ac50db0de0f899dcfdb010d4ee84896a7dd4752bbccbf9bf",
+    "api/e0e085cc6d88ea683462b2df428e274771f02e03ef771335b37d640294512399.html": "e91ad80c1229b17716e7ad747b484b95a1cc0bf8aa969c04e954cccba30284db",
+    "api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html": "430c6ca54ab3fae2dcd6917c9b49ff42adf109969e380cd03d4074e24917be08",
+    "api/gnatdoc.css": "e86c483e8a66f80bd653129c7ceeec99e63848ecfc308e98ea9de1693fd32e0e",
+    "api/index.html": "e0569191317d47323498f4d28eed1dbf9d8d86182dabab89ab7552ecf000d7e0"
+  },
+  "mode": "public-specifications-and-bodies",
+  "schema_version": 2,
+  "sources": {
+    "indicators/src/market-indicators-atr.ads": {
+      "package": "Market.Indicators.ATR",
+      "sha256": "b0c38a14aa1bda4b102cf283a7dc139c5421f76dcb227b7bafef6edc4b93de61"
+    },
+    "indicators/src/market-indicators-bollinger.ads": {
+      "package": "Market.Indicators.Bollinger",
+      "sha256": "906a33668b55e64c95f47451008c8a96c8aab80752a16699495317668af849b7"
+    },
+    "indicators/src/market-indicators-ema.ads": {
+      "package": "Market.Indicators.EMA",
+      "sha256": "1ac224886f14cfa94475c41e3acc65a0172079fe60b4c11e807761de7684da2d"
+    },
+    "indicators/src/market-indicators-macd.ads": {
+      "package": "Market.Indicators.MACD",
+      "sha256": "8287dc32908ddcba373ea095da401888fbec4ca695ae60fb4ebdc58d223e9708"
+    },
+    "indicators/src/market-indicators-rsi.ads": {
+      "package": "Market.Indicators.RSI",
+      "sha256": "3925503004d45da0b7b1fb870bd7adf13dff41b3346af5325ba595b7d08f6b47"
+    },
+    "indicators/src/market-indicators-sma.ads": {
+      "package": "Market.Indicators.SMA",
+      "sha256": "b64b77c8a53cbfc4b13a6bfcb25912e6c1bd55bdb9a9e10ab19e85e92536e90e"
+    },
+    "indicators/src/market-indicators.ads": {
+      "package": "Market.Indicators",
+      "sha256": "e6f473d008c8245441fe2a040b23699213b0df6af9df039d0e2f75a15c342e88"
+    },
+    "src/market-bars.ads": {
+      "package": "Market.Bars",
+      "sha256": "6326a7b6d4db7689cb9952a86071c28256978011d1934f933d5ba2dacc0953bf"
+    },
+    "src/market-fixtures.ads": {
+      "package": "Market.Fixtures",
+      "sha256": "b04582602e4999f29bef94427170642c904108f742648c412c3107aa3c39ca31"
+    },
+    "src/market.ads": {
+      "package": "Market",
+      "sha256": "aae14cdbcce1d1dcbc674809289fdb567195ae63f339ca578b13be8c40b61641"
+    }
+  }
+}

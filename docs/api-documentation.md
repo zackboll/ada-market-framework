@@ -63,7 +63,10 @@ Run from the repository root.
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
 | `make docs-live` | Compares the live site at `PAGES_URL` (default the published URL) byte for byte with `build/docs/pages/publication.json`, retrying while a deployment propagates. |
 | `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
-| `make docs-guard` | Compares the working tree with the merge base of `HEAD` and `DOCS_BASE` (default `origin/main`) and fails on documentation regressions: gap-baseline additions other than historical admissions, unrecorded reductions of the published or measured scope, unclassified new specifications or `gpr/` projects, new or changed declarations outside the rendered scope without comments, new private-part declarations or elements without comments in any classified specification, and loss of existing documentation (lexical checks). Needs only git and Python. Writes `guard.json`. See the [documentation standard](documentation-standard.md#coverage-regression-checks-and-review). |
+| `make docs-guard` | Compares the working tree with the merge base of `HEAD` and `DOCS_BASE` (default `origin/main`) and fails on documentation regressions: gap-baseline additions other than historical admissions, unrecorded reductions of the published or measured scope, unclassified new specifications or `gpr/` projects, new or changed declarations outside the rendered scope without comments, new private-part declarations or elements without comments in any classified specification, loss of existing documentation (lexical checks), and stale [source-view evidence](#source-browsing). Needs only git and Python. Writes `guard.json`. See the [documentation standard](documentation-standard.md#coverage-regression-checks-and-review). |
+| `make docs-source-pin` | Writes candidate [source-view evidence](#source-browsing) with the enhancer's official utility into `build/docs/source-pin`, checks it independently and lists the files it would newly authorize or change. Writes `source-pin.json`. `SOURCE_SCHEMA=1` or `2` chooses the schema. |
+| `make docs-source-pin-adopt` | The same, then writes the evidence and its digest into `docs/gnatdoc/`. A developer runs it and the pull request is reviewed; it refuses to run in CI. |
+| `make docs-browser` | Follows source navigation in the built site with Chromium (see [Source browsing](#source-browsing)). Needs `npm ci` and `npm exec -- playwright install chromium` in `web/frontend`. |
 | `make docs-tools` | Checks GNATdoc and installs the enhancer and its guide renderer only. |
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
 | `make test-examples` | Builds `examples/ada/api_examples.gpr` with GNAT, runs each example twice and compares its output with `examples/ada/expected/`. See [Compiled examples](#compiled-examples). |
@@ -86,7 +89,8 @@ Navigation and links also work from files.
 Independently of the enhancer (`docs/gnatdoc/site_check.py`):
 
 - The site holds exactly the expected files: the portal, the guide pages, the
-  enhancer assets and one page per published package.
+  enhancer assets, one page per published package and one source page per
+  file in the source-view evidence.
 - Each example guide's output fence equals its example's expected output
   (see [Compiled examples](#compiled-examples)).
 - The set of package pages equals the public units of the published projects.
@@ -100,6 +104,10 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
 - No host paths (`/home/`, `/tmp/`, `file:` and the repository location) appear.
 - The scope, GPR imports and enhancer configuration agree.
 - Every GNATdoc diagnostic has a known shape (see Warnings).
+- The source-view evidence matches the tree and the pristine GNATdoc output,
+  and the source pages and their links are as described in
+  [Source browsing](#source-browsing) (`docs/gnatdoc/source_check.py`). No
+  other evidence file is left in `docs/gnatdoc/`.
 
 ## Compiled examples
 
@@ -147,19 +155,22 @@ specifications and bodies) are excluded by path.
 | State | Projects | Treatment |
 | --- | --- | --- |
 | published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
-| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`, `market_sync`, `market_filesystem`, `market_data_access`, `market_analysis`, `market_http` and `market_web_private` | Measured by coverage only (see Limitations). |
+| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_optimization`, `market_validation`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`, `market_sync`, `market_filesystem`, `market_data_access`, `market_analysis`, `market_http` and `market_web_private` | Measured by coverage only (see Limitations). |
 | deferred | None since MARKET-DOC-017A | Inventory only, with the source-level checks of `make docs-guard`; their APIs would not be supported for external use. |
 | excluded | Application projects and test files | Inventory only. Their service-internal specifications and main procedures carry maintainer comments (MARKET-DOC-016, MARKET-DOC-017B) that are not rendered or measured. |
 
-Within published projects GNATdoc runs with `--generate public`: private
-library units (`Market.Indicators.Rolling`, `Market.Indicators.Smoothing`),
-private parts and bodies are not published. Ada source files are not
-published (see below).
+Within published projects GNATdoc runs with `--generate public`, so the API
+pages render visible parts only. The complete specification and body files
+of the published packages, private parts included, are published as source
+pages ([Source browsing](#source-browsing)); private library units
+(`Market.Indicators.Rolling`, `Market.Indicators.Smoothing`) are not.
 
 To publish another library: add its GPR to `docs/gnatdoc/market_api_docs.gpr`,
 set it to `published` in `api-scope.json`, and add its source directory and
 packages to `docs/gnatdoc/enhance.toml`. `make docs-check` fails until the
-three agree. Then rebaseline coverage and describe the change in the PR.
+three agree. Source browsing then also publishes the library's complete
+specifications and bodies: review them, refresh the evidence (`make
+docs-source-pin-adopt`) and describe both in the PR.
 
 ## Documentation treatment
 
@@ -190,22 +201,71 @@ under `build/`, and the tracked `web/demo/stub` body is ordinary source.
 
 ## Source browsing
 
-The enhancer can publish highlighted specifications (source view schema 1) or
-specifications and bodies with operation links (schema 2). Both were evaluated
-for MARKET-DOC-001 and both verified. The spec-only view had 10 pages, each
-showing the whole file including private parts. The spec-and-body view added
-9 bodies with 47 operation links, but omitted 8 operations whose profiles it
-could not resolve. Neither view published private units.
+Every published package can be read as source (MARKET-DOC-021A/B). The
+package page's heading and each declaration have a **View specification**
+link to the line in a static, highlighted copy of the complete `.ads` file
+under `api/source/`, and subprograms with a verified implementation have a
+**View body** link into the complete `.adb` file. Each source page lists its
+corresponding operations in both directions, every line has a `#L<n>`
+anchor, and the pages need no JavaScript. Browser Back returns to the API.
 
-Source browsing is **not enabled**. The enhancer requires a committed,
-reviewed pin of the exact native output and source files. Any change to a
-published specification or its comments (and for schema 2, to a body)
-invalidates that pin, so feature PRs touching these libraries would also
-have to update documentation pins. Generating the pin inside the build would satisfy the tool without the
-review it exists for. The repository is public, so this is not a
-confidentiality decision. A follow-on task (DOC-006 in the campaign) defines
-pin ownership before enabling spec browsing. Bodies stay unpublished until
-the omitted operations are supported.
+**What is published.** The enhancer's schema 2
+(`public-specifications-and-bodies`) publishes the whole file, comments,
+private parts and private helpers included, of each public package
+specification in `src/` and `indicators/src/` (10) and of each package body
+there (9; `Market` has none). Private units (`Market.Indicators.Rolling`,
+`.Smoothing`) and files outside the configured directories are never
+published. MARKET-DOC-021A/B reviewed all 19 files for publication: original
+Apache-2.0 framework code, with no credentials, host paths, account data or
+datasets. The repository is public, so this is not a confidentiality
+decision, but each later change to these files is published whole and is
+reviewed the same way.
+
+**Links.** The enhancer links only what it can establish. Types, subtypes,
+constants and subprograms link to their specification line; exceptions,
+named numbers and package instantiations do not (8 declarations). A body
+link needs one direct body with the same kind, name and profile; the
+enhancer omits it (`unsupported-or-unresolved-profile`) when a profile
+names a type it cannot resolve, today the six indicator `Update` procedures
+(`Bars.Bar`, visible through the parent unit) and `Market.Fixtures.Load` and
+`Parse` (`Bar_Vectors.Vector`, from a generic instance). It never guesses a
+destination. The 47 body links are 20 ordinary bodies and 27 expression
+functions, including three overloads of `Market.Bars.Image`.
+
+**Evidence.** The enhancer publishes source only against reviewed input
+evidence: `docs/gnatdoc/source-native-bodies.json` lists the SHA-256 of
+every pristine GNATdoc file and of every eligible specification and body,
+and `docs/gnatdoc/enhance.toml` pins the SHA-256 of that file. Any change to
+a published file, or to GNATdoc's output for a published package (a comment
+in a visible part, for example), makes the evidence stale:
+
+| Check | Detects | Needs |
+| --- | --- | --- |
+| `make docs-guard` | A published specification or body whose digest differs from the evidence; an eligible file missing from it, or a listed file no longer eligible; evidence that the configuration does not pin. Lists changed evidence, with the newly authorized and changed files, for independent review. Disabling source browsing or returning to schema 1 is a [scope reduction](#publication-boundaries). | Python and Git |
+| `make docs` | The same, and pristine GNATdoc output that differs from the evidence (named by package), before the enhancer runs. The enhancer refuses the same inputs. | GNATdoc |
+| `make docs-check` | The above, then reads the published pages independently (`docs/gnatdoc/source_check.py`): exactly one page per listed file, page text identical to the file, anchors `L1` to the last line, each specification link on the line where the repository's scanner finds the declaration shown under that heading (so overloads cannot be swapped), each body link on the only body with that kind, name and profile, and source-page navigation limited to verified pairs. Lists unlinked declarations and operations in `check.json`. | GNATdoc |
+| `make docs-browser` | In Chromium: the journey from the API frame to the specification, the body and back; every source link reaches its line; page text equals the file; anchors work without JavaScript; search still works; nothing leaves loopback. | Node.js and Playwright from `web/frontend` |
+
+**Refreshing the evidence.** After reviewing the changed files:
+
+```sh
+make docs-source-pin          # candidate in build/docs/source-pin, with what it changes
+make docs-source-pin-adopt    # writes the evidence and its digest into the tree
+git add docs/gnatdoc/source-native-bodies.json docs/gnatdoc/enhance.toml
+```
+
+`docs-source-pin` builds fresh pristine GNATdoc output and runs the
+enhancer's own `pin_source_view.py`, which v0.1.9 ships only in its source
+distribution (pinned with the wheel in `toolchain.json`; the archive and the
+script are digest-checked). It then recomputes every entry independently and
+refuses a candidate that disagrees, and prints the specifications, bodies
+and GNATdoc files it would newly authorize or change. Adoption is a
+developer action in a pull request: it refuses to run in CI, and neither the
+build nor publication ever writes evidence. The reviewer checks that every
+listed file may be published whole and that the pull request shows the
+report (`build/docs/reports/source-pin.json`). `SOURCE_SCHEMA=1` writes
+specification-only evidence to `docs/gnatdoc/source-native.json`; switching
+schemas is a scope decision for the owner.
 
 ## Warnings
 
@@ -288,21 +348,25 @@ The "API documentation" workflow publishes the reference for `main` only:
    previous `main`, and other pushes against their fork point from `main`.
    Only for a push to `main` does it upload `build/docs/pages` as the Pages
    artifact.
-2. The `deploy` job deploys that artifact from the same run. It is the only
+2. The `browser` job (read-only) downloads the site that run verified and
+   runs `make docs-browser` in Chromium, for every push and pull request.
+3. The `deploy` job deploys the artifact after both jobs succeed. It is the only
    job with `pages: write` and `id-token: write`, it runs only for pushes to
    `main`, and the `github-pages` environment accepts only `main`. Pull
    requests never deploy.
-3. The `verify-live` job (read-only) fetches every published file, the site
+4. The `verify-live` job (read-only) fetches every published file, the site
    root and a direct package link (`api/index.html?package=Market`) and
    compares them byte for byte with this run's `publication.json`. It retries
    for up to 15 minutes while the deployment propagates, then uploads its
    result as the `live-publication` artifact.
 
-Published files are exactly the verified site (20 files) plus
-`publication.json`. It records the source commit and tree, the workflow run,
-the GNATdoc and enhancer pins, and the SHA-256 of every file; the GitHub
-deployment also records the commit. Reports, logs, native GNATdoc output and
-sources are not published. The site uses only relative links, so it works
+Published files are exactly the verified site (53 files at MARKET-DOC-021B,
+19 of them source pages) plus `publication.json`. It records the source
+commit and tree, the workflow run, the GNATdoc and enhancer pins, and the
+SHA-256 of every file, source pages included, so `verify-live` compares them
+too; the GitHub deployment also records the commit. Reports, logs, native
+GNATdoc output, the evidence and any source file outside the evidence are not
+published. The site uses only relative links, so it works
 under the `/ada-market-framework/` path; `make docs-pages` rejects
 root-absolute URLs. To preview that path locally, serve a directory that
 contains the staged site as `ada-market-framework/`:
@@ -362,6 +426,21 @@ publication that has started; the newer run deploys after it.
   complete. Outside the measured packages, and in private parts everywhere,
   `make docs-guard` checks only that new and changed declarations have
   comments, lexically.
+- Source browsing links only what the enhancer establishes: 8 rendered
+  declarations (exceptions, a named number and an instantiation) have no
+  specification link, and 8 operations have no body link because their
+  profiles name `Bars.Bar` or `Bar_Vectors.Vector` (campaign findings U9 and
+  U10). `make docs-check` lists them; their bodies are on the same source
+  page.
+- The independent link checks are lexical: a body link must reach the only
+  body in the file with the same kind, name and profile tokens, which the
+  compiled functional builds make unambiguous. They are not an Ada compiler.
+- The enhancer fails closed if it cannot establish a published body's unit
+  boundary. A body with such syntax stops the build; the remedy is an
+  enhancer release or an owner-approved return to schema 1, recorded as a
+  scope reduction.
+- Every change to a published file needs refreshed, reviewed evidence in the
+  same pull request; CI does not refresh it.
 - A pull request's checks ran on its merge with the base branch as it was
   when the run started. If the base branch moves before merging, the merged
   result has not been checked unless the checks are rerun.

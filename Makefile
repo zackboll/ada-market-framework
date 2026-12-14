@@ -16,7 +16,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-collection-terminal test-collection-terminal test-synchronization-terminal build-collection-audit
 .PHONY: build-indicators test-indicators benchmark-indicators test-indicator-web history-test-build
 .PHONY: build-replay test-replay test-replay-sqlite benchmark-replay
-.PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-guard docs-pages docs-live test-docs
+.PHONY: docs docs-tools docs-check docs-coverage docs-coverage-baseline docs-inventory docs-tokens docs-guard docs-source-pin docs-source-pin-adopt docs-browser docs-pages docs-live test-docs
 .PHONY: build-strategies test-strategies test-strategy-clock benchmark-strategies
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
 .PHONY: test-portfolio demo-portfolio benchmark-portfolio demo-account-feedback demo-portfolio-allocation benchmark-allocation
@@ -421,6 +421,27 @@ docs-tokens:
 DOCS_BASE ?= origin/main
 docs-guard:
 	$(DOCS_TOOL) guard --base "$(DOCS_BASE)"
+
+# Source browsing (MARKET-DOC-021A/B, 022): when a published specification or
+# body, or anything that changes the pristine GNATdoc output, changes, docs-guard
+# and docs-check reject the committed evidence. docs-source-pin writes a candidate
+# with the enhancer's official utility under build/docs/source-pin, checks it
+# independently and lists what it would authorize; docs-source-pin-adopt also
+# writes it and its digest into the tree for review in the pull request.
+# SOURCE_SCHEMA=1|2 chooses the evidence schema (default: the configured one).
+SOURCE_SCHEMA ?=
+SOURCE_PIN_ARGS = $(if $(SOURCE_SCHEMA),--schema $(SOURCE_SCHEMA))
+docs-source-pin:
+	$(DOCS_TOOL) source-pin $(SOURCE_PIN_ARGS)
+
+docs-source-pin-adopt:
+	$(DOCS_TOOL) source-pin --adopt $(SOURCE_PIN_ARGS)
+
+# Chromium check of source navigation in the built site (run `make docs` first;
+# needs `npm ci` and `npm exec -- playwright install chromium` in web/frontend,
+# or PLAYWRIGHT_MODULE=/path/to/node_modules/@playwright/test).
+docs-browser:
+	node docs/gnatdoc/tests/source_browser.mjs build/docs/site
 
 # GitHub Pages: stage the site verified by docs-check with its publication
 # record (PAGES_ARGS=--allow-modified previews uncommitted changes), and
