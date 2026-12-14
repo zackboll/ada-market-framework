@@ -1,0 +1,137 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+private with Ada.Containers.Vectors;
+private with Ada.Strings.Bounded;
+with Market.Backtest.Costs;
+with Market.Optimization;
+
+package Market.Validation.Sensitivity.Scenarios is
+   --  Own explicit ordered cost scenarios, independently of any replay or strategy.
+
+   --  Hard ceiling on stored cost scenarios, in addition to the caller limit.
+   Max_Scenarios : constant := Optimization.Max_Candidates;
+
+   --  Maximum printable ASCII bytes in an explicit identifier or display label.
+   Max_Text : constant := 96;
+
+   --  Bad text, empty set, invalid baseline ordinal or duplicate identifier/policy.
+   Invalid_Scenario : exception;
+
+   --  Only the execution assumptions varied by a scenario.
+   type Policy is record
+      --  Fixed USD quanta and integral proportional basis points per successful fill.
+      Commission : Backtest.Costs.Commission;
+      --  Adverse integral basis points, applied once to the admitted open.
+      Slippage : Backtest.Costs.Slippage_Rate;
+   end record;
+
+   --  Copyable scenario definition with a separately owned display label.
+   --  Default initialization has no valid identity and cannot enter a set.
+   type Scenario is private;
+
+   --  Construct a scenario without picking a baseline.
+   --  @param Costs Effective commission and slippage settings.
+   --  @param Identifier Optional printable ASCII name; empty derives an ID from Costs.
+   --  @param Label Optional printable ASCII description; never hashed.
+   --  @return Scenario with a versioned SHA-256 identifier.
+   --  @exception Invalid_Scenario Identifier or Label exceeds Max_Text or is not printable ASCII.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   function Create (Costs : Policy; Identifier : String := ""; Label : String := "") return Scenario;
+
+   --  Read the varied cost settings.
+   --  @param Item Validated definition.
+   --  @return Copied effective cost policy.
+   function Costs_Of (Item : Scenario) return Policy;
+
+   --  Read the display description.
+   --  @param Item Validated definition.
+   --  @return Independent label, possibly empty.
+   function Label_Of (Item : Scenario) return String;
+
+   --  Read the stable, versioned scenario identifier.
+   --  @param Item Validated definition.
+   --  @return Lowercase SHA-256, independent of display label and ordinal.
+   function Identity (Item : Scenario) return Optimization.Digest;
+
+   --  Ordered explicit scenarios supplied by the caller.
+   type Definitions is array (Positive range <>) of Scenario;
+
+   --  Copyable, nonempty, validated ordered set; serialize access to each object.
+   type Scenario_Set (<>) is private;
+
+   --  Admit explicit scenarios and designate a baseline, without choosing one by cost.
+   --  @param Items Definitions in traversal order (array lower bound is not semantic).
+   --  @param Baseline One-based ordinal in traversal order.
+   --  @param Limit Explicit caller ceiling; the hard ceiling still applies.
+   --  @return Owned set, retaining labels but excluding them from its identity.
+   --  @exception Invalid_Scenario Empty set, bad baseline ordinal, uninitialized definition or duplicate policy/ID.
+   --  @exception Limit_Exceeded Count exceeds either ceiling.
+   function Create_Set (Items : Definitions; Baseline : Positive; Limit : Natural) return Scenario_Set;
+
+   --  Ordered fixed commission axis, in exact USD quanta.
+   type Fixed_Values is array (Positive range <>) of Backtest.Money.Amount;
+   --  Ordered proportional commission axis, in integral basis points.
+   type Commission_Values is array (Positive range <>) of Backtest.Costs.Commission_Rate;
+   --  Ordered adverse slippage axis, in integral basis points.
+   type Slippage_Values is array (Positive range <>) of Backtest.Costs.Slippage_Rate;
+
+   --  Make a Cartesian grid; slippage varies fastest, fixed commission slowest.
+   --  @param Fixed Fixed commission values in caller order.
+   --  @param Proportional Proportional commission values in caller order.
+   --  @param Slippage Adverse slippage values in caller order.
+   --  @param Baseline One-based grid ordinal, not necessarily cheapest.
+   --  @param Limit Explicit caller ceiling, checked before enumerating the product.
+   --  @return Owned scenarios with cost-derived identifiers and empty labels.
+   --  @exception Invalid_Scenario Empty axis, duplicate axis value or bad baseline ordinal.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Limit_Exceeded (Market.Validation or Market.Optimization) Grid exceeds either ceiling.
+   function Grid
+     (Fixed : Fixed_Values; Proportional : Commission_Values; Slippage : Slippage_Values;
+      Baseline : Positive; Limit : Natural) return Scenario_Set;
+
+   --  Count definitions.
+   --  @param Item Admitted set.
+   --  @return Positive number of scenarios, including the baseline.
+   function Count (Item : Scenario_Set) return Positive;
+
+   --  Read the caller-designated baseline.
+   --  @param Item Admitted set.
+   --  @return One-based ordinal.
+   function Baseline_Of (Item : Scenario_Set) return Positive;
+
+   --  Read an owned scenario definition.
+   --  @param Item Admitted set.
+   --  @param Ordinal One-based position within the set.
+   --  @return Copied definition and display label.
+   --  @exception Constraint_Error Ordinal exceeds Count (Item).
+   function At_Ordinal (Item : Scenario_Set; Ordinal : Positive) return Scenario;
+
+   --  Replace only the two cost settings in a portfolio configuration.
+   --  @param Item Admitted set.
+   --  @param Ordinal One-based scenario position.
+   --  @param Settings Common portfolio assumptions, whose cost values are ignored.
+   --  @return Independent effective configuration.
+   --  @exception Constraint_Error Ordinal exceeds Count (Item).
+   function Apply
+     (Item : Scenario_Set; Ordinal : Positive; Settings : Backtest.Portfolios.Configuration)
+      return Backtest.Portfolios.Configuration;
+
+   --  Identify the ordered effective definitions and baseline designation.
+   --  @param Item Admitted set.
+   --  @return Versioned SHA-256; no labels, limits or runtime data are included.
+   function Identity (Item : Scenario_Set) return Optimization.Digest;
+
+private
+   package Labels is new Ada.Strings.Bounded.Generic_Bounded_Length (Max_Text);
+   type Scenario is record
+      Costs : Policy := ((0, 0), 0);
+      ID : Optimization.Digest := (others => ' ');
+      Display : Labels.Bounded_String;
+   end record;
+   package Rows is new Ada.Containers.Vectors (Positive, Scenario);
+   type Scenario_Set is record
+      Data : Rows.Vector;
+      Baseline : Positive;
+      ID : Optimization.Digest;
+   end record;
+end Market.Validation.Sensitivity.Scenarios;

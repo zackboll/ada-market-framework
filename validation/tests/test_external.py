@@ -3,6 +3,7 @@
 """Compile an external application using named public projects and synthetic data only."""
 
 import argparse
+import difflib
 import os
 from pathlib import Path
 import shutil
@@ -13,24 +14,33 @@ import tempfile
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--gprbuild", required=True)
 parser.add_argument("--jobs", required=True)
+parser.add_argument("--sensitivity", action="store_true")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 examples = root / "examples/ada"
 
 with tempfile.TemporaryDirectory(prefix="market-external-validation-") as scratch:
     target = Path(scratch)
-    project = "external_validation.gpr"
+    project = "external_sensitivity.gpr" if args.sensitivity else "external_validation.gpr"
+    main = "example_sensitivity" if args.sensitivity else "example_validation"
     shutil.copyfile(Path(__file__).with_name(project), target / project)
-    for filename in (
+    sources = ("example_sensitivity.adb", "sensitivity_data.ads", "sensitivity_data.adb") if args.sensitivity else (
         "example_validation.adb", "validation_data.ads", "validation_data.adb",
         "optimization_data.ads", "optimization_data.adb", "optimization_allocation.ads", "optimization_allocation.adb",
-    ):
+    )
+    for filename in sources:
         shutil.copyfile(examples / filename, target / filename)
     environment = dict(os.environ, GPR_PROJECT_PATH=str(root / "gpr"))
     subprocess.run([args.gprbuild, "-p", f"-j{args.jobs}", "-P", target / project],
                    cwd=root, env=environment, check=True, timeout=120)
-    result = subprocess.run([target / "bin/example_validation"], cwd=target,
+    result = subprocess.run([target / "bin" / main], cwd=target,
                             check=True, capture_output=True, timeout=30)
-    if result.stderr or result.stdout != (examples / "expected/example_validation.txt").read_bytes():
+    expected = (examples / "expected" / f"{main}.txt").read_bytes()
+    if result.stderr:
+        raise SystemExit(result.stderr.decode(errors="replace"))
+    if result.stdout != expected:
+        print("".join(difflib.unified_diff(expected.decode().splitlines(keepends=True),
+                                         result.stdout.decode().splitlines(keepends=True),
+                                         fromfile="expected", tofile="observed")))
         raise SystemExit("external validation: unexpected example output")
     print("external validation: named GPR consumer agrees with checked output")

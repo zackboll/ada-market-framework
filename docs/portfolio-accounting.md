@@ -6,6 +6,11 @@ Backtest v1](backtest.md) remains unchanged. The libraries do not link SQLite,
 providers, networking or brokerage adapters. [The synthetic consumer](../backtest/examples/example_portfolio.adb)
 uses only public Ada interfaces; `make demo-portfolio` needs only GNAT.
 
+For cost experiments, [transaction-cost sensitivity](cost-sensitivity.md)
+uses this same ledger for each scenario. Its commission and slippage figures
+are already reflected in cash and execution prices; changes in final equity
+can also reflect different fills, exposures, and decisions.
+
 ## Configuration and result
 
 Admit a replay snapshot and pass the same explicit UTC opening schedule as the

@@ -156,3 +156,9 @@ directory and import `market_validation.gpr`. The demonstration also imports
 the reference strategy project. The bounded benchmark reports throughput and
 peak RSS without a host-specific threshold. No CLI options or HTTP endpoints
 are added.
+
+For [transaction-cost sensitivity](cost-sensitivity.md), run training once per
+fold at the explicitly designated baseline cost. The existing validation
+report remains the source of fold geometry and selection evidence. Each
+additional test receives the same typed winner on the same held-out replay,
+not the configuration that maximizes stressed held-out performance.

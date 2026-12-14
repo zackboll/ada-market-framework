@@ -314,6 +314,12 @@ expanding walk-forward plans, indicator warm-up and independent-reset fold
 statistics. `make demo-validation` compares sequential and parallel training
 on invented market regimes. The example is not evidence of profitability.
 
+The same library provides [transaction-cost sensitivity](docs/cost-sensitivity.md).
+Evaluate fixed-share or account-aware strategies under explicit commission and
+slippage scenarios, or stress the frozen training winner in each held-out fold.
+`make demo-validation-sensitivity` shows with synthetic data why cost effects
+need not be monotonic.
+
 ### Interactive local research
 
 The optional [research terminal](docs/research-terminal.md) uses that same Ada
