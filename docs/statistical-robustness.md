@@ -189,5 +189,5 @@ future profitability or suitability for live trading.
   defect in a disposable copy of tracked sources, then requires a runtime
   assertion to detect it.
 
-See the [compiled example](guides/example-statistics.md) and the
-[qualification ledger](tasks/VALIDATION-005.md).
+See the [compiled example](example-statistics.md) and the
+[qualification ledger](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/VALIDATION-005.md).

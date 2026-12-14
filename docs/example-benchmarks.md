@@ -27,6 +27,8 @@ with Market.Optimization.Analysis;
 with Market.Replay;
 with Market.Validation.Benchmarks;
 with Market.Validation.Continuous;
+with Market.Validation.Statistics.Bootstrap;
+with Market.Validation.Statistics.Continuous;
 with Market.Validation.Windows;
 with Market.Strategies;
 with Market.Storage;
@@ -46,6 +48,9 @@ procedure Example_Benchmarks is
    package W renames Market.Validation.Windows;
    package Run is new Market.Validation.Continuous (Sensitivity_Data.Sweep);
    package Compare is new Market.Validation.Benchmarks (Run);
+   package Sample renames Market.Validation.Statistics;
+   package Boot renames Sample.Bootstrap;
+   package Capture is new Sample.Continuous (Run, Compare);
    use type M.Amount, Replay.Phase, F.Ratio;
    use type Market.Bars.Price;
 
@@ -113,6 +118,13 @@ procedure Example_Benchmarks is
             pragma Assert (Calls = Before and Factories = Builds, "no active replay or sweep");
             pragma Assert (Compare.Identity (Item) = Compare.Identity (Again)
                            and Compare.Strategy_Identity (Item) = Run.Identity (Active));
+            declare
+               Actual : constant Sample.Source := Capture.Capture (Active, Sample.Allow_Stale, 8);
+            begin
+               pragma Assert (Sample.Source_Evidence (Actual).Origin = Run.Identity (Active) and then
+                 Sample.At_Ordinal (Actual, 5).Strategy.Before = Run.Fold_At (Active, 1).Exit_State.Account.Equity
+                 and then Calls = Before and then Factories = Builds);
+            end;
             Pending_Data (9, 2) := (8.0, 8.0);
             Continuous_Data.Generate (Pending_History, Pending_Opens, Pending_Data);
             declare
@@ -137,7 +149,19 @@ procedure Example_Benchmarks is
       Stats : constant R.Report := R.Summary_Of (B.Analytics (Whole));
       First : constant Compare.Fold_Report := Compare.Fold_At (Item, 1);
       Second : constant Compare.Fold_Report := Compare.Fold_At (Item, 2);
+      function Bootstrap_Owned return Boot.Result is
+         Source : constant Sample.Source := Capture.Capture (Item, Sample.Allow_Stale, 8);
+      begin
+         pragma Assert (Sample.At_Ordinal (Source, 5).Strategy.Before = First.Strategy_Exit and then
+           Sample.At_Ordinal (Source, 5).Benchmark.Before = First.Benchmark_Exit);
+         return Boot.Run (Source,
+           (0, 0, 0, Boot.Circular_Block, 4, 8, 2, 271_828, 252, Sample.Allow_Stale, 0, False, [], [], []),
+           (8, 4, 8, 32, 0, 0, 0, 84));
+      end Bootstrap_Owned;
+      Robustness : constant Boot.Result := Bootstrap_Owned;
    begin
+      pragma Assert (Boot.Source_Of (Robustness).Origin = Compare.Identity (Item) and then
+        abs (Boot.Historical (Robustness) (Boot.Total_Return).Value - Stats.Strategy.Total_Return) < 2.0E-15);
       pragma Assert (First.Strategy_Exit = M.Parse ("110.6") and Second.Strategy_Entry = First.Strategy_Exit
                      and Second.Strategy_Exit = M.Parse ("82.6") and Second.Strategy_Stale = 1
                      and First.Strategy_Change + Second.Strategy_Change = Stats.Strategy.Net_Profit);

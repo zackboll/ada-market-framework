@@ -7,8 +7,9 @@ package Market.Validation is
    --  Continuous carries one funded portfolio across folds; Benchmarks
    --  compares a completed continuous validation with one continuously funded
    --  passive simulation; Sensitivity repeats a validation under explicit
-   --  cost scenarios. Analysis, Continuous.Analysis and Sensitivity.Analysis
-   --  describe completed results.
+   --  cost scenarios. Statistics and its children analyze and resample
+   --  completed equity evidence without rerunning strategies. Analysis,
+   --  Continuous.Analysis and Sensitivity.Analysis describe completed results.
 
    --  Invalid window geometry or insufficient replay history.
    Invalid_Plan : exception;

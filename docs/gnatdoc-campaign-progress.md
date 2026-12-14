@@ -85,8 +85,17 @@ prefers. The result:
 - the deferred validation implementation comments, and 8 corrections from
   the VALIDATION-004 review.
 
+**Reconciliation with VALIDATION-005.** PR #58 merged as `fbe78d7`.
+The consolidated delivery retains its bootstrap implementation, tests and
+examples. The statistical robustness guide and example join the authored
+manifest; the benchmark guide shows the updated compiled program verbatim.
+The legacy guide map and architecture hub remain superseded by the authored
+contract and landing page. The authored input hashes are refreshed; the
+published Ada library and pristine native evidence scope are unchanged.
+Fresh qualification must confirm the integrated inventory and coverage.
+
 **Resume point.** After merge, confirm that the push to `main` deploys and
-that `verify-live` passes with the 39 guide pages. Report U11 and U12
+that `verify-live` passes with all 41 guide pages. Report U11 and U12
 upstream with U1 to U10. Resume MARKET-DOC-019 when an official enhancer
 release fixes U1; publishing more packages will then also link more example
 names. A release that fixes U12 would let examples keep `use type` clauses.

@@ -55,3 +55,13 @@ but nine gaps. Each was checked against the bodies:
 (74 packages, 836 declarations and 2,185 elements, 0 gaps), `make
 docs-inventory` (113 specifications and 181 bodies classified) and `make
 docs-guard`.
+
+## VALIDATION-005 reconciliation
+
+Main advanced to `fbe78d718c13f3e29bd3e260d67128080c0a9b2c` with PR #58.
+Its hosted documentation run reported 79 measured packages, 903 declarations,
+2,396 elements, zero gaps, and 118 specifications and 189 bodies classified.
+Those figures are main-side qualification, not a rerun of this consolidated
+candidate. The authored delivery preserves the statistical robustness guide,
+example, benchmark additions and new functional checks. Fresh integrated CI
+must confirm the final coverage and publication counts.
