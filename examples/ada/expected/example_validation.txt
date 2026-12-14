@@ -1,0 +1,16 @@
+Invented rising, falling and sideways regimes; no profitability inference.
+FIXED_HOLDOUT: folds= 1 configurations= 1 changes= 0 (sequential = parallel)
+  fold 1 candidate 1 train P/L=319.22190100 test P/L=-22.02000300
+ROLLING: folds= 5 configurations= 2 changes= 2 (sequential = parallel)
+  fold 1 candidate 1 train P/L=319.22190100 test P/L=-22.02000300
+  fold 2 candidate 1 train P/L=0.00000000 test P/L=-193.28402700
+  fold 3 candidate 2 train P/L=72.59396550 test P/L=168.48195200
+  fold 4 candidate 1 train P/L=319.22190100 test P/L=-22.02000300
+  fold 5 candidate 1 train P/L=0.00000000 test P/L=-193.28402700
+EXPANDING: folds= 5 configurations= 3 changes= 3 (sequential = parallel)
+  fold 1 candidate 1 train P/L=319.22190100 test P/L=-22.02000300
+  fold 2 candidate 1 train P/L=278.22004200 test P/L=-193.28402700
+  fold 3 candidate 2 train P/L=181.44598200 test P/L=168.48195200
+  fold 4 candidate 3 train P/L=475.91792500 test P/L=-61.98800900
+  fold 5 candidate 1 train P/L=401.69606300 test P/L=-193.28402700
+Account-sized candidate 2 test P/L=-66.37756019

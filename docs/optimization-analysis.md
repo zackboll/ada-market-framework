@@ -1,5 +1,9 @@
 # Analyze completed strategy experiments
 
+For an independent held-out evaluation, [chronological validation](validation.md)
+uses `Evaluate` and `Rank` only on completed training summaries. The held-out
+metrics never enter the selection assessment.
+
 Use `Market.Optimization.Analysis` with the [typed sweep API](optimization.md).
 Instantiate its generic child `From_Sweeps` with your sweep instance; `Capture`
 projects the same completed experiment type for fixed-share and account-aware

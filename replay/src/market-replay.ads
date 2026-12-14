@@ -231,6 +231,20 @@ package Market.Replay is
      (Input : Snapshot; Sequence, Slot : Positive;
       Visit : not null access procedure (Item : Bars.Bar));
 
+   --  Copy a nonempty interval of releases into an independent snapshot.
+   --  Copy the selected keys, schedule labels, modeled availability and
+   --  present/absent slots unchanged. Restrict the calendar span and cutoff
+   --  to the slice; compute the ordinary v1 digest only from that content.
+   --  Work and storage are linear in the number of slots in the slice.
+   --  @param Input Admitted source snapshot; no callbacks or I/O.
+   --  @param First First source release, one-based and inclusive.
+   --  @param Evaluation_First First evaluation release in source coordinates.
+   --  @param Last Last source release, inclusive.
+   --  @return Owned snapshot with local sequences starting at one.
+   --  @exception Not_Admitted Input is empty.
+   --  @exception Invalid_Request The indexes are unordered or outside Input.
+   function Slice (Input : Snapshot; First, Evaluation_First, Last : Positive) return Snapshot;
+
    --  Phase of a release, from its session date and `Evaluation_Start`. It
    --  labels a release and changes nothing in it.
    type Phase is (

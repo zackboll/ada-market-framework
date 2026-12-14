@@ -823,6 +823,8 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Storage.SQLite", "Market.Replay.SQLite",
                                     "Market.Optimization", "Market.Optimization.Sweeps",
                                     "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
+                                    "Market.Validation", "Market.Validation.Analysis",
+                                    "Market.Validation.Walk_Forward", "Market.Validation.Windows",
                                     "Market.Collection.Calendars", "Research_Config", "Research_Report",
                                     "Research_Simulation", "Alpaca", "Alpaca.Collector",
                                     "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",

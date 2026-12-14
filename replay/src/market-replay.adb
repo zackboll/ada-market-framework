@@ -277,6 +277,51 @@ package body Market.Replay is
       end if;
    end Visit_Observation;
 
+   function Slice (Input : Snapshot; First, Evaluation_First, Last : Positive) return Snapshot is
+      Source : Snapshot_Data renames Admitted (Input).all;
+      Sessions : Collection.Session_Lists.Vector;
+   begin
+      if First > Evaluation_First or else Evaluation_First > Last or else Last > Source.Scheduled then
+         raise Invalid_Request with "invalid_replay_slice";
+      end if;
+      for Sequence in First .. Last loop
+         Sessions.Append (Scheduled_Session (Input, Sequence));
+      end loop;
+      declare
+         From_Day : constant Collection.Date := Sessions.First_Element.Day;
+         Through_Day : constant Collection.Date := Sessions.Last_Element.Day;
+         Calendar : constant Collection.Session_Calendar := Collection.Create_Calendar
+           (Collection.Identity (Source.Calendar), Collection.Timezone (Source.Calendar),
+            From_Day, Through_Day, Sessions, Max_Sessions);
+      begin
+         return Result : Snapshot do
+            Result.Data := new Snapshot_Data (Source.Key_Count, Last - First + 1);
+            declare
+               Data : Snapshot_Data renames Result.Data.all;
+            begin
+               Data.Keys := Source.Keys;
+               Data.Calendar := Calendar;
+               Data.First_Session := 1;
+               Data.Request := (From_Day, Scheduled_Session (Input, Evaluation_First).Day,
+                                Through_Day, Sessions.Last_Element.Eligible_UTC, Source.Request.Missing);
+               for Sequence in First .. Last loop
+                  for Slot in Source.Keys'Range loop
+                     declare
+                        Index : constant Natural := Source.Slots (Sequence, Slot);
+                     begin
+                        if Index /= 0 then
+                           Data.Observations.Append (Source.Observations.Element (Index));
+                           Data.Slots (Sequence - First + 1, Slot) := Data.Observations.Last_Index;
+                        end if;
+                     end;
+                  end loop;
+               end loop;
+               Data.Digest := Content_Digest (Data);
+            end;
+         end return;
+      end;
+   end Slice;
+
    function Initialize (Input : not null access constant Snapshot) return Session is
    begin
       if Input.Data = null then

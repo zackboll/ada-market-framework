@@ -46,6 +46,12 @@ package Market.Optimization is
      (Workers : Integer; Concurrent_Slot_Releases : Integer := Max_Concurrent_Workload)
       return Execution_Policy;
 
+   --  Check capacity for one potentially admitted simulation without starting workers.
+   --  @param Policy Execution policy to check; sequential always fits.
+   --  @param Slot_Releases Per-run workspace charge, at least one.
+   --  @exception Invalid_Execution_Policy A parallel policy cannot fit one run.
+   procedure Check_Capacity (Policy : Execution_Policy; Slot_Releases : Positive);
+
    --  Lowercase hexadecimal SHA-256 (64 ASCII characters).
    subtype Digest is String (1 .. 64);
 

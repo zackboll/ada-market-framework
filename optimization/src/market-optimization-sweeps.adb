@@ -109,6 +109,21 @@ package body Market.Optimization.Sweeps is
         " cause=" & Ada.Exceptions.Exception_Name (Fault);
    end Fail;
 
+   --  Validate the raw shape before computing a candidate count or starting a sweep.
+   function Checked_Grid (Values : Axes) return Grid is
+      function Read_Shape return Extents is
+      begin
+         return Shape (Values);
+      exception
+         when Fault : others => Fail ("shape", 0, Fault);
+      end Read_Shape;
+   begin
+      return Create_Grid (Read_Shape);
+   end Checked_Grid;
+
+   function Candidate_Count (Values : Axes) return Natural is
+     (Count (Checked_Grid (Values)));
+
    --  Ordinals of the admitted candidates, ascending, in the first Ready elements.
    type Work_List is array (Positive range <>) of Positive;
    --  Result of one candidate in parallel mode. Each worker writes only the slots of
@@ -165,17 +180,6 @@ package body Market.Optimization.Sweeps is
        function Stamp return Time is (if Measure then Clock else Time_First);
        Started_At : constant Time := Stamp;
 
-      function Grid_Of return Grid is
-         function Read_Shape return Extents is
-         begin
-            return Shape (Values);
-         exception
-            when Fault : others => Fail ("shape", 0, Fault);
-         end Read_Shape;
-      begin
-         return Create_Grid (Read_Shape);
-      end Grid_Of;
-
       function Read_Axis (Axis : Positive; Index : Natural) return String is
       begin
          return Axis_Field (Values, Axis, Index);
@@ -204,7 +208,7 @@ package body Market.Optimization.Sweeps is
          when Fault : others => Fail ("validation", Ordinal, Fault);
       end Accepted;
 
-      Shape : constant Grid := Grid_Of;
+      Shape : constant Grid := Checked_Grid (Values);
       Cost : constant Positive := Positive'Max (1, Replay.Series_Count (Input.all) * Replay.Release_Count (Input.all));
 
       function Checked_Size return Natural is
@@ -518,8 +522,8 @@ package body Market.Optimization.Sweeps is
          end;
 
          Item.Definition := H.Digest (Definition);
-          if Execution.Workers /= 0 and then Ready /= 0 and then Execution.Capacity < Cost then
-             raise Invalid_Execution_Policy with "parallel_capacity_per_candidate";
+          if Ready /= 0 then
+             Check_Capacity (Execution, Cost);
           end if;
           if Measure then
              Item.Wall.Preflight := To_Duration (Stamp - Started_At);
