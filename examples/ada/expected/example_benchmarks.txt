@@ -1,0 +1,12 @@
+Synthetic fee USD 1.00 per fill; adverse slippage 100 bps
+Synthetic cash comparison: excess USD 10.60000000
+Synthetic price-return buy-and-hold: excess USD 16.00000000
+Active outperformance can accompany higher absolute drawdown
+Constant cash benchmark: beta unavailable
+Synthetic positive profit can lag a rising benchmark; positive alpha, beta below one
+Reduced arithmetic downside capture; nonzero tracking error and information ratio
+Identical returns give zero tracking error and unavailable information ratio
+Synthetic absolute loss can beat a falling benchmark
+Synthetic continuous strategy USD 100 -> 110.60000000 -> 82.60000000
+Synthetic passive benchmark USD 100 -> 100.80000000 -> 102.80000000
+Relative drawdown peak in fold 1, trough in fold 2

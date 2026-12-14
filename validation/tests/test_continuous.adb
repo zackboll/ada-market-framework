@@ -31,6 +31,7 @@ procedure Test_Continuous is
    package V renames Market.Validation;
    package W renames V.Windows;
    use type M.Amount, F.Ratio, P.Balances, P.Configuration, P.Disposition, R.Phase, R.Release, S.Quantity, S.Run_Outcome;
+   use type Market.Bars.Price;
 
    function Shape (N : Natural) return O.Extents is ([N]);
    function Field (N : Natural; Axis : Positive; Index : Natural) return String is
@@ -116,6 +117,10 @@ procedure Test_Continuous is
          Check (Balance.Cash = M.Parse ("100") and then Balance.Equity = Balance.Cash and then
                   Holding.Shares = 0.0 and then Holding.Basis = 0 and then not Holding.Desired.Present,
                 "warm-up cash-only isolation");
+         if Self.Instance = 6 and then Day = Schedule (13).Day then
+            Check (Holding.Mark.Present and then not Holding.Mark.Stale and then Holding.Mark.Price = 18.0,
+                   "isolated warm-up may mark an instrument without modifying the live ledger");
+         end if;
          if Self.Instance = 6 and then Fault = Warm_Fault then
             raise Synthetic_Error with "private-warm";
          elsif Self.Instance = 6 and then Fault = Warm_Order then
@@ -292,6 +297,48 @@ procedure Test_Continuous is
              "owned single-fold result equals independent evaluation after replay finalization");
    end Equivalence;
 
+   procedure Isolated_First_Mark is
+      --  Source release 4 is visible in isolated warm-up. Release 5 is
+      --  missing, and no source release before 5 has touched the live ledger.
+      History : R.Snapshot;
+      Opens : BT.Execution_Schedule (1 .. 6);
+      Seen_Warm, Seen_Live : Boolean := False;
+      type Observe is limited new P.Account_Strategy with null record;
+      overriding procedure Start (Self : in out Observe) is null;
+      overriding procedure Finish (Self : in out Observe; Outcome : S.Run_Outcome) is null;
+      overriding procedure On_Account_Release
+        (Self : in out Observe; Batch : R.Batch; Account : P.Account_Snapshot; Decisions : in out S.Decision_Set);
+      overriding procedure On_Account_Release
+        (Self : in out Observe; Batch : R.Batch; Account : P.Account_Snapshot; Decisions : in out S.Decision_Set)
+      is
+         Info : constant R.Release := R.Information (Batch);
+         Mark : constant P.Closing_Mark := P.Position_At (Account, 1).Mark;
+      begin
+         if Info.Stage = R.Warm_Up then
+            Check (Mark.Present and then Mark.Price = 99.0 and then not Mark.Stale, "isolated warm-up mark");
+            Seen_Warm := True;
+         elsif Info.Day = Opens (5).Day then
+            Check (Seen_Warm and then not R.Available (Batch, 1) and then not Mark.Present,
+                   "missing first live release does not import its isolated warm-up mark");
+            Seen_Live := True;
+         end if;
+      end On_Account_Release;
+      function Build_Probe (Item : Positive; Finance : P.Configuration) return P.Account_Strategy'Class is
+      begin
+         return Self : Observe;
+      end Build_Probe;
+   begin
+      Continuous_Data.Generate (History, Opens,
+        [[(10.0, 10.0)], [(10.0, 10.0)], [(10.0, 10.0)], [(10.0, 99.0)], [(0.0, 0.0)], [(10.0, 10.0)]]);
+      declare
+         Item : constant C.Result := C.Run_Account (History, Opens,
+           (W.Fixed_Holdout, 1, 6, 4, 2, 1, 0, 1, W.Reject), 1, Source, Settings, Filters, By,
+           (1, 1, 2, 5, 2, 2, 4, 2), Build_Probe'Access);
+      begin
+         Check (C.Count (Item) = 1 and Seen_Live, "observed first missing evaluation release");
+      end;
+   end Isolated_First_Mark;
+
    procedure Zero_Entry is
       --  0.01 shares at $0.000001 cost one quantum. Their $0.00000001
       --  close rounds to no market value, leaving exact zero entry equity.
@@ -425,6 +472,7 @@ begin
    end;
 
    Equivalence;
+   Isolated_First_Mark;
    Selection_Isolation;
    Zero_Entry;
    Monitor := True;

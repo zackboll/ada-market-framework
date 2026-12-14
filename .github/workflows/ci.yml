@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build and run offline checks
-        run: make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous
+        run: make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
 
   alire:
     runs-on: ubuntu-24.04
@@ -75,6 +75,7 @@ jobs:
           alr -n exec -- make test-portfolio
           alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization test-external-optimization
           alr -n exec -- make test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous
+          alr -n exec -- make test-validation-benchmarks test-external-validation-benchmarks
           alr -n exec -- make test-reference-strategies
           alr -n exec -- make test-backtest-cli
           alr -n exec -- make test-examples

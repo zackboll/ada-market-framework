@@ -253,6 +253,14 @@ package Market.Replay is
       Warm_Up,
       --  Dated on or after `Evaluation_Start`.
       Evaluation);
+
+   --  Inspect the phase of a scheduled release without advancing a cursor.
+   --  @param Input Admitted immutable snapshot.
+   --  @param Sequence One-based scheduled release index.
+   --  @return Warm_Up if its date precedes the scope's evaluation start.
+   --  @exception Not_Admitted Input is empty.
+   --  @exception Constraint_Error Sequence is outside the scheduled range.
+   function Scheduled_Phase (Input : Snapshot; Sequence : Positive) return Phase;
    --  Clock information of one release, or no release. The default has
    --  none.
    --  @field Occurred True for a release; False before the first
