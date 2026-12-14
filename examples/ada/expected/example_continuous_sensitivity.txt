@@ -1,0 +1,2 @@
+Synthetic final equity: baseline 83.00000000, stressed 70.00000000, highest cost 100.00000000
+Synthetic fixed-share deferrals, account sizing, passive benchmark and bootstrap qualified

@@ -132,6 +132,12 @@ out of range. The absolute CAGR availability rules remain unchanged.
 
 ## Continuous validation and ownership
 
+For a [continuous cost sensitivity](continuous-cost-sensitivity.md) scenario,
+borrow the completed result with `Visit`. Use the scenario's effective settings
+and explicitly charge the passive execution in the comparison budget. The
+active portfolio is not rerun, and cost-relative equity analysis does not
+change the passive API's matched-finance requirement.
+
 Instantiate `Market.Validation.Benchmarks` with the same generic
 `Market.Validation.Continuous` instance that produced the result. Supply a
 passive replay (for example an evaluation-only `Replay.Slice`) covering the

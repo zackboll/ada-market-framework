@@ -158,5 +158,6 @@ See the [qualification ledger](tasks/VALIDATION-003.md) for measured results.
 This remains a long-only, cash-constrained daily-bar model. No partial fills,
 margin, deposits, withdrawals or market impact are modeled. The result is only
 as causal as the supplied availability clock and historically available data;
-it does not correct revisions, survivorship or selection bias. Cost sensitivity
-still runs independent held-out portfolios and cannot stress a continuous run.
+it does not correct revisions, survivorship or selection bias. Use the
+[continuous cost sensitivity child](continuous-cost-sensitivity.md) to rerun
+the frozen winners at different costs on independent continuous ledgers.

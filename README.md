@@ -332,6 +332,9 @@ blocks on synthetic data and separates percentile confidence intervals from
 different-horizon scenarios. No strategies or benchmarks are rerun.
 
 The same library provides [transaction-cost sensitivity](docs/cost-sensitivity.md).
+For continuously funded portfolios, [continuous cost sensitivity](docs/continuous-cost-sensitivity.md)
+trains at an explicitly selected baseline and executes frozen parameters on
+independent ledgers that react to their own execution costs.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects

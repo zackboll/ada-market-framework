@@ -1,5 +1,8 @@
 # Transaction cost and execution sensitivity
 
+This guide covers independent-reset sensitivity. To carry marked cash,
+holdings and basis across folds, use [continuous cost sensitivity](continuous-cost-sensitivity.md).
+
 Walk-forward cost scenarios use independently funded held-out runs. They do
 not stress [continuous-capital results](validation-continuous.md) or change
 their boundary cancellation and carry-forward policies.

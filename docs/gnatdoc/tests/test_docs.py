@@ -1115,6 +1115,7 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Validation", "Market.Validation.Analysis",
                                     "Market.Validation.Walk_Forward", "Market.Validation.Windows",
                                     "Market.Validation.Continuous", "Market.Validation.Continuous.Analysis",
+                                    "Market.Validation.Continuous.Sensitivity", "Market.Validation.Continuous.Sensitivity.Analysis",
                                     "Market.Validation.Benchmarks",
                                     "Market.Validation.Statistics", "Market.Validation.Statistics.Random",
                                     "Market.Validation.Statistics.Bootstrap", "Market.Validation.Statistics.Distributions",
