@@ -188,18 +188,27 @@ procedure Test_Statistics is
       declare
          E : constant B.Result := B.Run (Ruin, C, Limits);
          Saw_Ruin, Saw_Survivor : Boolean := False;
+         Root : R.Generator := R.Initialize (C.Seed);
       begin
          pragma Assert (B.Interpretation_Of (E) = B.Scenario);
          for I in 1 .. C.Replicates loop
             declare
                V : constant B.Metrics := B.Replicate (E, I);
+               Stream : R.Generator := R.Initialize (R.Next_Word (Root));
+               Draws : B.Indices (1 .. 3);
+               Has_Zero : Boolean := False;
             begin
-               if V (B.Ruin).Value = 1.0 then
+               B.Generate (Stream, B.Independent, 2, 1, Draws);
+               for Index of Draws loop
+                  Has_Zero := Has_Zero or Index = 2;
+               end loop;
+               if Has_Zero then
                   Saw_Ruin := True;
                   pragma Assert (V (B.Terminal_Wealth).Value = 0.0 and then V (B.Total_Return).Value = -1.0
-                    and then V (B.Current_Drawdown).Value = 1.0, "ruin is absorbing");
+                    and then V (B.Current_Drawdown).Value = 1.0 and then V (B.Ruin).Value = 1.0, "ruin is absorbing");
                else
                   Saw_Survivor := True;
+                  pragma Assert (V (B.Ruin).Value = 0.0);
                end if;
             end;
          end loop;

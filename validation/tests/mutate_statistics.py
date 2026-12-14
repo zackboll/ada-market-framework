@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = Path("validation/src/market-validation-statistics-bootstrap.adb")
@@ -32,7 +33,8 @@ MUTATIONS = [
     ("do not wrap", BOOT, [("if Index = Source_Count then 1 else Index + 1",
       "if Index = Source_Count then Source_Count else Index + 1")], "ordered wrap/truncation"),
     ("include final-block overrun", BOOT, [
-        ("Path : Indices (1 .. H);", "Path : Indices (1 .. H + 1);"),
+        ("new Workspace (Item.Info.Count, Settings.Horizon, Settings.Replicates)",
+         "new Workspace (Item.Info.Count, Settings.Horizon + 1, Settings.Replicates)"),
         ("Generate (Stream, C.Method, E.Count, C.Block_Length, W.Path);",
          "Generate (Stream, C.Method, E.Count, C.Block_Length, W.Path (1 ..\n"
          "                       (if C.Horizon mod C.Block_Length = 0 then C.Horizon else C.Horizon + 1)));") ,
@@ -84,10 +86,13 @@ with tempfile.TemporaryDirectory(prefix="market-statistics-mutants-") as scratch
             assert mutated.count(before) == 1, (label, before)
             mutated = mutated.replace(before, after)
         assert mutated != original
+        # GNAT's ALI timestamp has one-second resolution. Fast consecutive
+        # mutants in the same file must not reuse the previous object file.
+        time.sleep(1.1)
         source.write_text(mutated)
         build = subprocess.run(["gprbuild", "-p", "-j4", "-P", "validation/tests/validation_tests.gpr", "test_statistics.adb"],
                                cwd=target, capture_output=True, text=True, timeout=180)
-        assert build.returncode == 0, (label, build.stdout, build.stderr)
+        assert build.returncode == 0 and path.name in build.stdout, (label, build.stdout, build.stderr)
         binary = str(target / "build/bin/test_statistics")
         run = subprocess.run([binary] if label == "restore wealth after ruin" else
                              ["python3", "-B", "validation/tests/statistics_oracle.py", binary, "oracle-only"],

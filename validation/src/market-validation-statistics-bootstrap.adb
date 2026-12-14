@@ -60,11 +60,8 @@ package body Market.Validation.Statistics.Bootstrap is
    function Approx (N, D : Big.Valid_Big_Integer) return Ratio is
      (Ratio'Value (Big.To_String (N)) / Ratio'Value (Big.To_String (D)));
 
-   function Reduced (N, D : Big.Valid_Big_Integer) return Rational is
-      G : constant Big.Valid_Big_Integer := (if N = Zero then D else Big.Greatest_Common_Divisor (abs N, D));
-   begin
-      return (N / G, D / G, Approx (N, D));
-   end Reduced;
+   function Coordinate (N, D : Big.Valid_Big_Integer) return Rational is
+     (N, D, Approx (N, D));
 
    function Offset (L, R : Rational) return Ratio is
       D : constant Ratio := L.Value - R.Value;
@@ -112,7 +109,7 @@ package body Market.Validation.Statistics.Bootstrap is
 
    function Prepare (Row : Observation) return Prepared is
       function Return_Of (P : Period_Return) return Rational is
-        (Reduced (Exact.To_Big_Integer (P.After - P.Before), Exact.To_Big_Integer (P.Before)));
+        (Coordinate (Exact.To_Big_Integer (P.After - P.Before), Exact.To_Big_Integer (P.Before)));
       S : constant Rational := Return_Of (Row.Strategy);
       Zero_S : constant Boolean := Row.Strategy.After = 0;
       S_Factor : constant Ratio := Ratio (Row.Strategy.After) / Ratio (Row.Strategy.Before);
@@ -121,7 +118,7 @@ package body Market.Validation.Statistics.Bootstrap is
       if Row.Paired then
          declare
             B : constant Rational := Return_Of (Row.Benchmark);
-            A : constant Rational := Reduced (S.N * B.D - B.N * S.D, S.D * B.D);
+            A : constant Rational := Coordinate (S.N * B.D - B.N * S.D, S.D * B.D);
             Zero_B : constant Boolean := Row.Benchmark.After = 0;
             B_Factor : constant Ratio := Ratio (Row.Benchmark.After) / Ratio (Row.Benchmark.Before);
             Log_B : constant Ratio := (if Zero_B then 0.0 else Log_One_Plus (B.Value, B_Factor));
