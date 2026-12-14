@@ -161,6 +161,11 @@ truncated, before executing benchmark callbacks.
 
 ## Evidence and qualification
 
+[Statistical robustness](statistical-robustness.md) can consume the exact
+matched releases of either completed comparison. Each synthetic period uses
+one source ordinal for both sides. This preserves contemporaneous dependence;
+neither portfolio is run again, and arithmetic active returns are not compounded.
+
 New, versioned SHA-256 identities use length-framed values. Relative equity
 evidence binds both starting capitals, baseline UTC, annualization, exact
 dates, UTC releases, monetary values, and stale flags. Passive identity adds

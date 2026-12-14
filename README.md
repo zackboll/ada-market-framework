@@ -325,6 +325,12 @@ executable passive price-return benchmark. `make demo-validation-benchmarks`
 shows matched execution costs, relative risk, and cross-fold drawdown on
 invented data, without rerunning the active strategy.
 
+[Statistical robustness](docs/statistical-robustness.md) resamples completed
+scheduled portfolio returns, optionally paired with a completed benchmark.
+`make demo-validation-statistics` compares independent observations and circular
+blocks on synthetic data and separates percentile confidence intervals from
+different-horizon scenarios. No strategies or benchmarks are rerun.
+
 The same library provides [transaction-cost sensitivity](docs/cost-sensitivity.md).
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.

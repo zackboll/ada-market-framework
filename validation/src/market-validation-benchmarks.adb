@@ -4,6 +4,9 @@ with Ada.Strings.Fixed;
 with GNAT.SHA256;
 
 package body Market.Validation.Benchmarks is
+   function Scheduled_Count (Item : Result) return Natural is
+     (Backtest.Benchmarks.Scheduled_Count (Item.Data.Constant_Reference.Element.all));
+
    package B renames Backtest.Benchmarks;
    package P renames Backtest.Portfolios;
    package F renames Backtest.Performance;

@@ -52,3 +52,4 @@ unchanged. The data are invented.
 | [Chronological validation](example-validation.html) | Training-only parameter selection with an independent test reset in each fold. | Not yet published |
 | [Continuous-capital validation](example-continuous.html) | Training-only selection, continuous holdings, boundary target cancellation and synthetic compounding. | Not yet published |
 | [Benchmark-relative comparison](example-benchmarks.html) | Executable cash and buy-and-hold comparisons, relative drawdown and carried fold balances. | Not yet published |
+| [Statistical robustness](example-statistics.html) | Historical and scenario distributions, paired bootstrap and sensitivity to block length. | Not yet published |
