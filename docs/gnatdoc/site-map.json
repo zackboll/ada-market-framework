@@ -18,6 +18,7 @@
     {"id": "example-validation", "label": "Chronological strategy validation example", "path": "guides/example-validation.html", "example": "examples/ada/example_validation.adb"},
     {"id": "example-sensitivity", "label": "Synthetic transaction-cost sensitivity example", "path": "guides/example-sensitivity.html", "example": "examples/ada/example_sensitivity.adb"},
     {"id": "example-continuous", "label": "Continuous-capital validation example", "path": "guides/example-continuous.html", "example": "examples/ada/example_continuous.adb"},
-    {"id": "example-benchmarks", "label": "Benchmark-relative comparison example", "path": "guides/example-benchmarks.html", "example": "examples/ada/example_benchmarks.adb"}
+    {"id": "example-benchmarks", "label": "Benchmark-relative comparison example", "path": "guides/example-benchmarks.html", "example": "examples/ada/example_benchmarks.adb"},
+    {"id": "example-statistics", "label": "Historical bootstrap and block sensitivity", "path": "guides/example-statistics.html", "example": "examples/ada/example_statistics.adb"}
   ]
 }

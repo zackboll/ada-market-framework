@@ -45,6 +45,7 @@ EXAMPLES = {
         "example_sensitivity": [],
         "example_continuous": [],
         "example_benchmarks": [],
+        "example_statistics": [],
     },
     "storage_example.gpr": {
         "example_storage": [DATABASE, DATASET],

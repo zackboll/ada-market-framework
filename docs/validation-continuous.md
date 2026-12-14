@@ -66,6 +66,11 @@ processing failure determines the diagnostic.
 
 ## Read results
 
+The [statistical adapter](statistical-robustness.md) captures the uninterrupted
+held-out ledger, including the actual equity carried across fold boundaries.
+It does not rerun training, warm-up, or evaluation, and it excludes training
+and warm-up from the source observations.
+
 `Visit_Portfolio` lends the immutable full ledger synchronously. Its
 `Portfolios` accessors expose original capital, exact cash, share quantities,
 weighted-average basis, realized/unrealized P&L, commissions, slippage, executed

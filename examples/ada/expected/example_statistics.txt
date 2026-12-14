@@ -1,0 +1,35 @@
+Synthetic data only; fixed seed 271828; fractions, not percents
+Constant positive return; a constant sample has no Sharpe ratio
+Block 1, horizon 4: HISTORICAL_HORIZON
+  Historical return: 0.464  bootstrap median: 0.464
+  Drawdown median / P95: 0.000 / 0.000
+  Loss frequency: 0.000  benchmark underperformance: unavailable
+  95% TOTAL_RETURN interval: 0.464 to 0.464 width: 0.000
+  95% SHARPE interval: unavailable to unavailable width: unavailable
+Volatile profitable strategy with clustered losses; rising matched benchmark outperforms
+Block 1, horizon 12: HISTORICAL_HORIZON
+  Historical return: 0.406  bootstrap median: 0.406
+  Drawdown median / P95: 0.190 / 0.363
+  Loss frequency: 0.182  benchmark underperformance: 1.000
+  95% TOTAL_RETURN interval:-0.229 to 1.568 width: 1.797
+  95% SHARPE interval:-2.572 to 22.911 width: 25.483
+  95% INFORMATION_RATIO interval:-65.529 to-19.225 width: 46.304
+Block 3, horizon 12: HISTORICAL_HORIZON
+  Historical return: 0.406  bootstrap median: 0.406
+  Drawdown median / P95: 0.271 / 0.484
+  Loss frequency: 0.258  benchmark underperformance: 1.000
+  95% TOTAL_RETURN interval:-0.484 to 2.138 width: 2.623
+  95% SHARPE interval:-8.774 to 45068.958 width: 45077.732
+  95% INFORMATION_RATIO interval:-54.985 to-19.754 width: 35.231
+Block 5, horizon 12: HISTORICAL_HORIZON
+  Historical return: 0.406  bootstrap median: 0.406
+  Drawdown median / P95: 0.271 / 0.484
+  Loss frequency: 0.260  benchmark underperformance: 1.000
+  95% TOTAL_RETURN interval:-0.369 to 2.138 width: 2.508
+  95% SHARPE interval:-5.375 to 43944.258 width: 43949.634
+  95% INFORMATION_RATIO interval:-53.673 to-20.167 width: 33.505
+Different-horizon scenario (not a confidence interval)
+Block 3, horizon 24: SCENARIO
+  Historical return: 0.406  bootstrap median: 0.977
+  Drawdown median / P95: 0.347 / 0.612
+  Loss frequency: 0.158  benchmark underperformance: 1.000

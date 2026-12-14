@@ -31,6 +31,7 @@ package body Market.Backtest.Performance.Relative is
    function Summary_Of (Item : Result) return Report is (Item.Totals);
    function Pair_At (Item : Result; Index : Positive) return Pair is (Item.Values (Index));
    function Identity (Item : Result) return Digest is (Item.ID);
+   function Funding_Time (Item : Result) return Collection.Timestamp is (Item.Funding);
 
    function Analyze
      (Strategy_Initial, Benchmark_Initial : Money.Amount; Baseline_At : Collection.Timestamp;
@@ -274,6 +275,7 @@ package body Market.Backtest.Performance.Relative is
                end if;
             end if;
             Output.ID := GNAT.SHA256.Digest (Hash);
+            Output.Funding := Baseline_At;
          end;
       end return;
    exception

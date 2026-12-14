@@ -216,6 +216,11 @@ package Market.Backtest.Performance.Relative is
    --  @return Hash of capital, baseline time, periods/year and ordered exact rows.
    function Identity (Item : Result) return Digest;
 
+   --  Read the common modeled funding time, even for an empty comparison.
+   --  @param Item Completed comparison.
+   --  @return Canonical UTC baseline passed to Analyze.
+   function Funding_Time (Item : Result) return Collection.Timestamp;
+
 private
    --  Owns aligned observations without references to either input.
    package Rows is new Ada.Containers.Vectors (Positive, Pair);
@@ -224,9 +229,11 @@ private
    --  @field Values Chronological paired observations.
    --  @field Totals Completed report.
    --  @field ID Digest of exact paired evidence and the analytics policy.
+   --  @field Funding Common modeled UTC time of both starting balances.
    type Result is record
       Values : Rows.Vector;
       Totals : Report;
       ID : Digest;
+      Funding : Collection.Timestamp;
    end record;
 end Market.Backtest.Performance.Relative;

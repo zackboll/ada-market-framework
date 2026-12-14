@@ -8,6 +8,9 @@ with Market.Backtest.Costs;
 with Market.Backtest.Money;
 
 package body Market.Backtest.Benchmarks is
+   function Scheduled_Count (Item : Result) return Natural is
+     (Performance.Relative.Summary_Of (Item.Curve.Constant_Reference.Element.all).Scheduled);
+
    package P renames Portfolios;
    package F renames Performance;
    package R renames Performance.Relative;
