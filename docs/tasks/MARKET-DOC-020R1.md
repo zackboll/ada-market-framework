@@ -45,21 +45,22 @@ Each comment was written from a reading of the body.
   each fold identity in order.
 - **`Reports`.**
 
-**`Market.Validation.Walk_Forward` (body).**
+**`Market.Validation.Walk_Forward` (body): deferred.** The body was
+reviewed. Its invariants are:
 
-- **`Execute`.** The order of the public contracts:
-  - every policy, configuration, budget and capacity check completes
-    before any factory runs;
-  - folds then run one at a time in plan order;
-  - the result is assembled in an extended return;
-  - training budgets are exact per fold.
-- **`Rank`.** Why a changed candidate count is `Invalid_Definition`: an
-  unstable `Shape` invalidates the preflight charges.
-- **`Evidence`.** What the selection evidence commits to, so that any
-  change in what could have been chosen changes the fold identity.
-- **`Run_Fold`.** The testing slice is created only after the training
-  selection is fixed, and each test uses a fresh instance. A fold without
-  an eligible candidate is reported, not skipped.
+- preflight completes before any factory runs;
+- folds run sequentially;
+- the result is published whole;
+- the testing slice is created only after selection.
+
+They are not annotated here, because VALIDATION-003 (#55, open while this
+task was prepared) moves the training, ranking and selection-evidence code
+of this body into a new `Market.Validation.Training` package. A trial merge
+of #55's head (`d0326d6`) conflicted with the annotations. Following the
+campaign rule for packages under concurrent feature development, the body
+comments are deferred until #55 merges, and are then written against the
+merged code. The specification comments above are unaffected: #55 does not
+change `market-validation-walk_forward.ads`.
 
 **`Market.Validation.Sensitivity.Runs` (specification).**
 
@@ -154,7 +155,7 @@ MARKET-DOC-021B the site has 53 files, 19 of them source pages.
 | No unclassified specifications or bodies | Met: 105 and 169 classified |
 | Zero gaps in the measured scope | Met: 68 packages, 0 gaps |
 | No new documentation debt | Met: the guard passes against the bases before VALIDATION-001 and 002; no uncommented production private declaration remains |
-| Significant internals documented | Met for the validation packages (above), in addition to MARKET-DOC-018A–D |
+| Significant internals documented | Met for the validation specifications and the sensitivity bodies, in addition to MARKET-DOC-018A–D. The walk-forward body is deferred until VALIDATION-003 merges (above) |
 | Guides current | The validation, replay, optimization and accounting guides were checked against the code in MARKET-DOC-024, which corrected the differences |
 | Compiled examples verified | `make test-examples` passes |
 | Publication scope and limitations accurate | Updated in the API documentation guide for source browsing (MARKET-DOC-021A/B) |

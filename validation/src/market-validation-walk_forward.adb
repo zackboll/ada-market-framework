@@ -113,15 +113,6 @@ package body Market.Validation.Walk_Forward is
       end;
    end Testing_Outcome;
 
-   --  Shared by Run_Fixed and Run_Account, which differ only in how a
-   --  strategy is trained and tested. Order matters for the public
-   --  contracts: (1) the plan and every policy, configuration, budget and
-   --  capacity check complete before any factory or strategy runs, so a
-   --  rejected request has no side effects; (2) folds then run one at a time
-   --  in plan order, each releasing its sweep and test run before the next;
-   --  (3) the result is assembled inside an extended return, so a failure in
-   --  any fold propagates and no partial result escapes. Training budgets are
-   --  exact per fold, so a sweep cannot exceed what preflight charged.
    generic
       with function Train
         (Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
@@ -162,8 +153,6 @@ package body Market.Validation.Walk_Forward is
       function Openings (First, Last : Positive) return Backtest.Execution_Schedule is
         (Schedule (Schedule'First + (First - 1) .. Schedule'First + (Last - 1)));
 
-      --  Preflight charged Raw candidates per fold; a different count means a
-      --  `Shape` callback that is not stable, and the charges no longer hold.
       function Rank (Training : Sweep.Experiment) return A.Selection is
       begin
          if Sweep.Count (Training) /= Raw then
@@ -172,10 +161,6 @@ package body Market.Validation.Walk_Forward is
          return A.Rank (A.Evaluate (Capture.Capture (Training), Filters), Objectives);
       end Rank;
 
-      --  Selection evidence commits to the training window, the sweep result,
-      --  the selection policy, every candidate's status and metric values,
-      --  and the ranked order, so any change in what could have been chosen
-      --  changes the fold identity even when the winner is the same.
       function Evidence (Training : Sweep.Experiment; Ranking : A.Selection;
                          Window : Windows.Fold) return O.Digest
       is
@@ -206,10 +191,6 @@ package body Market.Validation.Walk_Forward is
          return H.Digest (Selection);
       end Evidence;
 
-      --  One fold: train on the training slice only, rank and choose before
-      --  the testing slice exists, then run the winner once on the testing
-      --  slice (warm-up included) with a fresh instance. A fold without an
-      --  eligible candidate is reported, not skipped, and runs no test.
       function Run_Fold (Window : Windows.Fold) return Fold_Report is
          type Winner (Present : Boolean) is record
             case Present is

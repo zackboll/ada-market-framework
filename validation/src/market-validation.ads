@@ -1,8 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 package Market.Validation is
-   --  Offline chronological selection, independent out-of-sample runs and
-   --  transaction-cost sensitivity experiments.
+   --  Offline chronological selection and independent out-of-sample runs.
 
    --  Invalid window geometry or insufficient replay history.
    Invalid_Plan : exception;

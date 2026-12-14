@@ -84,7 +84,10 @@ MARKET-DOC-019 stays blocked by U1.
 **Resume point.** After merge, confirm that the push to `main` deploys and
 that `verify-live` passes with the 19 source pages. Then repeat
 `make docs-inventory docs-coverage docs-guard` on `main`. The owner decides
-the merge settings in MARKET-DOC-023. Resume MARKET-DOC-019 when an
+the merge settings in MARKET-DOC-023. When VALIDATION-003 (#55) merges,
+annotate the walk-forward and training bodies and name cost sensitivity in
+the `Market.Validation` description; both were deferred to avoid
+conflicting with it. Resume MARKET-DOC-019 when an
 official enhancer release fixes U1; U9 and U10 would complete the body
 links.
 
@@ -1166,8 +1169,9 @@ release): [task record](tasks/MARKET-DOC-020.md).
 
 Documents the 13 private declarations that VALIDATION-001 and 002 left
 uncommented, which made the push of `8ff2e93` fail. It also documents the
-ordering, ownership and fold-major invariants of the walk-forward and
-sensitivity bodies. Every count is recalculated: 105 specifications and 169
+ownership and fold-major invariants of the sensitivity bodies. The
+walk-forward body comments are deferred because VALIDATION-003 (#55, open)
+restructures that body. Every count is recalculated: 105 specifications and 169
 bodies; 68 packages, 772 declarations and 1,904 elements; 0 gaps. Replays of
 #53 and #54 through the current guard show 4 and 28 rejections, and the
 branch passes against the bases before both:
