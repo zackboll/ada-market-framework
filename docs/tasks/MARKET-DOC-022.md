@@ -105,5 +105,9 @@ In `docs/gnatdoc/tests/test_docs.py`:
   - `test_disabling_source_browsing_is_a_scope_reduction`, which also
     covers lowering the schema and recording the reduction.
 
-Each test fails when its check is removed, which was confirmed while
-developing them.
+Each test was checked against its check, in a scratch copy of the tree.
+Disabling each of nine checks made its tests fail: the stale digest, the
+missing eligible file, the native output comparison, the settings
+validation, the configuration table replacement, the CI refusal, the pin
+script digest, the review listing and the scope reduction. The unmodified
+suite passes (95 tests).

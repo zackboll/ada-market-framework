@@ -179,18 +179,18 @@ project's support class and publication state, or from the exclusion rule
 that covers it; an exclusion rule decides even inside a project (the
 compiled examples of `examples/ada/api_examples.gpr` are examples, not
 application code). The treatment states how the file is documented and what checks it.
-Counts at MARKET-DOC-020 (95 specifications, 156 bodies):
+Counts at MARKET-DOC-020R1 (105 specifications, 169 bodies):
 
 | Treatment | Specifications | Bodies | Documentation | Checked by |
 | --- | --- | --- | --- | --- |
-| published library API | 10 | – | API site, guides and compiled examples | `docs-check`, `docs-coverage`, `docs-guard`, `test-examples` |
-| library API awaiting publication | 24 | – | Comments to the public standard, guides | `docs-coverage`, `docs-guard`; publication is blocked (see [Limitations](#limitations)) |
+| published library API | 10 | – | API site, source pages, guides and compiled examples | `docs-check`, `docs-coverage`, `docs-guard`, `docs-browser`, `test-examples` |
+| library API awaiting publication | 32 | – | Comments to the public standard, guides | `docs-coverage`, `docs-guard`; publication is blocked (see [Limitations](#limitations)) |
 | measured engineering interface | 26 | – | Comments to the public standard; component guides | `docs-coverage`, `docs-guard` |
 | application-internal interface | 12 | – | Maintainer comments in the specifications of the service compositions | `docs-guard` source-level checks of new and changed declarations |
 | private implementation unit | 15 | – | The [internal standard](documentation-standard.md#internal-implementation-documentation) | `docs-guard` source-level checks; GNATdoc private-unit warnings, reported but not gated (all 15 are in measured or published projects) |
-| implementation | – | 82 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent | Review; `docs-tokens` for annotation-only changes |
+| implementation | – | 89 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent. The 9 bodies of published packages are also published as source pages | Review; `docs-tokens` for annotation-only changes; source-view evidence for the 9 published bodies |
 | application entry point | – | 11 | A leading comment with purpose, usage, defaults, guide and exit statuses | Review |
-| test or example | 8 | 63 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, the component tests |
+| test or example | 10 | 69 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, the component tests |
 
 In every row except the last, `docs-guard` also checks the private parts of
 the specifications: new private declarations and added elements need
@@ -280,9 +280,9 @@ classified in the reports:
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
 
-The coverage build measures all published and measured packages (60 at
-MARKET-DOC-018C, on `main` `14e7fe6` with the portfolio sizing, allocation,
-optimization and optimization analysis packages): 0 public, 0 private-unit
+The coverage build measures all published and measured packages (68 at
+MARKET-DOC-020R1, on `main` `8ff2e93` with the walk-forward validation and
+cost-sensitivity packages): 0 public, 0 private-unit
 (every private unit is commented since MARKET-DOC-018A), 0 private-part
 (since MARKET-DOC-018C) and 8 package-renaming lines, plus environment warnings that depend on which
 object directories exist. GNATdoc does not warn about undocumented private
