@@ -150,6 +150,10 @@ identities.
 
 ## Build and qualify
 
+For return resampling see [statistical robustness](statistical-robustness.md).
+Independently funded folds are not a chronological continuous equity series;
+do not concatenate them or pass stitched valuations to the lower-level API.
+
 From the repository root:
 
 ```sh

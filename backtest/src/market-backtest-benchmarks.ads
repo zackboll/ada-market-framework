@@ -141,6 +141,11 @@ package Market.Backtest.Benchmarks is
    --  @return Owned copy (linear in evaluation session count).
    function Analytics (Item : Result) return Performance.Relative.Result;
 
+   --  Count scheduled pairs without copying aligned analytics.
+   --  @param Item Completed comparison.
+   --  @return Number of matched evaluation releases, including undefined periods.
+   function Scheduled_Count (Item : Result) return Natural;
+
    --  Read the exact-trace identities, assumptions and execution totals.
    --  @param Item Completed comparison.
    --  @return Independent copy of the summary evidence.

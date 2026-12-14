@@ -129,6 +129,15 @@ and projects fold reports from that same comparison. See the
 admission ceilings and qualification commands. CLI and HTTP surfaces are
 unchanged.
 
+`Market.Validation.Statistics` admits completed exact equity evidence;
+`Statistics.Continuous` borrows the uninterrupted ledger or full comparison.
+`Statistics.Random` and `Statistics.Bootstrap` generate one reproducible path at
+a time, and `Statistics.Distributions` summarizes available replicate metrics.
+Effects apply only to normalized wealth, not to executions or positions. The
+[statistical robustness guide](statistical-robustness.md) explains numerical
+availability, canonical evidence, and the offline consumer and test commands.
+No new CLI, HTTP or frontend surface is added.
+
 `Market.Validation.Sensitivity` uses that same library project and portfolio
 engine. It retains the original baseline validation evidence, reuses the
 completed baseline tests, and reruns each additional cost assumption with the

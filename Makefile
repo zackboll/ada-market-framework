@@ -287,6 +287,22 @@ benchmark-validation-benchmarks:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_benchmarks.adb
 	$(PYTHON) -B validation/tests/profile_benchmarks.py ./build/bin/example_benchmarks
 
+.PHONY: test-validation-statistics test-external-validation-statistics demo-validation-statistics benchmark-validation-statistics
+test-validation-statistics:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_statistics.adb
+	$(PYTHON) -B validation/tests/statistics_oracle.py ./build/bin/test_statistics
+
+test-external-validation-statistics:
+	$(PYTHON) -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)" --statistics
+
+demo-validation-statistics:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_statistics.adb
+	./build/bin/example_statistics
+
+benchmark-validation-statistics:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr profile_statistics.adb
+	$(PYTHON) -B validation/tests/profile_statistics.py ./build/bin/profile_statistics
+
 test-examples:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr
 	python3 -B examples/ada/run_examples.py

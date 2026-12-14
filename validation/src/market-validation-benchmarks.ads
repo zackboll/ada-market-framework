@@ -94,6 +94,11 @@ package Market.Validation.Benchmarks is
    --  @return Owned copy (linear in the evaluation session count).
    function Whole (Item : Result) return Backtest.Benchmarks.Result;
 
+   --  Count whole-run paired evaluation releases without copying data.
+   --  @param Item Completed continuous comparison.
+   --  @return Number of matched releases, not the number of folds.
+   function Scheduled_Count (Item : Result) return Natural;
+
    --  Read the number of completed folds.
    --  @param Item Completed comparison.
    --  @return Number of held-out folds.

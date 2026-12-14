@@ -14,6 +14,7 @@ with Market.Collection;
 with Market.Replay;
 with Market.Storage;
 with Market.Strategies;
+with Market.Validation.Statistics.Bootstrap;
 
 procedure Test_Benchmarks is
    package BT renames Market.Backtest;
@@ -24,6 +25,8 @@ procedure Test_Benchmarks is
    package P renames BT.Portfolios;
    package Replay renames Market.Replay;
    package S renames Market.Strategies;
+   package Stats renames Market.Validation.Statistics;
+   package Boot renames Stats.Bootstrap;
    use type M.Amount, F.Ratio, S.Target_Quantity;
 
    type Amounts is array (BT.Schedule_Index range <>) of M.Amount;
@@ -251,6 +254,20 @@ procedure Test_Benchmarks is
          Opens : BT.Execution_Schedule := Schedule;
          Rejected : Boolean := False;
       begin
+         declare
+            Standalone : constant Stats.Source := Stats.Capture (Ledger, Stats.Reject_Stale, 6);
+            Paired : constant Stats.Source := Stats.Capture (Compare, Stats.Allow_Stale, 6);
+            V : constant Stats.Observation := Stats.At_Ordinal (Paired, 6);
+            E : constant Boot.Result := Boot.Run (Paired,
+              (0, 0, 0, Boot.Independent, 4, 6, 1, 123, 252, Stats.Allow_Stale, 0, False, [], [], []),
+              (6, 4, 6, 24, 0, 0, 0, 84));
+         begin
+            pragma Assert (Stats.Source_Evidence (Standalone).Parent = T.Strategy_Trace and then
+              Stats.At_Ordinal (Standalone, 1).Strategy.Before = Settings.Starting_Capital);
+            pragma Assert (V.Paired and then V.Benchmark.Stale_Marks = 1 and then
+              V.Benchmark.After = T.Benchmark_Report.Final.Equity and then Boot.Source_Of (E).Parent = T.Comparison_ID
+              and then Boot.Source_Of (E).Benchmark_Stale > 0 and then Calls = 6);
+         end;
          pragma Assert (Calls = 6 and T.Benchmark_Report.Buys = 1 and T.Benchmark_Report.Sells = 0
                         and T.Desired.Origin.Sequence = 2 and T.Held = 9.0 and T.Benchmark_Report.Cash_Deferrals = 1
                         and T.Benchmark_Report.Intentions = 1 and T.Benchmark_Report.Final.Cash = M.Parse ("16.3719")
@@ -301,9 +318,12 @@ procedure Test_Benchmarks is
          Choice : constant B.Definition := (B.Fixed_Shares, Replay.Key_At (Passive_Input, 2), 10.0);
          Evidence : constant B.Evidence := B.Execution
            (B.Compare (Completed, Passive_Input'Access, Other_Opens, Choice, Settings, (6, 12, 6)));
+         Source : constant Stats.Source := Stats.Capture (Completed, Stats.Reject_Stale, 6);
       begin
          pragma Assert (Evidence.Strategy_Replay /= Evidence.Benchmark_Replay and Evidence.Held = 10.0
                         and Evidence.Benchmark_Report.Final.Equity = M.Parse ("97.392"));
+         pragma Assert (Stats.Source_Evidence (Source).Parent = Evidence.Strategy_Trace and then
+           Stats.At_Ordinal (Source, 6).Strategy.After = Evidence.Strategy_Report.Final.Equity);
       end;
    end Execution;
 begin
