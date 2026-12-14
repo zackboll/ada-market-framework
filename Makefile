@@ -24,6 +24,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: test-examples test-examples-storage
 .PHONY: test-optimization test-optimization-parallel test-external-optimization demo-optimization demo-optimization-parallel benchmark-optimization benchmark-optimization-parallel
 .PHONY: test-optimization-analysis demo-optimization-analysis benchmark-optimization-analysis
+.PHONY: test-validation test-external-validation demo-validation benchmark-validation
 .PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
 all: build
 
@@ -218,6 +219,21 @@ demo-optimization-analysis:
 benchmark-optimization-analysis:
 	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr --subdirs=optimization-analysis-opt benchmark_optimization_analysis.adb -cargs:Ada -O2
 	$(PYTHON) -B optimization/tests/benchmark_optimization_analysis.py
+
+test-validation:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr
+	./build/bin/test_validation
+
+test-external-validation:
+	$(PYTHON) -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)"
+
+demo-validation:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_validation.adb
+	./build/bin/example_validation
+
+benchmark-validation:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr --subdirs=validation-opt example_validation.adb -cargs:Ada -O2
+	$(PYTHON) -B validation/tests/benchmark_validation.py
 
 # Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare

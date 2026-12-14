@@ -305,6 +305,15 @@ identities and private application integration.
 typed filters and ranking, Pareto frontiers, and local parameter sensitivity
 without rerunning strategies.
 
+### Chronological validation from Ada
+
+Import `market_validation.gpr` to select parameters on training sessions and
+test only the winner on later sessions with fresh strategy and portfolio state.
+The [validation guide](docs/validation.md) covers fixed holdout, rolling and
+expanding walk-forward plans, indicator warm-up and independent-reset fold
+statistics. `make demo-validation` compares sequential and parallel training
+on invented market regimes. The example is not evidence of profitability.
+
 ### Interactive local research
 
 The optional [research terminal](docs/research-terminal.md) uses that same Ada

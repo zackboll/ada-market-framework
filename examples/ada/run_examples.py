@@ -41,6 +41,7 @@ EXAMPLES = {
         "example_optimization_fixed": [],
         "example_optimization_account": [],
         "example_optimization_analysis": [],
+        "example_validation": [],
     },
     "storage_example.gpr": {
         "example_storage": [DATABASE, DATASET],

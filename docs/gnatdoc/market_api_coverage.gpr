@@ -20,6 +20,7 @@ with "../../gpr/market_strategies.gpr";
 --  Includes the idealized engine and its Money, Costs, Performance, Portfolios, Sizing and Allocation children.
 with "../../gpr/market_backtest.gpr";
 with "../../gpr/market_optimization.gpr";
+with "../../gpr/market_validation.gpr";
 with "../../gpr/market_reference_strategies.gpr";
 with "../../gpr/market_storage.gpr";
 with "../../gpr/market_replay_sqlite.gpr";

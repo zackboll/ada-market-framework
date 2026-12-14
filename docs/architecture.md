@@ -101,6 +101,14 @@ owned filter, ranking, frontier and grid results without retaining replay or
 strategy objects. No research JSON,
 database, network, service or frontend dependency is added to this library.
 
+`market_validation.gpr` builds on the same offline closure. It slices admitted
+replay and explicit opening schedules by session ordinal, ranks completed
+training results, then constructs a new strategy and ledger for the selected
+test. Only a training sweep may use the existing worker pool; folds and tests
+are sequential. It retains owned ranking evidence and summaries, not portfolio
+histories. See [chronological validation](validation.md) for budgets, API-level
+causality and independent-reset aggregation.
+
 ## Offline research composition
 
 `market_reference_strategies.gpr` builds `Market.Reference` and four ordinary

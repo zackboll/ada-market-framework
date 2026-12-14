@@ -1,5 +1,10 @@
 # Typed offline strategy experiments
 
+For training-only selection followed by a fresh held-out simulation, use the
+[chronological validation library](validation.md). It reuses the same sweep,
+bounded worker pool and portfolio engine. `Candidate_Count` and `Check_Capacity`
+let callers check a larger workload before running any strategy factories.
+
 `Market.Optimization` indexes an ordered Cartesian product. The generic
 `Market.Optimization.Sweeps` composes it with the existing cash-constrained
 portfolio engine. Import `market_optimization.gpr`; no SQLite, HTTP, research
