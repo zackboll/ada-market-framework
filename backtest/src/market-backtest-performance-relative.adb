@@ -123,6 +123,9 @@ package body Market.Backtest.Performance.Relative is
                            Peak := W;
                            Peak_At := At_Row;
                         end if;
+                        --  Recovery is judged against the worst episode found so
+                        --  far, before this row can replace it: a new worst
+                        --  episode starts unrecovered.
                         if W >= Worst_Peak then
                            Recovered := True;
                         end if;

@@ -4,12 +4,12 @@ This guide describes the **synthetic** compositions. The separately built
 [`market-history-server`](historical-api.md) shares authority, request bounds,
 error encoding and response protections, but serves only health and authenticated
 history routes. Its SQLite queries run on a dedicated Sparrow worker.
-The optional [`market-history-terminal`](historical-terminal.md) adds an exact
+The optional [`market-history-terminal`](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md) adds an exact
 `/history` route and the three shared-named, query-free `/charts-assets/` routes
 to that composition; it does not register `/charts`, `/`, or any synthetic API.
 History assets run on the reactor; only the historical API runs on the worker.
 
-The [research terminal](research-terminal.md) is a separate embedded
+The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md) is a separate embedded
 `research_terminal` profile. It registers only `/research`, the shared asset
 names, health, and [authenticated research routes](research-api.md). The HTTP
 layer shares exact loopback authority, request framing, CSP and private bearer
@@ -19,16 +19,16 @@ bounded immutable result reads on the reactor.
 
 ## Quick start
 
-Install the [Alire toolchain and native prerequisites](../README.md#build-with-alire-recommended), then:
+Install the [Alire toolchain and native prerequisites](https://github.com/zackboll/ada-market-framework/blob/main/README.md#build-with-alire-recommended), then:
 
 ```sh
 alr build
 ./build/bin/market-server --port 8080
 ```
 
-Open <http://127.0.0.1:8080/>. The page reports health and displays three
+Open `http://127.0.0.1:8080/`. The page reports health and displays three
 invented bars. For the interactive `/charts` terminal, build the optional
-[embedded frontend](frontend.md). Both compositions share the server and APIs.
+[embedded frontend](https://github.com/zackboll/ada-market-framework/blob/main/docs/frontend.md). Both compositions share the server and APIs.
 Stop with Ctrl+C or SIGTERM. `--help` and `--version` do not
 start a listener. The default port is 8080; use `--port` with a decimal
 number in `1..65535`. There is no bind-address option. Exit status is 0
@@ -68,11 +68,11 @@ uses separate, invented `SYNTHD` observations spanning January 2–December 18,
 Both endpoints return OHLC and volume as exact decimal fixed-point strings
 with eight fractional places, not JSON numbers. For example:
 
-```json
+```text
 {"timestamp":"2024-01-02T05:00:00Z","open":"125.50000000","high":"127.00000000","low":"124.75000000","close":"126.25000000","volume":"1234567.00000000"}
 ```
 
-Application errors use `{"error":{"code":"…","message":"…"}}`. They never
+Application errors use `{ "error": { "code": "…", "message": "…" } }`. They never
 echo the input. A parsed request must pass authority, target and request-body
 checks before dispatch. The application returns 200 (success), 400
 (authority, query, result limit or unexpected body/framing), 404 (unknown
@@ -92,19 +92,20 @@ before application dispatch; these aren't covered by the JSON contract.
   `Default_Port`, and `Startup_Failure`. Call it once on the main task of the
   dedicated process. No HTTP types cross this entry point or the core APIs.
 - Private children `Market.Web.API`, `Market.Web.Demo`, and
-  `Market.Web.Assets` provide the REST responses, validated `Market.Bars.Bar`
-  values, and byte-exact bundled assets. `Market.Web.Chart_Data` constructs
-  the chart fixture with `Market.Bars.Create`; `Market.Web.Terminal_Assets`
+  `Market.Web.Assets` provide the REST responses, validated
+  [`Market.Bars.Bar`](api:Market.Bars.Bar) values, and byte-exact bundled
+  assets. `Market.Web.Chart_Data` constructs the chart fixture with
+  [`Market.Bars.Create`](api:Market.Bars.Create); `Market.Web.Terminal_Assets`
   supplies the optional static assets; `Market.Web.Queries` reads query
   strings for every route that takes one. The private part of
   `Market.Web.Server` (`Run_Server` and the history, operation and research
-  handler types) is how the history, collection and research compositions
-  add their routes.
+  handler types) is how the history, collection and research compositions add
+  their routes.
 - The specifications of `Market.Web`, `Market.Web.Server`,
   `Sparrow.Http.Requests.Market_Local`, the private children and
   `Market.Web.Server.Local_Auth` document these contracts. They are measured
   for documentation coverage as internal components
-  ([API documentation](api-documentation.md)); none of them is a supported
+  ([API documentation](https://github.com/zackboll/ada-market-framework/blob/main/docs/api-documentation.md)); none of them is a supported
   library interface. Routing uses Sparrow; the handler
   additionally compares the original path against the exact allowlist. There
   is no runtime file lookup, writable state or external service access.
@@ -170,4 +171,4 @@ state-changing endpoints are added.
 The terminal's TypeScript client validates the v1 contract and retains decimal
 strings. Only its visual chart data is converted to approximate numbers.
 Neither synthetic endpoint is a private historical endpoint. See
-[WEB-001](tasks/WEB-001.md) and [WEB-002](tasks/WEB-002.md) for qualification.
+[WEB-001](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-001.md) and [WEB-002](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-002.md) for qualification.

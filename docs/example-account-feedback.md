@@ -199,5 +199,5 @@ Final equity (USD): 900.00000000
 - Sizing uses the supplied price, not the next open. Proposals do not change
   the snapshot. Settlement determines which targets execute.
 
-See the [portfolio guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/portfolio-accounting.md)
+See the [portfolio guide](portfolio-accounting.md)
 for ownership, exact rounding, fees and settlement priority.

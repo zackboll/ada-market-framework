@@ -118,6 +118,9 @@ package body Market.Backtest.Benchmarks is
       Releases : constant Natural := Replay.Release_Count (Input.all);
       Slots : constant Positive := Replay.Series_Count (Input.all);
       Slot : Natural := 0;
+      --  Funding instant: the first evaluation opening, set below. This
+      --  canonical sentinel remains only when no release is evaluated, where
+      --  it satisfies Relative.Analyze and labels the empty drawdown.
       Baseline : Collection.Timestamp := "0001-01-01T00:00:00Z";
       Compared : Natural := 0;
 

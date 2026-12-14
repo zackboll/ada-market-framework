@@ -71,6 +71,8 @@ package body Market.Validation.Training is
 
    function Policy_Hash (Filters : A.Filters; Objectives : A.Objectives) return H.Context is
       Hash : H.Context := H.Initial_Context;
+      --  Ranking an empty set applies a real ranking's checks, so an invalid
+      --  filter or objective is rejected here, before any training runs.
       Empty : A.Summary_Set;
       Checked : constant A.Selection := A.Rank (A.Evaluate (Empty, Filters), Objectives);
       pragma Unreferenced (Checked);
@@ -96,6 +98,9 @@ package body Market.Validation.Training is
         (Experiment : Sweep.Experiment; Filters : A.Filters; Objectives : A.Objectives; Raw : Natural)
          return A.Selection is
       begin
+         --  Preflight charged Raw candidates and the evidence records one
+         --  decision per ordinal 1 .. Raw. A different count means the sweep's
+         --  Shape callback is not stable, and the charges no longer hold.
          if Sweep.Count (Experiment) /= Raw then
             raise Sweep.Invalid_Definition with "validation_shape_changed";
          end if;
@@ -107,6 +112,12 @@ package body Market.Validation.Training is
       is
          Selection : H.Context := H.Initial_Context;
       begin
+         --  The evidence commits to the training window (never the testing
+         --  boundaries), the sweep result, the policy, every candidate's status
+         --  and metric values, and the ranked order: any change in what could
+         --  have been chosen changes the fold identity, even with the same
+         --  winner. The fields, their order and spelling are
+         --  market-validation-selection-v1; a change needs a new label.
          Frame (Selection, "market-validation-selection-v1");
          Boundary_Field (Selection, Window.Training.First);
          Boundary_Field (Selection, Window.Training.Last);

@@ -4,7 +4,7 @@ Import `market_validation.gpr` and instantiate `Market.Validation.Continuous`
 with your `Market.Optimization.Sweeps` instance. `Run_Fixed` uses the existing
 fixed-share factory; `Run_Account` uses the existing account-aware factory.
 Both return owned Ada results. No CLI, HTTP or broker integration is provided.
-See the [compiled synthetic demonstration](guides/example-continuous.md).
+See the [compiled synthetic demonstration](example-continuous.md).
 
 ## Chronology and selection
 
@@ -148,7 +148,7 @@ test-external-validation-continuous` and `make demo-validation-continuous`.
 `make benchmark-validation-continuous` compares sequential and four-worker
 training on Linux, verifying both identities. It reports canonical retained
 financial evidence bytes, not allocator size or the size of typed rankings.
-See the [qualification ledger](tasks/VALIDATION-003.md) for measured results.
+See the [qualification ledger](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/VALIDATION-003.md) for measured results.
 
 This remains a long-only, cash-constrained daily-bar model. No partial fills,
 margin, deposits, withdrawals or market impact are modeled. The result is only

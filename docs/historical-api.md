@@ -4,12 +4,12 @@
 explicitly selected SQLite v1 database. It has no collector, provider login,
 browser UI, filesystem download route, or installed market-data service client.
 `market-server` and `market-terminal` still serve invented data only.
-The optional [historical terminal](historical-terminal.md) serves this same API
+The optional [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md) serves this same API
 and a same-origin `/history` dashboard from one executable.
 
 ## Provision and run
 
-Build with the [pinned Alire environment](../README.md#build-with-alire-recommended):
+Build with the [pinned Alire environment](https://github.com/zackboll/ada-market-framework/blob/main/README.md#build-with-alire-recommended):
 
 ```sh
 alr exec -- gprbuild -p -P gpr/market_history_server.gpr -XMARKET_WEB_PROFILE=demo
@@ -89,7 +89,7 @@ are canonical decimal integers without signs or leading zeroes.
 | Path | Query | Success fields beyond `schema_version: 1` |
 | --- | --- | --- |
 | `/api/v1/health` | None; no token required | Public, fixed `{"status":"ok","service":"ada-market-framework","api_version":1}` instead of `schema_version`. Does not probe the DB. |
-| `/api/v1/history/symbols` | Optional `limit` (1–256, default 100), `after` (exclusive symbol) | `symbols` array of unique `Market.Bars` symbols; `next_after` string or null. |
+| `/api/v1/history/symbols` | Optional `limit` (1–256, default 100), `after` (exclusive symbol) | `symbols` array of unique [`Market.Bars`](api:Market.Bars) symbols; `next_after` string or null. |
 | `/api/v1/history/series` | Required `symbol`; optional `limit` (1–128, default 100), `after` (exclusive series cursor) | `series` array of full identities for that symbol; `next_after` string or null. Discovery may include non-daily identities. |
 | `/api/v1/history/availability` | Exactly `provider,symbol,feed,adjustment,timeframe,currency,asof` | `series`, `observation_count`, `first_timestamp`, `last_timestamp`, `suggested_range`. |
 | `/api/v1/history/bars` | Required `provider,symbol,feed,adjustment,timeframe,currency,asof,start,end`; optional `limit` (1–1,000, default 252) | `series` is the exact requested identity. `bars` is the chronological array within the inclusive range, or an error if over limit (no partial success). |
@@ -121,7 +121,7 @@ Invented example request target:
 
 Invented example success (the same `series` object format is used in discovery):
 
-```json
+```text
 {
   "schema_version": 1,
   "series": {
@@ -150,7 +150,7 @@ For example, the invented request
 `/api/v1/history/availability?provider=alpaca&symbol=SYNTHA&feed=sip&adjustment=raw&timeframe=1Day&currency=USD&asof=2024-01-05`
 could return:
 
-```json
+```text
 {
   "schema_version": 1,
   "series": {
@@ -239,7 +239,7 @@ are exposed. One chronological update per configuration per observation, no
 future inputs. Overlaps agree with the same history and seed. Later requests
 can see commits, including backfills that change initialization. Explicit
 shortening can change recursive results. Neither overflow returns a partial
-analysis. See [operator guidance](indicator-terminal.md).
+analysis. See [operator guidance](https://github.com/zackboll/ada-market-framework/blob/main/docs/indicator-terminal.md).
 
 #### Derived numbers and capacity
 
@@ -267,11 +267,11 @@ plus at most 1,000 displayed copies, 13,000 sample slots, vector and string
 overhead, a working row and states (up to five 4,096-entry 8-byte rings).
 Maximum 131,072 updates. Bollinger scans its period on each ready update, at
 most `4096 × (16384 − 4096 + 1) = 50,335,744` deviations. The single worker
-can delay other requests; no hard execution deadline. See [qualification](tasks/WEB-006.md).
+can delay other requests; no hard execution deadline. See [qualification](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-006.md).
 
 ### Errors and resource bounds
 
-Application errors use `{"error":{"code":"result_limit","message":"Choose a narrower historical range."}}`.
+Application errors use `{ "error": { "code": "result_limit", "message": "Choose a narrower historical range." } }`.
 They never echo inputs, paths, headers, credentials, SQL or exception details.
 
 | HTTP | Application code / outcome |
@@ -334,6 +334,6 @@ selected index range, and disk operations can block. No hard deadlines
 or resource isolation against a hostile local peer are claimed.
 
 `alr exec -- make test-history-web` uses invented rows and temporary private
-databases only. See the [qualification record](tasks/WEB-003.md) for query
-plans and the baseline regression matrix, and [WEB-005A](tasks/WEB-005A.md) for
+databases only. See the [qualification record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md) for query
+plans and the baseline regression matrix, and [WEB-005A](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-005A.md) for
 availability query-plan and snapshot evidence.

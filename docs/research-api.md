@@ -58,7 +58,7 @@ canonical settings encoding (32 IDs, widest costs and RSI parameters) fits in
 fits in 300 bytes. An arbitrary amount of JSON whitespace or unnecessary
 escaping is not promised to fit. No path appears in the REST grammar.
 
-Errors use the shared `{"error":{"code":…, "message":…}}` envelope: 400 invalid
+Errors use the shared `{ "error": { "code": …, "message": … } }` envelope: 400 invalid
 authority/selection/body, 401 missing or invalid bearer, 404 unknown path, 405
 unsupported method, 409 occupied/stale/unavailable run or idle revision, 414
 target too long, 415 wrong media type, and sanitized 500 for unexpected failure.
@@ -148,4 +148,4 @@ fixed metadata fit the 64 KiB summary (including envelope). All are below
 Sparrow's 1 MiB capacity. The server rejects over-budget encoding; it does not
 truncate a result. It keeps 16 connection slots and one Sparrow worker as in
 the synthetic profile, plus one dedicated Ada research worker; route handlers
-do no SQLite work. See [qualification](tasks/BACKTEST-003.md) for measurements.
+do no SQLite work. See [qualification](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/BACKTEST-003.md) for measurements.

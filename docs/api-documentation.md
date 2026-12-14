@@ -3,8 +3,9 @@
 The Ada API reference is generated from library specifications with GNATdoc
 and finished with [ada-gnatdoc-enhancer](https://github.com/zackboll/ada-gnatdoc-enhancer),
 which adds package navigation, documentation search, syntax highlighting,
-verified type links, light and dark themes, and an authored portal with
-Markdown guides. The guides include [compiled examples](#compiled-examples).
+verified type links, light and dark themes, and an authored portal that
+publishes the [component guides](#guides) with highlighted, API-linked Ada
+examples. The guides include [compiled examples](#compiled-examples).
 The documentation build needs no credentials, provider access, datasets or
 private code, and writes only below `build/docs`. It does not build or change
 the Ada libraries.
@@ -63,10 +64,10 @@ Run from the repository root.
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
 | `make docs-live` | Compares the live site at `PAGES_URL` (default the published URL) byte for byte with `build/docs/pages/publication.json`, retrying while a deployment propagates. |
 | `make docs-tokens` | For comment-only changes: compares the Ada lexical tokens of every changed `.ads`/`.adb` file with `TOKEN_BASE` (default `origin/main`), ignoring comments and layout but not string or character literals. Fails if code changed or an Ada file was added or deleted. Needs only git and Python. Writes `tokens.json`. |
-| `make docs-guard` | Compares the working tree with the merge base of `HEAD` and `DOCS_BASE` (default `origin/main`) and fails on documentation regressions: gap-baseline additions other than historical admissions, unrecorded reductions of the published or measured scope, unclassified new specifications or `gpr/` projects, new or changed declarations outside the rendered scope without comments, new private-part declarations or elements without comments in any classified specification, loss of existing documentation (lexical checks), and stale [source-view evidence](#source-browsing). Needs only git and Python. Writes `guard.json`. See the [documentation standard](documentation-standard.md#coverage-regression-checks-and-review). |
-| `make docs-source-pin` | Writes candidate [source-view evidence](#source-browsing) with the enhancer's official utility into `build/docs/source-pin`, checks it independently and lists the files it would newly authorize or change. Writes `source-pin.json`. `SOURCE_SCHEMA=1` or `2` chooses the schema. |
-| `make docs-source-pin-adopt` | The same, then writes the evidence and its digest into `docs/gnatdoc/`. A developer runs it and the pull request is reviewed; it refuses to run in CI. |
-| `make docs-browser` | Follows source navigation in the built site with Chromium (see [Source browsing](#source-browsing)). Needs `npm ci` and `npm exec -- playwright install chromium` in `web/frontend`. |
+| `make docs-guard` | Compares the working tree with the merge base of `HEAD` and `DOCS_BASE` (default `origin/main`) and fails on documentation regressions: gap-baseline additions other than historical admissions, unrecorded reductions of the published or measured scope, unclassified new specifications or `gpr/` projects, new or changed declarations outside the rendered scope without comments, new private-part declarations or elements without comments in any classified specification, loss of existing documentation (lexical checks), stale [source-view evidence](#source-browsing) or [guide evidence](#guides), and unclassified Markdown in `docs/`. Needs only git and Python. Writes `guard.json`. See the [documentation standard](documentation-standard.md#coverage-regression-checks-and-review). |
+| `make docs-source-pin` | Writes candidate [source-view evidence](#source-browsing) with the enhancer's official utility, and the candidate [guide contract](#guides), into `build/docs/source-pin`; checks both independently and lists the files they would newly authorize or change. Writes `source-pin.json`. `SOURCE_SCHEMA=1` or `2` chooses the source-view schema. |
+| `make docs-source-pin-adopt` | The same, then writes the evidence, the guide contract and their digests into `docs/gnatdoc/`. A developer runs it and the pull request is reviewed; it refuses to run in CI. |
+| `make docs-browser` | Follows source navigation and reads the guides in the built site with Chromium (see [Source browsing](#source-browsing) and [Guides](#guides)). Needs `npm ci` and `npm exec -- playwright install chromium` in `web/frontend`. |
 | `make docs-tools` | Checks GNATdoc and installs the enhancer and its guide renderer only. |
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
 | `make test-examples` | Builds `examples/ada/api_examples.gpr` with GNAT, runs each example twice and compares its output with `examples/ada/expected/`. See [Compiled examples](#compiled-examples). |
@@ -91,8 +92,9 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
 - The site holds exactly the expected files: the portal, the guide pages, the
   enhancer assets, one page per published package and one source page per
   file in the source-view evidence.
-- Each example guide's output fence equals its example's expected output
-  (see [Compiled examples](#compiled-examples)).
+- The [guides](#guides) match their Markdown and their links name their
+  destinations (`docs/gnatdoc/guide_check.py`), and each example guide's
+  output fence equals its example's expected output.
 - The set of package pages equals the public units of the published projects.
   No other tracked unit (private, deferred, application or test) has a page.
 - Each page shows exactly the declarations of the unit's visible part.
@@ -109,19 +111,72 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
   [Source browsing](#source-browsing) (`docs/gnatdoc/source_check.py`). No
   other evidence file is left in `docs/gnatdoc/`.
 
-## Compiled examples
+## Guides
 
-The guides in `docs/guides/` are Markdown, listed in
-`docs/gnatdoc/site-map.json` and rendered by the enhancer's `markdown` guide
-mode. Six of them show a complete example program from `examples/ada/`: a
-validated bar, a synthetic dataset, indicators and their readiness, SQLite
-storage, replay, and a minimal strategy. Three checks keep each page, its
-program and the program's behavior in step:
+Every Markdown file directly in `docs/` is either published as a page of the
+site or listed with a reason under `unpublished_guides` in
+`docs/gnatdoc/api-scope.json`; `make docs-guard` and `make docs-check` fail on
+any other. 39 guides are published: 24 component guides and the 15
+[compiled examples](#compiled-examples). The unpublished files are the
+contributor documents (this page, the documentation standard and the campaign
+record) and six operator guides that show screenshots, which published
+guides cannot carry. The landing page (`docs/index.html`) links every guide
+and every package page. The guide layout (`docs/gnatdoc/guides.css`) only
+arranges the page; colours come from the enhancer theme, so guides follow the
+light and dark schemes.
+
+The enhancer renders the guides in its `authored-markdown` mode from a
+contract, `docs/gnatdoc/authored.json`, whose SHA-256 is pinned in
+`enhance.toml`. It lists each guide's label, page and API entry points, the
+example programs, and the digest of every input: the landing page, the
+layout, each guide, each example and each pristine GNATdoc page a link can
+target. Ada fences are highlighted, and names in them link to the declaration
+they denote where the enhancer can resolve it. Writing a guide:
+
+- The first line is `# ` followed by the guide's label; heading levels do not
+  skip.
+- Link another guide as `name.md`. Link any other repository file with an
+  absolute `https://github.com/zackboll/ada-market-framework/blob/main/...`
+  URL (`/tree/main/` for a directory). Relative paths, raw HTML, images and
+  indented code blocks are rejected.
+- Link a declaration of a published package with `api:` and its full name,
+  for example `` [`Create`](api:Market.Bars.Create) ``. Packages, types,
+  subtypes, subprograms and constants resolve; exceptions do not (campaign
+  finding U11), so name the package that declares them. The link text must
+  name the destination: its full name or a dot-separated suffix of it.
+- Fences are `ada`, `sh`, `shell`, `text` or unlabelled. No `{{` or `}}` may
+  appear anywhere, and tables cannot set column alignment.
+- In an Ada fence, only qualified names of published packages, calls followed
+  by `(` and type marks get links. A renaming (`package B renames ...`) is
+  not followed, and any `use type P.T` clause suppresses every link in its
+  fence (campaign finding U12): write such examples with full names.
 
 | Check | What it requires |
 | --- | --- |
-| The enhancer, during `make docs` | A guide whose site-map entry names an `example` contains exactly one Ada fence, byte-identical to that file apart from leading and trailing newlines. Any other guide has no Ada fence. |
-| `make docs-check` | Every `examples/ada/example_*.adb` is the example of exactly one guide, whose only `text` fence equals `examples/ada/expected/<name>.txt`. |
+| The enhancer, during `make docs` | The contract, its digest and every input digest; the authored Markdown rules above; each listed example appears verbatim (final newline included) in a guide; every `api:` link resolves. |
+| `make docs-guard` | Every input digest matches the tree, before GNATdoc runs; every Markdown file in `docs/` is classified. A changed contract is listed for review; removing a guide or switching off highlighting or example links is a [scope reduction](#publication-boundaries). |
+| `make docs-check` | Reads the pages independently (`docs/gnatdoc/guide_check.py`): each guide's single heading is its label; each highlighted block holds exactly its fence's text and only the enhancer's token markup; each example, prose and entry-point link reaches a declaration whose name the link text gives; the landing page links every guide and package page. |
+| `make docs-browser` | In Chromium: the keyboard path from the landing page into a guide; every highlighted block takes focus and copies exactly its fence; every token class keeps 4.5:1 contrast in the light and dark schemes; an example link opens its declaration and Back returns; no page scrolls sideways at 375 px. |
+
+**Refreshing the guide evidence.** Any edit to a published guide, an example,
+the landing page or the layout, and any change to a published package's
+pristine GNATdoc page, makes the contract stale. `make docs-source-pin` prints
+the inputs, guides and entry points it would change, and `make
+docs-source-pin-adopt` writes `docs/gnatdoc/authored.json` and its digest in
+`enhance.toml`. Commit both and list the report
+(`build/docs/reports/source-pin.json`) in the pull request. The labels,
+paths and entry points of the guides are edited in the contract by hand;
+adoption keeps them and recomputes only the digests.
+
+### Compiled examples
+
+Fifteen guides each show a complete example program from `examples/ada/`.
+Three checks keep each page, its program and the program's behavior in step:
+
+| Check | What it requires |
+| --- | --- |
+| The enhancer, during `make docs` | Each program listed in the contract appears as an exact Ada fence in a guide. |
+| `make docs-check` | Every `examples/ada/example_*.adb` is shown by exactly one guide, as that guide's only Ada fence, and the guide's only `text` fence equals `examples/ada/expected/<name>.txt`. |
 | `make test-examples`, `make test-examples-storage` | The examples compile against the public library projects (`gpr/`), with all warnings enabled. Each runs twice from the repository root, exits with status 0, writes nothing to standard error and prints exactly the expected file. The storage example gets a new database in a new owner-only temporary directory each time. |
 
 Hosted CI runs `make test-examples` in the Debian job and both targets in the
@@ -129,19 +184,17 @@ Alire job. The storage example needs the Sparrow SQLite binding, which only
 Alire provides, so it is not built by plain GNAT. The data are invented and
 the examples use no network, credentials or downloaded datasets.
 
-To change an example, edit the program, run `make test-examples`, and update
-both its expected output and the guide's Ada and `text` fences. The fences must
-be copied exactly.
+To change an example, edit the program, run `make test-examples`, update
+both its expected output and the guide's Ada and `text` fences (copied
+exactly), then refresh the guide evidence.
 
 Limitations:
 
-- The Ada fences are rendered as plain preformatted text, with no syntax
-  highlighting or API links. The enhancer's highlighting and verified example
-  links need its `authored-markdown` mode, whose manifest pins the digest of
-  every generated API page, so every documentation change would also need a
-  new manifest. Its compiler-verified call links additionally need Libadalang
-  and a GNAT 16 toolchain that this build does not use. Prose links in the
-  guides (`api:` targets) are verified.
+- Example links are lexical. The enhancer's compiler-verified links need
+  Libadalang and a GNAT 16 toolchain that this build does not use, so names
+  of unpublished packages, overloaded subprograms, enumeration literals and
+  names reached through `use` clauses stay unlinked. Most examples use
+  packages that are not published and therefore have no links.
 - Markdown headings get no `id` attributes, so guides cannot link to their own
   sections.
 
@@ -405,12 +458,13 @@ publication that has started; the newer run deploys after it.
   `Research_Config`, `Alpaca.JSON.J`, `Market.Data_Access.Protocol.J` and
   the two in `Alpaca.Sync`; their
   comments are checked lexically, not as rendered text.
-- Guide links point at the Markdown guides on GitHub's `main` branch, not the
+- Links from a guide to repository files that are not published (sources,
+  task records, unpublished guides) point at GitHub's `main` branch, not the
   commit being documented (`publication.json` names that commit). The links
-  are written in the committed portal sources, and a commit cannot name
-  itself in its own files; rewriting the links after the build would publish
-  a site that differs from the verified one. Revision-pinned links need
-  enhancer support (campaign finding U6).
+  are written in the committed sources, and a commit cannot name itself in
+  its own files; rewriting the links after the build would publish a site
+  that differs from the verified one. Revision-pinned links need enhancer
+  support (campaign finding U6).
 - Search result text repeats each declaration and includes raw comment
   markers. This is an enhancer presentation defect; matches and links are
   correct.

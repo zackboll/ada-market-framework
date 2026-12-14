@@ -6,7 +6,7 @@ Pass `4` as an argument (or use `make demo-optimization-parallel`) to run
 with four workers, verify sequential identity and print wall-clock performance.
 The checked output below is the stable portion.
 
-Complete main program [`examples/ada/example_optimization_account.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_optimization_account.adb). See the [experiment guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/optimization.md).
+Complete main program [`examples/ada/example_optimization_account.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_optimization_account.adb). See the [experiment guide](optimization.md).
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0

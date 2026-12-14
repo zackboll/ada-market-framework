@@ -6,7 +6,7 @@ folds. A rise from $10 to $11 followed by a rise to $12.10 values those shares
 at $121, without a redeposit or a repurchase. The new strategy sizes from
 marked equity; an old sell is canceled, and a missing bar carries the mark.
 The second path changes training-selected parameters and shows costs and a
-cross-fold drawdown. See the [continuous-capital guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/validation-continuous.md).
+cross-fold drawdown. See the [continuous-capital guide](validation-continuous.md).
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0

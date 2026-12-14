@@ -106,6 +106,10 @@ package Market.Backtest.Benchmarks is
 
    --  Preflight, execute the passive policy once and compare at every exact
    --  evaluation opening/release. The inputs are borrowed synchronously.
+   --  Both curves are funded at the opening (Opens_At) of the first
+   --  evaluation release; with no evaluation release the funding instant is
+   --  0001-01-01T00:00:00Z, which then labels the relative drawdown
+   --  endpoints.
    --  @param Strategy Successful completed portfolio, standalone or segmented.
    --  @param Input Admitted replay for the passive benchmark, possibly with
    --    different keys and warm-up releases but the same evaluation calendar.

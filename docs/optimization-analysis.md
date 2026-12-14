@@ -14,7 +14,7 @@ is responsible for associating those rows, axis fields and identity correctly.
 Do not use `Import` readers to run simulations. They are useful for fabricated
 fixtures and adapting another summary source, not for creating a sweep identity.
 
-Run `make demo-optimization-analysis` for the [compiled example](guides/example-optimization-analysis.md).
+Run `make demo-optimization-analysis` for the [compiled example](example-optimization-analysis.md).
 It gives both invented-price backtest results and clearly labeled fabricated
 summaries. The example compares an isolated peak with a patch of consistent
 neighbors; it does not recommend using either configuration.
@@ -132,7 +132,7 @@ separate owned objects need no shared analysis state.
 From a private Ada project, put the framework checkout's absolute `gpr/`
 directory on `GPR_PROJECT_PATH` (or pin the framework with Alire), import
 `market_optimization.gpr` by name, and build with `-gnat2022`.
-`make test-external-optimization` builds the [external GPR](../optimization/tests/external_optimization.gpr)
+`make test-external-optimization` builds the [external GPR](https://github.com/zackboll/ada-market-framework/blob/main/optimization/tests/external_optimization.gpr)
 in a temporary directory with no source-relative references back to the checkout.
 Keep private strategy inputs and result output outside the public checkout. There
 are no new CLI options, REST endpoints, persistence, or frontend controls.
@@ -140,4 +140,4 @@ are no new CLI options, REST endpoints, persistence, or frontend controls.
 Use `make test-optimization-analysis` for the independent oracles and
 `make benchmark-optimization-analysis` for repeated Linux process measurements
 of fabricated summaries; neither requires any provider or secret. See the
-[qualification record](tasks/OPTIMIZATION-003.md) for measured ranges and exclusions.
+[qualification record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/OPTIMIZATION-003.md) for measured ranges and exclusions.

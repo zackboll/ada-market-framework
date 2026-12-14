@@ -8,7 +8,7 @@ and sizing helpers, with separate initial cash for testing. These invented
 prices establish no real-world profitability.
 
 Complete main program [`examples/ada/example_validation.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_validation.adb).
-See the [validation guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/validation.md).
+See the [validation guide](validation.md).
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0

@@ -1,6 +1,17 @@
 {
   "schema_version": 1,
   "guide_url_prefix": "https://github.com/zackboll/ada-market-framework/blob/main/",
+  "unpublished_guides": {
+    "docs/api-documentation.md": "Contributor guide to building and checking this documentation; it shows a screenshot, and authored guides cannot contain images.",
+    "docs/collection-terminal.md": "Web terminal guide with screenshots, which authored guides cannot contain.",
+    "docs/documentation-standard.md": "Contributor rules for Ada comments; linked from the landing page on GitHub.",
+    "docs/frontend.md": "Web terminal guide with screenshots, which authored guides cannot contain.",
+    "docs/gnatdoc-campaign-progress.md": "Internal record of the documentation campaign, not reader documentation; linked from the landing page on GitHub.",
+    "docs/historical-terminal.md": "Web terminal guide with screenshots, which authored guides cannot contain.",
+    "docs/indicator-terminal.md": "Web terminal guide with screenshots, which authored guides cannot contain.",
+    "docs/research-terminal.md": "Web terminal guide with screenshots, which authored guides cannot contain.",
+    "docs/synchronization-terminal.md": "Web terminal guide with screenshots, which authored guides cannot contain."
+  },
   "support_classes": {
     "library": "Reusable library API with explicit consumer guidance in README.md or docs/.",
     "component": "Ada-visible component composed by this repository's executables and exported through its GPR (most also through alire.toml), without consumer-facing API guidance.",

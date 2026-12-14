@@ -5,7 +5,7 @@ invented prices, inspect a Pareto frontier, and compare adjacent settings.
 The separate fabricated summaries show an isolated peak and a patch of
 consistent neighbors; neither is a trading recommendation.
 
-Complete main program [`examples/ada/example_optimization_analysis.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_optimization_analysis.adb). See the [analysis guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/optimization-analysis.md).
+Complete main program [`examples/ada/example_optimization_analysis.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_optimization_analysis.adb). See the [analysis guide](optimization-analysis.md).
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0

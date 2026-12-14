@@ -6,16 +6,17 @@ Subcommands (normally run through ``make``):
 
 ``tools``     verify GNATdoc and install the pinned, digest-checked enhancer
 ``build``     pristine GNATdoc output, then enhance and verify a copy
-``check``     independent site, scope, warning and reproducibility checks, and the
-              outputs shown by the example guides
+``check``     independent site, guide, scope, warning and reproducibility checks,
+              and the outputs shown by the example guides
 ``coverage``  measure documentation coverage and apply the gap baseline
 ``inventory`` lexical inventory of every tracked Ada specification
 ``tokens``    show that Ada sources changed only in comments and layout
 ``guard``     reject documentation regressions against a base revision
 ``pages``     stage the verified site and its publication record for GitHub Pages
 ``live``      compare a live GitHub Pages site with the staged publication record
-``source-pin`` candidate source-view evidence from the official pin utility,
-              checked independently; ``--adopt`` commits it to the tree
+``source-pin`` candidate publication evidence: source-view evidence from the
+              official pin utility and the authored guide contract, both
+              checked independently; ``--adopt`` commits them to the tree
 
 These scripts use only the Python standard library; the enhancer and its pinned
 Markdown guide renderer run in an isolated virtual environment. All output goes
@@ -44,6 +45,7 @@ sys.path.insert(0, str(HERE))
 import ada_specs  # noqa: E402
 import coverage  # noqa: E402
 import guard  # noqa: E402
+import guide_check  # noqa: E402
 import pages  # noqa: E402
 import site_check  # noqa: E402
 import source_check  # noqa: E402
@@ -55,9 +57,6 @@ REPORTS = OUT / "reports"
 CONFIG = "docs/gnatdoc/enhance.toml"
 PUBLICATION_GPR = "docs/gnatdoc/market_api_docs.gpr"
 COVERAGE_GPR = "docs/gnatdoc/market_api_coverage.gpr"
-SITE_MAP = HERE / "site-map.json"
-GUIDES = ROOT / "docs" / "guides"
-EXAMPLES = ROOT / "examples" / "ada"
 SCOPE = HERE / "api-scope.json"
 TOOLCHAIN = HERE / "toolchain.json"
 BASELINE = HERE / "coverage-baseline.txt"
@@ -295,6 +294,36 @@ def with_source_view(text: str, schema: int, manifest: str, digest: str) -> str:
             f"native_manifest_sha256 = \"{digest}\"\n")
 
 
+def read_file(path: str) -> bytes | None:
+    """Bytes of a repository file, or None; for the authored guide contract."""
+    target = ROOT / path
+    return target.read_bytes() if target.is_file() and not target.is_symlink() else None
+
+
+def guide_settings(text: str | None = None) -> guide_check.Settings:
+    try:
+        return guide_check.settings(tomllib.loads(
+            text if text is not None else (ROOT / CONFIG).read_text(encoding="utf-8")))
+    except ValueError as error:
+        raise DocsError(f"{CONFIG}: {error}") from None
+
+
+def guide_evidence(native: Path | None = None) -> tuple[guide_check.Settings, dict]:
+    """The committed authored contract, checked against the tree and, given
+    the pristine GNATdoc output, against it too (MARKET-DOC-025)."""
+    setting = guide_settings()
+    data, problems = guide_check.load(read_file(setting.manifest), setting)
+    if data is not None:
+        problems = guide_check.input_problems(read_file, data)
+        if native is not None:
+            problems += guide_check.native_problems(native, data)
+    if problems:
+        raise DocsError("the authored guide evidence does not match this tree:\n  "
+                        + "\n  ".join(problems) + "\n  The evidence authorizes publishing "
+                        "exactly these bytes; " + guide_check.PIN_HINT)
+    return setting, data
+
+
 def evidence_changes(before: dict | None, after: dict) -> dict:
     """What a candidate changes relative to the committed evidence."""
     def entries(data: dict | None, kind: str) -> dict[str, str]:
@@ -352,6 +381,7 @@ def produce(prefix: Path, label: str, gnatdoc: str, enhancer: str) -> tuple[Path
     log = run_gnatdoc(gnatdoc, PUBLICATION_GPR, native / "api", REPORTS / f"gnatdoc-{label}.log")
     # The enhancer refuses evidence that differs too; this names the files.
     source_evidence(native)
+    guide_evidence(native)
     pristine = site_check.tree(native)
     shutil.copytree(native, site)
     counts = run_enhancer(enhancer, site)
@@ -746,52 +776,6 @@ def cmd_build(args) -> None:
     print(f"docs: GNATdoc warnings {dict(classes)}; report {REPORTS.relative_to(ROOT)}/build.json")
 
 
-TEXT_FENCE = re.compile(r"^```text\n(.*?)^```[ \t]*$", re.S | re.M)
-
-
-def example_problems(site_map: dict, root: Path = ROOT) -> list[str]:
-    """Check the example guides (MARKET-DOC-008). The enhancer already
-    requires each guide's only Ada fence to equal its ``example`` source; here
-    every ``examples/ada/example_*.adb`` must be the example of exactly one
-    guide, and that guide's only ``text`` fence must equal
-    ``examples/ada/expected/<name>.txt``, the output that ``make
-    test-examples`` compares with the program's actual output."""
-    problems: list[str] = []
-    examples = root / EXAMPLES.relative_to(ROOT)
-    shown: dict[str, str] = {}
-    for guide in site_map["guides"]:
-        example = guide.get("example")
-        if example is None:
-            continue
-        source = Path(example)
-        if (source.parent.as_posix() != EXAMPLES.relative_to(ROOT).as_posix()
-                or not re.fullmatch(r"example_[a-z0-9_]+\.adb", source.name)
-                or not (root / source).is_file()):
-            problems.append(f"guide {guide['id']}: {example} is not an example source in "
-                            f"{EXAMPLES.relative_to(ROOT)}")
-            continue
-        if source.stem in shown:
-            problems.append(f"guide {guide['id']}: {example} is already shown by guide "
-                            f"{shown[source.stem]}")
-            continue
-        shown[source.stem] = guide["id"]
-        expected = examples / "expected" / f"{source.stem}.txt"
-        markdown = root / GUIDES.relative_to(ROOT) / f"{guide['id']}.md"
-        if not expected.is_file():
-            problems.append(f"{example}: no expected output {expected.relative_to(root)}")
-            continue
-        fences = TEXT_FENCE.findall(markdown.read_text(encoding="utf-8")) if markdown.is_file() else []
-        if len(fences) != 1:
-            problems.append(f"{markdown.relative_to(root)}: needs exactly one text fence, the "
-                            f"output of {example}; found {len(fences)}")
-        elif fences[0] != expected.read_text(encoding="utf-8"):
-            problems.append(f"{markdown.relative_to(root)}: the text fence differs from "
-                            f"{expected.relative_to(root)}")
-    for name in sorted({p.stem for p in examples.glob("example_*.adb")} - shown.keys()):
-        problems.append(f"{EXAMPLES.relative_to(ROOT)}/{name}.adb is not the example of any guide")
-    return problems
-
-
 def cmd_check(args) -> None:
     site = OUT / "site"
     if not (site / "index.html").is_file():
@@ -801,10 +785,22 @@ def cmd_check(args) -> None:
     units = scan_dirs([d for p in published for d in p["source_dirs"]])
     packages = {u.name for u in units.values() if not u.private_unit}
     every = {ada_specs.scan(ROOT / s, ROOT).name for s in tracked_specs()}
-    site_map = load_json(SITE_MAP)
-    guides = [g["id"] for g in site_map["guides"]]
-    problems += example_problems(site_map)
-    prefix = load_json(SCOPE)["guide_url_prefix"]
+    scope = load_json(SCOPE)
+    prefix = scope["guide_url_prefix"]
+    guide_setting = guide_settings()
+    authored, guide_problems = guide_check.load(read_file(guide_setting.manifest), guide_setting)
+    problems += guide_problems
+    guides: list[str] = []
+    portal = set(guide_check.PORTAL_FILES)
+    if authored is not None:
+        problems += guide_check.input_problems(read_file, authored)
+        problems += guide_check.native_problems(OUT / "native", authored)
+        problems += guide_check.policy_problems(ROOT, authored, packages=packages,
+                                                unpublished=scope.get("unpublished_guides", {}),
+                                                attribution=prefix)
+        guides = [g["id"] for g in authored["guides"]]
+        if guide_setting.highlighting:
+            portal.add(guide_check.EXAMPLE_CSS)
     setting, evidence, source_files = source_settings(), None, frozenset()
     if setting is not None:
         evidence, evidence_problems = source_check.evidence_problems(ROOT, setting,
@@ -818,12 +814,16 @@ def cmd_check(args) -> None:
                  for path in tracked_files("docs/gnatdoc/source-native*.json")
                  if path not in configured]
     site_problems, facts = site_check.check_site(
-        site, packages=packages, guides=guides,
+        site, packages=packages, guides=guides, portal_files=frozenset(portal),
         declarations={u.name: [d.name for d in u.visible] for u in units.values()},
         forbidden_packages=every - packages, external_prefix=prefix, repository=ROOT,
         source_files=source_files)
     problems += site_problems
     facts["source_view"] = setting.mode if setting is not None else "disabled"
+    if authored is not None:
+        page_problems, guide_facts = guide_check.page_problems(site, ROOT, authored, guide_setting)
+        problems += page_problems
+        facts.update(guide_facts.as_json())
     if setting is not None and evidence is not None:
         page_problems, source_facts = source_check.page_problems(site, ROOT, setting, evidence)
         problems += page_problems
@@ -850,6 +850,12 @@ def cmd_check(args) -> None:
     print(f"docs-check: {facts['package_pages']} packages, {facts['files']} files, "
           f"{facts['links_checked']} links and {facts['search_records']} search records verified; "
           "regeneration is byte-identical")
+    if authored is not None:
+        print(f"docs-check: {facts['guide_pages']} guides; "
+              f"{facts['guide_highlighted_blocks']} highlighted Ada blocks "
+              f"({facts['guide_highlighted_lines']} lines) identical to their fences; "
+              f"{facts['guide_example_api_links']} example, {facts['guide_prose_api_links']} prose "
+              f"and {facts['guide_entry_point_links']} entry-point links name their declarations")
     if setting is not None:
         print(f"docs-check: source browsing ({setting.mode}): {facts['source_pages']} source pages "
               f"({facts['source_lines']} lines) identical to their files; "
@@ -1035,13 +1041,52 @@ def cmd_live(args) -> None:
           f"({evidence['urls_checked']} URLs byte-identical after {evidence['attempts']} attempts)")
 
 
+def with_guide_digest(text: str, digest: str) -> str:
+    """The configuration with the ``[guides]`` contract digest replaced."""
+    updated, count = re.subn(r'(?m)^sha256 = "[0-9a-f]{64}"$', f'sha256 = "{digest}"', text)
+    if count != 1:
+        raise DocsError(f"{CONFIG}: expected one `sha256 = ...` line, in [guides]")
+    return updated
+
+
+def guide_candidate(native: Path, text: str) -> tuple[bytes, dict, dict | None]:
+    """The authored contract with its generated fields recomputed from this
+    tree and ``native``; the reviewed fields are kept from the committed one."""
+    setting = guide_settings(text)
+    raw = read_file(setting.manifest)
+    try:
+        committed = json.loads(raw) if raw is not None else None
+    except ValueError as error:
+        raise DocsError(f"{setting.manifest}: {error}") from None
+    if not isinstance(committed, dict) or set(committed) != set(guide_check.ORDER):
+        raise DocsError(f"{setting.manifest}: edit its guides, then regenerate; it must keep the "
+                        f"fields {', '.join(guide_check.ORDER)}")
+    try:
+        data = guide_check.candidate(read_file, native, committed)
+    except ValueError as error:
+        raise DocsError(str(error)) from None
+    serialized = guide_check.serialize(data)
+    staged = guide_check.Settings(setting.manifest, hashlib.sha256(serialized).hexdigest(),
+                                  setting.highlighting, setting.api_links)
+    data, problems = guide_check.load(serialized, staged)
+    if data is not None:
+        problems = guide_check.input_problems(read_file, data) + \
+            guide_check.native_problems(native, data)
+    if problems:
+        raise DocsError("the authored candidate fails its own recomputation:\n  "
+                        + "\n  ".join(problems))
+    return serialized, data, committed
+
+
 def cmd_source_pin(args) -> None:
-    """Generate candidate source-view evidence with the enhancer's official pin
-    utility from fresh pristine GNATdoc output, check it independently and
-    report what it would change (MARKET-DOC-022). ``--adopt`` then writes it
-    and its digest into the tree for review; CI and publication never do."""
+    """Generate candidate publication evidence from fresh pristine GNATdoc
+    output: source-view evidence with the enhancer's official pin utility,
+    and the authored guide contract's digests (MARKET-DOC-022, 025). Check
+    both independently and report what they would change. ``--adopt`` then
+    writes them and their digests into the tree for review; CI and
+    publication never do."""
     if args.adopt and os.environ.get("GITHUB_ACTIONS"):
-        raise DocsError("source-view evidence is adopted by a developer and reviewed in a pull "
+        raise DocsError("publication evidence is adopted by a developer and reviewed in a pull "
                         "request; CI and publication only verify it")
     text = (ROOT / CONFIG).read_text(encoding="utf-8")
     current = source_settings(text)
@@ -1082,16 +1127,26 @@ def cmd_source_pin(args) -> None:
     if problems:
         raise DocsError("the official candidate disagrees with the independent recomputation:\n  "
                         + "\n  ".join(problems))
+    authored_raw, authored, committed_guides = guide_candidate(native, text)
+    authored_digest = hashlib.sha256(authored_raw).hexdigest()
+    (work / "authored.json").write_bytes(authored_raw)
+    guide_setting = guide_settings(text)
     committed = None
     if current is not None and current.schema == schema and (ROOT / manifest).is_file():
         committed = json.loads((ROOT / manifest).read_text(encoding="utf-8"))
     changes = evidence_changes(committed, data)
+    guide_changes = guide_check.changes(committed_guides, authored)
+    source_unchanged = current is not None and current.schema == schema and current.sha256 == digest
+    guides_unchanged = guide_setting.sha256 == authored_digest
     write_json(REPORTS / "source-pin.json", {
-        "schema_version": 1, "source": git_identity(), "evidence_schema": schema,
+        "schema_version": 2, "source": git_identity(), "evidence_schema": schema,
         "manifest": manifest, "candidate": candidate.relative_to(ROOT).as_posix(),
         "candidate_sha256": digest, "committed_sha256": current.sha256 if current else None,
-        "unchanged": current is not None and current.schema == schema and current.sha256 == digest,
-        "changes": changes,
+        "unchanged": source_unchanged, "changes": changes,
+        "guides": {"manifest": guide_setting.manifest,
+                   "candidate": (work / "authored.json").relative_to(ROOT).as_posix(),
+                   "candidate_sha256": authored_digest, "committed_sha256": guide_setting.sha256,
+                   "unchanged": guides_unchanged, "changes": guide_changes},
         "tools": {"gnatdoc": gnatdoc["sha256"], "enhancer_wheel": enhancer["wheel_sha256"],
                   "pin_script": sha256(script)}})
     print(f"docs-source-pin: schema-{schema} candidate {candidate.relative_to(ROOT)} "
@@ -1101,18 +1156,30 @@ def cmd_source_pin(args) -> None:
         for change in ("added", "removed", "changed"):
             if changes[kind][change]:
                 print(f"docs-source-pin: {label} {change}: " + ", ".join(changes[kind][change]))
-    if current is not None and current.schema == schema and current.sha256 == digest:
-        print(f"docs-source-pin: identical to the committed {manifest}; nothing to adopt")
+    print(f"docs-source-pin: guide candidate {(work / 'authored.json').relative_to(ROOT)} "
+          f"(SHA-256 {authored_digest}), independently recomputed")
+    for label, items in guide_changes.items():
+        if items:
+            print(f"docs-source-pin: {label}: " + ", ".join(items))
+    if source_unchanged and guides_unchanged:
+        print(f"docs-source-pin: identical to the committed {manifest} and "
+              f"{guide_setting.manifest}; nothing to adopt")
         return
     if not args.adopt:
-        print("docs-source-pin: review the files above (each newly authorized or changed file is "
-              "published whole), then run `make docs-source-pin-adopt` and commit "
-              f"{manifest} with {CONFIG}")
+        print("docs-source-pin: review the files above (a newly authorized or changed source "
+              "file is published whole; a guide input is published as rendered), then run `make "
+              f"docs-source-pin-adopt` and commit {manifest}, {guide_setting.manifest} and "
+              f"{CONFIG}")
         return
-    (ROOT / manifest).write_bytes(raw)
-    (ROOT / CONFIG).write_text(with_source_view(text, schema, manifest, digest), encoding="utf-8")
-    print(f"docs-source-pin: adopted into {manifest} and {CONFIG}; commit both and list the "
-          "changes above in the pull request for independent review")
+    if not source_unchanged:
+        (ROOT / manifest).write_bytes(raw)
+        text = with_source_view(text, schema, manifest, digest)
+    if not guides_unchanged:
+        (ROOT / guide_setting.manifest).write_bytes(authored_raw)
+        text = with_guide_digest(text, authored_digest)
+    (ROOT / CONFIG).write_text(text, encoding="utf-8")
+    print(f"docs-source-pin: adopted into {manifest}, {guide_setting.manifest} and {CONFIG}; "
+          "commit them and list the changes above in the pull request for independent review")
 
 
 def cmd_guard(args) -> None:
