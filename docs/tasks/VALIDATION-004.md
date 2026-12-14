@@ -75,11 +75,10 @@ Local regression used Alire 2.1.1 with the pinned GNAT 14.2.1 and GPRbuild
 strategy/reference strategy, portfolio accounting/performance, sizing and
 allocation, optimization/parallel and external Ada, independent validation,
 cost sensitivity, continuous validation, named-GPR benchmark consumption,
-compiled examples, and the research CLI/terminal. The local documentation
-guard, 95 documentation tool tests, generated site and inventory, source
-browser, and measured GNATdoc coverage use the reconciled documentation
-tooling; no accepted gaps were added. No real data, network providers or
-private applications were used in benchmark qualification.
+compiled examples, and the research CLI/terminal. The initial local
+documentation results did not qualify the delivered Git inventory; see R1
+below for the failure and clean-checkout results. No real data, network
+providers or private applications were used in benchmark qualification.
 
 ## Linux characterization
 
@@ -106,3 +105,40 @@ implies significance or suitability. CLI, HTTP, GUI and trading are unchanged.
 Independent ChatGPT technical review is requested against the exact PR HEAD,
 including alignment, execution causality, numeric availability, and artifact
 identity. No self-approval, merge or auto-merge.
+
+## R1: Hosted documentation inventory correction
+
+The API documentation workflow failed on reviewed HEAD
+`8387b72eecaece1b8c31eb07338b3b8ca397838d` and its [PR trial merge run][r1-ci].
+`ScopeTests.test_every_tracked_specification_is_classified` failed at line
+1103: the tracked measured set contained three packages missing from the
+expected set. Both hosted documentation browser jobs were skipped after the
+GNATdoc jobs failed. The offline Ada and production terminal jobs passed.
+Refreshed `origin/main` remained at the reconciled base above.
+
+The earlier local documentation log preceded staging the new files. The
+inventory enumerates `git ls-files`, so it omitted the new untracked sources
+even though the coverage tool scanned them on disk. A clean checkout of the
+reviewed HEAD reproduced exactly one failure in the 95-test suite. With
+the same checkout but a temporary index populated from the base, the focused
+test passed and the inventory reproduced the earlier counts of 110
+specifications and 176 bodies. The real index listed 113 and 181.
+
+R1 adds only `Market.Backtest.Benchmarks`,
+`Market.Backtest.Performance.Relative` and `Market.Validation.Benchmarks`
+to the exact expected set. It changes no classification, coverage baseline,
+production source, canonical fixture, or observable contract.
+
+Clean integration checkout results with pinned GNATdoc 26.0.0:
+
+| Check | Result |
+| --- | --- |
+| `make test-docs docs-guard` | 95 tests passed; no regressions, no historical gaps admitted |
+| `make docs-check docs-inventory docs-browser` | Byte-identical regeneration; 113 specs and 181 bodies classified; Chromium checked 141 source links and 19 source pages |
+| `alr -n exec -- make docs-coverage` | 74/74 packages documented, including all three benchmark packages; zero gaps and zero accepted gaps |
+| `alr -n exec -- make test-validation-benchmarks test-external-validation-benchmarks` | 54 independent ratio checks, exact execution assertions and named-GPR consumer passed |
+
+The PR records the corrected HEAD and verified trial merge tree separately;
+hosted status and independent re-review are tracked against that HEAD.
+
+[r1-ci]: https://github.com/zackboll/ada-market-framework/actions/runs/49199714516/job/151354153207
