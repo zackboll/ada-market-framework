@@ -25,6 +25,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: test-optimization test-optimization-parallel test-external-optimization demo-optimization demo-optimization-parallel benchmark-optimization benchmark-optimization-parallel
 .PHONY: test-optimization-analysis demo-optimization-analysis benchmark-optimization-analysis
 .PHONY: test-validation test-external-validation demo-validation benchmark-validation
+.PHONY: test-validation-sensitivity test-external-validation-sensitivity demo-validation-sensitivity benchmark-validation-sensitivity
 .PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
 all: build
 
@@ -221,7 +222,7 @@ benchmark-optimization-analysis:
 	$(PYTHON) -B optimization/tests/benchmark_optimization_analysis.py
 
 test-validation:
-	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_validation.adb
 	./build/bin/test_validation
 
 test-external-validation:
@@ -234,6 +235,21 @@ demo-validation:
 benchmark-validation:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr --subdirs=validation-opt example_validation.adb -cargs:Ada -O2
 	$(PYTHON) -B validation/tests/benchmark_validation.py
+
+test-validation-sensitivity:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_sensitivity.adb
+	./build/bin/test_sensitivity
+
+test-external-validation-sensitivity:
+	$(PYTHON) -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)" --sensitivity
+
+demo-validation-sensitivity:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_sensitivity.adb
+	./build/bin/example_sensitivity
+
+benchmark-validation-sensitivity:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr --subdirs=sensitivity-opt example_sensitivity.adb -cargs:Ada -O2
+	$(PYTHON) -B validation/tests/benchmark_sensitivity.py
 
 # Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare

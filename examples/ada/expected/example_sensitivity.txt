@@ -1,0 +1,17 @@
+Synthetic cost assumptions and results; not broker quotes or forecasts.
+Grid: fixed USD 0, 0.25, 1; proportional bp 0, 1, 5; slippage bp 0, 5, 10, 25.
+fixed baseline: fee=0.00000000 rate(bp)= 0 slip(bp)= 0 P&L=0.40000000 buys= 1
+fixed stressed: fee=0.25000000 rate(bp)= 5 slip(bp)= 5 P&L=-0.12039992 buys= 1
+losing fixed baseline: fee=0.00000000 rate(bp)= 0 slip(bp)= 0 P&L=-0.60000000 buys= 1
+losing fixed modest fee: fee=0.25000000 rate(bp)= 0 slip(bp)= 0 P&L=-1.10000000 buys= 1
+larger fee defers fixed buy: fee=1.00000000 rate(bp)= 0 slip(bp)= 0 P&L=0.00000000 buys= 0
+account-aware smaller purchase: fee=1.00000000 rate(bp)= 0 slip(bp)= 0 P&L=-2.56400000 buys= 1
+rolling fold 1: frozen parameter 1
+  baseline: fee=0.00000000 rate(bp)= 0 slip(bp)= 0 P&L=-0.60000000 buys= 1
+  stress: fee=0.25000000 rate(bp)= 5 slip(bp)= 5 P&L=-1.11940017 buys= 1
+rolling fold 2: frozen parameter 2
+  baseline: fee=0.00000000 rate(bp)= 0 slip(bp)= 0 P&L=0.00000000 buys= 0
+  stress: fee=0.25000000 rate(bp)= 5 slip(bp)= 5 P&L=0.00000000 buys= 0
+rolling fold 3: frozen parameter 1
+  baseline: fee=0.00000000 rate(bp)= 0 slip(bp)= 0 P&L=0.40000000 buys= 1
+  stress: fee=0.25000000 rate(bp)= 5 slip(bp)= 5 P&L=-0.12039992 buys= 1

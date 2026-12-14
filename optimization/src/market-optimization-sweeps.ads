@@ -157,6 +157,27 @@ package Market.Optimization.Sweeps is
    --  @exception Candidate_Failure Shape callback raised an exception.
    function Candidate_Count (Values : Axes) return Natural;
 
+   --  Encode an independently supplied typed parameter value without admitting it.
+   --  @param Item Typed settings passed to the canonical encoder.
+   --  @return The same parameter identity as a sweep candidate with these settings.
+   --  @exception Invalid_Definition Encoder returned invalid canonical text.
+   --  @exception Candidate_Failure The encoder raised an exception.
+   function Parameter_Identity (Item : Parameters) return Digest;
+
+   --  Identify effective execution assumptions without running a candidate.
+   --  @param Source Declared strategy implementation and encoding version.
+   --  @param Settings Effective portfolio configuration; not validated here.
+   --  @param With_Account True for account-aware dispatch, False for fixed shares.
+   --  @return Same financial assumption digest used by sweep configurations.
+   --  @exception Invalid_Definition Strategy or version is invalid canonical text.
+   function Assumption_Identity
+     (Source : Provenance; Settings : Backtest.Portfolios.Configuration; With_Account : Boolean) return Digest;
+
+   --  Identify an ordered modeled opening schedule without validating it.
+   --  @param Schedule Modeled opening dates and UTC times in release order.
+   --  @return Canonical schedule digest; the array lower bound is not semantic.
+   function Schedule_Digest (Schedule : Backtest.Execution_Schedule) return Digest;
+
    --  Run a fresh fixed-share strategy for each admitted candidate. The factory
    --  constructs and configures an owned limited object, not an access value.
    --  @param Values Ordered typed axes and constant strategy settings.

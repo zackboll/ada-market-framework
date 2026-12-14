@@ -783,6 +783,8 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
                                     "Market.Validation", "Market.Validation.Analysis",
                                     "Market.Validation.Walk_Forward", "Market.Validation.Windows",
+                                    "Market.Validation.Sensitivity", "Market.Validation.Sensitivity.Analysis",
+                                    "Market.Validation.Sensitivity.Runs", "Market.Validation.Sensitivity.Scenarios",
                                     "Market.Collection.Calendars", "Research_Config", "Research_Report",
                                     "Research_Simulation", "Alpaca", "Alpaca.Collector",
                                     "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",

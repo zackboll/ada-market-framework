@@ -109,6 +109,13 @@ are sequential. It retains owned ranking evidence and summaries, not portfolio
 histories. See [chronological validation](validation.md) for budgets, API-level
 causality and independent-reset aggregation.
 
+`Market.Validation.Sensitivity` uses that same library project and portfolio
+engine. It retains the original baseline validation evidence, reuses the
+completed baseline tests, and reruns each additional cost assumption with the
+same typed fold winner, scoped replay and opening schedule. Stress runs are
+sequential and retain only their owned summaries and exact trace digests. See
+[cost sensitivity](cost-sensitivity.md) for budgets and comparison semantics.
+
 ## Offline research composition
 
 `market_reference_strategies.gpr` builds `Market.Reference` and four ordinary

@@ -1,5 +1,8 @@
 # Architecture guides
 
+For Ada research development, see the [cost sensitivity guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/cost-sensitivity.md)
+for standalone and walk-forward API use, budgeting, and qualification commands.
+
 The repository's Markdown guides describe component boundaries, contracts
 and qualification. The links open the guides on GitHub's `main` branch,
 which can be newer than the build you are reading. The examples at the

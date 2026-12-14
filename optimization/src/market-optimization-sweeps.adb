@@ -85,6 +85,10 @@ package body Market.Optimization.Sweeps is
       return Hash;
    end Assumptions;
 
+   function Assumption_Identity
+     (Source : Provenance; Settings : P.Configuration; With_Account : Boolean) return Digest is
+     (H.Digest (Assumptions (Source, Settings, With_Account)));
+
    procedure Fail (Stage : String; Ordinal : Natural; Fault : Ada.Exceptions.Exception_Occurrence)
      with No_Return;
 
@@ -93,6 +97,24 @@ package body Market.Optimization.Sweeps is
       raise Candidate_Failure with Stage & " ordinal=" & Trim (Ordinal'Image) &
         " cause=" & Ada.Exceptions.Exception_Name (Fault);
    end Fail;
+
+   function Encode (Item : Parameters; Ordinal : Natural) return String is
+   begin
+      return Canonical (Item);
+   exception
+      when Fault : others => Fail ("canonical", Ordinal, Fault);
+   end Encode;
+
+   function Encode_Parameter_ID (Text : String) return Digest is
+      Hash : H.Context := H.Initial_Context;
+   begin
+      Frame (Hash, "market-optimization-parameters-v1");
+      Frame (Hash, Checked (Text));
+      return H.Digest (Hash);
+   end Encode_Parameter_ID;
+
+   function Parameter_Identity (Item : Parameters) return Digest is
+     (Encode_Parameter_ID (Encode (Item, 0)));
 
    function Checked_Grid (Values : Axes) return Grid is
       function Read_Shape return Extents is
@@ -153,13 +175,6 @@ package body Market.Optimization.Sweeps is
       exception
          when Fault : others => Fail ("build", Ordinal, Fault);
       end Build_Row;
-
-      function Encode (Item : Parameters; Ordinal : Positive) return String is
-      begin
-         return Canonical (Item);
-      exception
-         when Fault : others => Fail ("canonical", Ordinal, Fault);
-      end Encode;
 
       function Accepted (Item : Parameters; Ordinal : Positive) return Boolean is
       begin
@@ -392,7 +407,7 @@ package body Market.Optimization.Sweeps is
        end Run_Parallel;
    begin
       P.Check_Configuration (Input.all, Schedule, Settings);
-      Finance := H.Digest (Assumptions (Source, Settings, With_Account));
+      Finance := Assumption_Identity (Source, Settings, With_Account);
 
       return Item : Experiment do
          Item.Geometry := Shape;
@@ -444,14 +459,11 @@ package body Market.Optimization.Sweeps is
             for Ordinal in 1 .. Size loop
                declare
                   Params : constant Parameters := Build_Row (Shape, Ordinal);
-                  Parameter_Text : constant String := Checked (Encode (Params, Ordinal));
-                  Param_Hash, Config_Hash : H.Context := H.Initial_Context;
-                  Param_ID, Config_ID : Digest;
+                  Param_ID : constant Digest := Encode_Parameter_ID (Encode (Params, Ordinal));
+                  Config_Hash : H.Context := H.Initial_Context;
+                  Config_ID : Digest;
                    Admitted : Boolean;
                begin
-                  Frame (Param_Hash, "market-optimization-parameters-v1");
-                  Frame (Param_Hash, Parameter_Text);
-                  Param_ID := H.Digest (Param_Hash);
                   Frame (Config_Hash, "market-optimization-configuration-v1");
                   Frame (Config_Hash, Finance);
                   Frame (Config_Hash, Param_ID);
