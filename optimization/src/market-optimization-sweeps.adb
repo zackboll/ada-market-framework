@@ -11,6 +11,8 @@ with System;
 package body Market.Optimization.Sweeps is
    package P renames Backtest.Portfolios;
    package H renames GNAT.SHA256;
+   function Encode (Item : Parameters; Ordinal : Natural) return String;
+   function Encode_Parameter_ID (Text : String) return Digest;
    use Ada.Real_Time;
    use Ada.Strings.Unbounded;
 
@@ -85,10 +87,6 @@ package body Market.Optimization.Sweeps is
       return Hash;
    end Assumptions;
 
-   function Assumption_Identity
-     (Source : Provenance; Settings : P.Configuration; With_Account : Boolean) return Digest is
-     (H.Digest (Assumptions (Source, Settings, With_Account)));
-
    procedure Fail (Stage : String; Ordinal : Natural; Fault : Ada.Exceptions.Exception_Occurrence)
      with No_Return;
 
@@ -97,24 +95,6 @@ package body Market.Optimization.Sweeps is
       raise Candidate_Failure with Stage & " ordinal=" & Trim (Ordinal'Image) &
         " cause=" & Ada.Exceptions.Exception_Name (Fault);
    end Fail;
-
-   function Encode (Item : Parameters; Ordinal : Natural) return String is
-   begin
-      return Canonical (Item);
-   exception
-      when Fault : others => Fail ("canonical", Ordinal, Fault);
-   end Encode;
-
-   function Encode_Parameter_ID (Text : String) return Digest is
-      Hash : H.Context := H.Initial_Context;
-   begin
-      Frame (Hash, "market-optimization-parameters-v1");
-      Frame (Hash, Checked (Text));
-      return H.Digest (Hash);
-   end Encode_Parameter_ID;
-
-   function Parameter_Identity (Item : Parameters) return Digest is
-     (Encode_Parameter_ID (Encode (Item, 0)));
 
    function Checked_Grid (Values : Axes) return Grid is
       function Read_Shape return Extents is
@@ -168,6 +148,7 @@ package body Market.Optimization.Sweeps is
       exception
          when Fault : others => Fail ("axis", 0, Fault);
       end Read_Axis;
+
 
       function Build_Row (Shape : Grid; Ordinal : Positive) return Parameters is
       begin
@@ -597,4 +578,26 @@ package body Market.Optimization.Sweeps is
    function Execution_Statistics (Item : Experiment) return Wall_Timings is (Item.Wall);
    function Summary_Bytes (Item : Experiment) return Long_Long_Integer is
      (Long_Long_Integer (Count (Item)) * ((Candidate'Object_Size + System.Storage_Unit - 1) / System.Storage_Unit));
+
+   function Assumption_Identity
+     (Source : Provenance; Settings : P.Configuration; With_Account : Boolean) return Digest is
+     (H.Digest (Assumptions (Source, Settings, With_Account)));
+
+   function Encode (Item : Parameters; Ordinal : Natural) return String is
+   begin
+      return Canonical (Item);
+   exception
+      when Fault : others => Fail ("canonical", Ordinal, Fault);
+   end Encode;
+
+   function Encode_Parameter_ID (Text : String) return Digest is
+      Hash : H.Context := H.Initial_Context;
+   begin
+      Frame (Hash, "market-optimization-parameters-v1");
+      Frame (Hash, Checked (Text));
+      return H.Digest (Hash);
+   end Encode_Parameter_ID;
+
+   function Parameter_Identity (Item : Parameters) return Digest is
+     (Encode_Parameter_ID (Encode (Item, 0)));
 end Market.Optimization.Sweeps;

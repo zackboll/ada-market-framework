@@ -9,8 +9,11 @@
 - The only other open PR during the audit was documentation campaign #52
   (head `0f46fcd9e1be594da6908f0e834bed0d798a31a7` when audited).
   Relevant overlap: optimization sweep comments, documentation scope and
-  documentation inventory tests. Do not assume a later merge is qualified
-  against this base; recheck at any base change.
+  documentation inventory tests. A local trial merge exposed two conflicts
+  where helper bodies met the campaign's new comments. The helper bodies now
+  sit at the end so the campaign comments retain their attachment. The
+  subsequent combined trial merge completed without conflicts.
+  PR #52 is not included in the delivered history; requalify if the base changes.
 - Clean base export: `test-validation` and `test-external-validation` passed.
   The first attempt in the original checkout mixed build artifacts from
   different toolchains (PIE link errors). The default `gnatdoc` on `PATH`
