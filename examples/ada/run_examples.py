@@ -43,6 +43,7 @@ EXAMPLES = {
         "example_optimization_analysis": [],
         "example_validation": [],
         "example_sensitivity": [],
+        "example_continuous": [],
     },
     "storage_example.gpr": {
         "example_storage": [DATABASE, DATASET],

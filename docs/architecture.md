@@ -109,6 +109,15 @@ are sequential. It retains owned ranking evidence and summaries, not portfolio
 histories. See [chronological validation](validation.md) for budgets, API-level
 causality and independent-reset aggregation.
 
+`Market.Validation.Continuous` shares the training ranking and evidence encoder,
+but supplies a segmented lifecycle driver to the same portfolio engine. Each
+fold runs through the ordinary strategy runner on a bounded replay. Only
+evaluation releases reach the funded ledger, and only the private engine
+mutates cash, holdings, basis and the active target index. Read-only boundary
+and callback views keep execution state out of training. The
+[continuous-capital guide](validation-continuous.md) describes the resulting
+financial trace, resource model and local qualification commands.
+
 `Market.Validation.Sensitivity` uses that same library project and portfolio
 engine. It retains the original baseline validation evidence, reuses the
 completed baseline tests, and reruns each additional cost assumption with the

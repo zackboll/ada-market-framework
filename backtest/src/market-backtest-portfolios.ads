@@ -3,6 +3,7 @@
 with Market.Backtest.Costs;
 with Market.Backtest.Money;
 with Market.Backtest.Performance;
+private with Market.Strategies.Runner;
 
 package Market.Backtest.Portfolios is
    --  Cash-constrained next-open execution and weighted-average USD accounting
@@ -73,7 +74,8 @@ package Market.Backtest.Portfolios is
       Unrealized : Money.Amount;
       --  Latest known completed close, including for flat positions.
       Mark : Closing_Mark;
-      --  Most recently accepted target, even if fulfilled.
+       --  Most recently accepted active target, even if fulfilled. A segmented
+       --  run can retire this state without removing historical decisions.
       Desired : Target_Intent;
       --  Latest target if not equal to Shares; otherwise absent.
       Unresolved : Pending_Target;
@@ -395,6 +397,8 @@ package Market.Backtest.Portfolios is
    function Summary (Item : Result) return Report;
 
    --  Stream exact, versioned financial trace fields without a newline.
+   --  Segmented ledgers use a different version marker from standalone runs;
+   --  their owning validation report separately encodes boundary evidence.
    --  @param Item Successful result; do not finalize it during encoding.
    --  @param Write Synchronous borrowed sink; an exception stops encoding and
    --  propagates, possibly leaving a prefix with the sink.
@@ -515,6 +519,7 @@ private
    --  @field Sessions Number of scheduled releases, warm-up included.
    --  @field Capacity Log capacity, Keys times Sessions.
    --  @field Digest Replay digest, copied at the start of the run.
+   --  @field Segmented True if lifecycle boundaries are encoded separately.
    --  @field Settings Run configuration.
    --  @field Series Keys in canonical slot order.
    --  @field Times Opening, completed bar and phase of each release; the
@@ -533,6 +538,7 @@ private
    --    metrics.
    type Result_Data (Keys : Positive; Sessions : Natural; Capacity : Ada.Containers.Count_Type) is record
       Digest : String (1 .. 64);
+      Segmented : Boolean := False;
       Settings : Configuration;
       Series : Replay.Series_List (1 .. Keys);
       Times : Timings (1 .. Sessions);
@@ -579,4 +585,48 @@ private
    --  @param Account Aggregated balances.
    --  @exception Execution_Failure An identity does not hold.
    procedure Verify_Identity (Capital : Money.Amount; Account : Balances);
+
+   --  Cumulative counters exposed to the segmented driver without allowing it
+   --  to see or edit the mutable ledger.
+   --  @field Intentions Count of accepted evaluation targets.
+   --  @field Buys Count of fully funded buy executions.
+   --  @field Sells Count of fully funded sell executions.
+   --  @field Cash_Deferrals Count of unfunded opening attempts.
+   --  @field Missing_Openings Count of absent opening slots.
+   type Ledger_Counts is record
+      Intentions, Buys, Sells, Cash_Deferrals, Missing_Openings : Natural := 0;
+   end record;
+
+   --  Private policy interface for standalone and segmented lifecycle drivers.
+   type Ledger_Driver is abstract tagged limited null record;
+
+   --  Drive the private ledger using synchronous hooks; none may escape.
+   --  @param Driver Supplies replay and lifetime policy; never edits ledger data.
+   --  @param Process_Release Settle and mark the next scheduled live batch.
+   --  @param Stage_Targets Accept the validated decisions for the current release.
+   --  @param Snapshot_Of Copy account feedback with local lifecycle metadata.
+   --  @param Complete Final accounting; call once inside the final lifecycle.
+   --  @param Inspect Copy boundary holdings, balances and counters.
+   --  @param Retire Clear active targets without modifying history or balances.
+   procedure Drive
+     (Driver : in out Ledger_Driver;
+      Process_Release : not null access procedure (Batch : Replay.Batch);
+      Stage_Targets : not null access procedure (Batch : Strategies.Runner.Decision_Batch);
+      Snapshot_Of : not null access function (Info : Replay.Release) return Account_Snapshot;
+      Complete : not null access procedure;
+      Inspect : not null access procedure
+        (Account : out Balances; Positions : out Position_Views; Counts : out Ledger_Counts);
+      Retire : not null access procedure) is abstract;
+
+   --  Allocate, fund and validate the single authoritative ledger.
+   --  @param Input Admitted replay defining the ledger scope and slots.
+   --  @param Schedule One modeled opening per ledger release.
+   --  @param Settings Explicit original funding and execution assumptions.
+   --  @param Segmented Allow lifecycle-local event sequences; use a new trace marker.
+   --  @param Driver Synchronous owner of replay progression and lifecycle.
+   --  @return Owned final ledger; a failed run publishes nothing.
+   function Execute_Run
+     (Input : not null access constant Replay.Snapshot;
+      Schedule : Execution_Schedule; Settings : Configuration; Segmented : Boolean;
+      Driver : in out Ledger_Driver'Class) return Result;
 end Market.Backtest.Portfolios;

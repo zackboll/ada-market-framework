@@ -26,6 +26,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: test-optimization-analysis demo-optimization-analysis benchmark-optimization-analysis
 .PHONY: test-validation test-external-validation demo-validation benchmark-validation
 .PHONY: test-validation-sensitivity test-external-validation-sensitivity demo-validation-sensitivity benchmark-validation-sensitivity
+.PHONY: test-validation-continuous test-external-validation-continuous demo-validation-continuous benchmark-validation-continuous
 .PHONY: build-backtest-terminal test-backtest-web test-backtest-terminal benchmark-backtest-terminal
 all: build
 
@@ -254,6 +255,21 @@ benchmark-validation-sensitivity:
 # Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare
 # the output with examples/ada/expected/. The SQLite example needs Alire.
+test-validation-continuous:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_continuous.adb
+	./build/bin/test_continuous
+
+test-external-validation-continuous:
+	python3 -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)" --continuous
+
+demo-validation-continuous:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_continuous.adb
+	./build/bin/example_continuous
+
+benchmark-validation-continuous:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_continuous.adb
+	python3 -B validation/tests/benchmark_continuous.py ./build/bin/example_continuous
+
 test-examples:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr
 	python3 -B examples/ada/run_examples.py

@@ -7,6 +7,11 @@ HTTP, JSON, browser or brokerage dependency. `Market.Validation.Windows.Generate
 previews boundaries without reading bars; `Market.Validation.Analysis` describes
 completed folds. See the [compiled demonstration](guides/example-validation.md).
 
+This guide describes independent reset semantics. For adjacent test intervals
+sharing one funded ledger, use [continuous-capital validation](validation-continuous.md);
+the training policy and evidence are shared, but the test reports and performance
+are not interchangeable.
+
 ## Configure the chronology
 
 `Windows.Configuration.First` and `Last` are inclusive, one-based indexes in

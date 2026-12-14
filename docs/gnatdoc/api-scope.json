@@ -36,7 +36,7 @@
      "evidence": "docs/optimization.md and docs/optimization-analysis.md: typed parameter grids, completed experiments and descriptive summary analysis; also exposed in alire.toml.",
      "limitation": "Imports abstract strategy and storage interfaces, whose GNATdoc output the pinned enhancer rejects."},
     {"gpr": "gpr/market_validation.gpr", "source_dirs": ["validation/src"], "support": "library", "publication": "measured",
-     "evidence": "docs/validation.md and docs/cost-sensitivity.md: chronological selection, independent cost scenarios, frozen-parameter stress tests and cross-fold analysis; also exposed in alire.toml.",
+     "evidence": "docs/validation.md, docs/validation-continuous.md and docs/cost-sensitivity.md: shared chronological selection, independent and continuous-capital evaluation, and frozen-parameter stress tests; also exposed in alire.toml.",
      "limitation": "Imports abstract strategy and storage interfaces, whose GNATdoc output the pinned enhancer rejects."},
     {"gpr": "examples/ada/api_examples.gpr", "source_dirs": ["examples/ada"], "support": "application", "publication": "excluded",
      "evidence": "Compiled guide examples and their invented-data helpers; no reusable framework API."},

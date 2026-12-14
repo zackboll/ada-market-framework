@@ -1,0 +1,13 @@
+with "market_validation.gpr";
+
+project External_Continuous is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Main use ("example_continuous.adb");
+   for Object_Dir use "obj";
+   for Exec_Dir use "bin";
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato", "-gnatf");
+   end Compiler;
+end External_Continuous;
