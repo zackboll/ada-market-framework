@@ -104,8 +104,11 @@ package Market.Validation.Windows is
    --  @param Request Counts and inclusive range in source replay coordinates.
    --  @param Fold_Limit Maximum scheduled folds; exceeding it does not truncate.
    --  @return Nonempty plan with disjoint test evaluation intervals.
-   --  @exception Invalid_Plan Invalid range, training/test overlap, insufficient
-   --    history or a rejected partial test.
+   --  @exception Invalid_Plan First is after Last, Last is beyond Input,
+   --    Training is longer than the range, Step is shorter than Testing for
+   --    Rolling or Expanding (tests would overlap), no session remains for Gap
+   --    and a test, the warm-up needs history before First, a partial test is
+   --    rejected, or Drop leaves no complete fold.
    --  @exception Limit_Exceeded More folds would be generated than Fold_Limit.
    --  @exception Not_Admitted (Market.Replay) Input has not been admitted.
    function Generate (Input : Replay.Snapshot; Request : Configuration; Fold_Limit : Natural) return Plan;

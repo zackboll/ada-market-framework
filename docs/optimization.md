@@ -74,9 +74,10 @@ one-based, irrespective of Ada array lower bounds. Exclusions retain their
 ordinal and typed configuration and have no financial outcome. No axes mean
 one candidate; any empty axis means zero, even if other dimensions alone
 would exceed the product cap. Axis limits and canonical axis metadata still
-apply. Repeated canonical axis names or values are errors, even if they
-would not run. Two **admitted** rows with the same effective configuration
-are errors; repeated excluded configurations are allowed. Distinct settings
+apply. Repeated canonical axis names, and a value repeated within one axis,
+are errors, even if they would not run; different axes may share a value.
+Two **admitted** rows with the same effective configuration are errors;
+repeated excluded configurations are allowed. Distinct settings
 may produce the same trace (for example, a reserve that never binds); this
 is not a duplicate definition. Duplicate detection uses SHA-256 keys in
 balanced ordered sets; a digest collision also fails closed.
@@ -94,7 +95,8 @@ on an otherwise successful run fails the sweep. During failure cleanup the
 engine preserves the original processing failure over a failing `Finish`.
 
 Unexpected callback or per-run exceptions produce `Candidate_Failure` with
-phase, raw ordinal (zero for grid metadata) and underlying exception name,
+phase, raw ordinal (zero for grid metadata and for `Parameter_Identity`) and
+underlying exception name,
 not the caller's potentially private exception message. No partial
 experiment is returned, no retries are made, and any external side effects
 of callbacks cannot be undone. Neither callback nor factory may depend on
@@ -179,13 +181,15 @@ trace identity. Exact accounting is distinct from approximate analytics.
 a field is its 64-character lowercase hex representation. Integers are
 decimal without padding, capital and fixed fee in monetary quanta, ceiling
 in decimal shares with eight places. The fields below are in wire order.
+Digests marked with a function name are public, so that validation and
+sensitivity runs can commit to the same values without running a sweep.
 
 | Digest | Framed fields |
 | --- | --- |
-| Assumptions (internal) | Strategy name, version, `fixed` or `account`, `cash-constrained-next-open`, execution version, accounting version, `scheduled-sample-returns-zero-risk-free-act365-v1`, capital, share ceiling, fixed fee, commission bps, slippage bps, periods per year. |
-| Parameter | `market-optimization-parameters-v1`, canonical parameter text. |
+| Assumptions (`Assumption_Identity`) | Strategy name, version, `fixed` or `account`, `cash-constrained-next-open`, execution version, accounting version, `scheduled-sample-returns-zero-risk-free-act365-v1`, capital, share ceiling, fixed fee, commission bps, slippage bps, periods per year. |
+| Parameter (`Parameter_Identity`) | `market-optimization-parameters-v1`, canonical parameter text. |
 | Configuration | `market-optimization-configuration-v1`, assumptions digest, parameter digest. |
-| Opening schedule | `market-opening-schedule-v1`, release count, then session date and canonical UTC opening for each release. |
+| Opening schedule (`Schedule_Digest`) | `market-opening-schedule-v1`, release count, then session date and canonical UTC opening for each release. |
 | Definition | `market-optimization-definition-v1`, assumptions, replay, opening schedule, policy identity, candidate budget, slot-release budget, axis count; then each axis's name, length and ordered values; then candidate count and, for each raw ordinal, configuration digest and `admitted` or `excluded`. |
 | Execution | `market-optimization-execution-v1`, configuration, replay, opening schedule and exact financial trace digest. |
 | Completed experiment | `market-optimization-completed-v1`, definition, then `excluded` or `executed` followed by execution identity and exact financial trace digest, in ordinal order. |

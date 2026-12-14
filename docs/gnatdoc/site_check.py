@@ -75,17 +75,21 @@ def tree(root: Path) -> dict[str, str]:
 
 def check_site(site: Path, *, packages: set[str], guides: list[str],
                declarations: dict[str, list[str]], forbidden_packages: set[str],
-               external_prefix: str, repository: Path) -> tuple[list[str], dict]:
+               external_prefix: str, repository: Path,
+               source_files: frozenset[str] = frozenset()) -> tuple[list[str], dict]:
     """Return (problems, facts) for a built site. ``declarations`` maps each
-    published package to the names of its visible declarations."""
+    published package to the names of its visible declarations;
+    ``source_files`` are the source pages and stylesheet that the reviewed
+    source-view evidence authorizes (``source_check.expected_files``), checked
+    in detail by ``source_check.page_problems``."""
     problems: list[str] = []
     files = tree(site)
     guide_files = {f"guides/{g}.html" for g in guides}
     package_pages = {f for f in files if f.startswith("api/") and HASH_PAGE.fullmatch(f[4:])}
-    unexpected = set(files) - API_ASSETS - PORTAL_FILES - guide_files - package_pages
+    unexpected = set(files) - API_ASSETS - PORTAL_FILES - guide_files - package_pages - source_files
     if unexpected:
         problems.append(f"unexpected published files: {sorted(unexpected)}")
-    missing = (API_ASSETS | PORTAL_FILES | guide_files) - set(files)
+    missing = (API_ASSETS | PORTAL_FILES | guide_files | source_files) - set(files)
     if missing:
         problems.append(f"missing published files: {sorted(missing)}")
 

@@ -114,8 +114,8 @@ package Market.Replay is
    Invalid_Request, Invalid_Observation, Limit_Exceeded, Incomplete_Coverage : exception;
    --  Errors of use:
    --
-   --  - `Not_Admitted`: a snapshot operation, or `Initialize`, received a
-   --    snapshot that `Admit` has not filled.
+   --  - `Not_Admitted`: a snapshot operation, or `Initialize`, received an
+   --    empty snapshot (one that neither `Admit` nor `Slice` filled).
    --  - `Already_Admitted`: `Admit` received a snapshot that is already
    --    filled; it stays unchanged.
    --  - `End_Of_Replay`: `Advance` was called with no release left.
@@ -125,8 +125,8 @@ package Market.Replay is
    --  Immutable admitted replay input: a copy of the calendar and the
    --  request, the selected keys in slot order, and the admitted bars. A
    --  declared object is empty until `Admit` fills it, and it cannot be
-   --  refilled. Finalization frees its memory; declare it `aliased` to pass
-   --  it to `Initialize`.
+   --  refilled; `Slice` returns an already filled one. Finalization frees its
+   --  memory; declare it `aliased` to pass it to `Initialize`.
    type Snapshot is limited private;
 
    --  Read visits the first Limit rows (or all if fewer) for exactly Key and
@@ -179,7 +179,8 @@ package Market.Replay is
          Visit : not null access procedure (Actual : Storage.Series; Item : Bars.Bar));
       Limits : Bounds := (others => <>));
 
-   --  Full content identity, computed once during successful Admit. Not part
+   --  Full content identity, computed once when Admit or Slice fills the
+   --  snapshot. Not part
    --  of the event-consumer clock or an identifier for the acquisition vintage.
    --  It covers the request, the whole calendar, the keys in slot order and
    --  every slot of every release, including releases a session has not
@@ -360,8 +361,8 @@ private
    --  @field Key_Count Number of series.
    --  @field Scheduled Number of scheduled sessions.
    --  @field Digest Hexadecimal SHA-256 content identity returned by
-   --    `Digest`, computed once by `Admit` after every slot is captured
-   --    and before the data is attached.
+   --    `Digest`, computed once by `Admit` or `Slice` after every slot is
+   --    captured.
    --  @field Keys Series in slot order (sorted, without duplicates).
    --  @field Request Scope the snapshot was admitted for.
    --  @field Calendar Calendar the sessions come from.
@@ -378,8 +379,9 @@ private
       Observations : Fixtures.Bar_Vectors.Vector;
    end record;
    --  Owning pointer. `Admit` builds the data completely and attaches it
-   --  last, freeing it on any failure, so a snapshot holds either nothing
-   --  or a fully admitted input.
+   --  last, freeing it on any failure; `Slice` fills it inside its extended
+   --  return, whose result is finalized on any failure. A snapshot a caller
+   --  can see holds either nothing or a fully admitted input.
    type Snapshot_Pointer is access Snapshot_Data;
 
    --  @field Data Admitted data, or null before admission.

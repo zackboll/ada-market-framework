@@ -6,6 +6,7 @@ package Market.Validation is
    --  Invalid window geometry or insufficient replay history.
    Invalid_Plan : exception;
 
-   --  A fold, cumulative workload or retained row ceiling would be exceeded.
+   --  A fold, scenario-count, evaluation, cumulative workload or retained
+   --  row ceiling would be exceeded.
    Limit_Exceeded : exception;
 end Market.Validation;

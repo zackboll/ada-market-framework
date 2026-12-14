@@ -126,11 +126,44 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  browser:
+    # Follows the Ada source navigation of the site that the gnatdoc job of
+    # this run built and verified, in Chromium on loopback: the reader journey
+    # out of the API frame and back, every source link, the text of every
+    # source page and documentation search (MARKET-DOC-021A/B). Read-only; no
+    # secrets. Playwright and Chromium come from the web/frontend lockfile.
+    needs: gnatdoc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out public framework
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: web/frontend/.nvmrc
+      - name: Download this run's verified site
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: api-documentation
+          path: build/docs
+      - name: Install the locked Playwright browser
+        working-directory: web/frontend
+        run: |
+          test "$(npm --version)" = 10.9.9
+          npm ci --no-audit --no-fund
+          npm exec --no -- playwright install --with-deps chromium
+      - name: Follow source navigation in Chromium
+        run: make docs-browser
+
   deploy:
     # Deploys the artifact that the gnatdoc job of this run verified and
-    # staged. The github-pages environment accepts only main.
+    # staged, after the browser check of the same site. The github-pages
+    # environment accepts only main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: gnatdoc
+    needs: [gnatdoc, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

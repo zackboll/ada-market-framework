@@ -168,14 +168,28 @@ documentation task does it. Before requesting review:
    specification or body that no project or exclusion rule covers. Moving a
    package out of the measured or published scope needs an owner decision
    (below).
-7. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
+7. **Published sources.** The site publishes every file in `src/` and
+   `indicators/src/` whole, specifications with their private parts and
+   package bodies with their helpers
+   ([source browsing](api-documentation.md#source-browsing)). If the change
+   touches one of them, or anything that changes GNATdoc's output for a
+   published package, `make docs-guard` and `make docs-check` reject the
+   committed evidence and name the file. Read each such file as published
+   text (no credentials, host paths, account data or private strategy
+   code), then run `make docs-source-pin-adopt` and commit
+   `docs/gnatdoc/source-native-bodies.json` with `docs/gnatdoc/enhance.toml`.
+   Do not adopt evidence for a file you have not reviewed, and do not
+   disable source browsing to pass a check: that is a scope reduction.
+8. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
    GNATdoc, `make docs-check docs-inventory` and `alr -n exec -- make
    docs-coverage` (the measured scope imports Sparrow; see
-   `docs/api-documentation.md`). CI runs all of them on the pull request
-   merged into its base branch.
-8. **Pull request.** List the documentation changes and check results. A
-   change with no observable contract change (an internal refactoring, a test
-   or build fix) says why no documentation changed.
+   `docs/api-documentation.md`). CI runs all of them, and `make
+   docs-browser`, on the pull request merged into its base branch.
+9. **Pull request.** List the documentation changes and check results, and
+   any source-view evidence change with the files `make docs-source-pin`
+   reported as newly authorized or changed; the reviewer confirms each may be
+   published whole. A change with no observable contract change (an internal
+   refactoring, a test or build fix) says why no documentation changed.
 
 Do not write comments that restate a name to satisfy a check, and do not
 rewrite the comments of declarations that a change does not affect.
@@ -279,7 +293,11 @@ change). It needs only Python and Git, and fails on:
   an expression) needs no new comment;
 - loss of existing package, declaration or element documentation outside
   the rendered scope, or in any private part, even when the declaration's
-  code is unchanged.
+  code is unchanged;
+- source-view evidence that no longer lists exactly the published
+  specifications and bodies with their current digests, or that the
+  configuration does not pin. A change to the evidence is listed for
+  independent review with the files it newly authorizes or changes.
 
 The last check is lexical. It shows that comments are present where the
 standard puts them; unlike `make docs-coverage`, it cannot show that GNATdoc
@@ -304,4 +322,7 @@ reduction fails:
 
 Use `"unit"` with the new publication state or `"removed"` for a package,
 `"file"` with `"to": "excluded"` for a specification matched by a new
-exclusion rule, and `"guide"` with `"to": "removed"` for an example guide.
+exclusion rule, `"guide"` with `"to": "removed"` for an example guide, and
+`"source_view"` with the configured mode and `"to"` either `"disabled"` or
+`"public-specifications"` for turning off source browsing or dropping the
+bodies.

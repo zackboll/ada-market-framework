@@ -66,8 +66,9 @@ package Market.Optimization.Sweeps is
       Policy : Ada.Strings.Unbounded.Unbounded_String;
    end record;
 
-   --  Invalid canonical text, or a duplicate axis name, canonical axis value,
-   --  or admitted effective parameter configuration.
+   --  Invalid canonical text, or a duplicate axis name, a canonical value
+   --  repeated within one axis, or a duplicate admitted effective parameter
+   --  configuration.
    Invalid_Definition : exception;
 
    --  Unexpected callback, construction, simulation or extraction failure.

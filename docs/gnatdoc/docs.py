@@ -14,6 +14,8 @@ Subcommands (normally run through ``make``):
 ``guard``     reject documentation regressions against a base revision
 ``pages``     stage the verified site and its publication record for GitHub Pages
 ``live``      compare a live GitHub Pages site with the staged publication record
+``source-pin`` candidate source-view evidence from the official pin utility,
+              checked independently; ``--adopt`` commits it to the tree
 
 These scripts use only the Python standard library; the enhancer and its pinned
 Markdown guide renderer run in an isolated virtual environment. All output goes
@@ -30,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tomllib
 import urllib.request
 from collections import Counter
@@ -43,6 +46,7 @@ import coverage  # noqa: E402
 import guard  # noqa: E402
 import pages  # noqa: E402
 import site_check  # noqa: E402
+import source_check  # noqa: E402
 
 ROOT = HERE.parents[1]
 OUT = ROOT / "build" / "docs"
@@ -73,6 +77,9 @@ ALIRE_HINT = ("the measured scope imports Sparrow through alire.toml: run `alr -
               "--stop-after=generation` once from the repository root, then `alr -n exec -- make "
               "docs-coverage` (see docs/api-documentation.md)")
 FATAL = re.compile(r"error:|fatal:|ignore file due to", re.I)
+#: Source-view evidence written by ``source-pin --adopt`` for each schema
+#: (MARKET-DOC-021A/B); the configuration names the one in use.
+SOURCE_EVIDENCE = {1: "docs/gnatdoc/source-native.json", 2: "docs/gnatdoc/source-native-bodies.json"}
 
 
 class DocsError(Exception):
@@ -150,7 +157,13 @@ def gnatdoc_tool(requested: str) -> dict:
 def acquire_wheel(pin: dict, override: str | None = "ENHANCER_WHEEL") -> Path:
     """Return the pinned wheel, downloaded or named by the ``override``
     environment variable, after checking its SHA-256 against the pin."""
-    name = pin["wheel_url"].rsplit("/", 1)[1]
+    return acquire(pin["wheel_url"], pin["wheel_sha256"], pin["version"], override)
+
+
+def acquire(url: str, digest: str, version: str, override: str | None) -> Path:
+    """Return the release file at ``url``, downloaded or named by the
+    ``override`` environment variable, after checking its SHA-256."""
+    name = url.rsplit("/", 1)[1]
     supplied = os.environ.get(override) if override else None
     if supplied:
         wheel = Path(supplied).resolve()
@@ -161,17 +174,17 @@ def acquire_wheel(pin: dict, override: str | None = "ENHANCER_WHEEL") -> Path:
         if not wheel.is_file():
             wheel.parent.mkdir(parents=True, exist_ok=True)
             partial = wheel.with_name(name + ".partial")
-            print(f"docs: downloading {pin['wheel_url']}")
-            with urllib.request.urlopen(pin["wheel_url"], timeout=120) as response, \
+            print(f"docs: downloading {url}")
+            with urllib.request.urlopen(url, timeout=120) as response, \
                     partial.open("wb") as handle:
                 shutil.copyfileobj(response, handle)
             partial.replace(wheel)
     actual = sha256(wheel)
-    if actual != pin["wheel_sha256"]:
+    if actual != digest:
         if not supplied:
             wheel.unlink()
-        raise DocsError(f"{wheel} has SHA-256 {actual}; the published v{pin['version']} "
-                        f"digest is {pin['wheel_sha256']}")
+        raise DocsError(f"{wheel} has SHA-256 {actual}; the published v{version} "
+                        f"digest is {digest}")
     return wheel
 
 
@@ -206,6 +219,94 @@ def enhancer_tool() -> dict:
     return {"path": str(program), "version": pin["version"], "wheel_sha256": pin["wheel_sha256"],
             "wheel_url": pin["wheel_url"],
             "guide_renderer": [{k: r[k] for k in ("name", "version", "wheel_sha256")} for r in renderer]}
+
+
+def pin_tool() -> Path:
+    """Extract the enhancer's source-view pin utility, which the release ships
+    only in its source distribution, after checking the archive and the
+    script against toolchain.json. It runs in the enhancer's environment."""
+    pin = load_json(TOOLCHAIN)["enhancer"]
+    script = pin["pin_script"]
+    target = TOOLS / f"pin-{pin['version']}" / Path(script["path"]).name
+    if target.is_file() and sha256(target) == script["sha256"]:
+        return target
+    archive = acquire(pin["sdist_url"], pin["sdist_sha256"], pin["version"], "ENHANCER_SDIST")
+    with tarfile.open(archive, "r:gz") as tar:
+        try:
+            member = tar.getmember(script["path"])
+        except KeyError:
+            raise DocsError(f"{archive.name} has no {script['path']}") from None
+        handle = tar.extractfile(member) if member.isreg() else None
+        if handle is None:
+            raise DocsError(f"{script['path']} in {archive.name} is not a regular file")
+        data = handle.read()
+    if hashlib.sha256(data).hexdigest() != script["sha256"]:
+        raise DocsError(f"{script['path']} in {archive.name} differs from the reviewed utility "
+                        f"(SHA-256 {script['sha256']})")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    return target
+
+
+# -- source browsing evidence (MARKET-DOC-021A/B, 022) ------------------------
+
+def source_settings(text: str | None = None) -> source_check.Settings | None:
+    try:
+        return source_check.settings(tomllib.loads(
+            text if text is not None else (ROOT / CONFIG).read_text(encoding="utf-8")))
+    except ValueError as error:
+        raise DocsError(f"{CONFIG}: {error}") from None
+
+
+def source_directories() -> list[str]:
+    return tomllib.loads((ROOT / CONFIG).read_text(encoding="utf-8"))["sources"]["directories"]
+
+
+def source_evidence(native: Path | None = None) -> tuple[source_check.Settings | None, dict | None]:
+    """The committed source-view evidence, checked against the eligible files
+    of the tree and, given the pristine GNATdoc output, against it too."""
+    setting = source_settings()
+    if setting is None:
+        return None, None
+    data, problems = source_check.evidence_problems(ROOT, setting, source_directories())
+    if data is not None and native is not None:
+        problems += source_check.native_problems(native, data, setting.manifest)
+    if problems:
+        raise DocsError("source-view evidence does not match this tree:\n  " + "\n  ".join(problems)
+                        + f"\n  The evidence authorizes publishing whole files; "
+                        + source_check.PIN_HINT)
+    return setting, data
+
+
+def without_source_view(text: str) -> str:
+    """The configuration text without its ``[source_view]`` table."""
+    kept, skipping = [], False
+    for line in text.splitlines(keepends=True):
+        if line.strip().startswith("["):
+            skipping = line.strip() == "[source_view]"
+        if not skipping:
+            kept.append(line)
+    return "".join(kept).rstrip("\n") + "\n"
+
+
+def with_source_view(text: str, schema: int, manifest: str, digest: str) -> str:
+    return (without_source_view(text) + f"\n[source_view]\nschema_version = {schema}\n"
+            f"mode = \"{source_check.MODES[schema]}\"\nnative_manifest = \"{manifest}\"\n"
+            f"native_manifest_sha256 = \"{digest}\"\n")
+
+
+def evidence_changes(before: dict | None, after: dict) -> dict:
+    """What a candidate changes relative to the committed evidence."""
+    def entries(data: dict | None, kind: str) -> dict[str, str]:
+        found = (data or {}).get(kind) or {}
+        return {k: (v["sha256"] if isinstance(v, dict) else v) for k, v in found.items()}
+    result = {}
+    for kind in ("files", "sources", "bodies"):
+        old, new = entries(before, kind), entries(after, kind)
+        result[kind] = {"added": sorted(new.keys() - old.keys()),
+                        "removed": sorted(old.keys() - new.keys()),
+                        "changed": sorted(k for k in old.keys() & new.keys() if old[k] != new[k])}
+    return result
 
 
 # -- generation -------------------------------------------------------------
@@ -249,6 +350,8 @@ def produce(prefix: Path, label: str, gnatdoc: str, enhancer: str) -> tuple[Path
     remove(native)
     remove(site)
     log = run_gnatdoc(gnatdoc, PUBLICATION_GPR, native / "api", REPORTS / f"gnatdoc-{label}.log")
+    # The enhancer refuses evidence that differs too; this names the files.
+    source_evidence(native)
     pristine = site_check.tree(native)
     shutil.copytree(native, site)
     counts = run_enhancer(enhancer, site)
@@ -702,11 +805,29 @@ def cmd_check(args) -> None:
     guides = [g["id"] for g in site_map["guides"]]
     problems += example_problems(site_map)
     prefix = load_json(SCOPE)["guide_url_prefix"]
+    setting, evidence, source_files = source_settings(), None, frozenset()
+    if setting is not None:
+        evidence, evidence_problems = source_check.evidence_problems(ROOT, setting,
+                                                                     source_directories())
+        problems += evidence_problems
+        if evidence is not None:
+            problems += source_check.native_problems(OUT / "native", evidence, setting.manifest)
+            source_files = frozenset(source_check.expected_files(evidence, setting.schema))
+    configured = {setting.manifest} if setting is not None else set()
+    problems += [f"{path}: source-view evidence that {CONFIG} does not use; delete it"
+                 for path in tracked_files("docs/gnatdoc/source-native*.json")
+                 if path not in configured]
     site_problems, facts = site_check.check_site(
         site, packages=packages, guides=guides,
         declarations={u.name: [d.name for d in u.visible] for u in units.values()},
-        forbidden_packages=every - packages, external_prefix=prefix, repository=ROOT)
+        forbidden_packages=every - packages, external_prefix=prefix, repository=ROOT,
+        source_files=source_files)
     problems += site_problems
+    facts["source_view"] = setting.mode if setting is not None else "disabled"
+    if setting is not None and evidence is not None:
+        page_problems, source_facts = source_check.page_problems(site, ROOT, setting, evidence)
+        problems += page_problems
+        facts.update(source_facts.as_json())
     log = (REPORTS / "gnatdoc-publication.log").read_text(encoding="utf-8")
     classes, _, unknown = classify_warnings(log, units)
     problems += [f"unrecognized GNATdoc diagnostic: {line}" for line in unknown]
@@ -729,6 +850,14 @@ def cmd_check(args) -> None:
     print(f"docs-check: {facts['package_pages']} packages, {facts['files']} files, "
           f"{facts['links_checked']} links and {facts['search_records']} search records verified; "
           "regeneration is byte-identical")
+    if setting is not None:
+        print(f"docs-check: source browsing ({setting.mode}): {facts['source_pages']} source pages "
+              f"({facts['source_lines']} lines) identical to their files; "
+              f"{facts['source_package_links']} package, {facts['source_declaration_links']} "
+              f"declaration and {facts['source_body_links']} body links confirmed; "
+              f"{len(facts['source_unlinked_declarations'])} declarations and "
+              f"{len(facts['source_operations_without_body_link'])} operations without a link "
+              f"are listed in {(REPORTS / 'check.json').relative_to(ROOT)}")
 
 
 def coverage_markdown(measurement: coverage.Measurement) -> str:
@@ -906,6 +1035,86 @@ def cmd_live(args) -> None:
           f"({evidence['urls_checked']} URLs byte-identical after {evidence['attempts']} attempts)")
 
 
+def cmd_source_pin(args) -> None:
+    """Generate candidate source-view evidence with the enhancer's official pin
+    utility from fresh pristine GNATdoc output, check it independently and
+    report what it would change (MARKET-DOC-022). ``--adopt`` then writes it
+    and its digest into the tree for review; CI and publication never do."""
+    if args.adopt and os.environ.get("GITHUB_ACTIONS"):
+        raise DocsError("source-view evidence is adopted by a developer and reviewed in a pull "
+                        "request; CI and publication only verify it")
+    text = (ROOT / CONFIG).read_text(encoding="utf-8")
+    current = source_settings(text)
+    schema = args.schema or (current.schema if current is not None else 1)
+    manifest = (current.manifest if current is not None and current.schema == schema
+                else SOURCE_EVIDENCE[schema])
+    gnatdoc, enhancer, script = gnatdoc_tool(args.gnatdoc), enhancer_tool(), pin_tool()
+    work = OUT / "source-pin"
+    remove(work)
+    native, candidate, plain = work / "native", work / "candidate.json", work / "enhance.toml"
+    run_gnatdoc(gnatdoc["path"], PUBLICATION_GPR, native / "api", REPORTS / "gnatdoc-source-pin.log")
+    # The utility reads the configuration; for schema 2 it must not have [source_view].
+    plain.write_text(without_source_view(text), encoding="utf-8")
+    command = [str(Path(enhancer["path"]).with_name("python")), "-I", "-B", str(script),
+               "--source-root", str(ROOT), "--config", plain.relative_to(ROOT).as_posix(),
+               "--site", str(native), "--output", str(candidate), "--schema-version", str(schema)]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=900)
+    if result.returncode != 0:
+        raise DocsError(f"pin_source_view.py failed: {(result.stderr or result.stdout).strip()}")
+    raw = candidate.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if result.stdout.strip() != f'native_manifest_sha256 = "{digest}"':
+        raise DocsError(f"pin_source_view.py printed {result.stdout.strip()!r}, not the candidate "
+                        f"digest {digest}")
+    # Recompute the candidate independently before anyone reviews it.
+    setting = source_check.Settings(schema, source_check.MODES[schema], manifest, digest)
+    staged = work / "tree"
+    (staged / Path(manifest).parent).mkdir(parents=True)
+    (staged / manifest).write_bytes(raw)
+    data, problems = source_check.load_evidence(staged, setting)
+    if data is not None:
+        specs, bodies = source_check.eligible(ROOT, source_directories())
+        problems += source_check.inventory_problems("specification", data["sources"], specs, schema, ROOT,
+                                            manifest)
+        if schema == 2:
+            problems += source_check.inventory_problems("body", data["bodies"], bodies, 2, ROOT, manifest)
+        problems += source_check.native_problems(native, data, manifest)
+    if problems:
+        raise DocsError("the official candidate disagrees with the independent recomputation:\n  "
+                        + "\n  ".join(problems))
+    committed = None
+    if current is not None and current.schema == schema and (ROOT / manifest).is_file():
+        committed = json.loads((ROOT / manifest).read_text(encoding="utf-8"))
+    changes = evidence_changes(committed, data)
+    write_json(REPORTS / "source-pin.json", {
+        "schema_version": 1, "source": git_identity(), "evidence_schema": schema,
+        "manifest": manifest, "candidate": candidate.relative_to(ROOT).as_posix(),
+        "candidate_sha256": digest, "committed_sha256": current.sha256 if current else None,
+        "unchanged": current is not None and current.schema == schema and current.sha256 == digest,
+        "changes": changes,
+        "tools": {"gnatdoc": gnatdoc["sha256"], "enhancer_wheel": enhancer["wheel_sha256"],
+                  "pin_script": sha256(script)}})
+    print(f"docs-source-pin: schema-{schema} candidate {candidate.relative_to(ROOT)} "
+          f"(SHA-256 {digest}), independently recomputed")
+    for kind, label in (("sources", "specifications"), ("bodies", "bodies"),
+                        ("files", "pristine GNATdoc files")):
+        for change in ("added", "removed", "changed"):
+            if changes[kind][change]:
+                print(f"docs-source-pin: {label} {change}: " + ", ".join(changes[kind][change]))
+    if current is not None and current.schema == schema and current.sha256 == digest:
+        print(f"docs-source-pin: identical to the committed {manifest}; nothing to adopt")
+        return
+    if not args.adopt:
+        print("docs-source-pin: review the files above (each newly authorized or changed file is "
+              "published whole), then run `make docs-source-pin-adopt` and commit "
+              f"{manifest} with {CONFIG}")
+        return
+    (ROOT / manifest).write_bytes(raw)
+    (ROOT / CONFIG).write_text(with_source_view(text, schema, manifest, digest), encoding="utf-8")
+    print(f"docs-source-pin: adopted into {manifest} and {CONFIG}; commit both and list the "
+          "changes above in the pull request for independent review")
+
+
 def cmd_guard(args) -> None:
     """Compare the working tree with a base revision (MARKET-DOC-011)."""
     try:
@@ -966,6 +1175,11 @@ def main(argv: list[str] | None = None) -> int:
     live.add_argument("--timeout", type=float, default=900, help="seconds to wait for propagation")
     live.add_argument("--nonce", help="cache-busting query value (default: process id)")
     live.add_argument("--evidence", help="write the result as JSON to this file")
+    pin = commands.add_parser("source-pin", help="generate candidate source-view evidence")
+    pin.add_argument("--schema", type=int, choices=(1, 2),
+                     help="evidence schema (default: the configured one, else 1)")
+    pin.add_argument("--adopt", action="store_true",
+                     help="write the checked candidate and its digest into the tree")
     measure = commands.add_parser("coverage")
     measure.add_argument("--write-baseline", action="store_true",
                          help="replace the accepted gap baseline with the current gaps")
@@ -975,7 +1189,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         {"tools": cmd_tools, "build": cmd_build, "check": cmd_check, "coverage": cmd_coverage,
          "inventory": cmd_inventory, "tokens": cmd_tokens, "guard": cmd_guard,
-         "pages": cmd_pages, "live": cmd_live}[args.command](args)
+         "pages": cmd_pages, "live": cmd_live, "source-pin": cmd_source_pin}[args.command](args)
     except (DocsError, ada_specs.SpecError, coverage.NativeShapeError,
             subprocess.CalledProcessError) as error:
         print(f"docs: error: {error}", file=sys.stderr)

@@ -18,7 +18,8 @@ authentication, brokerage interfaces, browser code, or indicators.
 
 Supply one or more explicit `Market.Storage.Series` keys: provider, symbol,
 feed, adjustment, timeframe, currency and `asof` mapping date. Only `1Day` is
-qualified. Even keys with the same symbol remain separate. No values are
+accepted: `Admit` rejects any other timeframe with `Invalid_Request`
+(`invalid_daily_series`). Even keys with the same symbol remain separate. No values are
 selected for you. `asof` is a mapping date, **not** a point-in-time data vintage.
 
 Supply a validated `Market.Collection.Session_Calendar`, for example the
@@ -58,9 +59,11 @@ admitted snapshot cannot be overwritten.
 
 Trusted drivers with the admitted snapshot can inspect `Series_Count`,
 `Key_At`, `Release_Count` and `Scheduled_Session` before initializing a
-consumer. These accessors expose only selected identities and exact scoped
-calendar metadata, not unreleased observations or presence. A strategy does
-not receive the snapshot or these additional capabilities.
+consumer; these expose only selected identities and exact scoped calendar
+metadata. The snapshot's owner can also read any admitted bar, released or
+not, with `Visit_Observation`, and copy an interval with `Slice`, as the
+validation drivers do for training and testing windows. A strategy does not
+receive the snapshot or these additional capabilities.
 
 An `aliased Snapshot` owns the immutable input. `Initialize (Input'Access)`
 returns a limited session borrowing it; the snapshot must outlive its sessions.
@@ -84,7 +87,7 @@ current release and can be copied/retained independently. Invalid slot indices
 raise `Constraint_Error`; accessing an absent slot's bar raises
 `Absent_Observation`. No peek, future row lookup, or snapshot digest is exposed
 on a session. This is an API-level causality boundary, not an Ada sandbox for
-callers who also hold a database or source.
+callers who also hold the snapshot, a database or a source.
 
 A batch before `Evaluation_Start` is explicitly `Warm_Up`; otherwise it is
 `Evaluation`. There is no clock reset or state reset at the boundary. The

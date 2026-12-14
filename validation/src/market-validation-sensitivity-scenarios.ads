@@ -122,13 +122,30 @@ package Market.Validation.Sensitivity.Scenarios is
    function Identity (Item : Scenario_Set) return Optimization.Digest;
 
 private
+   --  Label text of at most `Max_Text` characters.
    package Labels is new Ada.Strings.Bounded.Generic_Bounded_Length (Max_Text);
+
+   --  A default object has the all-blank identity, which `Create_Set` rejects
+   --  as uninitialized; `Create` always stores a SHA-256.
+   --  @field Costs Effective commission and slippage.
+   --  @field ID The named identity, or the digest of Costs when unnamed.
+   --  @field Display Label; never hashed.
    type Scenario is record
       Costs : Policy := ((0, 0), 0);
       ID : Optimization.Digest := (others => ' ');
       Display : Labels.Bounded_String;
    end record;
+
+   --  Scenarios in traversal order, indexed by scenario ordinal.
    package Rows is new Ada.Containers.Vectors (Positive, Scenario);
+
+   --  Only `Create_Set` (also used by `Grid`) creates a set (unknown
+   --  discriminants), so every set holds at least one scenario, unique
+   --  identities and unique effective policies, and a baseline within it.
+   --  @field Data Scenarios in caller order; ordinal I is element I.
+   --  @field Baseline Ordinal of the designated baseline, at most the count.
+   --  @field ID Set identity: the baseline ordinal and count, then each
+   --    scenario's identity and policy digest in order.
    type Scenario_Set is record
       Data : Rows.Vector;
       Baseline : Positive;

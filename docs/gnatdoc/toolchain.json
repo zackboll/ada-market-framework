@@ -13,7 +13,13 @@
     "version": "0.1.9",
     "release_url": "https://github.com/zackboll/ada-gnatdoc-enhancer/releases/tag/v0.1.9",
     "wheel_url": "https://github.com/zackboll/ada-gnatdoc-enhancer/releases/download/v0.1.9/ada_gnatdoc_enhancer-0.1.9-py3-none-any.whl",
-    "wheel_sha256": "62089381b58853a2737c53ad7c3207bc7b6e0e2ff4f006167faa357250e9d811"
+    "wheel_sha256": "62089381b58853a2737c53ad7c3207bc7b6e0e2ff4f006167faa357250e9d811",
+    "sdist_url": "https://github.com/zackboll/ada-gnatdoc-enhancer/releases/download/v0.1.9/ada_gnatdoc_enhancer-0.1.9.tar.gz",
+    "sdist_sha256": "d1bb5ff9772a7d8493babe14d3b9c828d951ef4c1842c5e2e5651457391535c2",
+    "pin_script": {
+      "path": "ada_gnatdoc_enhancer-0.1.9/scripts/pin_source_view.py",
+      "sha256": "11ffacb2952670865440990c6dc48a165290ca32e5fdaf0f6fbdd2a947484630"
+    }
   },
   "guide_renderer": [
     {

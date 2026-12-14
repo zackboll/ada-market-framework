@@ -38,6 +38,14 @@ feature work cannot add documentation debt without it showing up:
   elements it adds. Editing existing private code (a constant's value, an
   expression) needs no new comment. Existing private documentation may not
   disappear (MARKET-DOC-020).
+* **Source browsing.** When ``enhance.toml`` enables ``[source_view]``, the
+  committed evidence must list exactly the eligible published specifications
+  (and, in schema 2, bodies) with their current digests, so a change to a
+  published file fails here, before GNATdoc runs, until ``make
+  docs-source-pin-adopt`` refreshes it. A change to the evidence is listed for
+  independent review with the files it newly authorizes or changes.
+  Disabling source browsing or dropping from schema 2 to schema 1 is a scope
+  reduction (MARKET-DOC-022, MARKET-DOC-023).
 
 Existing undocumented declarations that a change does not touch are not
 reported, so historical debt in deferred components does not block
@@ -48,13 +56,16 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import tomllib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import ada_specs
+import source_check
 
 SCOPE = "docs/gnatdoc/api-scope.json"
+CONFIG = "docs/gnatdoc/enhance.toml"
 BASELINE = "docs/gnatdoc/coverage-baseline.txt"
 SITE_MAP = "docs/gnatdoc/site-map.json"
 RENDERED = ("published", "measured")
@@ -117,6 +128,22 @@ class Snapshot:
     specs: dict[str, Spec] = field(default_factory=dict)
     texts: dict[str, str] = field(default_factory=dict)
     unreadable: list[str] = field(default_factory=list)
+    #: Parsed enhancer configuration and a reader for other files.
+    config: dict = field(default_factory=dict)
+    read: object = None
+
+    def source_view(self) -> tuple[source_check.Settings | None, dict | None]:
+        """Source-view settings and committed evidence (None if unreadable)."""
+        try:
+            setting = source_check.settings(self.config)
+        except ValueError:
+            return None, None
+        if setting is None or setting.manifest not in self.files:
+            return setting, None
+        try:
+            return setting, json.loads(self.read(setting.manifest))
+        except ValueError:
+            return setting, None
 
     def by_unit(self) -> dict[str, Spec]:
         names: dict[str, list[Spec]] = {}
@@ -137,6 +164,11 @@ def _build(label: str, files: set[str], read) -> Snapshot:
     scope = json.loads(optional(SCOPE, '{"projects": [], "excluded": []}'))
     snapshot = Snapshot(label, files, scope, _baseline_lines(optional(BASELINE, "")),
                         json.loads(optional(SITE_MAP, '{"guides": []}')))
+    try:
+        snapshot.config = tomllib.loads(optional(CONFIG, ""))
+    except tomllib.TOMLDecodeError as error:
+        snapshot.unreadable.append(f"{CONFIG}: {error}")
+    snapshot.read = read
     for path in sorted(f for f in files if f.endswith(".ads")):
         text = read(path)
         snapshot.texts[path] = text
@@ -223,7 +255,7 @@ def _code(text: str) -> list[tuple[str, str]]:
 
 
 def _reduction_key(record: dict) -> tuple[str, str, str] | None:
-    for kind in ("unit", "file", "guide"):
+    for kind in ("unit", "file", "guide", "source_view"):
         if kind in record:
             return kind, str(record[kind]).lower(), str(record.get("to", "")).lower()
     return None
@@ -253,6 +285,11 @@ def check_scope(base: Snapshot, head: Snapshot, report: Report) -> None:
         if guide.get("example") and guide["id"] not in head_guides:
             found.append((("guide", guide["id"].lower(), "removed"),
                           f"compiled example guide {guide['id']}: published -> removed"))
+    before_view, after_view = base.source_view()[0], head.source_view()[0]
+    if before_view is not None and (after_view is None or after_view.schema < before_view.schema):
+        to = "disabled" if after_view is None else after_view.mode
+        found.append((("source_view", before_view.mode, to),
+                      f"source browsing: {before_view.mode} -> {to}"))
     base_records = base.scope.get("scope_reductions", [])
     records = {}
     for record in head.scope.get("scope_reductions", []):
@@ -260,8 +297,8 @@ def check_scope(base: Snapshot, head: Snapshot, report: Report) -> None:
             continue
         key = _reduction_key(record)
         if key is None or not str(record.get("reason", "")).strip():
-            report.failures.append(f"{SCOPE}: scope_reductions record needs unit, file or guide, "
-                                   f"to and reason: {record}")
+            report.failures.append(f"{SCOPE}: scope_reductions record needs unit, file, guide "
+                                   f"or source_view, to and reason: {record}")
             continue
         records[key] = record
     for key, description in found:
@@ -474,6 +511,45 @@ def check_sources(base: Snapshot, head: Snapshot, report: Report) -> None:
                             unit.visible, report)
 
 
+def check_source_view(root: Path, base: Snapshot, head: Snapshot, report: Report) -> None:
+    """Reject stale source-view evidence and list changed authorization."""
+    setting, data = head.source_view()
+    try:
+        if setting is None:
+            source_check.settings(head.config)
+    except ValueError as error:
+        report.failures.append(f"{CONFIG}: {error}")
+        return
+    if setting is not None:
+        directories = head.config.get("sources", {}).get("directories", [])
+        try:
+            _, problems = source_check.evidence_problems(root, setting, directories)
+        except (ada_specs.SpecError, OSError) as error:
+            problems = [str(error)]
+        if problems:
+            report.failures += [f"source-view evidence: {p}" for p in problems]
+            report.failures.append(f"source-view evidence does not match the published files; "
+                                   f"{source_check.PIN_HINT}")
+    before, before_data = base.source_view()
+    if (before, before_data) == (setting, data):
+        return
+    parts = [f"{before.mode if before else 'disabled'} -> {setting.mode if setting else 'disabled'}"]
+    for kind, label in (("sources", "specifications"), ("bodies", "bodies"),
+                        ("files", "pristine GNATdoc files")):
+        old = {k: str(v) for k, v in ((before_data or {}).get(kind) or {}).items()}
+        new = {k: str(v) for k, v in ((data or {}).get(kind) or {}).items()}
+        added = sorted(new.keys() - old.keys())
+        changed = sorted(k for k in new.keys() & old.keys() if new[k] != old[k])
+        if kind == "files" and (added or changed):
+            parts.append(f"{len(added) + len(changed)} {label} added or changed")
+        elif added or changed:
+            parts.append(f"{label} newly authorized: {', '.join(added) or 'none'}; changed: "
+                         f"{', '.join(changed) or 'none'}")
+    report.review.append("source-view authorization evidence changed (independent review: each "
+                         "listed file is published whole, private parts and bodies included; "
+                         "compare with the `make docs-source-pin` report): " + "; ".join(parts))
+
+
 def check_policy(root: Path, base: str, report: Report) -> None:
     changed = git(root, "diff", "--name-only", "--no-renames", base).split()
     changed += git(root, "ls-files", "--others", "--exclude-standard").split()
@@ -496,5 +572,6 @@ def run(root: Path, revision: str) -> Report:
     check_scope(before, after, report)
     check_classification(before, after, report)
     check_sources(before, after, report)
+    check_source_view(root, before, after, report)
     check_policy(root, base, report)
     return report
