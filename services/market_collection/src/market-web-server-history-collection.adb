@@ -240,6 +240,10 @@ package body Market.Web.Server.History.Collection is
             when Planner.Calendars.Invalid_Calendar => Calendar_Error := True;
          end;
       end if;
+      --  Leaving this block waits for Worker, a task it declares, and Work
+      --  exits only after Shutdown. Shutdown is therefore called on both the
+      --  normal and the exceptional path; Worker first finishes its current
+      --  step and any collection or import already admitted.
       declare
          task Worker with Storage_Size => 8 * 1_024 * 1_024;
          task body Worker is

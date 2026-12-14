@@ -303,6 +303,19 @@ package Market.Bars is
    function Parse_Adjustment (Text : String) return Price_Adjustment;
 
 private
+   --  The `Stored_` prefix keeps the components distinct from the accessors
+   --  (`Symbol`, `Timestamp`, `Source` and so on). Every field was checked
+   --  by `Create` or `Parse_CSV_Row`.
+   --  @field Stored_Symbol Symbol.
+   --  @field Stored_Timestamp UTC timestamp label, `YYYY-MM-DDTHH:MM:SSZ`.
+   --  @field Stored_Open Opening price.
+   --  @field Stored_High Highest price.
+   --  @field Stored_Low Lowest price.
+   --  @field Stored_Close Closing price.
+   --  @field Stored_Volume Traded volume.
+   --  @field Stored_Source Data source.
+   --  @field Stored_Feed Feed.
+   --  @field Stored_Adjustment Price adjustment.
    type Bar is record
       Stored_Symbol     : Ada.Strings.Unbounded.Unbounded_String;
       Stored_Timestamp  : String (1 .. 20);

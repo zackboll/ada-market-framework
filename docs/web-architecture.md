@@ -95,9 +95,27 @@ before application dispatch; these aren't covered by the JSON contract.
   `Market.Web.Assets` provide the REST responses, validated `Market.Bars.Bar`
   values, and byte-exact bundled assets. `Market.Web.Chart_Data` constructs
   the chart fixture with `Market.Bars.Create`; `Market.Web.Terminal_Assets`
-  supplies the optional static assets. Routing uses Sparrow; the handler
+  supplies the optional static assets; `Market.Web.Queries` reads query
+  strings for every route that takes one. The private part of
+  `Market.Web.Server` (`Run_Server` and the history, operation and research
+  handler types) is how the history, collection and research compositions
+  add their routes.
+- The specifications of `Market.Web`, `Market.Web.Server`,
+  `Sparrow.Http.Requests.Market_Local`, the private children and
+  `Market.Web.Server.Local_Auth` document these contracts. They are measured
+  for documentation coverage as internal components
+  ([API documentation](api-documentation.md)); none of them is a supported
+  library interface. Routing uses Sparrow; the handler
   additionally compares the original path against the exact allowlist. There
   is no runtime file lookup, writable state or external service access.
+- The authenticated compositions `Market.Web.Server.History`,
+  `Market.Web.Server.History.Collection` (with
+  `Market.Data_Access.Coordinator`) and `Market.Web.Server.Research` (with
+  `Research_Jobs` and `Research_Results`) belong to their application
+  projects. Their specifications describe routes, tokens, task structure,
+  limits and failure categories for maintainers; they are excluded from
+  coverage and are not library interfaces. Each executable's main
+  procedure starts with its usage, defaults and exit statuses.
 - Sparrow copies the route handler settings. The reactor owns sockets and
   calls the nonblocking application handlers synchronously; each request and
   response is owned by the library and not retained by application code.
@@ -139,8 +157,9 @@ The demo uses only relative same-origin URLs and renders values with
 `textContent`. Application responses set `nosniff`, `X-Frame-Options: DENY`,
 `Cache-Control: no-store`, and a CSP that allows only same-origin scripts,
 styles and connections and forbids framing, base URLs and form actions. Only
-successful terminal HTML (`/charts` or `/history`) adds `img-src data:` for its embedded SVG favicon;
-there is no image URL fetched and no change to the script or style policies.
+successful terminal HTML (`/charts`, `/history` or `/research`) adds `img-src data:`, for the embedded
+SVG favicon of the chart and history pages (the research page has none); there
+is no image URL fetched and no change to the script or style policies.
 There is no CORS, TLS listener, HTTP/2, authentication, brokerage session,
 outbound provider call, or private runtime data. In particular, loopback and
 these browser checks **do not authenticate local processes**. Do not place

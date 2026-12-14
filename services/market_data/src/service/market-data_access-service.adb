@@ -16,6 +16,14 @@ with Market.Filesystem.Paths;
 with Market.Filesystem.Privacy;
 
 package body Market.Data_Access.Service is
+   --  Design: one task and one worker process. `Run` polls the listener
+   --  every 25 ms and reaps the worker without blocking in between, so
+   --  status requests and `busy` refusals are answered while a worker
+   --  runs. The connection that started the work (`Owner`) stays open until
+   --  the worker ends and receives the only reply. The worker writes only
+   --  into the private staging directory; the service alone publishes a
+   --  collected run into the archives, after its own checks. Because at
+   --  most one worker exists, the rate ledger has a single writer.
    package C renames Native.C;
    package D renames Ada.Directories;
    package Privacy renames Market.Filesystem.Privacy;
@@ -85,6 +93,14 @@ package body Market.Data_Access.Service is
          Send (Socket, ID, "{""ok"":false,""disposition"":""failed"",""category"":" & Quote (Category) & "}");
       end Fail;
 
+      --  Reaps a finished worker (killing it once the deadline passed) and
+      --  replies to its owner. The worker leaves `<stage>/reply`: the run ID
+      --  or `-` on the first line, then its JSON reply. A collected run is
+      --  published by a no-replace rename only if the archives still fit
+      --  their byte budget with the run included, the deadline has not
+      --  passed and the service is not stopping; otherwise the client gets
+      --  a failure and the staged run is discarded. During shutdown no
+      --  reply is sent. The staging directory is always removed.
       procedure Complete is
          Result : C.int;
          Expired : Boolean;
@@ -151,6 +167,13 @@ package body Market.Data_Access.Service is
          Discard_Stage;
       end Complete;
 
+      --  Handles one connection. Status is answered at any time, and a
+      --  disabled export is refused even while a worker runs. A collection
+      --  must pass the rate pre-check (the
+      --  worker itself records attempts in the ledger) and reserve its
+      --  worst-case archive space (`Policy.Collection_Reserve`) before a
+      --  worker is started. The worker receives its request through
+      --  `<stage>/input`, never on its command line.
       procedure Admit is
          Item : Request;
          Input : Unbounded_String;
@@ -222,6 +245,15 @@ package body Market.Data_Access.Service is
          when Wire.Disconnected | Socket_Error => null;
       end Admit;
 
+      --  Startup order matters: the state lock makes this the only service
+      --  for the state directory, and stale staging is removed only while
+      --  holding it. Workers inherit that lock, so a new service cannot
+      --  start while a worker of an earlier one still runs, which keeps the
+      --  rate ledger single-writer. The socket lock is taken before a stale
+      --  socket is unlinked, so a running service's socket is never
+      --  removed. The credential check (`--check` worker, 3 s) runs before
+      --  the socket exists, so clients never reach a service that cannot
+      --  collect.
       procedure Start is
          Dir : constant String := Paths.Outside_Git_Directory (State, Additional_Bytes => 96);
          Runtime : constant String := D.Containing_Directory (Path);

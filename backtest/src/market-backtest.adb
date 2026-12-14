@@ -61,6 +61,17 @@ package body Market.Backtest is
          raise Invalid_Configuration with "invalid_opening_timestamp";
    end Validate;
 
+   --  Causal order per scheduled session, driven by `Strategies.Runner`:
+   --  the runner advances the replay and calls `Open_Session` before the
+   --  strategy sees the session, so targets staged from earlier releases
+   --  fill at this session's opening price only; then the strategy decides
+   --  on the released bars, and `Stage_Targets` records its targets for the
+   --  next opening. A target whose opening bar is missing stays pending and
+   --  is logged as `Missing_Opening`. The causality and sequence checks
+   --  repeat what `Validate` and the runner guarantee, so an internal
+   --  defect fails with `Execution_Failure` instead of producing a
+   --  look-ahead result. The trace holds at most one event per session and
+   --  series, which sizes the bounded event log.
    function Run
      (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
       Schedule : Execution_Schedule; Ceiling : Strategies.Target_Quantity;

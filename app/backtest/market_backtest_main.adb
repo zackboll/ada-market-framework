@@ -12,6 +12,21 @@ with Research_Config;
 with Research_Report;
 with Research_Simulation;
 
+--  `market-backtest` (`gpr/market_backtest_cli.gpr`): one read-only daily
+--  research run from the command line. See `docs/backtest.md`.
+--
+--  Usage: `market-backtest --config ABSOLUTE_PATH [--json | --trace]`,
+--  `market-backtest --demo [--json | --trace]` or `market-backtest --help`.
+--  `--config` reads a private research configuration and its calendar,
+--  checks the opening schedule, captures the replay from SQLite read-only
+--  and simulates it once; `--demo` runs a built-in synthetic six-session
+--  scenario instead. The report is readable text by default, JSON with
+--  `--json`, or the canonical trace bytes with `--trace`.
+--
+--  Exit status: 0 success; 1 any failure, including invalid arguments,
+--  with one fixed category on standard error (for example
+--  `invalid_research_configuration`, `sqlite_capture_failed` or
+--  `incomplete_replay_coverage`).
 procedure Market_Backtest_Main is
    use Ada.Command_Line;
    use Ada.Text_IO;

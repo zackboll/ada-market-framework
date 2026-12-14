@@ -8,6 +8,18 @@ with Market.Data_Access.Policy;
 with Market.Data_Access.Service;
 with Market.Data_Access.Worker;
 
+--  `market-data-service` (`gpr/market_data_service.gpr`): the local
+--  market-data service, run by the operator under a restricted identity.
+--  See `docs/deployment/marketdata-service.md` and `docs/data-access.md`.
+--
+--  Usage: `market-data-service [--config PATH]`; without `--config` the
+--  service uses `Market.Data_Access.Policy.Default_Config`. Runs until
+--  SIGINT or SIGTERM (`Market.Data_Access.Service.Run`). The `--worker` and
+--  `--check` modes are internal: the service starts them as child
+--  processes (`Market.Data_Access.Worker`).
+--
+--  Exit status: 0 after a clean stop; 1 startup, service or worker
+--  failure, reported with one fixed line.
 procedure Market_Data_Service is
    use type Native.C.int;
    Child : Boolean := False;

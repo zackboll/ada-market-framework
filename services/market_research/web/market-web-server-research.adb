@@ -300,12 +300,18 @@ package body Market.Web.Server.Research is
       Validate_Schedule (Approved.Scope, Calendar, Approved.Schedule);
       Key := Local_Auth.Read_Token (Token_Path);
       Instance := New_Instance;
+      --  Fail startup, before the port is bound, if the database cannot be
+      --  opened; each run opens its own connection later.
       declare
          DB : Storage.SQLite.Connection;
       begin
          DB.Open (To_String (Approved.Database), Storage.Read_Only);
          DB.Close;
       end;
+      --  Leaving this block waits for Worker, a task it declares, and Take
+      --  returns null only after Close. Close is therefore called on both
+      --  the normal and the exceptional path; a run in progress finishes
+      --  first. Release_Result then frees a result never acknowledged.
       declare
          task Worker with Storage_Size => 8 * 1_024 * 1_024;
          task body Worker is

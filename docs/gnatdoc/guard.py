@@ -31,6 +31,13 @@ feature work cannot add documentation debt without it showing up:
   measures what GNATdoc renders, it cannot show that a comment is attached
   the way GNATdoc would attach it, and neither check shows that the text is
   correct. Review does that.
+* **Private parts.** GNATdoc does not warn about private types and subtypes,
+  so in every classified specification outside the test and example
+  exclusion rules, rendered or not, a new private declaration needs a comment
+  above it and comments for all its elements, and a changed one for the
+  elements it adds. Editing existing private code (a constant's value, an
+  expression) needs no new comment. Existing private documentation may not
+  disappear (MARKET-DOC-020).
 
 Existing undocumented declarations that a change does not touch are not
 reported, so historical debt in deferred components does not block
@@ -317,15 +324,145 @@ def _doc_signature(declaration: ada_specs.Declaration) -> tuple:
             tuple(sorted(declaration.element_comments.items())))
 
 
+def _check_declarations(path: str, unit_name: str, old: list[ada_specs.Declaration],
+                        new: list[ada_specs.Declaration], report: Report) -> None:
+    """Compare the visible declarations of a specification with its base."""
+    old_groups = defaultdict(list)
+    new_groups = defaultdict(list)
+    for declaration in old:
+        old_groups[_identity(declaration)].append(declaration)
+    for declaration in new:
+        new_groups[_identity(declaration)].append(declaration)
+    unmatched_old = defaultdict(list)
+    unmatched_new = defaultdict(list)
+    for key, declarations in old_groups.items():
+        if key not in new_groups:
+            unmatched_old[key[:-1]].extend(declarations)
+    for key, declarations in new_groups.items():
+        if key not in old_groups:
+            unmatched_new[key[:-1]].extend(declarations)
+
+    for key, declarations in new_groups.items():
+        prior = old_groups.get(key, [])
+        if len(prior) > 1 or len(declarations) > 1:
+            # Never guess correspondence of ambiguous same-profile declarations.
+            if Counter(map(_doc_signature, prior)) != Counter(map(_doc_signature, declarations)):
+                report.failures.append(f"{path}:{declarations[0].line}: ambiguous declaration "
+                                       f"identity for {declarations[0].name}; cannot verify documentation")
+            continue
+        declaration = declarations[0]
+        where = f"{path}:{declaration.line}"
+        if prior:
+            before = prior[0]
+            if (before.leading_comment or before.trailing_comment) and not (
+                    declaration.leading_comment or declaration.trailing_comment):
+                report.failures.append(f"{where}: existing documentation removed from {declaration.name}")
+            lost = _documented_elements(before) - _documented_elements(declaration)
+            for kind, name in sorted(lost):
+                report.failures.append(f"{where}: existing {kind} documentation removed: "
+                                       f"{declaration.name}.{name}")
+            continue
+
+        # Exact profiles were reserved first. Unmatched same-name profiles are
+        # not evidence of inherited documentation, even if this is an edit.
+        family = key[:-1]
+        candidates = unmatched_old.get(family, [])
+        changed = len(candidates) == 1 and len(unmatched_new[family]) == 1
+        change = "changed" if changed else "new"
+        if candidates and not changed:
+            report.review.append(f"{where}: ambiguous prior profile for {declaration.name}; "
+                                 "checking all current elements without inherited credit")
+        report.source_checked.append(f"{where}: {change} {declaration.category} "
+                                     f"{unit_name}.{declaration.name}")
+        comment = declaration.leading_comment
+        if not comment:
+            report.failures.append(f"{where}: {change} {declaration.category} "
+                                   f"{declaration.name} has no comment above it")
+        documented = _documented_elements(declaration, leading_only=True)
+        for kind, name in _elements(declaration):
+            if (kind, name.lower()) not in documented:
+                report.failures.append(
+                    f"{where}: {kind} {name} of {declaration.name} is neither named in its "
+                    f"comment nor commented itself")
+        if changed and comment and candidates[0].leading_comment == comment:
+            report.review.append(f"{where}: {declaration.name} changed but its comment did "
+                                 "not; confirm the documented contract still holds")
+
+
+def _private(unit: ada_specs.Unit) -> list[ada_specs.Declaration]:
+    return [d for d in unit.declarations if not d.visible]
+
+
+def _check_private(path: str, unit_name: str, old: list[ada_specs.Declaration],
+                   new: list[ada_specs.Declaration], report: Report) -> None:
+    """Private parts may not gain undocumented declarations or elements.
+
+    Unlike the visible check, a changed private declaration owes
+    documentation only for the elements it adds, so editing historical
+    private code (a constant's value, an expression) is not blocked.
+    Existing private documentation may not disappear."""
+    old_exact = defaultdict(list)
+    old_family = defaultdict(list)
+    for declaration in old:
+        old_exact[_identity(declaration)].append(declaration)
+        old_family[_family(declaration)].append(declaration)
+    new_exact = Counter(_identity(d) for d in new)
+    for declaration in new:
+        where = f"{path}:{declaration.line}"
+        same = old_exact.get(_identity(declaration), [])
+        prior = same if same else old_family.get(_family(declaration), [])
+        if len(prior) > 1 or new_exact[_identity(declaration)] > 1:
+            # Never guess which of several same-named declarations this is;
+            # require documentation of every element no candidate had.
+            report.review.append(f"{where}: ambiguous prior private declaration for {declaration.name}")
+        if not prior:
+            report.source_checked.append(f"{where}: new private {declaration.category} "
+                                         f"{unit_name}.{declaration.name}")
+            if not declaration.leading_comment:
+                report.failures.append(f"{where}: new private {declaration.category} "
+                                       f"{declaration.name} has no comment above it")
+            added = _elements(declaration)
+        else:
+            if len(prior) == 1:
+                before = prior[0]
+                if (before.leading_comment or before.trailing_comment) and not (
+                        declaration.leading_comment or declaration.trailing_comment):
+                    report.failures.append(f"{where}: existing documentation removed from "
+                                           f"private {declaration.name}")
+                current = {(k, n.lower()) for k, n in _elements(declaration)}
+                lost = (_documented_elements(before) & current) - _documented_elements(declaration)
+                for kind, name in sorted(lost):
+                    report.failures.append(f"{where}: existing {kind} documentation removed: "
+                                           f"private {declaration.name}.{name}")
+            known = {(k, n.lower()) for d in prior for k, n in _elements(d)}
+            added = [(k, n) for k, n in _elements(declaration) if (k, n.lower()) not in known]
+            if added:
+                report.source_checked.append(f"{where}: changed private {declaration.category} "
+                                             f"{unit_name}.{declaration.name}")
+        documented = _documented_elements(declaration, leading_only=True)
+        for kind, name in added:
+            if (kind, name.lower()) not in documented:
+                report.failures.append(f"{where}: new {kind} {name} of private {declaration.name} is "
+                                       f"neither named in its comment nor commented itself")
+
+
 def check_sources(base: Snapshot, head: Snapshot, report: Report) -> None:
     base_units = base.by_unit()
     for spec in sorted(head.specs.values(), key=lambda s: s.path):
-        if spec.project is None or spec.rendered:
+        if spec.project is None:
             continue
         unit = spec.unit
         previous = base.specs.get(spec.path)
         if previous is None or previous.unit.name.lower() != unit.name.lower():
             previous = base_units.get(unit.name.lower())
+        # GNATdoc does not warn about private types and subtypes, so private
+        # parts are checked here for every classified specification, rendered
+        # or not; tests and examples need no private documentation.
+        if spec.excluded is None:
+            _check_private(spec.path, unit.name, _private(previous.unit) if previous is not None else [],
+                           _private(unit), report)
+        if spec.rendered:
+            continue
         described = bool(unit.description_after_is or unit.description_before)
         if previous is None and not described:
             report.failures.append(f"{spec.path}: new {unit.kind} {unit.name} needs a description "
@@ -333,68 +470,8 @@ def check_sources(base: Snapshot, head: Snapshot, report: Report) -> None:
         elif previous is not None and not described and (
                 previous.unit.description_after_is or previous.unit.description_before):
             report.failures.append(f"{spec.path}: existing package description removed: {unit.name}")
-
-        old = previous.unit.visible if previous is not None else []
-        old_groups = defaultdict(list)
-        new_groups = defaultdict(list)
-        for declaration in old:
-            old_groups[_identity(declaration)].append(declaration)
-        for declaration in unit.visible:
-            new_groups[_identity(declaration)].append(declaration)
-        unmatched_old = defaultdict(list)
-        unmatched_new = defaultdict(list)
-        for key, declarations in old_groups.items():
-            if key not in new_groups:
-                unmatched_old[key[:-1]].extend(declarations)
-        for key, declarations in new_groups.items():
-            if key not in old_groups:
-                unmatched_new[key[:-1]].extend(declarations)
-
-        for key, declarations in new_groups.items():
-            prior = old_groups.get(key, [])
-            if len(prior) > 1 or len(declarations) > 1:
-                # Never guess correspondence of ambiguous same-profile declarations.
-                if Counter(map(_doc_signature, prior)) != Counter(map(_doc_signature, declarations)):
-                    report.failures.append(f"{spec.path}:{declarations[0].line}: ambiguous declaration "
-                                           f"identity for {declarations[0].name}; cannot verify documentation")
-                continue
-            declaration = declarations[0]
-            where = f"{spec.path}:{declaration.line}"
-            if prior:
-                before = prior[0]
-                if (before.leading_comment or before.trailing_comment) and not (
-                        declaration.leading_comment or declaration.trailing_comment):
-                    report.failures.append(f"{where}: existing documentation removed from {declaration.name}")
-                lost = _documented_elements(before) - _documented_elements(declaration)
-                for kind, name in sorted(lost):
-                    report.failures.append(f"{where}: existing {kind} documentation removed: "
-                                           f"{declaration.name}.{name}")
-                continue
-
-            # Exact profiles were reserved first. Unmatched same-name profiles are
-            # not evidence of inherited documentation, even if this is an edit.
-            family = key[:-1]
-            candidates = unmatched_old.get(family, [])
-            changed = len(candidates) == 1 and len(unmatched_new[family]) == 1
-            change = "changed" if changed else "new"
-            if candidates and not changed:
-                report.review.append(f"{where}: ambiguous prior profile for {declaration.name}; "
-                                     "checking all current elements without inherited credit")
-            report.source_checked.append(f"{where}: {change} {declaration.category} "
-                                         f"{unit.name}.{declaration.name}")
-            comment = declaration.leading_comment
-            if not comment:
-                report.failures.append(f"{where}: {change} {declaration.category} "
-                                       f"{declaration.name} has no comment above it")
-            documented = _documented_elements(declaration, leading_only=True)
-            for kind, name in _elements(declaration):
-                if (kind, name.lower()) not in documented:
-                    report.failures.append(
-                        f"{where}: {kind} {name} of {declaration.name} is neither named in its "
-                        f"comment nor commented itself")
-            if changed and comment and candidates[0].leading_comment == comment:
-                report.review.append(f"{where}: {declaration.name} changed but its comment did "
-                                     "not; confirm the documented contract still holds")
+        _check_declarations(spec.path, unit.name, previous.unit.visible if previous is not None else [],
+                            unit.visible, report)
 
 
 def check_policy(root: Path, base: str, report: Report) -> None:

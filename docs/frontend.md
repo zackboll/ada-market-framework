@@ -95,8 +95,9 @@ Lightweight Charts, fancy-canvas and the embedded tslib portions. The build
 serves them together with the Apache-2.0 license text. Build/test tools are
 not bundled into the browser; dependency licenses remain in their packages.
 
-Only successful `/charts` HTML (or `/history` in the historical composition)
-adds `img-src data:` for an inline SVG favicon.
+Only successful terminal HTML (`/charts`, `/history` in the historical and
+collection compositions, or `/research`) adds `img-src data:`, for the inline
+SVG favicon of the chart and history pages; the research page has no favicon.
 This prevents an implicit Firefox favicon fetch, without permitting a network
 image source. No inline or eval script allowance and no style relaxation are
 needed. Scripts, CSS, and Fetch requests stay on the same origin. No CDN,

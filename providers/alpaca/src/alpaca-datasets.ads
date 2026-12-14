@@ -83,10 +83,23 @@ package Alpaca.Datasets is
 
 private
    use Ada.Strings.Unbounded;
+
+   --  @field Before_Write Test hook called before each file write, or null.
+   --  @field Temporary Private `.incomplete-XXXXXX` directory being
+   --    written; empty before `Start` and after publication.
+   --  @field Final_Name Directory name the run is published under.
+   --  @field Hashes SHA-256 digests of the raw pages written so far, for
+   --    the manifest.
    type Run (Before_Write : access procedure (Path : String)) is
      limited new Ada.Finalization.Limited_Controlled with record
       Temporary, Final_Name : Unbounded_String;
       Hashes : Strings.Vector;
    end record;
+
+   --  Deletes an unpublished temporary directory, best effort, so an
+   --  abandoned or failed run leaves no partial dataset. If deletion
+   --  fails, the `.incomplete-` name still marks it incomplete. A
+   --  published run is never touched.
+   --  @param Writer Writer being finalized.
    overriding procedure Finalize (Writer : in out Run);
 end Alpaca.Datasets;

@@ -66,6 +66,9 @@ package body Market.Collection is
    function Exact_Byte_Digest (Calendar : Session_Calendar) return String is
      (if Calendar.Byte_Digest (1) = ' ' then "" else Calendar.Byte_Digest);
 
+   --  Binary search between two session numbers. It relies on the order
+   --  `Create_Calendar` enforces: days, and so label timestamps, strictly
+   --  increase. Returns 0 when no session has exactly this label.
    function Locate
      (Calendar : Session_Calendar; First, Last : Positive; Label_UTC : Timestamp) return Natural
    is
@@ -124,6 +127,11 @@ package body Market.Collection is
 
    type Presence is array (Positive range <>) of Boolean;
 
+   --  One query per call (per series when planning, per window when
+   --  rechecking), limited to `Max_Query_Rows`; a bounded reader is asked
+   --  for one more row, so an overflow raises `Limit_Exceeded` instead of
+   --  being truncated. Bars whose timestamp is not a session label of the
+   --  window do not count as present.
    function Observed
      (DB : Storage.Database'Class; Calendar : Session_Calendar; Item : Window;
       Checkpoint : access procedure) return Presence
@@ -183,6 +191,20 @@ package body Market.Collection is
       else Left.Asof < Right.Asof);
    package Sorting is new Series_Lists.Generic_Sorting (Earlier);
 
+   --  Planning, in order:
+   --  1. Sessions in the date range whose bars are not yet released
+   --     (`Eligible_UTC` after Now_UTC) are deferred. Eligible times
+   --     strictly increase, so the released ones form one contiguous run.
+   --  2. Series are sorted, so the plan does not depend on the order of
+   --     Targets, and duplicates are rejected.
+   --  3. Each series' stored bars are read once over that run, and the
+   --     missing sessions are grouped into windows: maximal runs of
+   --     consecutive missing sessions, split after `Sessions_Per_Window`
+   --     sessions or before a session `Days_Per_Window` or more calendar
+   --     days after the window's first day, so each window fits one
+   --     collection request.
+   --  Any limit violation fails the whole plan; no partial plan is
+   --  returned.
    function Build
      (DB : Storage.Database'Class; Calendar : Session_Calendar; Targets : Series_Lists.Vector;
       From_Date, Through_Date : Date; Now_UTC : Timestamp; Limits : Bounds;

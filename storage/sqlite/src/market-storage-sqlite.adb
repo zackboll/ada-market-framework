@@ -174,6 +174,13 @@ package body Market.Storage.SQLite is
    overriding procedure Open (DB : in out Connection; Path : String; Mode : Open_Mode) is
       Created : Boolean;
 
+      --  Connection settings, each verified rather than assumed: SQLite
+      --  3.37 or later (`STRICT` tables), no write-ahead log (the file
+      --  checks reject WAL files), `trusted_schema` off so views, triggers
+      --  and `CHECK` constraints of a crafted file cannot use functions or
+      --  virtual tables SQLite does not consider safe, enforced foreign
+      --  keys, temporary data in memory rather than in temporary files,
+      --  and a 250 ms busy timeout before `Busy` is reported.
       procedure Connect (Resolved : String; Mode : S.Open_Mode) is
       begin
          DB.Handle := new S.Database;
@@ -220,6 +227,8 @@ package body Market.Storage.SQLite is
             --  Never initialize or recover an unrelated database.
             Connect (Resolved, S.Read_Only);
             Validate_Schema (DB);
+            --  The writer reconnects and validates again, because the file
+            --  may have changed between the two connections.
             if Mode /= Read_Only then
                Close (DB);
                Connect (Resolved, S.Read_Write);
@@ -520,6 +529,15 @@ package body Market.Storage.SQLite is
       end loop;
    end Provenance;
 
+   --  One `BEGIN IMMEDIATE` transaction per dataset. Taking the write lock
+   --  at the start lets the busy timeout apply there, instead of failing
+   --  later when a read transaction tries to upgrade. The dataset row is
+   --  inserted first: if its manifest digest already exists, nothing else
+   --  is written and the result is `Already_Imported`. Each bar is
+   --  inserted unless its series and timestamp exist, then read back and
+   --  compared exactly; a different stored value raises `Conflict`, and
+   --  the whole dataset is rolled back. Bars shared with earlier datasets
+   --  are stored once and linked through `dataset_bars`.
    overriding function Import_Dataset
      (DB : in out Connection; Metadata : Dataset_Metadata;
       Feed : Bars.Data_Feed; Adjustment : Bars.Price_Adjustment;

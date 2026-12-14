@@ -108,6 +108,11 @@ package body Market.Bars is
          Stored_Adjustment => Adjustment);
    end Create;
 
+   --  Admit only plain decimals: digits, at most one point and at most eight
+   --  fractional digits. 'Value alone would also accept signs, spaces,
+   --  underscores, exponents and based literals, and more fractional digits
+   --  than the eight-place Price and Volume types hold; with this check an
+   --  accepted text converts exactly or raises Constraint_Error.
    procedure Validate_Decimal (Text : String; Name : String) is
       Point_Seen : Boolean := False;
       Fractional_Digits : Natural := 0;

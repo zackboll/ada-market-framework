@@ -151,6 +151,13 @@ package Alpaca.Collector is
       return Completed_Run;
 
 private
+   --  Updated by `Collect` before each transport attempt, so an attempt
+   --  counts even if its request fails.
+   --  @field Deadline Monotonic time at which the budget expires.
+   --  @field Next_Request Earliest time of the next attempt, after the
+   --    request spacing of the last one; carried into the next run.
+   --  @field Limit Most attempts in total.
+   --  @field Used Attempts made so far.
    type Work_Budget is limited record
       Deadline, Next_Request : Ada.Real_Time.Time;
       Limit : Positive := 1;

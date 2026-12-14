@@ -277,6 +277,10 @@ def tracked_specs() -> list[str]:
     return tracked_files("*.ads")
 
 
+def tracked_bodies() -> list[str]:
+    return tracked_files("*.adb")
+
+
 def scope_projects() -> list[dict]:
     return load_json(SCOPE)["projects"]
 
@@ -405,9 +409,41 @@ def scope_problems() -> list[str]:
     return problems
 
 
+#: Documentation treatment of a public specification by support class and
+#: publication state (docs/api-documentation.md#documentation-treatment).
+TREATMENTS = {
+    ("library", "published"): "published library API",
+    ("library", "measured"): "library API awaiting publication",
+    ("component", "measured"): "measured engineering interface",
+    ("application", "excluded"): "application-internal interface",
+}
+
+
+def spec_treatment(row: dict) -> str:
+    # An exclusion rule decides even inside a project: the compiled examples
+    # of examples/ada/api_examples.gpr are examples, not application code.
+    if row["support"] == "test" or row["excluded_reason"] is not None:
+        return "test or example"
+    if row["private_unit"]:
+        return "private implementation unit"
+    return TREATMENTS.get((row["support"], row["publication"]),
+                          f"{row['support']}, {row['publication']}")
+
+
+def body_treatment(row: dict, spec: dict | None) -> str:
+    if row["support"] == "test" or row["excluded_reason"] is not None:
+        return "test or example"
+    if spec is not None:
+        return "implementation"
+    if row["kind"] == "subunit":
+        return "subunit"
+    return ("application entry point" if row["support"] == "application"
+            else "subprogram without specification")
+
+
 def inventory() -> tuple[dict, list[str]]:
     projects = scope_projects()
-    rows, unclassified = [], []
+    rows, bodies, unclassified = [], [], []
     for spec in tracked_specs():
         project = project_for(spec, projects)
         excluded = exclusion_for(spec)
@@ -435,7 +471,37 @@ def inventory() -> tuple[dict, list[str]]:
             "internal_withs": sorted(w for w in unit.withs
                                      if w.split(".")[0] in ("Market", "Alpaca")),
         })
-    return {"schema_version": 1, "source": git_identity(), "units": rows}, unclassified
+        rows[-1]["treatment"] = spec_treatment(rows[-1])
+    specs = {r["unit"].lower(): r for r in rows}
+    for path in tracked_bodies():
+        project = project_for(path, projects)
+        excluded = exclusion_for(path)
+        if project is None and excluded is None:
+            unclassified.append(path)
+            continue
+        try:
+            body = ada_specs.scan_body((ROOT / path).read_text(encoding="utf-8"), path)
+        except ada_specs.SpecError as error:
+            raise DocsError(str(error)) from error
+        # A subunit implements part of its parent's body.
+        name = body.name.lower()
+        if body.kind == "subunit":
+            name = name.rsplit(".", 1)[0]
+            while "." in name and name not in specs:
+                name = name.rsplit(".", 1)[0]
+        spec = specs.get(name)
+        bodies.append({
+            "file": path, "unit": body.name, "kind": body.kind,
+            "specification": spec["file"] if spec else None,
+            "project": project["gpr"] if project else None,
+            "support": project["support"] if project else "test",
+            "publication": project["publication"] if project else "excluded",
+            "excluded_reason": excluded,
+            "code_lines": body.code_lines, "comment_lines": body.comment_lines,
+        })
+        bodies[-1]["treatment"] = body_treatment(bodies[-1], spec)
+    return ({"schema_version": 1, "source": git_identity(), "units": rows, "bodies": bodies},
+            unclassified)
 
 
 def inventory_markdown(data: dict) -> str:
@@ -443,8 +509,8 @@ def inventory_markdown(data: dict) -> str:
                   "renaming")
     lines = ["| Unit | Project | Support | Publication | Private unit | " +
              " | ".join(c.title() + "s" for c in categories) +
-             " | Private-part decls | Leading comments | Package description |",
-             "| --- " * (8 + len(categories)) + "|"]
+             " | Private-part decls | Leading comments | Package description | Treatment |",
+             "| --- " * (9 + len(categories)) + "|"]
     order = {"library": 0, "component": 1, "application": 2}
     for row in sorted(data["units"], key=lambda r: (order.get(r["support"], 3), r["project"] or "",
                                                       r["unit"])):
@@ -453,7 +519,24 @@ def inventory_markdown(data: dict) -> str:
         lines.append(f"| `{row['unit']}` | {project} | {row['support']} | {row['publication']} | "
                      f"{'yes' if row['private_unit'] else 'no'} | " +
                      " | ".join(str(row["visible"].get(c, 0)) for c in categories) +
-                     f" | {row['private_part']} | {row['leading_comments']} | {row['description']} |")
+                     f" | {row['private_part']} | {row['leading_comments']} | {row['description']} "
+                     f"| {row['treatment']} |")
+    lines += ["", "| Body | Unit | Kind | Specification | Project | Treatment | Code lines "
+              "| Comment lines |", "| --- " * 8 + "|"]
+    for row in sorted(data["bodies"], key=lambda r: (order.get(r["support"], 3),
+                                                     r["project"] or "", r["file"])):
+        project = (row["project"].removeprefix("gpr/") if row["project"]
+                   else f"– ({row['excluded_reason']})")
+        lines.append(f"| `{row['file']}` | `{row['unit']}` | {row['kind']} | "
+                     f"{'`' + row['specification'] + '`' if row['specification'] else '–'} | "
+                     f"{project} | {row['treatment']} | {row['code_lines']} | "
+                     f"{row['comment_lines']} |")
+    lines += ["", "| Treatment | Specifications | Bodies |", "| --- | --- | --- |"]
+    counts = Counter(("spec", r["treatment"]) for r in data["units"])
+    counts.update(("body", r["treatment"]) for r in data["bodies"])
+    for treatment in sorted({t for _, t in counts}):
+        lines.append(f"| {treatment} | {counts[('spec', treatment)]} | "
+                     f"{counts[('body', treatment)]} |")
     return "\n".join(lines) + "\n"
 
 
@@ -855,9 +938,10 @@ def cmd_inventory(args) -> None:
     (REPORTS / "inventory.md").write_text(markdown, encoding="utf-8")
     print(markdown, end="")
     if unclassified:
-        raise DocsError("specifications missing from docs/gnatdoc/api-scope.json: " +
+        raise DocsError("specifications or bodies missing from docs/gnatdoc/api-scope.json: " +
                         ", ".join(unclassified))
-    print(f"docs-inventory: {len(data['units'])} specifications classified")
+    print(f"docs-inventory: {len(data['units'])} specifications and {len(data['bodies'])} "
+          "bodies classified")
 
 
 def main(argv: list[str] | None = None) -> int:

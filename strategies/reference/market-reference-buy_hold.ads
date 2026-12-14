@@ -38,7 +38,12 @@ package Market.Reference.Buy_Hold is
    overriding procedure Finish (Self : in out Instance; Outcome : Market.Strategies.Run_Outcome);
 
 private
+   --  One flag per replay slot.
    type Slot_Flags is array (1 .. Market.Replay.Max_Series) of Boolean;
+   --  `Start` clears the flags, so an instance can be run again.
+   --  @field Settings Parameters from `Configure`.
+   --  @field Configured `Configure` succeeded; `Start` requires it.
+   --  @field Proposed The slot's single target has been set.
    type Instance is limited new Market.Strategies.Strategy with record
       Settings : Parameters;
       Configured : Boolean := False;

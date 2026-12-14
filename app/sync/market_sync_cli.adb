@@ -16,6 +16,18 @@ with Market.Collection;
 with Market.Storage; use Market.Storage;
 with Market.Storage.SQLite;
 
+--  `market-sync` (`gpr/market_sync_cli.gpr`): calendar-based incremental
+--  collection from Alpaca into the SQLite database. See
+--  `docs/incremental-collection.md`.
+--
+--  Usage: `market-sync plan --db DATABASE --config CONFIG.json [--details]`
+--  opens the database read-only and reports the coverage plan without
+--  contacting the provider; `market-sync sync
+--  --db DATABASE --config CONFIG.json` collects and imports the missing
+--  windows (`Alpaca.Sync.Synchronize`). Results are `key=value` lines.
+--
+--  Exit status: 0 complete or planned; 1 failed (`failure=CATEGORY` on
+--  standard error); 2 invalid arguments; 3 no work; 4 gaps remain.
 procedure Market_Sync_CLI is
    package Sync renames Alpaca.Sync;
    package Planning renames Market.Collection;

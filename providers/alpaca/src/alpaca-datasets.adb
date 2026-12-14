@@ -24,6 +24,9 @@ package body Alpaca.Datasets is
    begin
       Require (Length (Writer.Final_Name) = 0 and then Length (Writer.Temporary) = 0,
                "dataset writer already started");
+      --  The length check covers every file of the run before anything is
+      --  created: page names have a fixed width, so the first page's path
+      --  is the longest. `run-` is shorter than `.incomplete-`.
       declare
          Run_Template : constant String := ".incomplete-XXXXXX";
          Longest_Entry : constant String := "/raw/page-000001.json";
@@ -35,6 +38,8 @@ package body Alpaca.Datasets is
          declare
             Temp : constant String := FS.Privacy.Create_Temporary_Directory (Template);
          begin
+            --  Finalize removes only a directory recorded in Writer, so a
+            --  failure to record it removes the directory here.
             begin
                Writer.Temporary := To_Unbounded_String (Temp);
             exception
@@ -42,6 +47,9 @@ package body Alpaca.Datasets is
                   Remove_Unpublished (Temp);
                   raise;
             end;
+            --  The final name reuses the six random characters mkdtemp chose,
+            --  the shape the archive importer accepts; Publish refuses to
+            --  replace an existing path.
             Writer.Final_Name := To_Unbounded_String (Prefix & "run-" & Temp (Temp'Last - 5 .. Temp'Last));
          end;
       end;

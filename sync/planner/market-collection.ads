@@ -307,6 +307,16 @@ package Market.Collection is
       Checkpoint : access procedure := null) return Natural;
 
 private
+   --  Built by `Create_Calendar`, which checks every field; a default object
+   --  has an empty ID, which the operations reject.
+   --  @field ID Calendar identity.
+   --  @field Zone Time zone name.
+   --  @field First First date of the declared span.
+   --  @field Last Last date of the declared span.
+   --  @field Sessions Sessions in strictly increasing date and eligibility
+   --    order.
+   --  @field Byte_Digest SHA-256 of the decoded file, set only by
+   --    `Market.Collection.Calendars`; blank otherwise.
    type Session_Calendar is record
       ID, Zone : Storage.Text;
       First, Last : Date := (others => ' ');

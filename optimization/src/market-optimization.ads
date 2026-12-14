@@ -107,12 +107,23 @@ package Market.Optimization is
    function To_Ordinal (Item : Grid; Indices : Coordinates) return Positive;
 
 private
+   --  Only `Parallel` sets nonzero workers, after checking both ranges.
+   --  @field Workers Requested native workers; 0 selects sequential execution.
+   --  @field Capacity Simultaneous slot releases allowed across workers.
    type Execution_Policy is record
       Workers : Natural range 0 .. Max_Workers := 0;
       Capacity : Positive range 1 .. Max_Concurrent_Workload := Max_Concurrent_Workload;
    end record;
+   --  The default policy: no workers.
    Sequential : constant Execution_Policy := (others => <>);
 
+   --  A fixed-size array keeps the type definite and copyable. Only
+   --  `Create_Grid` builds nondefault values, and it checks every limit.
+   --  @field Axes Axis lengths in the first Dimensions elements; the rest
+   --    are unused.
+   --  @field Dimensions Number of axes.
+   --  @field Candidates Product of the axis lengths; 1 with no axes, 0 if
+   --    any axis is empty.
    type Grid is record
       Axes : Extents (1 .. Max_Axes) := (others => 0);
       Dimensions : Natural range 0 .. Max_Axes := 0;

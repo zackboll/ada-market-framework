@@ -62,6 +62,13 @@ package Market.Indicators.EMA is
    --    unchanged.
    procedure Reset (Self : in out State);
 private
+   --  `Update` evaluates everything that can fail before it assigns a field,
+   --  so a failed update leaves the state unchanged.
+   --  @field Stream Series binding and last accepted timestamp.
+   --  @field Period Period `N`.
+   --  @field Weight `2 / (N + 1)`, computed once by `Initialize`.
+   --  @field Mean Seed sum until `N` closes are counted, then the average;
+   --    ready when its count reaches `N`.
    type State is limited record
       Stream : Stream_State;
       Period : Period_Type := 1;

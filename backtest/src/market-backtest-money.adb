@@ -50,6 +50,11 @@ package body Market.Backtest.Money is
       return (if Value < 0 then "-" else "") & Whole & "." & (1 .. 8 - Fraction'Length => '0') & Fraction;
    end Image;
 
+   --  Round Quotient + Remainder / Divisor to nearest, ties to even, for
+   --  0 <= Remainder < Divisor; callers pass nonnegative prices,
+   --  quantities and basis. Comparing Remainder with Divisor - Remainder,
+   --  rather than 2 * Remainder with Divisor, cannot overflow for any
+   --  Divisor in Amount.
    function Round (Quotient, Remainder, Divisor : Amount) return Amount is
      (if Remainder > Divisor - Remainder or else
          (Remainder = Divisor - Remainder and then Quotient rem 2 = 1)

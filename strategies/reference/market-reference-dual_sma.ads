@@ -45,8 +45,15 @@ package Market.Reference.Dual_SMA is
    overriding procedure Finish (Self : in out Instance; Outcome : Market.Strategies.Run_Outcome);
 
 private
+   --  The averaging indicator.
    package Indicator renames Market.Indicators.SMA;
+   --  One average per replay slot.
    type Streams is array (1 .. Market.Replay.Max_Series) of Indicator.State;
+   --  `Start` initializes every average, so an instance can be run again.
+   --  @field Settings Parameters from `Configure`.
+   --  @field Configured `Configure` succeeded; `Start` requires it.
+   --  @field Fast Fast average of each slot.
+   --  @field Slow Slow average of each slot.
    type Instance is limited new Market.Strategies.Strategy with record
       Settings : Parameters;
       Configured : Boolean := False;

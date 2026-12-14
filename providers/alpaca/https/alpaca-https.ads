@@ -74,6 +74,9 @@ package Alpaca.HTTPS is
       Max_Bytes : Positive; Reply : out Collector.Response);
 
 private
+   --  The client holds nothing but its credentials; each `Get` creates and
+   --  releases its own libcurl handle.
+   --  @field Credentials Snapshot bound once, then used by every request.
    type Client is limited new Collector.Transport with record
       Credentials : HTTPS_Credentials.Snapshot;
    end record;

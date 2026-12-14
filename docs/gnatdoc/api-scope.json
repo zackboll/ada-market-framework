@@ -54,10 +54,10 @@
     {"gpr": "gpr/market_session_calendar.gpr", "source_dirs": ["sync/calendar"], "support": "library", "publication": "measured",
      "evidence": "docs/replay.md: a replay calendar comes from Market.Collection.Calendars.Decode or Read_Private; alire.toml project-files since REPLAY-001; docs/architecture.md: v1 decoder shared by the sync CLI and collection terminal.",
      "limitation": "Imports Sparrow JSON through alire.toml, so it is measured under `alr exec` (MARKET-DOC-013) and cannot join the publication build, which needs no Alire dependency."},
-    {"gpr": "gpr/market_filesystem.gpr", "source_dirs": ["filesystem/src"], "support": "component", "publication": "deferred",
-     "evidence": "docs/filesystem.md: shared by the offline Alpaca provider and SQLite backend."},
-    {"gpr": "gpr/market_analysis.gpr", "source_dirs": ["services/market_history/analysis"], "support": "component", "publication": "deferred",
-     "evidence": "docs/architecture.md: composes indicators and the storage interface for the history server."},
+    {"gpr": "gpr/market_filesystem.gpr", "source_dirs": ["filesystem/src"], "support": "component", "publication": "measured",
+     "evidence": "docs/filesystem.md: shared by the offline Alpaca provider and SQLite backend. Imported by market_alpaca_provider.gpr, market_session_calendar.gpr, market_storage.gpr, market_web_private.gpr and the filesystem tests."},
+    {"gpr": "gpr/market_analysis.gpr", "source_dirs": ["services/market_history/analysis"], "support": "component", "publication": "measured",
+     "evidence": "docs/architecture.md: composes indicators and the storage interface for the history server. Imported by market_history_server.gpr (and so the collection terminal) and the analysis tests."},
     {"gpr": "gpr/market_alpaca_provider.gpr", "source_dirs": ["providers/alpaca/src"], "support": "component", "publication": "measured",
      "evidence": "docs/architecture.md: provider adapter; Alpaca JSON stays behind it. Imported by market_alpaca.gpr (market-alpaca), market_alpaca_http.gpr and market_storage_alpaca.gpr (and through it market_sync.gpr and market_data_service.gpr), and by the provider tests."},
     {"gpr": "gpr/market_alpaca_http.gpr", "source_dirs": ["providers/alpaca/https"], "support": "component", "publication": "measured",
@@ -68,12 +68,12 @@
      "evidence": "docs/architecture.md: maps a validated normalized export to Market.Storage.Database. Imported by market_storage_cli.gpr (market-storage import-export) and market_collection_terminal.gpr."},
     {"gpr": "gpr/market_sync.gpr", "source_dirs": ["sync/alpaca"], "support": "component", "publication": "measured",
      "evidence": "docs/architecture.md: Alpaca.Sync configuration, translation and import. Imported by market_sync_cli.gpr (market-sync) and the sync tests."},
-    {"gpr": "gpr/market_data_access.gpr", "source_dirs": ["services/market_data/src/local"], "support": "component", "publication": "deferred",
-     "evidence": "docs/data-access.md: local protocol shared by the request CLI, service and collection terminal."},
-    {"gpr": "gpr/market_http.gpr", "source_dirs": ["services/market_http/src", "web/demo", "web/demo/stub"], "support": "component", "publication": "deferred",
-     "evidence": "docs/web-architecture.md: public entry Market.Web.Server.Run; private children for API, demo and assets."},
-    {"gpr": "gpr/market_web_private.gpr", "source_dirs": ["services/market_http/private_auth"], "support": "component", "publication": "deferred",
-     "evidence": "docs/web-architecture.md: local bearer-token checks for private compositions."},
+    {"gpr": "gpr/market_data_access.gpr", "source_dirs": ["services/market_data/src/local"], "support": "component", "publication": "measured",
+     "evidence": "docs/data-access.md: local protocol shared by the request CLI, service and collection terminal. Imported by market_data_request.gpr, market_data_service.gpr, market_storage_export.gpr and the service TLS tests."},
+    {"gpr": "gpr/market_http.gpr", "source_dirs": ["services/market_http/src", "web/demo", "web/demo/stub"], "support": "component", "publication": "measured",
+     "evidence": "docs/web-architecture.md: public entry Market.Web.Server.Run; private children for API, demo and assets. Imported by market_server.gpr, market_history_server.gpr, market_backtest_terminal.gpr, market_web_private.gpr and the web fault tests."},
+    {"gpr": "gpr/market_web_private.gpr", "source_dirs": ["services/market_http/private_auth"], "support": "component", "publication": "measured",
+     "evidence": "docs/web-architecture.md: local bearer-token checks for private compositions. Imported by market_history_server.gpr and market_backtest_terminal.gpr."},
     {"gpr": "gpr/market_backtest_terminal.gpr", "source_dirs": ["services/market_research/web", "app/backtest_terminal"], "support": "application", "publication": "excluded",
      "evidence": "docs/research-terminal.md: local research executable and private HTTP composition."},
     {"gpr": "gpr/market_history_server.gpr", "source_dirs": ["services/market_history/src", "app/history_server"], "support": "application", "publication": "excluded",
@@ -92,7 +92,7 @@
     {"gpr": "gpr/market_data_request.gpr", "source_dirs": ["app/market_data_request"], "support": "application", "publication": "excluded", "evidence": "Executable `market-data-request`."}
   ],
   "excluded": [
-    {"pattern": "(?:.+/)?tests/.+\\.ads", "reason": "test driver, fixture, probe or test double"},
-    {"pattern": "strategies/examples/.+\\.ads", "reason": "synthetic application consuming, not exposing, the framework API"}
+    {"pattern": "(?:.+/)?tests/.+\\.ad[sb]", "reason": "test driver, fixture, probe or test double"},
+    {"pattern": "(?:.+/)?examples/.+\\.ad[sb]", "reason": "synthetic application consuming, not exposing, the framework API"}
   ]
 }

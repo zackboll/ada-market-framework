@@ -401,8 +401,23 @@ package Market.Backtest.Portfolios is
    procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String));
 
 private
+   --  No state of its own. Run_With_Account dispatches On_Account_Release
+   --  instead of On_Release; the inherited On_Release only raises.
    type Account_Strategy is abstract limited new Strategies.Strategy with null record;
+
+   --  Public position views of one snapshot, in canonical slot order.
    type Position_Views is array (Series_Slot range <>) of Position;
+
+   --  A copy, not a view: built by the runner after the opening of this
+   --  release has settled and its closes have been marked, and before the
+   --  strategy proposes anything, so it can outlive the callback.
+   --  @field Keys Number of selected series.
+   --  @field Info The completed release the strategy is deciding at.
+   --  @field Capital Starting capital of the run.
+   --  @field Ceiling Run-wide target ceiling.
+   --  @field Account Balances after the opening and the marks.
+   --  @field Positions Each slot's position, with staleness judged against
+   --    this release.
    type Account_Snapshot (Keys : Series_Slot) is record
       Info : Replay.Release (Occurred => True);
       Capital : Money.Amount;
@@ -411,14 +426,53 @@ private
       Positions : Position_Views (1 .. Keys);
    end record;
 
+   --  Ledger state of one slot. The latest target is not copied here; it is
+   --  the `Decision_Grid` cell at (`Origin`, slot), written once and never
+   --  changed, so events and positions refer to the same value.
+   --  @field Shares Actual holdings.
+   --  @field Basis Remaining acquisition cost, including buy commissions;
+   --    reduced by the weighted-average share of each sale, and zero
+   --    whenever Shares is zero (`Held_Value` checks this).
+   --  @field Realized Cumulative realized profit and loss of all sales.
+   --  @field Value Market value at the latest mark (0 when flat).
+   --  @field Unrealized Value minus Basis.
+   --  @field Mark Latest completed close; meaningful only when
+   --    Mark_Sequence is not 0.
+   --  @field Mark_Sequence Release whose close is Mark; 0 before the first
+   --    close. Every holding has a mark, because a buy fills only at an
+   --    opening whose bar is present and that bar's close is marked in the
+   --    same release.
+   --  @field Origin Release of the latest accepted target; 0 if none. A
+   --    newer target replaces an unexecuted one, and Origin stays set after
+   --    the target is filled.
    type Position_State is record
       Shares : Strategies.Target_Quantity := 0.0;
       Basis, Realized, Value, Unrealized : Money.Amount := 0;
       Mark : Bars.Price := 0.0;
       Mark_Sequence, Origin : Natural range 0 .. Replay.Max_Sessions := 0;
    end record;
+
+   --  Ledger state of every slot.
    type Position_List is array (Series_Slot range <>) of Position_State;
 
+   --  Compact form of `Opening_Event`. The intent, direction, quantity and
+   --  shares after the attempt are derived by `Event_At` from Origin and
+   --  Before, so they cannot disagree with the decision grid.
+   --  @field Outcome Fill, missing opening or unfunded attempt.
+   --  @field Sequence Release of the opening.
+   --  @field Slot Series slot.
+   --  @field Origin Release of the target being executed; 0 for a missing
+   --    opening with no outstanding target.
+   --  @field Before Shares before the attempt.
+   --  @field Open Stored opening price.
+   --  @field Price Execution price after slippage.
+   --  @field Notional Rounded notional at Price.
+   --  @field Fee Commission on Notional.
+   --  @field Cash Cash after the attempt (unchanged when unfunded).
+   --  @field Basis Slot basis after the attempt.
+   --  @field Released Basis released by a sale; 0 otherwise.
+   --  @field Realized Profit and loss of a sale; 0 otherwise.
+   --  @field Slippage Settlement difference caused by slippage; 0 when unfunded.
    type Event_Row (Outcome : Disposition := Missing_Opening) is record
       Sequence : Schedule_Index;
       Slot : Series_Slot;
@@ -431,13 +485,52 @@ private
          when Missing_Opening => null;
       end case;
    end record;
+   --  The opening log. Each release logs at most one row per slot (a missing
+   --  opening or one attempt), so a capacity of slots times releases is
+   --  never exceeded and the vector never reallocates.
    package Opening_Log is new Ada.Containers.Bounded_Vectors (Positive, Event_Row);
+
+   --  Balances by release; only evaluation releases are written.
    type Curve is array (Schedule_Index range <>) of Balances;
+
+   --  Held slots valued with an earlier close, by release.
    type Stale_Counts is array (Schedule_Index range <>) of Natural range 0 .. Replay.Max_Series;
+
+   --  Release number stored in 16 bits (at most `Replay.Max_Sessions`,
+   --  4,096), which keeps the releases-by-slots mark grid small.
    type Mark_Sequence is range 0 .. Replay.Max_Sessions with Size => 16;
+
+   --  For each release and slot, the release whose close was the known mark
+   --  then; 0 if none. It always names a release where `Close_Grid` was
+   --  written.
    type Mark_References is array (Schedule_Index range <>, Series_Slot range <>) of Mark_Sequence;
+
+   --  Close of each release and slot, written only where the bar was present.
    type Close_Grid is array (Schedule_Index range <>, Series_Slot range <>) of Bars.Price;
 
+   --  Everything a run produced, allocated once with its final sizes and
+   --  filled during the run; it holds no reference to the replay, the
+   --  strategy or the schedule.
+   --  @field Keys Number of series.
+   --  @field Sessions Number of scheduled releases, warm-up included.
+   --  @field Capacity Log capacity, Keys times Sessions.
+   --  @field Digest Replay digest, copied at the start of the run.
+   --  @field Settings Run configuration.
+   --  @field Series Keys in canonical slot order.
+   --  @field Times Opening, completed bar and phase of each release; the
+   --    phase starts as warm-up and is set when the release is processed.
+   --  @field Positions Ledger state, final once the run ends.
+   --  @field Decisions Accepted targets by release and slot.
+   --  @field Counts Releases processed per phase.
+   --  @field Log Opening events in release order; within a release, missing
+   --    openings, then sales, then purchases, each in slot order.
+   --  @field Values Evaluation curve.
+   --  @field Stale Stale holdings per evaluation release.
+   --  @field Marks Mark references for every release.
+   --  @field Closes Closes where present.
+   --  @field Totals Report; its counters grow during the run, and the end-of-run
+   --    hook adds the final balances, total notional, unresolved targets and
+   --    metrics.
    type Result_Data (Keys : Positive; Sessions : Natural; Capacity : Ada.Containers.Count_Type) is record
       Digest : String (1 .. 64);
       Settings : Configuration;
@@ -453,13 +546,37 @@ private
       Closes : Close_Grid (1 .. Sessions, 1 .. Keys);
       Totals : Report;
    end record;
+   --  Owning pointer of a result.
    type Result_Pointer is access Result_Data;
+   --  A result owns its data. Because it is built in place in the return
+   --  object, a run that fails finalizes the partial data, and no result
+   --  escapes.
+   --  @field Data Owned data, or null.
    type Result is limited new Ada.Finalization.Limited_Controlled with record
       Data : Result_Pointer;
    end record;
+   --  Frees the result's data.
+   --  @param Item Result being finalized.
    overriding procedure Finalize (Item : in out Result);
 
+   --  Market value of one slot at its mark, after checking two ledger
+   --  invariants: a flat slot has no basis, and a holding has a known
+   --  positive mark. Either failure is an engine defect.
+   --  @param Shares Actual holdings.
+   --  @param Basis Remaining acquisition cost.
+   --  @param Known Whether any close has been marked.
+   --  @param Mark Latest close.
+   --  @return Notional of Shares at Mark, rounded as in settlement; 0 when flat.
+   --  @exception Execution_Failure An invariant does not hold.
    function Held_Value (Shares : Strategies.Target_Quantity; Basis : Money.Amount;
                         Known : Boolean; Mark : Bars.Price) return Money.Amount;
+   --  Checks the accounting identities after every valuation: cash is not
+   --  negative, equity is cash plus market value, and equity is starting
+   --  capital plus realized and unrealized profit and loss. All amounts are
+   --  exact integers on the monetary grid, so the identities hold exactly;
+   --  any difference is an engine defect.
+   --  @param Capital Starting capital.
+   --  @param Account Aggregated balances.
+   --  @exception Execution_Failure An identity does not hold.
    procedure Verify_Identity (Capital : Money.Amount; Account : Balances);
 end Market.Backtest.Portfolios;

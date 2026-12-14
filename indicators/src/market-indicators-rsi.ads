@@ -74,6 +74,17 @@ package Market.Indicators.RSI is
    --    unchanged.
    procedure Reset (Self : in out State);
 private
+   --  `Update` evaluates everything that can fail before it assigns a field,
+   --  so a failed update leaves the state unchanged.
+   --  @field Stream Series binding and last accepted timestamp.
+   --  @field Period Period `N`.
+   --  @field Weight `1 / N` (Wilder), computed once by `Initialize`.
+   --  @field Previous_Close Close of the last accepted bar; unused before
+   --    the first bar.
+   --  @field Gain Seed sum, then average, of the gains.
+   --  @field Loss Seed sum, then average, of the losses.
+   --  @field Result Latest index; republished unchanged for an unchanged
+   --    close once ready with `N > 1`.
    type State is limited record
       Stream : Stream_State;
       Period : Period_Type := 1;

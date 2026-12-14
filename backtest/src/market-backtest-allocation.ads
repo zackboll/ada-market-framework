@@ -305,13 +305,27 @@ package Market.Backtest.Allocation is
    function Allocation_At (Item : Allocation_Plan; Slot : Positive) return Allocation_Row;
 
 private
+   --  Bounding the discriminants by `Replay.Max_Series` keeps the largest
+   --  object of each discriminated type bounded.
    subtype Slot_Number is Positive range 1 .. Replay.Max_Series;
+   --  Risk of each slot.
    type Position_Risks is array (Slot_Number range <>) of Position_Risk;
+   --  Built by `Assess` from one account snapshot.
+   --  @field Count Number of slots.
+   --  @field Portfolio Account totals, limits and breaches.
+   --  @field Positions Risk of each slot, in canonical order.
    type Assessment (Count : Slot_Number) is record
       Portfolio : Totals;
       Positions : Position_Risks (1 .. Count);
    end record;
+   --  Outcome of each slot.
    type Allocation_Rows is array (Slot_Number range <>) of Allocation_Row;
+   --  Built by `Plan`; holds copies only, not the snapshot or the batch.
+   --  @field Count Number of slots.
+   --  @field Release_Info Release of the snapshot.
+   --  @field Initial Assessment before planning.
+   --  @field After_Planning Projected commitments of retained and approved buys.
+   --  @field Rows Outcome of each slot, in canonical order.
    type Allocation_Plan (Count : Slot_Number) is record
       Release_Info : Replay.Release (Occurred => True);
       Initial : Assessment (Count);

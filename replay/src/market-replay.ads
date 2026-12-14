@@ -352,7 +352,22 @@ package Market.Replay is
    function Observation (Item : Batch; Slot : Positive) return Bars.Bar;
 
 private
+   --  Index into `Snapshot_Data.Observations` by scheduled session and
+   --  series slot; 0 where the series has no bar for that session.
    type Slot_Map is array (Positive range <>, Positive range <>) of Natural;
+
+   --  Everything a snapshot admitted, immutable after `Admit`.
+   --  @field Key_Count Number of series.
+   --  @field Scheduled Number of scheduled sessions.
+   --  @field Digest Hexadecimal SHA-256 content identity returned by
+   --    `Digest`, computed once by `Admit` after every slot is captured
+   --    and before the data is attached.
+   --  @field Keys Series in slot order (sorted, without duplicates).
+   --  @field Request Scope the snapshot was admitted for.
+   --  @field Calendar Calendar the sessions come from.
+   --  @field First_Session Calendar index of the first scheduled session.
+   --  @field Slots Where each session's bar of each series is stored.
+   --  @field Observations The admitted bars, each stored once.
    type Snapshot_Data (Key_Count : Positive; Scheduled : Natural) is record
       Digest : String (1 .. 64);
       Keys : Series_List (1 .. Key_Count);
@@ -362,17 +377,40 @@ private
       Slots : Slot_Map (1 .. Scheduled, 1 .. Key_Count) := (others => (others => 0));
       Observations : Fixtures.Bar_Vectors.Vector;
    end record;
+   --  Owning pointer. `Admit` builds the data completely and attaches it
+   --  last, freeing it on any failure, so a snapshot holds either nothing
+   --  or a fully admitted input.
    type Snapshot_Pointer is access Snapshot_Data;
+
+   --  @field Data Admitted data, or null before admission.
    type Snapshot is limited new Ada.Finalization.Limited_Controlled with record
       Data : Snapshot_Pointer;
    end record;
+
+   --  Frees the admitted data.
+   --  @param Input Snapshot being finalized.
    overriding procedure Finalize (Input : in out Snapshot);
 
+   --  A replay over a snapshot, which must outlive it.
+   --  @field Input Replayed snapshot.
+   --  @field Position Scheduled sessions released so far; 0 before the
+   --    first `Advance`.
    type Session (Input : not null access constant Snapshot) is limited record
       Position : Natural := 0;
    end record;
 
+   --  Index into `Batch.Observations` by series slot; 0 if missing.
    type Batch_Slots is array (1 .. Max_Series) of Natural;
+
+   --  One release, holding copies of only that session's bars, so that a
+   --  strategy cannot reach later data through it. `Advance` marks the
+   --  batch empty before filling it and sets the release last, so a batch
+   --  left by a failed `Advance` never looks like a valid release.
+   --  @field Info The release, or no release.
+   --  @field Keys Series in slot order.
+   --  @field Count Number of valid slots.
+   --  @field Slots Where each series' bar is stored, or 0.
+   --  @field Observations Copies of this session's bars.
    type Batch is record
       Info : Release;
       Keys : Series_List (1 .. Max_Series);

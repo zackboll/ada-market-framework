@@ -59,6 +59,8 @@ package body Market.Backtest.Portfolios is
 
    function Position_At (Item : Result; Slot : Positive; Sequence : Natural) return Position;
 
+   --  Also returns the keys in canonical slot order, so validation and the run
+   --  use the same order.
    procedure Check_Configuration
      (Input : Replay.Snapshot; Schedule : Execution_Schedule; Settings : Configuration;
       Keys : out Replay.Series_List) is
@@ -80,6 +82,19 @@ package body Market.Backtest.Portfolios is
       Check_Configuration (Input, Schedule, Settings, Keys);
    end Check_Configuration;
 
+   --  The engine behind Run and Run_With_Account. The strategy runner drives the
+   --  replay and calls four hooks of this function for each release, in this order:
+   --  1. Process_Release (before the strategy): checks the release against the
+   --     schedule, settles the targets accepted at earlier releases at this
+   --     release's opening, then marks the release's closes and values the account.
+   --  2. Dispatch (only with an account strategy): gives the strategy a snapshot of
+   --     that settled and valued state.
+   --  3. The strategy proposes targets; the runner validates them.
+   --  4. Stage_Targets (evaluation releases only): records the accepted targets,
+   --     which can fill no earlier than the next opening.
+   --  After the last release, Complete checks the run and builds the report. An
+   --  exception during the run stops it; the runner calls Finish (Failed), and
+   --  the return object is finalized, so no partial result escapes.
    function Execute_Run
      (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
       Schedule : Execution_Schedule; Settings : Configuration;
@@ -96,10 +111,20 @@ package body Market.Backtest.Portfolios is
          declare
             Data : Result_Data renames Item.Data.all;
             Stats : Report renames Data.Totals;
+            --  Running balances. Cash, commissions, slippage and the notionals change only
+            --  in Execute; the position aggregates are recomputed by Mark_And_Value.
             Account : Balances := Baseline (Settings.Starting_Capital);
             Cursor : Replay.Session := Replay.Initialize (Input);
             Processed, Accepted : Natural := 0;
 
+            --  Attempts the whole change from the slot's shares to Target, or nothing.
+            --  The funding test also applies to sales: a sale whose commission exceeds its
+            --  proceeds needs cash too. An unfunded target stays outstanding and is
+            --  attempted again at each later opening with a bar until it fills or a newer
+            --  target replaces it; each attempt is logged and counted. A buy adds its notional and
+            --  commission to the basis; a sale releases the weighted-average share of the
+            --  basis (all of it when the position is closed), and realizes the difference
+            --  from the net proceeds.
             procedure Execute (Sequence : Schedule_Index; Slot : Series_Slot; Target : Strategies.Target_Quantity;
                                Open : Bars.Price; Direction : Side) is
                Pos : Position_State renames Data.Positions (Slot);
@@ -141,6 +166,12 @@ package body Market.Backtest.Portfolios is
                                            Fee, Account.Cash, Pos.Basis, Released, Realized, Slippage));
             end Execute;
 
+            --  Marks every present close and values the account. The position aggregates
+            --  are recomputed from the slots at every release instead of being adjusted, so
+            --  they cannot drift from the ledger; the identities are then checked exactly.
+            --  Warm-up releases are valued too (they hold nothing), but only evaluation
+            --  releases enter the curve and the stale counts. Mark references are kept for
+            --  every release.
             procedure Mark_And_Value (Batch : Replay.Batch; Info : Replay.Release) is
                Stale : Natural := 0;
             begin
@@ -177,6 +208,17 @@ package body Market.Backtest.Portfolios is
                end if;
             end Mark_And_Value;
 
+            --  The trusted pre-release hook. The release must be the next one in the
+            --  schedule, with the scheduled day, availability time and series count. For each
+            --  slot the outstanding target is the latest accepted one if it differs from
+            --  the shares. It must come from an earlier release that became available
+            --  strictly before this opening, which is the causality guarantee of the
+            --  engine. Schedule validation and Stage_Targets already ensure this; the check
+            --  guards against a defect. A target that is already met is not attempted, and
+            --  a missing opening is logged (and counted) for every absent slot, with or
+            --  without a target. All sales are attempted before any purchase, so that sale
+            --  proceeds can fund purchases at the same opening; within each pass slots go
+            --  in canonical order, which is also the order in which cash is consumed.
             procedure Process_Release (Batch : Replay.Batch) is
                Info : constant Replay.Release := Replay.Information (Batch);
                Sequence : constant Schedule_Index := Info.Sequence;
@@ -250,6 +292,11 @@ package body Market.Backtest.Portfolios is
                 Notify (Batch, Snapshot, Decisions);
              end Dispatch;
 
+            --  Consumer of accepted evaluation batches. The batch must belong to the
+            --  release just processed. The runner publishes intentions in canonical slot
+            --  order with the run's own keys, so one forward scan finds each slot; a key
+            --  that is not found or a target above the ceiling (both already rejected by
+            --  the runner) means a defect. A new target replaces any outstanding one.
             procedure Stage_Targets (Batch : Runner.Decision_Batch) is
                Info : constant Replay.Release := Runner.Information (Batch);
                Slot : Positive := 1;
@@ -276,6 +323,13 @@ package body Market.Backtest.Portfolios is
                Accepted := Accepted + 1;
             end Stage_Targets;
 
+            --  End-of-run hook, inside the runner's lifecycle so that a failure here still
+            --  leads to Finish (Failed). Every release must have been processed, every
+            --  evaluation release must have delivered a batch, and the event counters must
+            --  add up to the log length. The performance baseline is the starting
+            --  capital at the first evaluation opening: no target can fill earlier,
+            --  because targets are accepted only at evaluation releases and fill at a
+            --  later opening.
             procedure Complete is
                First : constant Positive := Data.Counts (Replay.Warm_Up) + 1;
                Observations : Performance.Observations (First .. Data.Sessions);
@@ -357,6 +411,10 @@ package body Market.Backtest.Portfolios is
    function Intent_At (Item : Result; Origin : Natural; Slot : Positive) return Target_Intent is
      (if Origin = 0 then (Present => False) else Decision_At (Item, Origin, Slot));
 
+   --  Public view of a slot as known at release Sequence: the mark is stale if it
+   --  comes from an earlier release, and Unresolved is present only while the
+   --  latest target differs from the shares. Snapshots pass the current release;
+   --  the final position passes the last one.
    function Position_At (Item : Result; Slot : Positive; Sequence : Natural) return Position is
       Pos : Position_State renames Item.Data.Positions (Slot);
       Desired : constant Target_Intent := Intent_At (Item, Pos.Origin, Slot);
@@ -382,6 +440,10 @@ package body Market.Backtest.Portfolios is
          when Missing_Opening =>
             return (Missing_Opening, Row.Sequence, Row.Slot, Intent);
          when Filled | Insufficient_Cash =>
+            --  An aggregate of a variant record needs a static discriminant, or one whose
+            --  static subtype selects a single variant; Attempt is such a subtype. The
+            --  direction, quantity and shares after the attempt come from the decision
+            --  grid, as in Position_At.
             declare
                subtype Attempt is Disposition range Filled .. Insufficient_Cash
                  with Static_Predicate => Attempt in Filled | Insufficient_Cash;
@@ -418,6 +480,11 @@ package body Market.Backtest.Portfolios is
                     Origin /= Sequence));
    end Mark_At;
 
+   --  The trace is versioned and every field is length-prefixed, as in the replay
+   --  digest, so field boundaries are unambiguous. The log is in release order, so
+   --  one cursor (Index) walks it alongside the releases. Balances, stale counts
+   --  and marks are written for evaluation releases only; decisions for every
+   --  release (empty during warm-up).
    procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String)) is
       Data : Result_Data renames Item.Data.all;
       Index : Positive := 1;

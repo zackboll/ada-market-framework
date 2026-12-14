@@ -130,7 +130,14 @@ package Market.Strategies.Runner is
         (Batch : Replay.Batch; Decisions : in out Decision_Set));
 
 private
+   --  Accepted intentions of one batch.
    type Intention_List is array (Positive range <>) of Intention;
+   --  A copy made by Run after the decision set passed its final check, so
+   --  it owns its data and does not refer to the replay batch.
+   --  @field Count Number of targets set in the decision set.
+   --  @field Info Evaluation release the decisions were made at.
+   --  @field Items Intentions in canonical slot order, without the slots
+   --    that have no target.
    type Decision_Batch (Count : Natural) is record
       Info  : Replay.Release (Occurred => True);
       Items : Intention_List (1 .. Count);

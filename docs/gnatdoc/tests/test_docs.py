@@ -348,12 +348,15 @@ class MeasurementEnvironmentTests(unittest.TestCase):
             self.assertEqual(missing, ["lib.gpr imports absent.gpr", "lib.gpr imports dep.gpr"])
 
     def test_exclusions_are_the_unmeasured_projects_of_the_closure(self):
+        # market_server.gpr is an excluded application; market_filesystem.gpr
+        # is measured.
         closure = [docs.ROOT / docs.COVERAGE_GPR, docs.ROOT / docs.PUBLICATION_GPR,
                    docs.ROOT / "gpr" / "market_storage.gpr", docs.ROOT / "gpr" / "market_filesystem.gpr",
+                   docs.ROOT / "gpr" / "market_server.gpr",
                    Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr")]
         with mock.patch.object(docs, "project_closure", return_value=([p.resolve() for p in closure], [])):
             self.assertEqual(docs.coverage_exclusions(), [
-                (docs.ROOT / "gpr" / "market_filesystem.gpr").resolve(),
+                (docs.ROOT / "gpr" / "market_server.gpr").resolve(),
                 Path("/cache/sparrow_sqlite/sparrow_sqlite.gpr").resolve()])
 
     def test_missing_alire_dependencies_explain_how_to_measure(self):
@@ -622,6 +625,45 @@ class TokenTests(unittest.TestCase):
                        self.BASE.replace("Dash ", "DASH ")):
             self.assertIsNotNone(docs.token_difference(self.BASE, edited), edited)
 
+    def test_character_literal_after_reserved_word(self):
+        # Bodies compare characters after `in` and `when`; a tick there is a
+        # literal, while a tick after a name or `.all` is an attribute.
+        body = textwrap.dedent("""\
+            package body Q is
+               function F (Ch : Character) return Boolean is
+                 (Ch in '!' .. '~' or else (case Ch is when '"' | '\\' => True, when others => False));
+               Size : constant Natural := P.all'Size + Character'Pos ('a');
+            end Q;
+            """)
+        tokens = ada_specs.code_tokens(body)
+        self.assertEqual([t.text for t in tokens if t.kind == "char"],
+                         ["'!'", "'~'", "'\"'", "'\\'", "'a'"])
+        self.assertIn("size", [t.low for t in tokens])
+        self.assertIsNotNone(docs.token_difference(body, body.replace("'!'", "'#'")))
+
+    def test_body_unit_follows_its_context_clause(self):
+        body = ada_specs.scan_body(textwrap.dedent("""\
+            --  SPDX-License-Identifier: Apache-2.0
+            limited with A.B; private with C;
+            with D; use D;
+            use type D.T;
+            pragma Ada_2022;
+            package body Market.Thing is  -- trailing
+            end Market.Thing;
+            """), "thing.adb")
+        self.assertEqual((body.kind, body.name, body.code_lines, body.comment_lines),
+                         ("package body", "Market.Thing", 6, 2))
+        sub = ada_specs.scan_body("separate (Market.Web.Server)\nprocedure Serve (X : T) is\n"
+                                  "begin\n   null;\nend Serve;\n", "serve.adb")
+        self.assertEqual((sub.kind, sub.name), ("subunit", "Market.Web.Server.Serve"))
+        main = ada_specs.scan_body("with Ada.Text_IO;\nfunction Main return Integer is (0);\n",
+                                   "main.adb")
+        self.assertEqual((main.kind, main.name), ("subprogram body", "Main"))
+        for text in ("package Spec is\nend Spec;\n", "task body T is begin null; end T;\n",
+                     "separate Market procedure X is begin null; end X;\n", ""):
+            with self.assertRaises(ada_specs.SpecError, msg=text):
+                ada_specs.scan_body(text, "bad.adb")
+
     def test_added_or_removed_tokens_are_reported(self):
         longer = self.BASE + "pragma Elaborate_Body (P);\n"
         self.assertIn("tokens became", docs.token_difference(self.BASE, longer))
@@ -787,11 +829,26 @@ class ScopeTests(unittest.TestCase):
                                     "Research_Simulation", "Alpaca", "Alpaca.Collector",
                                     "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",
                                     "Alpaca.Requests", "Alpaca.Times", "Alpaca.Sync",
-                                    "Alpaca.Storage_Import", "Market.Data_Access.Storage_Import"})
+                                    "Alpaca.Storage_Import", "Market.Data_Access.Storage_Import",
+                                    "Market.Filesystem", "Market.Filesystem.Paths",
+                                    "Market.Filesystem.Privacy", "Market.Data_Access",
+                                    "Market.Data_Access.Client", "Market.Data_Access.Exports",
+                                    "Market.Data_Access.Protocol", "Market.Data_Access.Wire",
+                                    "Market.Analysis", "Market.Web", "Market.Web.Server",
+                                    "Sparrow.Http.Requests.Market_Local"})
         by_unit = {r["unit"]: r for r in data["units"]}
-        # The credential policy and fixed destination stay private units of
-        # the measured HTTPS project, so GNATdoc never renders them.
-        for unit in ("Alpaca.HTTPS_Credentials", "Alpaca.HTTPS_Destination"):
+        # The credential policy, fixed destination and native filesystem
+        # binding stay private units of measured projects, so GNATdoc never
+        # renders them.
+        for unit in ("Alpaca.HTTPS_Credentials", "Alpaca.HTTPS_Destination",
+                     "Market.Filesystem.Native"):
+            self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
+                             ("measured", True))
+        # The HTTP server's route handlers, fixtures, assets and token check
+        # are private children: internal to the server compositions.
+        for unit in ("Market.Web.API", "Market.Web.Assets", "Market.Web.Chart_Data",
+                     "Market.Web.Demo", "Market.Web.Queries", "Market.Web.Terminal_Assets",
+                     "Market.Web.Server.Local_Auth"):
             self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
                              ("measured", True))
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
@@ -806,6 +863,46 @@ class ScopeTests(unittest.TestCase):
             data, unclassified = docs.inventory()
         self.assertEqual(unclassified, ["newcomponent/src/thing.ads"])
         self.assertEqual(data["units"], [])
+
+    def test_every_tracked_body_is_classified(self):
+        data, unclassified = docs.inventory()
+        self.assertEqual(unclassified, [])
+        by_file = {r["file"]: r for r in data["bodies"]}
+        self.assertEqual(set(by_file), set(docs.tracked_bodies()))
+        # Production bodies either implement a classified specification
+        # (subunits through their parent) or are application main programs.
+        self.assertEqual({r["treatment"] for r in data["bodies"] if r["excluded_reason"] is None},
+                         {"implementation", "application entry point"})
+        self.assertEqual({r["unit"] for r in data["bodies"]
+                          if r["treatment"] == "application entry point"},
+                         {"Market_CLI", "Market_Alpaca", "Market_Backtest_Main",
+                          "Market_Backtest_Terminal", "Market_Collection_Terminal",
+                          "Market_Data_Request", "Market_Data_Service", "Market_History_Server",
+                          "Market_Server", "Market_Storage_CLI", "Market_Sync_CLI"})
+        # An exclusion rule decides the treatment even inside a project: the
+        # compiled examples of api_examples.gpr are examples, not application code.
+        example = by_file["examples/ada/example_bar.adb"]
+        self.assertEqual((example["project"], example["treatment"]),
+                         ("examples/ada/api_examples.gpr", "test or example"))
+        helper = {r["file"]: r for r in data["units"]}["examples/ada/optimization_data.ads"]
+        self.assertEqual(helper["treatment"], "test or example")
+        load = by_file["sync/alpaca/alpaca-sync-load.adb"]
+        self.assertEqual((load["kind"], load["specification"]),
+                         ("subunit", "sync/alpaca/alpaca-sync.ads"))
+        self.assertEqual(by_file["examples/ada/example_bar.adb"]["treatment"], "test or example")
+        treatment = {r["unit"]: r["treatment"] for r in data["units"]}
+        self.assertEqual([treatment[u] for u in ("Market.Bars", "Market.Backtest", "Alpaca.Pages",
+                                                 "Market.Data_Access.Coordinator",
+                                                 "Market.Filesystem.Native", "Replay_Test_Data")],
+                         ["published library API", "library API awaiting publication",
+                          "measured engineering interface", "application-internal interface",
+                          "private implementation unit", "test or example"])
+
+    def test_unclassified_body_is_reported(self):
+        with mock.patch.object(docs, "tracked_bodies", return_value=["newcomponent/src/thing.adb"]):
+            data, unclassified = docs.inventory()
+        self.assertEqual(unclassified, ["newcomponent/src/thing.adb"])
+        self.assertEqual(data["bodies"], [])
 
     def test_scope_disagreement_is_reported(self):
         scope = docs.load_json(docs.SCOPE)
@@ -1043,6 +1140,57 @@ class GuardTests(unittest.TestCase):
         write(self.root, "tool/tool.adb", "package body Tool is\n   X : Integer := 0;\nend Tool;\n")
         report = self.run_guard()
         self.assertEqual((report.failures, report.source_checked), ([], []))
+
+    def test_private_part_cannot_gain_undocumented_declarations(self):
+        # GNATdoc does not report these, even in a measured package.
+        text = (self.root / "store/store.ads").read_text().replace(
+            "   procedure Open;\n", "   procedure Open;\nprivate\n   type Handle is record\n"
+            "      Count : Natural;\n   end record;\n   subtype Small is Natural range 0 .. 9;\n")
+        (self.root / "store/store.ads").write_text(text)
+        report = self.run_guard()
+        self.assertFails(report, "new private type Handle has no comment above it",
+                         "new component Count of private Handle",
+                         "new private subtype Small has no comment above it")
+        documented = text.replace("   type Handle is record\n",
+                                  "   --  Open handle.\n   --  @field Count Users.\n   type Handle is record\n")
+        documented = documented.replace("   subtype Small", "   --  Small counts.\n   subtype Small")
+        (self.root / "store/store.ads").write_text(documented)
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertIn("store/store.ads:9: new private type Store.Handle", report.source_checked)
+
+    def test_changed_private_declaration_documents_added_elements_and_keeps_comments(self):
+        write(self.root, "tool/tool-state.ads", """
+            package Tool.State is
+               --  Tool state.
+               type Item is private;
+            private
+               --  Counters.
+               --  @field Used Calls made.
+               type Item is record
+                  Used : Natural := 0;
+               end record;
+               Limit : constant := 3;
+            end Tool.State;
+            """)
+        self.commit("state")
+        text = (self.root / "tool/tool-state.ads").read_text()
+        (self.root / "tool/tool-state.ads").write_text(
+            text.replace("Used : Natural := 0;", "Used : Natural := 0;\n      Spare : Natural := 0;")
+            .replace("Limit : constant := 3;", "Limit : constant := 4;"))
+        report = self.run_guard()
+        self.assertEqual(report.failures, ["tool/tool-state.ads:7: new component Spare of private Item "
+                                           "is neither named in its comment nor commented itself"])
+        undocumented = text.replace("   --  Counters.\n   --  @field Used Calls made.\n", "")
+        self.assertNotEqual(undocumented, text)
+        (self.root / "tool/tool-state.ads").write_text(undocumented)
+        self.assertFails(self.run_guard(), "existing documentation removed from private Item")
+
+    def test_test_and_example_private_parts_are_not_checked(self):
+        write(self.root, "tool/tests/tool_probe.ads",
+              "package Tool_Probe is\nprivate\n   type Probe is null record;\nend Tool_Probe;\n")
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
 
     def test_changed_declarations_need_comments_and_new_elements(self):
         text = (self.root / "tool/tool.ads").read_text()

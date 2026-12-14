@@ -129,6 +129,13 @@ package body Market.Web.Server is
       Set_Header (Response, "Cache-Control", "no-store");
    end Secure;
 
+   --  Only the loopback address and this port, written exactly, form a
+   --  valid Host, so a request naming the server by any DNS name,
+   --  including one a web page has rebound to 127.0.0.1, is refused.
+   --  Browsers send Origin with POST requests, so requiring one same-origin
+   --  Origin for mutations refuses cross-site submissions; a GET may omit
+   --  it. Header_Count refuses duplicates that the first-value accessor
+   --  would hide.
    function Valid_Authority (Request : Requests.Request; Port : Listening_Port;
                              Require_Origin : Boolean) return Boolean is
       use Requests;
@@ -147,6 +154,12 @@ package body Market.Web.Server is
                     when others => False);
    end Valid_Authority;
 
+   --  A handler sees only a complete body with one unambiguous framing.
+   --  Chunked transfer, Expect and streamed bodies (read as they arrive,
+   --  not held in Content) are refused.
+   --  A POST needs one Content-Length written exactly as the decimal length
+   --  of the body received (no sign, leading zero or space). A GET has no
+   --  body and at most one `Content-Length: 0`.
    function Valid_Body (Request : Requests.Request; Mutation : Boolean) return Boolean is
       use Requests, Requests.Market_Local;
       Content : constant String := Requests.Content (Request);
@@ -242,6 +255,9 @@ package body Market.Web.Server is
             when Unknown    => raise Program_Error;
          end case;
       end if;
+      --  An oversized response is a server defect, not a client error. The
+      --  handler below turns Program_Error into a 500 error; Error_Response
+      --  clears the body and headers, so the oversized content is not sent.
       if Response.Content.Length > (if Response.Status = OK then Limit else Max_Content)
         or else Response.Content.Overflowed
       then

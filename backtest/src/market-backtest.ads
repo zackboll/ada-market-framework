@@ -240,21 +240,53 @@ package Market.Backtest is
    procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String));
 
 private
+   --  Configuration checks shared by `Run` and `Market.Backtest.Portfolios`,
+   --  made before any simulation. Every key must be a raw, `USD`, `1Day`
+   --  series with a distinct symbol, and the schedule must have one
+   --  opening per release of Input. Each opening must be a valid
+   --  timestamp on its session's day, at or after the session label and
+   --  before the session's release (`Eligible_UTC`), and strictly after
+   --  the previous session's release, so releases and openings alternate.
+   --  @param Input Admitted replay snapshot.
+   --  @param Schedule Opening of each scheduled session.
+   --  @param Keys Series of the run.
+   --  @exception Invalid_Configuration A check fails; the message names it,
+   --    for example `opening_outside_session_window`.
    procedure Validate (Input : Replay.Snapshot; Schedule : Execution_Schedule; Keys : Replay.Series_List);
 
+   --  The target a strategy set for one series at one session, if any.
+   --  @field Present A target was set.
+   --  @field Target The target quantity.
    type Decision_Cell (Present : Boolean := False) is record
       case Present is
          when True => Target : Strategies.Target_Quantity;
          when False => null;
       end case;
    end record;
+   --  Decisions by session and series slot.
    type Decision_Grid is array (Positive range <>, Positive range <>) of Decision_Cell;
+
+   --  Timing of each session.
    type Timings is array (Positive range <>) of Session_Timing;
+
+   --  Position of each series.
    type Ledger is array (Positive range <>) of Simulated_Position;
+
+   --  Releases per replay phase.
    type Phase_Counts is array (Replay.Phase) of Natural;
+
+   --  A series slot of the run.
    subtype Series_Slot is Positive range 1 .. Replay.Max_Series;
 
    --  Store numeric references, not repeated copies of session/key metadata.
+   --  One opening event of the trace.
+   --  @field Disposition Whether the opening filled.
+   --  @field Sequence Session of the opening.
+   --  @field Slot Series slot.
+   --  @field Origin Session whose decision the opening executes; 0 if none.
+   --  @field Price Fill price.
+   --  @field Before Position before the fill.
+   --  @field Change Quantity traded.
    type Event_Row (Disposition : Opening_Disposition := Missing_Opening) is record
       Sequence : Schedule_Index;
       Slot : Series_Slot;
@@ -267,8 +299,21 @@ private
          when Missing_Opening => null;
       end case;
    end record;
+   --  The trace, with a capacity fixed when the result is allocated.
    package Events is new Ada.Containers.Bounded_Vectors (Positive, Event_Row);
 
+   --  Everything a run produced, allocated once with its final sizes.
+   --  @field Keys Number of series.
+   --  @field Sessions Number of sessions.
+   --  @field Capacity Largest number of trace events.
+   --  @field Digest Digest of the replay input (`Replay.Digest`).
+   --  @field Model Execution model used.
+   --  @field Ceiling Largest allowed target.
+   --  @field Times Timing of each session.
+   --  @field Positions Position of each series, final once the run ends.
+   --  @field Decisions Every decision by session and series.
+   --  @field Counts Releases per phase.
+   --  @field Log Trace of opening events.
    type Result_Data (Keys : Positive; Sessions : Natural; Capacity : Ada.Containers.Count_Type) is record
       Digest : String (1 .. 64);
       Model : Execution_Model;
@@ -279,9 +324,15 @@ private
       Counts : Phase_Counts := (others => 0);
       Log : Events.Vector (Capacity);
    end record;
+   --  Owning pointer to a run's data.
    type Result_Pointer is access Result_Data;
+
+   --  @field Data The run's data, or null.
    type Result is limited new Ada.Finalization.Limited_Controlled with record
       Data : Result_Pointer;
    end record;
+
+   --  Frees the run's data.
+   --  @param Item Result being finalized.
    overriding procedure Finalize (Item : in out Result);
 end Market.Backtest;
