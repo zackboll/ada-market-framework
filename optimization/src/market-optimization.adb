@@ -1,6 +1,13 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 package body Market.Optimization is
+   procedure Check_Capacity (Policy : Execution_Policy; Slot_Releases : Positive) is
+   begin
+      if Policy.Workers /= 0 and then Policy.Capacity < Slot_Releases then
+         raise Invalid_Execution_Policy with "parallel_capacity_per_candidate";
+      end if;
+   end Check_Capacity;
+
    function Parallel
      (Workers : Integer; Concurrent_Slot_Releases : Integer := Max_Concurrent_Workload)
       return Execution_Policy is

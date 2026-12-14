@@ -1,5 +1,13 @@
 # Deterministic historical market replay
 
+`Market.Replay.Slice` copies a nonempty scheduled interval without contacting
+the original source. It preserves full keys, missing slots, original labels
+and modeled availability; the caller selects the first evaluation release.
+The new snapshot has local ordinals, the slice's calendar span and cutoff,
+and no original calendar file-byte digest. Its ordinary replay v1 identity
+does not contain observations outside the slice. See [validation](validation.md)
+for how training and testing use independent slices.
+
 Import `market_replay.gpr` and use `Market.Replay` for the standalone Ada
 library. `Market.Replay.SQLite` (`market_replay_sqlite.gpr`) adds offline SQLite
 capture. Both projects are exposed through Alire. The core imports the domain

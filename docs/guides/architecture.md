@@ -46,3 +46,4 @@ unchanged. The data are invented.
 | [Fixed-share sweep](example-optimization-fixed.html) | Typed periods and shares with deliberately excluded combinations. | Not yet published |
 | [Account-aware sweep](example-optimization-account.html) | 192 runs varying windows, position allocations and cash reserves. | Not yet published |
 | [Completed experiment analysis](example-optimization-analysis.html) | Typed filters, rankings, Pareto frontier and descriptive grid sensitivity. | Not yet published |
+| [Chronological validation](example-validation.html) | Training-only parameter selection with an independent test reset in each fold. | Not yet published |

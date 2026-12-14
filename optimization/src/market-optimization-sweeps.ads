@@ -150,6 +150,13 @@ package Market.Optimization.Sweeps is
    --  Finalization releases owned storage; no default construction or copying.
    type Experiment (<>) is limited private;
 
+   --  Preflight the raw grid size without building parameters or executing a strategy.
+   --  @param Values Ordered axes; only the Shape callback runs.
+   --  @return Raw Cartesian count, including potential exclusions.
+   --  @exception Limit_Exceeded Shape exceeds the grid limits.
+   --  @exception Candidate_Failure Shape callback raised an exception.
+   function Candidate_Count (Values : Axes) return Natural;
+
    --  Run a fresh fixed-share strategy for each admitted candidate. The factory
    --  constructs and configures an owned limited object, not an access value.
    --  @param Values Ordered typed axes and constant strategy settings.

@@ -14,6 +14,7 @@
     {"id": "example-portfolio-allocation", "label": "Portfolio allocation example", "path": "guides/example-portfolio-allocation.html", "example": "examples/ada/example_portfolio_allocation.adb"},
     {"id": "example-optimization-fixed", "label": "Fixed-share SMA sweep", "path": "guides/example-optimization-fixed.html", "example": "examples/ada/example_optimization_fixed.adb"},
     {"id": "example-optimization-account", "label": "Account-aware allocation sweep", "path": "guides/example-optimization-account.html", "example": "examples/ada/example_optimization_account.adb"},
-    {"id": "example-optimization-analysis", "label": "Completed experiment analysis", "path": "guides/example-optimization-analysis.html", "example": "examples/ada/example_optimization_analysis.adb"}
+    {"id": "example-optimization-analysis", "label": "Completed experiment analysis", "path": "guides/example-optimization-analysis.html", "example": "examples/ada/example_optimization_analysis.adb"},
+    {"id": "example-validation", "label": "Chronological strategy validation example", "path": "guides/example-validation.html", "example": "examples/ada/example_validation.adb"}
   ]
 }
