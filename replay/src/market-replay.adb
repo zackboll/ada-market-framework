@@ -266,6 +266,12 @@ package body Market.Replay is
       return Collection.Session_At (Data.Calendar, Data.First_Session + Sequence - 1);
    end Scheduled_Session;
 
+   function Scheduled_Phase (Input : Snapshot; Sequence : Positive) return Phase is
+      Item : constant Collection.Session := Scheduled_Session (Input, Sequence);
+   begin
+      return (if Item.Day < Input.Data.Request.Evaluation_Start then Warm_Up else Evaluation);
+   end Scheduled_Phase;
+
    procedure Visit_Observation
      (Input : Snapshot; Sequence, Slot : Positive; Visit : not null access procedure (Item : Bars.Bar))
    is

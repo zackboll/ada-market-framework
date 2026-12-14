@@ -270,6 +270,23 @@ benchmark-validation-continuous:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_continuous.adb
 	python3 -B validation/tests/benchmark_continuous.py ./build/bin/example_continuous
 
+.PHONY: test-validation-benchmarks test-external-validation-benchmarks demo-validation-benchmarks benchmark-validation-benchmarks
+test-validation-benchmarks:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_benchmarks.adb
+	$(PYTHON) -B validation/tests/benchmark_oracle.py ./build/bin/test_benchmarks
+	$(MAKE) demo-validation-benchmarks
+
+test-external-validation-benchmarks:
+	$(PYTHON) -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)" --benchmarks
+
+demo-validation-benchmarks:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_benchmarks.adb
+	./build/bin/example_benchmarks
+
+benchmark-validation-benchmarks:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_benchmarks.adb
+	$(PYTHON) -B validation/tests/profile_benchmarks.py ./build/bin/example_benchmarks
+
 test-examples:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr
 	python3 -B examples/ada/run_examples.py

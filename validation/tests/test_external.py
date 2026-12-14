@@ -17,20 +17,22 @@ parser.add_argument("--jobs", required=True)
 kind = parser.add_mutually_exclusive_group()
 kind.add_argument("--sensitivity", action="store_true")
 kind.add_argument("--continuous", action="store_true")
+kind.add_argument("--benchmarks", action="store_true")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 examples = root / "examples/ada"
 
 with tempfile.TemporaryDirectory(prefix="market-external-validation-") as scratch:
     target = Path(scratch)
-    variant = "continuous" if args.continuous else "sensitivity" if args.sensitivity else "validation"
+    variant = "continuous" if args.continuous or args.benchmarks else "sensitivity" if args.sensitivity else "validation"
     project = f"external_{variant}.gpr"
-    main = f"example_{variant}"
-    shutil.copyfile(Path(__file__).with_name(project), target / project)
+    main = "example_benchmarks" if args.benchmarks else f"example_{variant}"
+    template = Path(__file__).with_name(project)
+    (target / project).write_text(template.read_text().replace("example_continuous.adb", f"{main}.adb"))
     sources = (f"{main}.adb",)
-    if args.continuous or args.sensitivity:
+    if args.continuous or args.sensitivity or args.benchmarks:
         sources += ("sensitivity_data.ads", "sensitivity_data.adb")
-        if args.continuous:
+        if args.continuous or args.benchmarks:
             sources += ("continuous_data.ads", "continuous_data.adb")
     else:
         sources += ("validation_data.ads", "validation_data.adb", "optimization_data.ads",

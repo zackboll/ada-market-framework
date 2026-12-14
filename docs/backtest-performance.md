@@ -1,5 +1,9 @@
 # Portfolio return and risk metrics
 
+For completed paired equity curves and executable passive simulations, see
+[benchmark-relative analytics](benchmark-analytics.md). Relative wealth
+drawdown is separate from the absolute metrics described here.
+
 `Market.Backtest.Performance` analyzes exact monetary equity over scheduled
 evaluation releases. It also accepts a standalone chronological `Observations`
 sequence for testing or independent research. Dates and UTC availability times

@@ -76,6 +76,12 @@ canceled or liquidated. `Fold_Of` maps a valuation, event or intention origin
 to its fold. Add the first evaluation source index minus one to map the ledger
 sequence back to source coordinates.
 
+[Benchmark-relative analytics](benchmark-analytics.md#continuous-validation-and-ownership)
+uses this visitor without rerunning training or evaluation. It executes one
+passive simulation over the entire held-out calendar. Fold comparisons use
+the actual carried equity on each ledger, while full-run analytics preserve
+relative drawdowns that cross a fold boundary.
+
 `Fold_At` returns an owned copy, including ranking and the selected typed
 candidate. Entry is the previous fold's marked exit after target retirement
 (or the original cash balance for fold one); exit is at the final valuation of

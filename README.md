@@ -319,6 +319,12 @@ replaces the selected strategy in each fold while retaining one funded ledger.
 `make demo-validation-continuous` shows synthetic $100 → $110 → $121 equity,
 target cancellation, and how this differs from independently funded tests.
 
+Use [benchmark-relative analytics](docs/benchmark-analytics.md) to compare a
+completed portfolio or continuous validation with explicit cash or an
+executable passive price-return benchmark. `make demo-validation-benchmarks`
+shows matched execution costs, relative risk, and cross-fold drawdown on
+invented data, without rerunning the active strategy.
+
 The same library provides [transaction-cost sensitivity](docs/cost-sensitivity.md).
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.

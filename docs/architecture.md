@@ -118,6 +118,16 @@ and callback views keep execution state out of training. The
 [continuous-capital guide](validation-continuous.md) describes the resulting
 financial trace, resource model and local qualification commands.
 
+`Market.Backtest.Performance.Relative` builds an owned, aligned result from
+completed exact equity observations. It has no provider or strategy instance.
+`Market.Backtest.Benchmarks` validates matched assumptions, runs one passive
+policy through the ordinary portfolio engine and captures the two evaluation
+curves. `Market.Validation.Benchmarks` borrows the completed continuous ledger
+and projects fold reports from that same comparison. See the
+[benchmark guide](benchmark-analytics.md) for the library integration,
+admission ceilings and qualification commands. CLI and HTTP surfaces are
+unchanged.
+
 `Market.Validation.Sensitivity` uses that same library project and portfolio
 engine. It retains the original baseline validation evidence, reuses the
 completed baseline tests, and reruns each additional cost assumption with the
