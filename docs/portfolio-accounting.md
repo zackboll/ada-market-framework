@@ -1,5 +1,10 @@
 # Cash-constrained daily portfolio backtest
 
+[Continuous-capital validation](validation-continuous.md) uses this same
+settlement, cost and valuation engine. It replaces strategies without resetting
+cash or basis and keeps a separately versioned execution trace. These standalone
+portfolio contracts and their `market-portfolio-v1` bytes are unchanged.
+
 Import `market_backtest.gpr` and use `Market.Backtest.Portfolios`. This is a
 separate execution model, result type and financial trace; the [idealized
 Backtest v1](backtest.md) remains unchanged. The libraries do not link SQLite,

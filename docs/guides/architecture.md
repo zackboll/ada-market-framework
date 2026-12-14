@@ -50,3 +50,4 @@ unchanged. The data are invented.
 | [Account-aware sweep](example-optimization-account.html) | 192 runs varying windows, position allocations and cash reserves. | Not yet published |
 | [Completed experiment analysis](example-optimization-analysis.html) | Typed filters, rankings, Pareto frontier and descriptive grid sensitivity. | Not yet published |
 | [Chronological validation](example-validation.html) | Training-only parameter selection with an independent test reset in each fold. | Not yet published |
+| [Continuous-capital validation](example-continuous.html) | Training-only selection, continuous holdings, boundary target cancellation and synthetic compounding. | Not yet published |

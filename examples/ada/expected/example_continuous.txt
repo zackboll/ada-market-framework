@@ -1,0 +1,12 @@
+Synthetic sessions and prices; no profitability inference.
+ROLLING: continuous 100 -> 110.00000000 -> 121.00000000
+  carried shares 10.00000000; canceled outgoing sell 1
+  final USD 121.00000000; buy fills 1
+  independent fold-two USD 110.00000000
+EXPANDING: continuous 100 -> 110.00000000 -> 121.00000000
+  carried shares 10.00000000; canceled outgoing sell 1
+  final USD 121.00000000; buy fills 1
+  independent fold-two USD 110.00000000
+Rotation: training candidates 1 -> 2
+  fee USD 1.00000000; stale valuations 1
+  drawdown peak 2024-01-08T21:00:00Z; trough 2024-01-14T21:00:00Z

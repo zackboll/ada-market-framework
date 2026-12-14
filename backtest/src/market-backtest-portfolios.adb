@@ -82,12 +82,12 @@ package body Market.Backtest.Portfolios is
       Check_Configuration (Input, Schedule, Settings, Keys);
    end Check_Configuration;
 
-   --  The engine behind Run and Run_With_Account. The strategy runner drives the
-   --  replay and calls four hooks of this function for each release, in this order:
+   --  One ledger for both standalone and segmented drivers. A driver arranges
+   --  strategy lifecycles and invokes these hooks in release order:
    --  1. Process_Release (before the strategy): checks the release against the
    --     schedule, settles the targets accepted at earlier releases at this
    --     release's opening, then marks the release's closes and values the account.
-   --  2. Dispatch (only with an account strategy): gives the strategy a snapshot of
+   --  2. Snapshot_Of (only with an account strategy): copies a snapshot of
    --     that settled and valued state.
    --  3. The strategy proposes targets; the runner validates them.
    --  4. Stage_Targets (evaluation releases only): records the accepted targets,
@@ -96,10 +96,9 @@ package body Market.Backtest.Portfolios is
    --  exception during the run stops it; the runner calls Finish (Failed), and
    --  the return object is finalized, so no partial result escapes.
    function Execute_Run
-     (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
-      Schedule : Execution_Schedule; Settings : Configuration;
-      Notify : access procedure
-        (Batch : Replay.Batch; Account : Account_Snapshot; Decisions : in out Strategies.Decision_Set)) return Result
+     (Input : not null access constant Replay.Snapshot;
+      Schedule : Execution_Schedule; Settings : Configuration; Segmented : Boolean;
+      Driver : in out Ledger_Driver'Class) return Result
    is
       Keys : Replay.Series_List (1 .. Replay.Series_Count (Input.all));
    begin
@@ -114,7 +113,6 @@ package body Market.Backtest.Portfolios is
             --  Running balances. Cash, commissions, slippage and the notionals change only
             --  in Execute; the position aggregates are recomputed by Mark_And_Value.
             Account : Balances := Baseline (Settings.Starting_Capital);
-            Cursor : Replay.Session := Replay.Initialize (Input);
             Processed, Accepted : Natural := 0;
 
             --  Attempts the whole change from the slot's shares to Target, or nothing.
@@ -172,7 +170,7 @@ package body Market.Backtest.Portfolios is
             --  Warm-up releases are valued too (they hold nothing), but only evaluation
             --  releases enter the curve and the stale counts. Mark references are kept for
             --  every release.
-            procedure Mark_And_Value (Batch : Replay.Batch; Info : Replay.Release) is
+            procedure Mark_And_Value (Batch : Replay.Batch; Sequence : Positive; Stage : Replay.Phase) is
                Stale : Natural := 0;
             begin
                Account.Basis := 0;
@@ -185,12 +183,12 @@ package body Market.Backtest.Portfolios is
                   begin
                      if Replay.Available (Batch, Slot) then
                         Pos.Mark := Bars.Close_Price (Replay.Observation (Batch, Slot));
-                        Pos.Mark_Sequence := Info.Sequence;
-                        Data.Closes (Info.Sequence, Slot) := Pos.Mark;
+                        Pos.Mark_Sequence := Sequence;
+                        Data.Closes (Sequence, Slot) := Pos.Mark;
                      end if;
-                     Data.Marks (Info.Sequence, Slot) := Mark_Sequence (Pos.Mark_Sequence);
+                     Data.Marks (Sequence, Slot) := Mark_Sequence (Pos.Mark_Sequence);
                      Pos.Value := Held_Value (Pos.Shares, Pos.Basis, Pos.Mark_Sequence /= 0, Pos.Mark);
-                     if Pos.Shares > 0.0 and then Pos.Mark_Sequence /= Info.Sequence then
+                     if Pos.Shares > 0.0 and then Pos.Mark_Sequence /= Sequence then
                         Stale := Stale + 1;
                      end if;
                      Pos.Unrealized := Pos.Value - Pos.Basis;
@@ -202,9 +200,9 @@ package body Market.Backtest.Portfolios is
                end loop;
                Account.Equity := Account.Cash + Account.Market_Value;
                Verify_Identity (Settings.Starting_Capital, Account);
-               if Info.Stage = Replay.Evaluation then
-                  Data.Values (Info.Sequence) := Account;
-                  Data.Stale (Info.Sequence) := Stale;
+               if Stage = Replay.Evaluation then
+                  Data.Values (Sequence) := Account;
+                  Data.Stale (Sequence) := Stale;
                end if;
             end Mark_And_Value;
 
@@ -221,12 +219,13 @@ package body Market.Backtest.Portfolios is
             --  in canonical order, which is also the order in which cash is consumed.
             procedure Process_Release (Batch : Replay.Batch) is
                Info : constant Replay.Release := Replay.Information (Batch);
-               Sequence : constant Schedule_Index := Info.Sequence;
+               Sequence : constant Schedule_Index := Processed + 1;
                Timing : Session_Timing renames Data.Times (Sequence);
                type Candidate is (None, Sale, Purchase);
                Queue : array (Data.Positions'Range) of Candidate := (others => None);
             begin
-               if Sequence /= Processed + 1 or else Info.Day /= Timing.Opening.Day or else
+               if (if Segmented then Info.Stage /= Replay.Evaluation else Info.Sequence /= Sequence) or else
+                 Info.Day /= Timing.Opening.Day or else
                  Info.Available_At /= Timing.Completed_Bar.Eligible_UTC or else Replay.Series_Count (Batch) /= Data.Keys
                then
                   raise Execution_Failure with "unexpected_portfolio_release";
@@ -269,28 +268,40 @@ package body Market.Backtest.Portfolios is
                   end loop;
                end loop;
 
-               Mark_And_Value (Batch, Info);
+               Mark_And_Value (Batch, Sequence, Info.Stage);
                Timing.Stage := Info.Stage;
                Data.Counts (Info.Stage) := Data.Counts (Info.Stage) + 1;
                Processed := Sequence;
             end Process_Release;
 
-             procedure Dispatch (Batch : Replay.Batch; Decisions : in out Strategies.Decision_Set)
-             is
-                Info : constant Replay.Release := Replay.Information (Batch);
-                Snapshot : Account_Snapshot (Data.Keys);
-             begin
-                --  The trusted pre-release hook already settled and valued
-                --  this release. No proposal has been accepted or staged yet.
-                Snapshot.Info := Info;
-                Snapshot.Capital := Settings.Starting_Capital;
-                Snapshot.Ceiling := Settings.Ceiling;
-                Snapshot.Account := Account;
-                for Slot in Snapshot.Positions'Range loop
-                   Snapshot.Positions (Slot) := Position_At (Item, Slot, Info.Sequence);
-                end loop;
-                Notify (Batch, Snapshot, Decisions);
-             end Dispatch;
+            function Snapshot_Of (Info : Replay.Release) return Account_Snapshot is
+            begin
+               return Snapshot : Account_Snapshot (Data.Keys) do
+                  Snapshot.Info := Info;
+                  Snapshot.Capital := Settings.Starting_Capital;
+                  Snapshot.Ceiling := Settings.Ceiling;
+                  Snapshot.Account := Account;
+                  for Slot in Snapshot.Positions'Range loop
+                     Snapshot.Positions (Slot) := Position_At (Item, Slot, Processed);
+                  end loop;
+               end return;
+            end Snapshot_Of;
+
+            procedure Inspect (Balance : out Balances; Positions : out Position_Views; Counts : out Ledger_Counts) is
+            begin
+               Balance := Account;
+               for Slot in Positions'Range loop
+                  Positions (Slot) := Position_At (Item, Slot, Processed);
+               end loop;
+               Counts := (Stats.Intentions, Stats.Buys, Stats.Sells, Stats.Cash_Deferrals, Stats.Missing_Openings);
+            end Inspect;
+
+            procedure Retire is
+            begin
+               for Pos of Data.Positions loop
+                  Pos.Origin := 0;
+               end loop;
+            end Retire;
 
             --  Consumer of accepted evaluation batches. The batch must belong to the
             --  release just processed. The runner publishes intentions in canonical slot
@@ -301,7 +312,9 @@ package body Market.Backtest.Portfolios is
                Info : constant Replay.Release := Runner.Information (Batch);
                Slot : Positive := 1;
             begin
-               if Info.Sequence /= Processed or else Info.Stage /= Replay.Evaluation then
+               if (not Segmented and then Info.Sequence /= Processed) or else Info.Stage /= Replay.Evaluation or else
+                 Info.Available_At /= Data.Times (Processed).Completed_Bar.Eligible_UTC
+               then
                   raise Execution_Failure with "unexpected_portfolio_decision_release";
                end if;
                for Index in 1 .. Runner.Intention_Count (Batch) loop
@@ -314,8 +327,8 @@ package body Market.Backtest.Portfolios is
                      if Slot > Data.Keys or else Intent.Target > Settings.Ceiling then
                         raise Execution_Failure with "unexpected_validated_portfolio_target";
                      end if;
-                     Data.Decisions (Info.Sequence, Slot) := (True, Intent.Target);
-                     Data.Positions (Slot).Origin := Info.Sequence;
+                  Data.Decisions (Processed, Slot) := (True, Intent.Target);
+                  Data.Positions (Slot).Origin := Processed;
                      Slot := Slot + 1;
                   end;
                end loop;
@@ -366,22 +379,55 @@ package body Market.Backtest.Portfolios is
             end Complete;
          begin
             Data.Settings := Settings;
+            Data.Segmented := Segmented;
             Data.Series := Keys;
             Data.Digest := Replay.Digest (Input.all);
             for Sequence in Data.Times'Range loop
                Data.Times (Sequence) := (Schedule (Schedule'First + (Sequence - 1)),
                                          Replay.Scheduled_Session (Input.all, Sequence), Replay.Warm_Up);
             end loop;
-            Runner.Run (Self, Cursor, Settings.Ceiling, Stage_Targets'Access, Process_Release'Access, Complete'Access,
-                        (if Notify /= null then Dispatch'Access else null));
+            Drive (Driver, Process_Release'Access, Stage_Targets'Access, Snapshot_Of'Access, Complete'Access,
+                   Inspect'Access, Retire'Access);
          end;
       end return;
    end Execute_Run;
 
+   function Execute_Single
+     (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
+      Schedule : Execution_Schedule; Settings : Configuration;
+      Notify : access procedure
+        (Batch : Replay.Batch; Account : Account_Snapshot; Decisions : in out Strategies.Decision_Set)) return Result
+   is
+      type Single_Driver is new Ledger_Driver with null record;
+      overriding procedure Drive
+        (Driver : in out Single_Driver;
+         Process_Release : not null access procedure (Batch : Replay.Batch);
+         Stage_Targets : not null access procedure (Batch : Runner.Decision_Batch);
+         Snapshot_Of : not null access function (Info : Replay.Release) return Account_Snapshot;
+         Complete : not null access procedure;
+         Inspect : not null access procedure
+           (Account : out Balances; Positions : out Position_Views; Counts : out Ledger_Counts);
+         Retire : not null access procedure)
+      is
+         pragma Unreferenced (Driver, Inspect, Retire);
+         Cursor : Replay.Session := Replay.Initialize (Input);
+         procedure Dispatch (Batch : Replay.Batch; Decisions : in out Strategies.Decision_Set) is
+         begin
+            Notify (Batch, Snapshot_Of (Replay.Information (Batch)), Decisions);
+         end Dispatch;
+      begin
+         Runner.Run (Self, Cursor, Settings.Ceiling, Stage_Targets, Process_Release, Complete,
+                     (if Notify /= null then Dispatch'Access else null));
+      end Drive;
+      Driver : Single_Driver;
+   begin
+      return Execute_Run (Input, Schedule, Settings, False, Driver);
+   end Execute_Single;
+
    function Run
      (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
       Schedule : Execution_Schedule; Settings : Configuration) return Result is
-     (Execute_Run (Input, Self, Schedule, Settings, Notify => null));
+     (Execute_Single (Input, Self, Schedule, Settings, Notify => null));
 
    function Run_With_Account
      (Input : not null access constant Replay.Snapshot; Self : in out Account_Strategy'Class;
@@ -392,7 +438,7 @@ package body Market.Backtest.Portfolios is
          On_Account_Release (Self, Batch, Account, Decisions);
       end Notify;
    begin
-      return Execute_Run (Input, Self, Schedule, Settings, Notify'Access);
+      return Execute_Single (Input, Self, Schedule, Settings, Notify'Access);
    end Run_With_Account;
 
    function Replay_Digest (Item : Result) return String is (Item.Data.Digest);
@@ -520,7 +566,7 @@ package body Market.Backtest.Portfolios is
          Number (if Value.Present then Value.Origin.Sequence else 0);
       end Intent;
    begin
-      Field ("market-portfolio-v1");
+      Field (if Data.Segmented then "market-segmented-portfolio-v1" else "market-portfolio-v1");
       Field (Data.Digest);
       Field (case Data.Settings.Model is when Cash_Constrained_Next_Open => "cash-constrained-next-open");
       Number (Execution_Version);

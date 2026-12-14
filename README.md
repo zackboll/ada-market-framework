@@ -314,6 +314,11 @@ expanding walk-forward plans, indicator warm-up and independent-reset fold
 statistics. `make demo-validation` compares sequential and parallel training
 on invented market regimes. The example is not evidence of profitability.
 
+For adjacent evaluation windows, [continuous-capital validation](docs/validation-continuous.md)
+replaces the selected strategy in each fold while retaining one funded ledger.
+`make demo-validation-continuous` shows synthetic $100 → $110 → $121 equity,
+target cancellation, and how this differs from independently funded tests.
+
 The same library provides [transaction-cost sensitivity](docs/cost-sensitivity.md).
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.

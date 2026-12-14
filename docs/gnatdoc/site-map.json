@@ -16,6 +16,7 @@
     {"id": "example-optimization-account", "label": "Account-aware allocation sweep", "path": "guides/example-optimization-account.html", "example": "examples/ada/example_optimization_account.adb"},
     {"id": "example-optimization-analysis", "label": "Completed experiment analysis", "path": "guides/example-optimization-analysis.html", "example": "examples/ada/example_optimization_analysis.adb"},
     {"id": "example-validation", "label": "Chronological strategy validation example", "path": "guides/example-validation.html", "example": "examples/ada/example_validation.adb"},
-    {"id": "example-sensitivity", "label": "Synthetic transaction-cost sensitivity example", "path": "guides/example-sensitivity.html", "example": "examples/ada/example_sensitivity.adb"}
+    {"id": "example-sensitivity", "label": "Synthetic transaction-cost sensitivity example", "path": "guides/example-sensitivity.html", "example": "examples/ada/example_sensitivity.adb"},
+    {"id": "example-continuous", "label": "Continuous-capital validation example", "path": "guides/example-continuous.html", "example": "examples/ada/example_continuous.adb"}
   ]
 }

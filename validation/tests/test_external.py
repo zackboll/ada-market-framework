@@ -14,20 +14,27 @@ import tempfile
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--gprbuild", required=True)
 parser.add_argument("--jobs", required=True)
-parser.add_argument("--sensitivity", action="store_true")
+kind = parser.add_mutually_exclusive_group()
+kind.add_argument("--sensitivity", action="store_true")
+kind.add_argument("--continuous", action="store_true")
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 examples = root / "examples/ada"
 
 with tempfile.TemporaryDirectory(prefix="market-external-validation-") as scratch:
     target = Path(scratch)
-    project = "external_sensitivity.gpr" if args.sensitivity else "external_validation.gpr"
-    main = "example_sensitivity" if args.sensitivity else "example_validation"
+    variant = "continuous" if args.continuous else "sensitivity" if args.sensitivity else "validation"
+    project = f"external_{variant}.gpr"
+    main = f"example_{variant}"
     shutil.copyfile(Path(__file__).with_name(project), target / project)
-    sources = ("example_sensitivity.adb", "sensitivity_data.ads", "sensitivity_data.adb") if args.sensitivity else (
-        "example_validation.adb", "validation_data.ads", "validation_data.adb",
-        "optimization_data.ads", "optimization_data.adb", "optimization_allocation.ads", "optimization_allocation.adb",
-    )
+    sources = (f"{main}.adb",)
+    if args.continuous or args.sensitivity:
+        sources += ("sensitivity_data.ads", "sensitivity_data.adb")
+        if args.continuous:
+            sources += ("continuous_data.ads", "continuous_data.adb")
+    else:
+        sources += ("validation_data.ads", "validation_data.adb", "optimization_data.ads",
+                    "optimization_data.adb", "optimization_allocation.ads", "optimization_allocation.adb")
     for filename in sources:
         shutil.copyfile(examples / filename, target / filename)
     environment = dict(os.environ, GPR_PROJECT_PATH=str(root / "gpr"))
