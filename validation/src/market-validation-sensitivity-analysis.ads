@@ -123,7 +123,9 @@ package Market.Validation.Sensitivity.Analysis is
       end case;
    end record;
 
-   --  Observed pairs in line order, indexed from one.
+   --  Observed pairs in line order. The first pair has index `Ordered'First`
+   --  of the line passed to `Neighbors` (one for a line from `Line`, `Rows_Of`
+   --  or `Scenario_Rows`).
    type Neighbors is array (Positive range <>) of Neighbor;
 
    --  Compare adjacent tested levels, including reversals.

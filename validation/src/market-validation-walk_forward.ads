@@ -105,8 +105,15 @@ package Market.Validation.Walk_Forward is
    --  @return All folds, including those with no eligible training candidate.
    --  @exception Invalid_Plan Invalid window geometry.
    --  @exception Limit_Exceeded A cumulative or window limit would be exceeded.
+   --    Axes beyond the grid limits raise `Market.Optimization.Limit_Exceeded`
+   --    instead, from `Sweep.Candidate_Count`.
+   --  @exception Invalid_Execution_Policy (Optimization) A parallel policy cannot
+   --    hold one training run of some fold; checked with the budgets, before
+   --    any factory runs.
    --  @exception Candidate_Failure (Sweep) Unexpected callback or run failure;
    --    no partial result is published. Sweep and portfolio preflight errors propagate.
+   --  @exception Invalid_Definition (Sweep) A training sweep's candidate count
+   --    differs from preflight (a `Shape` callback that is not stable).
    --  @exception Invalid_Configuration (Optimization.Analysis) Invalid selection policy.
    --  @exception Invalid_Metric (Optimization.Analysis) Nonfinite metric or threshold.
    function Run_Fixed
@@ -174,7 +181,17 @@ package Market.Validation.Walk_Forward is
    function Identity (Item : Result) return Optimization.Digest;
 
 private
+   --  Fold reports indexed by fold ordinal.
    package Reports is new Ada.Containers.Vectors (Positive, Fold_Report);
+
+   --  Only `Run_Fixed` and `Run_Account` create a result (unknown
+   --  discriminants). They append one report per fold of the plan and set
+   --  Digest last inside their extended return, so a caller never receives a
+   --  partial result: a failing fold finalizes it and the exception propagates.
+   --  @field Data One report per fold in chronological plan order; index I is
+   --    fold ordinal I, which `Fold_At` and sensitivity walks rely on.
+   --  @field Digest Validation identity: the plan configuration and fold count,
+   --    then each fold report's identity in order.
    type Result is limited record
       Data : Reports.Vector;
       Digest : Optimization.Digest;

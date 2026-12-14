@@ -13,6 +13,8 @@ package body Market.Validation.Sensitivity.Runs is
    use Ada.Real_Time;
    use type Baseline.Fold_Status;
 
+   --  A walk's original validation is owned by exactly one Walk_Result; no
+   --  accessor returns the pointer, so Finalize is the only deallocation.
    procedure Free is new Ada.Unchecked_Deallocation (Baseline.Result, Baseline_Pointer);
 
    overriding procedure Finalize (Item : in out Walk_Result) is
@@ -30,6 +32,9 @@ package body Market.Validation.Sensitivity.Runs is
       end if;
    end Check;
 
+   --  Summarizes a completed run. The outcome's Identity is a blank
+   --  placeholder: sensitivity rows commit to Trace (and their own row
+   --  identity), never to this field, unlike sweep rows.
    function Extract (Run : P.Result) return Sweep.Outcome is
       Hash : H.Context := H.Initial_Context;
       procedure Write (Bytes : String) is
@@ -53,6 +58,9 @@ package body Market.Validation.Sensitivity.Runs is
       end return;
    end Assumptions;
 
+   --  Builds one outcome row. Fold zero is a standalone run, which has no
+   --  fold identity to commit to. Comparisons are always against Base, the
+   --  baseline scenario's completed run in the same fold.
    function Row (Costs : Scenarios.Scenario_Set; Scenario : Positive; Fold : Natural;
                  Finance : P.Configuration; Assumption, Replay_ID, Opening_ID, Fold_ID : O.Digest;
                  Completed : Sweep.Outcome; Base : Sweep.Outcome; Parameter_ID : O.Digest) return Outcome
@@ -102,6 +110,8 @@ package body Market.Validation.Sensitivity.Runs is
            " scenario=" & Trim (Scenario'Image) & " cause=" & Ada.Exceptions.Exception_Name (Fault);
    end Evaluate;
 
+   --  The baseline scenario runs first and exactly once; its outcome is
+   --  reused for its own row. All charges are checked before that first run.
    function Standalone
      (Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
       Item : Sweep.Parameters; Source : Sweep.Provenance; Settings : P.Configuration;
@@ -160,6 +170,12 @@ package body Market.Validation.Sensitivity.Runs is
       end;
    end Standalone;
 
+   --  Runs the chronological validation once, with the baseline scenario's
+   --  costs, then reruns each fold's selected parameters under every other
+   --  scenario on the same testing slice. Selection never sees the stress
+   --  scenarios. The baseline row reuses the validation's own test outcome,
+   --  and a fold without a winner yields one empty row per scenario, so the
+   --  matrix always has Fold_Count * Width rows in fold-major order.
    function Walk
      (Input : Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
       Request : Windows.Configuration; Values : Sweep.Axes; Source : Sweep.Provenance;

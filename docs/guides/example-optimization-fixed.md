@@ -1,6 +1,6 @@
 # Fixed-share SMA sweep
 
-Vary ordered fast and slow periods and exact shares over one invented replay. The typed admission rule excludes fast periods that are not shorter than slow periods.
+Vary ordered fast and slow periods and exact shares over one invented replay. The typed admission rule (`Valid`) excludes fast periods that are not shorter than slow periods and share targets above the portfolio ceiling; the ceiling here is 10,000 shares, so only the period rule excludes candidates.
 
 Pass `4` as an argument (or use `make demo-optimization-parallel`) to run
 with four workers, verify sequential identity and print wall-clock performance.

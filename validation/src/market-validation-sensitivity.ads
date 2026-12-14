@@ -87,6 +87,16 @@ package Market.Validation.Sensitivity is
    function Compare (Observed, Reference : Backtest.Portfolios.Report) return Comparison;
 
 private
+   --  Removes leading blanks, such as the sign position of a nonnegative
+   --  `'Image`, so that encoded numbers have one spelling.
+   --  @param Value Text to trim.
+   --  @return Value without leading blanks.
    function Trim (Value : String) return String;
+
+   --  Adds one field to an identity hash as `<decimal length>:<bytes>`, so
+   --  field boundaries are unambiguous; every sensitivity identity is a
+   --  sequence of such fields (docs/cost-sensitivity.md).
+   --  @param Hash Hash being built.
+   --  @param Value Field bytes.
    procedure Frame (Hash : in out GNAT.SHA256.Context; Value : String);
 end Market.Validation.Sensitivity;

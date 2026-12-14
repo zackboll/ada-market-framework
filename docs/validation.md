@@ -127,7 +127,9 @@ candidates plus one possible test per fold, retained ranking rows plus fold
 records, and cumulative series-slot releases. Work includes raw training
 candidates before exclusions (at least one training slice for an empty grid),
 and testing including warm-up even if no winner is chosen. Per-sweep caps and
-parallel workspace capacity apply conservatively before the first simulation.
+parallel workspace capacity apply conservatively before the first simulation;
+a parallel policy that cannot hold one training run raises
+`Market.Optimization.Invalid_Execution_Policy`, not `Limit_Exceeded`.
 Preflight uses division checks before multiplication and rejects rather than
 truncates. Retained rows are a logical storage limit, not a byte cap on typed
 values, worker stacks, temporary portfolio logs, or metadata allocations.

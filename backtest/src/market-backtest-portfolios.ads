@@ -189,7 +189,10 @@ package Market.Backtest.Portfolios is
             Released_Basis : Money.Amount;
             --  This execution's realized P&L, zero for buys and deferrals.
             Realized : Money.Amount;
-            --  Actual cost versus rounded stored-open notional; zero on deferral.
+            --  Absolute difference between the rounded notional at the
+            --  slipped execution price and at the stored open; commission is
+            --  excluded. Extra cost for a buy, lost proceeds for a sale;
+            --  zero on deferral.
             Slippage : Money.Amount;
          when Missing_Opening => null;
       end case;
@@ -290,6 +293,8 @@ package Market.Backtest.Portfolios is
    --  @exception Costs.Invalid_Execution_Price Invalid adjusted opening price.
    --  @exception Execution_Failure Ledger, chronology or result check failed.
    --  @exception Replay.Not_Admitted Input has not been admitted.
+   --  @exception Invalid_Decision (Market.Strategies) Invalid proposal; no part
+   --  of its batch is staged. Callback exceptions propagate unchanged.
    function Run
      (Input : not null access constant Replay.Snapshot; Self : in out Strategies.Strategy'Class;
       Schedule : Execution_Schedule; Settings : Configuration) return Result;

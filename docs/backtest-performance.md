@@ -16,7 +16,7 @@ the baseline has no date or fabricated daily observation.
 | Drawdown | `equity / max(initial, equity to date) − 1`. `Maximum_Drawdown` reports positive loss magnitude, the earliest peak time for a tied peak, and the earliest trough for a tied maximum loss. A never-falling curve has a legitimate zero and no peak/trough pair. |
 | Annualized volatility | Sample standard deviation of period returns, times `sqrt(periods per year)`. Requires at least two defined returns and **no** undefined returns in the series. Constant returns produce zero. |
 | Sharpe | Mean period return divided by sample standard deviation, times `sqrt(periods per year)`, with zero risk-free rate. Unavailable with undefined risk or zero volatility. |
-| CAGR | `(final / initial)^(365 / elapsed calendar days) − 1`; ACT/365 from first to last **evaluation session date**, using proleptic Gregorian dates. Unavailable for zero elapsed days or overflow of the floating result. Zero final equity with positive duration is `−1`. |
+| CAGR | `(final / initial)^(365 / elapsed calendar days) − 1`; ACT/365 from first to last **evaluation session date**, using proleptic Gregorian dates. Unavailable for zero elapsed days or overflow of the floating result. Zero final equity with positive duration, or an annualized ratio too small to represent, is `−1`. |
 
 Choose periods per year explicitly (1–366); 252 is the daily US-equity example.
 The risk convention treats each scheduled evaluation release as one period,

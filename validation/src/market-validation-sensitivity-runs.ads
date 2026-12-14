@@ -152,7 +152,9 @@ package Market.Validation.Sensitivity.Runs is
    --  @return Owned baseline evidence and every fold/scenario row.
    --  @exception Limit_Exceeded A cumulative or inherited validation limit would be exceeded.
    --  @exception Candidate_Failure (Sweep) Unexpected callback, simulation or extraction failure;
-   --     no partial result. Baseline validation preflight errors also propagate.
+   --     no partial result. Baseline validation preflight errors also propagate,
+   --     including `Invalid_Execution_Policy` and the other exceptions of
+   --     `Walk_Forward.Run_Fixed`.
    function Walk_Fixed
      (Input : Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
       Windows_Of : Windows.Configuration; Values : Sweep.Axes; Source : Sweep.Provenance;
@@ -259,17 +261,46 @@ package Market.Validation.Sensitivity.Runs is
    function Profile (Item : Walk_Result) return Statistics;
 
 private
+   --  Outcome rows of a report.
    package Rows is new Ada.Containers.Vectors (Positive, Outcome);
+
+   --  A standalone report, or the stress matrix of a walk. Rows are stored
+   --  fold-major: the row of scenario S in fold F is element
+   --  `(F - 1) * Width + S`; a standalone report is one fold. Only the
+   --  package's run functions create one (unknown discriminants), and they set
+   --  ID and Charge after the last row.
+   --  @field Data Width rows per fold, in scenario order.
+   --  @field Base Ordinal of the baseline scenario.
+   --  @field Width Number of scenarios.
+   --  @field ID Report identity, framed from every row identity in order.
+   --  @field Charge Admission charges and optional timing.
    type Result is limited record
       Data : Rows.Vector;
       Base, Width : Positive;
       ID : Optimization.Digest;
       Charge : Statistics;
    end record;
+
+   --  `Baseline.Result` is limited with unknown discriminants, so it cannot
+   --  be a component; a walk owns it through this pointer.
    type Baseline_Pointer is access Baseline.Result;
+
+   --  A chronological stress walk. `Walk` allocates Original inside its
+   --  extended return, before the first stress run, so Original is non-null
+   --  in every object a caller receives and the accessors dereference it
+   --  without a check. `Finalize` frees it, also when `Walk` raises after
+   --  allocating it. `Walk` builds Matrix from its own `Windows.Generate`
+   --  call with the request and fold limit that the original validation
+   --  used; the plan is deterministic, so `Fold_Count` (read from Original)
+   --  times Width is the number of rows.
+   --  @field Original The chronological validation whose winners are stressed.
+   --  @field Matrix Fold-major stress rows, identity and charges.
    type Walk_Result is new Ada.Finalization.Limited_Controlled with record
       Original : Baseline_Pointer;
       Matrix : Result;
    end record;
+
+   --  Frees Original; a null pointer (the baseline run failed) is ignored.
+   --  @param Item Walk being finalized.
    overriding procedure Finalize (Item : in out Walk_Result);
 end Market.Validation.Sensitivity.Runs;
