@@ -274,6 +274,8 @@ package body Market.Validation.Walk_Forward is
    end Run_Account;
 
    function Count (Item : Result) return Natural is (Natural (Item.Data.Length));
+   function Raw_Count (Item : Result; Ordinal : Positive) return Natural is
+     (Item.Data (Ordinal).Candidates);
    function Fold_At (Item : Result; Ordinal : Positive) return Fold_Report is (Item.Data (Ordinal));
    procedure Visit_Evaluation
      (Item : Result; Ordinal : Positive; Process : not null access procedure (Runs : Evaluation))

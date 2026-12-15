@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 with Ada.Containers.Indefinite_Holders;
+private with Ada.Containers.Vectors;
 with Market.Backtest.Performance.Relative;
 with Market.Backtest.Portfolios;
 with Market.Backtest.Sizing;
@@ -146,6 +147,13 @@ package Market.Backtest.Benchmarks is
    --  @return Number of matched evaluation releases, including undefined periods.
    function Scheduled_Count (Item : Result) return Natural;
 
+   --  Read the common opening checked before passive execution.
+   --  @param Item Completed comparison.
+   --  @param Index One-based evaluation ordinal excluding warm-up.
+   --  @return Matched session date and modeled UTC opening.
+   --  @exception Constraint_Error Index exceeds Scheduled_Count.
+   function Opening_At (Item : Result; Index : Positive) return Session_Opening;
+
    --  Read the exact-trace identities, assumptions and execution totals.
    --  @param Item Completed comparison.
    --  @return Independent copy of the summary evidence.
@@ -161,7 +169,11 @@ private
    package Curves is new Ada.Containers.Indefinite_Holders
      (Performance.Relative.Result, Performance.Relative."=");
 
+   --  Preserve exact evaluation clocks without retaining either ledger.
+   package Openings is new Ada.Containers.Vectors (Positive, Session_Opening);
+
    --  Hold the owned summary and paired observations without either ledger.
+   --  @field Clock One matched opening per evaluation pair.
    --  @field Mode Variant of the retained definition.
    --  @field Choice Benchmark definition for audit after input finalization.
    --  @field Curve Aligned observations and aggregate analytics.
@@ -170,5 +182,6 @@ private
       Choice : Definition (Mode);
       Curve : Curves.Holder;
       Logs : Evidence;
+      Clock : Openings.Vector;
    end record;
 end Market.Backtest.Benchmarks;

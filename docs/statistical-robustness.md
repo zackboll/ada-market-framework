@@ -1,5 +1,9 @@
 # Statistical robustness of completed portfolios
 
+[Regime attribution](market-regimes.md) uses the same chronological capture
+with stale periods included. Conditional means and sample dispersions are
+descriptions, not bootstrap estimates or compounded performance.
+
 Import `market_validation.gpr`. Use `Market.Validation.Statistics` to capture
 the completed evidence and `Market.Validation.Statistics.Bootstrap` to run
 the experiment. This library has no provider, database, service or GUI

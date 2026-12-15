@@ -10,6 +10,8 @@ package Market.Validation is
    --  cost scenarios. Statistics and its children analyze and resample
    --  completed equity evidence without rerunning strategies. Analysis,
    --  Continuous.Analysis and Sensitivity.Analysis describe completed results.
+   --  Stability compares retained training evidence; Regimes and its Analysis
+   --  child classify pre-opening conditions and attribute completed portfolios.
 
    --  Invalid window geometry or insufficient replay history.
    Invalid_Plan : exception;

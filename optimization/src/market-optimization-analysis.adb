@@ -348,6 +348,13 @@ package body Market.Optimization.Analysis is
    function Origin (Item : Selection) return Digest is (Origin (Item.Base));
    function Rules_Of (Item : Selection) return Filters is (Rules_Of (Item.Base));
    function Assessed (Item : Selection) return Assessment is (Item.Base);
+   function Grid_Of (Item : Selection) return Grid is (Grid_Of (Item.Base));
+   function Parameter_At (Item : Selection; Ordinal : Positive) return String is
+     (if Ordinal > Count (Grid_Of (Item)) then raise Constraint_Error
+      elsif Item.Base.Input.Parameters.Is_Empty then ""
+      else Item.Base.Input.Parameters.Element (Ordinal));
+   function Axis_Field (Item : Selection; Axis : Positive; Index : Natural) return String is
+     (To_String (Item.Base.Input.Axes (Axis).Element (Index)));
    function Objectives_Of (Item : Selection) return Objectives is (Item.By (1 .. Item.Used));
    function Status_At (Item : Selection; Ordinal : Positive) return Decision is (Item.Decisions.Element (Ordinal));
    function Count (Item : Selection) return Natural is (Natural (Item.Order.Length));
@@ -369,7 +376,8 @@ package body Market.Optimization.Analysis is
      (Long_Long_Integer (Capacity) * Long_Long_Integer ((Bits + System.Storage_Unit - 1) / System.Storage_Unit));
 
    function Retained_Bytes (Item : Assessment) return Long_Long_Integer is
-     (Bytes (Item.Input.Rows.Capacity, Projected'Object_Size) + Bytes (Item.Decisions.Capacity, Decision'Object_Size));
+     (Bytes (Item.Input.Rows.Capacity, Projected'Object_Size) + Bytes (Item.Decisions.Capacity, Decision'Object_Size)
+      + Bytes (Item.Input.Parameters.Capacity, Digest'Size));
 
    function Retained_Bytes (Item : Selection) return Long_Long_Integer is
      (Retained_Bytes (Item.Base) + Bytes (Item.Decisions.Capacity, Decision'Object_Size) +
@@ -530,7 +538,6 @@ package body Market.Optimization.Analysis is
       Indices : constant Coordinates := At_Ordinal (Geometry, Center);
       Step : constant Steps := Strides (Shape);
       Values : array (1 .. 2 * Max_Axes) of P.Ratio;
-      Meeting : Natural := 0;
       Scale : P.Ratio := 0.0;
 
       procedure Include (Result : in out Local_Statistics; Neighbor : Cell) is
@@ -561,7 +568,7 @@ package body Market.Optimization.Analysis is
             Result.Maximum := Neighbor.Value;
          end if;
          if not Worse (Compare (Neighbor.Value, Threshold), Target.Prefer) then
-            Meeting := Meeting + 1;
+            Result.Meeting := Result.Meeting + 1;
          end if;
       end Include;
    begin
@@ -588,7 +595,7 @@ package body Market.Optimization.Analysis is
                --  Normalization avoids overflow when averaging huge finite ratios.
                Result.Mean := (True, Scale * (Sum / P.Ratio (Result.Usable)));
             end;
-            Result.Fraction_Meeting := (True, P.Ratio (Meeting) / P.Ratio (Result.Usable));
+            Result.Fraction_Meeting := (True, P.Ratio (Result.Meeting) / P.Ratio (Result.Usable));
             if Result.Center_Cell.Value.Kind /= Absent then
                Result.Maximum_Adverse := Adverse
                  (Result.Center_Cell.Value, (if Target.Prefer = Maximize then Result.Minimum else Result.Maximum),

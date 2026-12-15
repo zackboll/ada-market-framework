@@ -4,9 +4,11 @@ project Validation_Tests is
    for Languages use ("Ada");
    for Source_Dirs use (".", "../../examples/ada");
    for Source_Files use ("test_validation.adb", "test_sensitivity.adb", "sensitivity_data.ads", "sensitivity_data.adb",
+                         "test_stability.adb", "test_regimes.adb", "profile_regimes.adb",
                          "test_continuous.adb", "test_benchmarks.adb", "test_statistics.adb",
                          "profile_statistics.adb", "profile_continuous_sensitivity.adb", "continuous_data.ads", "continuous_data.adb");
    for Main use ("test_validation.adb", "test_sensitivity.adb", "test_continuous.adb", "test_benchmarks.adb",
+                 "test_stability.adb", "test_regimes.adb", "profile_regimes.adb",
                  "test_statistics.adb", "profile_statistics.adb", "profile_continuous_sensitivity.adb");
    for Object_Dir use "../../build/obj/validation_tests";
    for Exec_Dir use "../../build/bin";

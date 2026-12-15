@@ -307,6 +307,11 @@ without rerunning strategies.
 
 ### Chronological validation from Ada
 
+`make demo-validation-regimes` shows [parameter stability](docs/parameter-stability.md)
+and [pre-opening market regimes](docs/market-regimes.md) on invented data.
+Inspect training rankings without reruns, then reconcile strategy, benchmark
+and stressed equity changes across every label, including Unknown.
+
 Import `market_validation.gpr` to select parameters on training sessions and
 test only the winner on later sessions with fresh strategy and portfolio state.
 The [validation guide](docs/validation.md) covers fixed holdout, rolling and

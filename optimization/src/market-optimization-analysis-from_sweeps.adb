@@ -11,6 +11,12 @@ package body Market.Optimization.Analysis.From_Sweeps is
       function Field_At (Axis : Positive; Index : Natural) return String is
         (Sweep.Axis_Field_At (Item, Axis, Index));
    begin
-      return Import (Sweep.Grid_Of (Item), Sweep.Result_ID (Item), Row_At'Access, Field_At'Access);
+      return Data : Summary_Set := Import
+        (Sweep.Grid_Of (Item), Sweep.Result_ID (Item), Row_At'Access, Field_At'Access)
+      do
+         for I in 1 .. Sweep.Count (Item) loop
+            Data.Parameters.Append (Sweep.Parameter_At (Item, I));
+         end loop;
+      end return;
    end Capture;
 end Market.Optimization.Analysis.From_Sweeps;

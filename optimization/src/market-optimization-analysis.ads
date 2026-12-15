@@ -276,6 +276,26 @@ package Market.Optimization.Analysis is
    --  @return Independent copy of its underlying assessment.
    function Assessed (Item : Selection) return Assessment;
 
+   --  Inspect geometry without copying the assessment.
+   --  @param Item Completed selection.
+   --  @return Original mixed-radix grid, including excluded positions.
+   function Grid_Of (Item : Selection) return Grid;
+
+   --  Inspect retained canonical metadata without building a slice.
+   --  @param Item Completed selection.
+   --  @param Axis One-based dimension.
+   --  @param Index Zero for its name or one-based value position.
+   --  @return Original printable field.
+   --  @exception Constraint_Error Invalid axis or index.
+   function Axis_Field (Item : Selection; Axis : Positive; Index : Natural) return String;
+
+   --  Read the effective parameter identity at a retained sweep position.
+   --  @param Item Completed selection.
+   --  @param Ordinal One-based raw candidate, including exclusions.
+   --  @return Parameter digest or an empty string for manual imports.
+   --  @exception Constraint_Error Ordinal is outside the grid.
+   function Parameter_At (Item : Selection; Ordinal : Positive) return String;
+
    --  Inspect the objective configuration.
    --  @param Item Ranking or frontier.
    --  @return Ordered objective list with lower bound one.
@@ -318,7 +338,8 @@ package Market.Optimization.Analysis is
 
    --  Read an approximate inline storage estimate for qualification.
    --  @param Item Assessed summaries.
-   --  @return Bytes for retained metric and decision vector capacity (not metadata or overhead).
+   --  @return Bytes for metric, parameter digest and decision vector capacity
+   --  (not axis text or allocator overhead).
    function Retained_Bytes (Item : Assessment) return Long_Long_Integer;
 
    --  Read an approximate inline storage estimate for qualification.
@@ -486,6 +507,8 @@ package Market.Optimization.Analysis is
       Available : Natural := 0;
       --  Neighbors that are both eligible and have an available value.
       Usable : Natural := 0;
+      --  Usable positions satisfying the inclusive threshold.
+      Meeting : Natural := 0;
       --  Minimum observed usable value, or Absent.
       Minimum : Metric_Value;
       --  Maximum observed usable value, or Absent.
@@ -524,6 +547,8 @@ private
    end record;
    --  Projected rows indexed by raw ordinal.
    package Report_Rows is new Ada.Containers.Vectors (Positive, Projected);
+   --  Optional effective parameter mapping from a completed sweep.
+   package Mapping is new Ada.Containers.Vectors (Positive, Digest);
    --  One axis's canonical text: index 0 is its name, 1 .. N its values.
    package Text_Rows is new Ada.Containers.Vectors (Natural, Unbounded_String);
    --  Axis text by axis number; entries past the grid's dimensions stay empty.
@@ -535,7 +560,9 @@ private
    --  @field Identity Originating experiment identity; all '0' by default.
    --  @field Axes Axis names and values, for the slices.
    --  @field Rows One projected row per raw ordinal.
+   --  @field Parameters Effective parameter identities in raw order for sweeps.
    type Summary_Set is record
+      Parameters : Mapping.Vector;
       Geometry : Grid := Create_Grid ([0]);
       Identity : Digest := (others => '0');
       Axes : Fields;

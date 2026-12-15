@@ -129,6 +129,12 @@ and projects fold reports from that same comparison. See the
 admission ceilings and qualification commands. CLI and HTTP surfaces are
 unchanged.
 
+`Market.Validation.Stability` reads retained training evidence, including
+effective parameter identities in grid order. [Selection diagnostics](parameter-stability.md)
+do not feed back into execution. `Market.Validation.Regimes` uses an explicit
+reference replay and opening schedule. Its [attribution child](market-regimes.md)
+joins classifications to completed portfolios or comparisons, not reset summaries.
+
 `Market.Validation.Statistics` admits completed exact equity evidence;
 `Statistics.Continuous` borrows the uninterrupted ledger or full comparison.
 `Statistics.Random` and `Statistics.Bootstrap` generate one reproducible path at

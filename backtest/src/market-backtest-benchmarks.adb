@@ -222,14 +222,17 @@ package body Market.Backtest.Benchmarks is
          if Inspect /= null then
             Inspect (Ledger);
          end if;
-         return Output : constant Result :=
+         return Output : Result :=
            (Choice.Mode, Choice, Curves.To_Holder (Curve),
             (Strategy_Settings => Active, Benchmark_Settings => Settings,
              Strategy_Replay => P.Replay_Digest (Strategy), Benchmark_Replay => P.Replay_Digest (Ledger),
              Strategy_Trace => ST, Benchmark_Trace => BT, Benchmark_ID => BI, Comparison_ID => H.Digest (Hash),
              Strategy_Report => P.Summary (Strategy), Benchmark_Report => P.Summary (Ledger),
-             Desired => Desired, Held => Held))
+             Desired => Desired, Held => Held), Openings.Empty_Vector)
          do
+            for I in 1 .. N loop
+               Output.Clock.Append (P.Session_At (Strategy, Warm + I).Opening);
+            end loop;
             if Profile /= null then
                Profile.all := (To_Duration (After_Run - Before_Run), To_Duration (After_Capture - After_Run),
                                Alignment, To_Duration (After_Analytics - After_Capture) - Alignment);
@@ -239,6 +242,8 @@ package body Market.Backtest.Benchmarks is
    end Compare;
 
    function Analytics (Item : Result) return R.Result is (Item.Curve.Element);
+   function Opening_At (Item : Result; Index : Positive) return Session_Opening is
+     (Item.Clock.Element (Index));
    function Execution (Item : Result) return Evidence is (Item.Logs);
    function Policy_Of (Item : Result) return Definition is (Item.Choice);
 end Market.Backtest.Benchmarks;

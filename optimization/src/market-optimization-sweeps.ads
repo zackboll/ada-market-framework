@@ -311,6 +311,13 @@ package Market.Optimization.Sweeps is
    --  @exception Constraint_Error Ordinal is greater than Count (Item).
    function Candidate_At (Item : Experiment; Ordinal : Positive) return Candidate;
 
+   --  Read the effective identity without copying the typed parameters.
+   --  @param Item Completed sweep.
+   --  @param Ordinal One-based raw grid index.
+   --  @return Original canonical parameter digest, even for exclusions.
+   --  @exception Constraint_Error Ordinal exceeds Count.
+   function Parameter_At (Item : Experiment; Ordinal : Positive) return Digest;
+
    --  Read the Cartesian shape without copying any candidate parameters.
    --  @param Item Completed experiment.
    --  @return Owned grid for Shape_Of, At_Ordinal and To_Ordinal, including exclusions.

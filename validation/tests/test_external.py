@@ -18,6 +18,7 @@ kind = parser.add_mutually_exclusive_group()
 kind.add_argument("--sensitivity", action="store_true")
 kind.add_argument("--continuous", action="store_true")
 kind.add_argument("--continuous-sensitivity", action="store_true")
+kind.add_argument("--regimes", action="store_true")
 kind.add_argument("--benchmarks", action="store_true")
 kind.add_argument("--statistics", action="store_true")
 args = parser.parse_args()
@@ -26,15 +27,15 @@ examples = root / "examples/ada"
 
 with tempfile.TemporaryDirectory(prefix="market-external-validation-") as scratch:
     target = Path(scratch)
-    variant = ("statistics" if args.statistics else "continuous" if args.continuous or args.benchmarks or args.continuous_sensitivity else
+    variant = ("statistics" if args.statistics else "continuous" if args.continuous or args.benchmarks or args.continuous_sensitivity or args.regimes else
                "sensitivity" if args.sensitivity else "validation")
     project = f"external_{variant}.gpr"
-    main = ("example_benchmarks" if args.benchmarks else "example_continuous_sensitivity" if args.continuous_sensitivity
+    main = ("example_regimes" if args.regimes else "example_benchmarks" if args.benchmarks else "example_continuous_sensitivity" if args.continuous_sensitivity
             else f"example_{variant}")
     template = Path(__file__).with_name(project)
     (target / project).write_text(template.read_text().replace("example_continuous.adb", f"{main}.adb"))
     sources = (f"{main}.adb",)
-    if args.continuous_sensitivity:
+    if args.continuous_sensitivity or args.regimes:
         sources += ("continuous_data.ads", "continuous_data.adb")
     elif args.continuous or args.sensitivity or args.benchmarks:
         sources += ("sensitivity_data.ads", "sensitivity_data.adb")

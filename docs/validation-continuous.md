@@ -1,5 +1,10 @@
 # Continuous-capital walk-forward validation
 
+`Raw_Count` reads training size by fold before allocating a
+[stability report](parameter-stability.md). With a matching [regime timeline](market-regimes.md),
+the report associates each frozen winner with the composition of its test
+interval. Use `Visit_Portfolio` for uninterrupted drawdown attribution.
+
 Import `market_validation.gpr` and instantiate `Market.Validation.Continuous`
 with your `Market.Optimization.Sweeps` instance. `Run_Fixed` uses the existing
 fixed-share factory; `Run_Account` uses the existing account-aware factory.

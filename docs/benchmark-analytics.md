@@ -1,5 +1,10 @@
 # Benchmark-relative analytics
 
+`Opening_At` reads a retained matched evaluation opening by one-based ordinal.
+These additional schedule rows allow [regime attribution](market-regimes.md)
+to check every opening, not just funding. They do not change comparison
+identities. Pass a completed comparison or a validation comparison's `Whole`.
+
 Choose a benchmark before inspecting the result. The framework neither infers
 a benchmark nor searches for a favorable one. Benchmark results are offline,
 synthetic in the examples, and are not investment recommendations.

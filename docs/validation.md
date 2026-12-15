@@ -1,5 +1,10 @@
 # Chronological strategy validation
 
+For [parameter stability](parameter-stability.md), retain the completed result.
+`Raw_Count` reads a fold's training size without copying its ranking. A fold
+without a winner interrupts transitions. Independent funding does not produce
+an uninterrupted curve for [market attribution](market-regimes.md).
+
 Use [continuous cost sensitivity](continuous-cost-sensitivity.md) when cost
 comparisons require capital and holdings to carry across evaluation folds.
 
