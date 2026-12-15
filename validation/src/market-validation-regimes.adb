@@ -19,13 +19,22 @@ package body Market.Validation.Regimes is
    function Summary (Item : Timeline; Label : Regime) return Coverage is (Item.Stats (Label));
    function Frequency (Item : Timeline; Why : Reason) return Natural is (Item.Totals (Why));
 
+   --  Translate the admission error here, before elaborating the classifier's
+   --  dependent bounds (its statement handlers cannot catch elaboration errors).
+   function Releases (Input : Replay.Snapshot) return Natural is
+   begin
+      return Replay.Release_Count (Input);
+   exception
+      when Replay.Not_Admitted => raise Invalid_Reference;
+   end Releases;
+
    function Classify
      (Input : Replay.Snapshot; Slot : Positive; Schedule : Backtest.Execution_Schedule;
       First : Positive; Rules : Policy; Limits : Budget) return Timeline
    is
       --  18-digit prices times positive 32-bit basis points fit in 128 bits.
       type Units is range -(10 ** 29) .. 10 ** 29;
-      N : constant Natural := Replay.Release_Count (Input);
+      N : constant Natural := Releases (Input);
       Length : constant Integer := N - First + 1;
       Capacity : constant Positive := 1 + Positive'Max (Rules.Trend, Rules.Window);
       type Buffer is array (Natural range <>) of Units;

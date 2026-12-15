@@ -26,7 +26,7 @@ procedure Test_Regimes is
    package G renames V.Regimes;
    package A renames G.Analysis;
    package Big renames Ada.Numerics.Big_Numbers.Big_Integers;
-   use type Big.Big_Integer;
+   use type Big.Big_Integer, A.Assignment;
    use type G.Classification, G.Regime, G.Reason, G.Direction, G.Volatility, G.Perf.Ratio;
    Prices : constant array (1 .. 13) of Natural := [100, 110, 99, 99, 99, 0, 110, 110, 121, 121, 140, 160, 100];
    Data : Continuous_Data.Quotes (Prices'Range, 1 .. 1);
@@ -139,8 +139,21 @@ procedure Test_Regimes is
                   Other : constant P.Result := P.Run_With_Account (Input'Access, Aware, Opens, Settings);
                   Actual : constant A.Report := A.Attribute (Other, Clock, Budget);
                   Paired : constant A.Report := A.Attribute (Match, Clock, Budget);
+                  Changed : R.Snapshot;
+                  Variant : Continuous_Data.Quotes := Quotes;
                   Total, Defined, Undefined : Natural := 0;
                begin
+                  Variant (4, 1).Close := 25.0;
+                  Continuous_Data.Generate (Changed, Opens, Variant);
+                  declare
+                     Later : constant G.Timeline := G.Classify (Changed, 1, Opens, 1, Rules, Bounds);
+                     After : constant A.Report := A.Attribute (Ledger, Later, Budget);
+                  begin
+                     for I in 1 .. 4 loop
+                        pragma Assert (Result.Periods (I) = After.Periods (I), "financial prefix");
+                     end loop;
+                     pragma Assert (Result.Periods (5).Clock.Label /= After.Periods (5).Clock.Label);
+                  end;
                   pragma Assert (Actual.Net = Result.Net and Actual.By_Label (G.Unknown).Realized = -1_100_000_000
                                    and Actual.By_Label (G.Unknown).Commissions = 200_000_000, "account attribution");
                   for C of Paired.By_Label loop
@@ -181,6 +194,18 @@ begin
       end loop;
    end;
    Late;
+   declare
+      Empty : R.Snapshot;
+      Opens : BT.Execution_Schedule (1 .. 0);
+   begin
+      declare
+         Bad : constant G.Timeline := G.Classify (Empty, 1, Opens, 1, Rules, Bounds);
+      begin
+         raise Program_Error with G.Identity (Bad);
+      end;
+   exception
+      when G.Invalid_Reference => null;
+   end;
    declare
       Base : R.Snapshot;
       Opens : BT.Execution_Schedule (1 .. 5);

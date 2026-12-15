@@ -53,7 +53,9 @@ allowed. An independently reset summary cannot provide daily attribution.
 
 The first difference uses original funding. Later differences use prior
 scheduled marked equity, including stale marks. Every period belongs to its
-pre-opening label. `By_Label` sums signed changes as arbitrary-precision
+pre-opening label. `Periods` retains the assignments in evaluation order,
+including classification evidence and exact before and after equity.
+`By_Label` sums signed changes as arbitrary-precision
 integers in USD quanta of 1e-8. The seven totals must reconcile exactly to
 whole-run net profit for each side. Ledger reports also difference cumulative
 realized profit, commissions and slippage. A comparison retains stale flags
@@ -83,7 +85,8 @@ the volatility window; output is linear in evaluation count. Attribution
 checks session and bucket limits before capture and rejects each excess
 episode at onset rather than truncating. Work includes hashing the ledger
 trace and a linear scan of evaluation pairs. Temporary storage is linear in
-sessions; financial reports retain seven records and the bounded episodes.
+sessions; financial reports retain one assignment per evaluation session,
+seven summaries and the bounded episodes.
 Serialize access to each copy. Results own no borrowed input handles.
 
 `market-regimes-prior-open-v1` frames the full replay digest, reference slot,

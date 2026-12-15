@@ -104,6 +104,7 @@ procedure Profile_Regimes is
          procedure Retained (Result : F.Report) is
          begin
             Bytes := Bytes + Long_Long_Integer (Result'Size / Unit) +
+              Long_Long_Integer (Result.Scheduled) * (F.Assignment'Object_Size / Unit) +
               Long_Long_Integer (Result.Drawdowns.Last_Index) * (F.Episode'Object_Size / Unit);
          end Retained;
          procedure Inspect (Ledger : P.Result) is

@@ -5,6 +5,7 @@ with Ada.Numerics.Big_Numbers.Big_Integers;
 with Market.Backtest.Benchmarks;
 with Market.Backtest.Money;
 with Market.Backtest.Portfolios;
+with Market.Validation.Statistics;
 
 package Market.Validation.Regimes.Analysis is
    --  Descriptive attribution from completed ledgers or comparisons only.
@@ -17,7 +18,7 @@ package Market.Validation.Regimes.Analysis is
    type Limits is record
       --  Maximum source releases including any portfolio warm-up.
       Source : Natural;
-      --  Maximum evaluation observations captured and assigned.
+      --  Maximum evaluation observations captured, assigned and retained.
       Evaluation : Natural;
       --  Maximum aggregate records (seven required).
       Buckets : Natural;
@@ -55,6 +56,26 @@ package Market.Validation.Regimes.Analysis is
 
    --  One bucket per label, including Unknown.
    type Contributions is array (Regime) of Contribution;
+
+   --  A single assignment; before and after equity are exact USD quanta.
+   --  @field Paired True for a comparison, false for a ledger with costs.
+   type Assignment (Paired : Boolean := False) is record
+      --  Original scheduled ordinal, session, opening and release evidence.
+      Clock : Classification;
+      --  Original strategy equity endpoints, return and stale evidence.
+      Strategy : Statistics.Period_Return;
+      case Paired is
+         when True =>
+            --  Matched passive equity endpoints, return and stale flag.
+            Benchmark : Statistics.Period_Return;
+         when False =>
+            --  Exact increments from the preceding valuation in USD quanta.
+            Realized, Commissions, Slippage : Sum;
+      end case;
+   end record;
+
+   --  One entry per scheduled period, with no warm-up or gaps.
+   package Assignments is new Ada.Containers.Vectors (Positive, Assignment);
 
    --  One point on the uninterrupted strategy equity curve.
    type Point is record
@@ -105,6 +126,8 @@ package Market.Validation.Regimes.Analysis is
       Net, Passive : Sum;
       --  Disconnected arithmetic contributions.
       By_Label : Contributions;
+      --  Chronological audit trail, one row for each unit of Scheduled.
+      Periods : Assignments.Vector;
       --  All strategy episodes, including any unrecovered last episode.
       Drawdowns : Episodes.Vector;
       --  First greatest loss fraction's episode index, zero for no loss.

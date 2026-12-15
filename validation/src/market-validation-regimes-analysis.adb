@@ -2,7 +2,6 @@
 
 with Ada.Numerics.Generic_Elementary_Functions;
 with GNAT.SHA256;
-with Market.Validation.Statistics;
 with Market.Validation.Training; use Market.Validation.Training;
 
 package body Market.Validation.Regimes.Analysis is
@@ -131,6 +130,7 @@ package body Market.Validation.Regimes.Analysis is
          R.Paired := E.Paired;
          R.Net := Zero;
          R.Passive := Zero;
+         R.Periods.Reserve_Capacity (Ada.Containers.Count_Type (E.Count));
          for C of R.By_Label loop
             C := (Profit | Benchmark | Excess | Realized | Commissions | Slippage => Zero, others => <>);
          end loop;
@@ -160,6 +160,7 @@ package body Market.Validation.Regimes.Analysis is
                      Other : S.Period_Return renames O.Benchmark;
                      Gain : constant Sum := Q (Other.After) - Q (Other.Before);
                   begin
+                     R.Periods.Append (Assignment'(True, T, A, Other));
                      C.Benchmark := C.Benchmark + Gain;
                      C.Benchmark_Stale := C.Benchmark_Stale + Other.Stale_Marks;
                      if A.Change.Available and Other.Change.Available then
@@ -177,10 +178,14 @@ package body Market.Validation.Regimes.Analysis is
                else
                   declare
                      Now : constant P.Balances := Account (I);
+                     Period : constant Assignment :=
+                       (False, T, A, Q (Now.Realized) - Q (Previous.Realized),
+                        Q (Now.Commissions) - Q (Previous.Commissions), Q (Now.Slippage) - Q (Previous.Slippage));
                   begin
-                     C.Realized := C.Realized + Q (Now.Realized) - Q (Previous.Realized);
-                     C.Commissions := C.Commissions + Q (Now.Commissions) - Q (Previous.Commissions);
-                     C.Slippage := C.Slippage + Q (Now.Slippage) - Q (Previous.Slippage);
+                     R.Periods.Append (Period);
+                     C.Realized := C.Realized + Period.Realized;
+                     C.Commissions := C.Commissions + Period.Commissions;
+                     C.Slippage := C.Slippage + Period.Slippage;
                      Previous := Now;
                   end;
                end if;
