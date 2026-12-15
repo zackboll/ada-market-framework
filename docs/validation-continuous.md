@@ -1,5 +1,9 @@
 # Continuous-capital walk-forward validation
 
+Use `Statistics.Continuous.Capture` for the actual held-out curve or its
+matched comparison before [family diagnostics](overfitting-diagnostics.md).
+Do not substitute an independently reset sequence of fold returns.
+
 `Raw_Count` reads training size by fold before allocating a
 [stability report](parameter-stability.md). With a matching [regime timeline](market-regimes.md),
 the report associates each frozen winner with the composition of its test

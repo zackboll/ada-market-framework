@@ -1,5 +1,10 @@
 # Parameter stability
 
+To report [selection bias](overfitting-diagnostics.md) alongside this
+training evidence, project the report's `ID`, `Selected` and `Changes` into
+`Overfitting.CSCV.Stability_Evidence`. This is a caller-declared link, not
+proof of shared provenance or a statistical correction.
+
 Import `market_validation.gpr` and instantiate `Market.Validation.Stability`
 with the same typed sweep, reset and continuous instances as the completed
 experiments. `Describe` reads the training order, never calls a strategy

@@ -29,13 +29,27 @@ package body Market.Validation.Statistics is
       end if;
    end Check_Count;
 
-   type Mark is record
-      Sequence : Positive;
-      Day : Collection.Date;
-      At_Time : Collection.Timestamp;
-      Equity : Money.Amount;
-      Stale : Natural;
-   end record;
+   function Contract
+     (Settings : Backtest.Portfolios.Configuration; Count : Positive;
+      Read : not null access function (Index : Positive) return Backtest.Session_Opening) return Digest
+   is
+      H : Hashes.Context := Hashes.Initial_Context;
+   begin
+      Frame (H, "market-comparison-contract-v1");
+      Frame (H, Settings.Model'Image);
+      Frame (H, Settings.Slippage'Image);
+      Frame (H, Settings.Commission.Fixed'Image);
+      Frame (H, Settings.Commission.Rate'Image);
+      for I in 1 .. Count loop
+         declare
+            O : constant Backtest.Session_Opening := Read (I);
+         begin
+            Frame (H, O.Day);
+            Frame (H, O.Opens_At);
+         end;
+      end loop;
+      return Hashes.Digest (H);
+   end Contract;
 
    function Build
      (Count : Positive; Initial, Benchmark_Initial : Money.Amount; Funding : Collection.Timestamp;
@@ -172,6 +186,8 @@ package body Market.Validation.Statistics is
       Count : constant Natural := Ledger.Release_Count (Item, Replay.Evaluation);
       Settings : constant Ledger.Configuration := Ledger.Settings_Of (Item);
       H : Hashes.Context := Hashes.Initial_Context;
+      function Opening (Index : Positive) return Backtest.Session_Opening is
+        (Ledger.Session_At (Item, Ledger.Valuation_At (Item, Index).Sequence).Opening);
       procedure Append (Bytes : String) is
       begin
          Hashes.Update (H, Bytes);
@@ -184,9 +200,11 @@ package body Market.Validation.Statistics is
    begin
       Check_Count (Count, Max_Source);
       Ledger.Write_Trace (Item, Append'Access);
-      return Build (Count, Settings.Starting_Capital, 0,
+      return Result : Source := Build (Count, Settings.Starting_Capital, 0,
                     Ledger.Session_At (Item, Ledger.Valuation_At (Item, 1).Sequence).Opening.Opens_At,
-                    Settings.Periods, Policy, Hashes.Digest (H), Origin, Read'Access);
+                    Settings.Periods, Policy, Hashes.Digest (H), Origin, Read'Access) do
+         Result.Alignment := Contract (Settings, Count, Opening'Access);
+      end return;
    end Capture;
 
    function Capture
@@ -197,6 +215,8 @@ package body Market.Validation.Statistics is
    begin
       Check_Count (Backtest.Benchmarks.Scheduled_Count (Item), Max_Source);
       declare
+         function Opening (Index : Positive) return Backtest.Session_Opening is
+           (Backtest.Benchmarks.Opening_At (Item, Index));
          Curve : constant Relative.Result := Backtest.Benchmarks.Analytics (Item);
          R : constant Relative.Report := Relative.Summary_Of (Curve);
          function Read_S (Index : Positive) return Mark is
@@ -210,8 +230,10 @@ package body Market.Validation.Statistics is
             return (Index, V.Day, V.At_Time, V.Benchmark_Equity, Boolean'Pos (V.Benchmark_Stale));
          end Read_B;
       begin
-         return Build (R.Scheduled, R.Strategy_Start, R.Benchmark_Start, Relative.Funding_Time (Curve),
-                       R.Periods, Policy, E.Comparison_ID, Origin, Read_S'Access, Read_B'Access);
+         return Result : Source := Build (R.Scheduled, R.Strategy_Start, R.Benchmark_Start, Relative.Funding_Time (Curve),
+                       R.Periods, Policy, E.Comparison_ID, Origin, Read_S'Access, Read_B'Access) do
+            Result.Alignment := Contract (E.Strategy_Settings, R.Scheduled, Opening'Access);
+         end return;
       end;
    end Capture;
 end Market.Validation.Statistics;

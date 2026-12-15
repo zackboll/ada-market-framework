@@ -1,5 +1,9 @@
 # Statistical robustness of completed portfolios
 
+For [multiple testing and overfitting diagnostics](overfitting-diagnostics.md),
+retain the original `Source` and declare the entire research family. A
+bootstrap loss frequency is not a null-hypothesis p-value.
+
 [Regime attribution](market-regimes.md) uses the same chronological capture
 with stale periods included. Conditional means and sample dispersions are
 descriptions, not bootstrap estimates or compounded performance.

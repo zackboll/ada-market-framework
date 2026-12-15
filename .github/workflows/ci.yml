@@ -32,6 +32,7 @@ jobs:
           make test-validation-statistics test-external-validation-statistics
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
           make test-validation-stability test-validation-regimes test-external-validation-regimes
+          make test-validation-inference test-validation-multiple-testing test-validation-overfitting test-external-validation-overfitting
 
   alire:
     runs-on: ubuntu-24.04
@@ -83,6 +84,7 @@ jobs:
           alr -n exec -- make test-validation-statistics test-external-validation-statistics
           alr -n exec -- make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
           alr -n exec -- make test-validation-stability test-validation-regimes test-external-validation-regimes
+          alr -n exec -- make test-validation-inference test-validation-multiple-testing test-validation-overfitting test-external-validation-overfitting
           alr -n exec -- make test-reference-strategies
           alr -n exec -- make test-backtest-cli
           alr -n exec -- make test-examples

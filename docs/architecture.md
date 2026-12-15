@@ -135,6 +135,13 @@ do not feed back into execution. `Market.Validation.Regimes` uses an explicit
 reference replay and opening schedule. Its [attribution child](market-regimes.md)
 joins classifications to completed portfolios or comparisons, not reset summaries.
 
+`Statistics.Trials.From_Sweeps` imports compact equity optionally retained
+by sequential optimization, without a reverse dependency on validation.
+`Statistics.Trials` also accepts owned completed sources. `Inference`,
+`Multiple_Testing` and `Overfitting.CSCV` expose [selection-bias
+diagnostics](overfitting-diagnostics.md) without execution callbacks or
+changes to existing financial identities.
+
 `Market.Validation.Statistics` admits completed exact equity evidence;
 `Statistics.Continuous` borrows the uninterrupted ledger or full comparison.
 `Statistics.Random` and `Statistics.Bootstrap` generate one reproducible path at

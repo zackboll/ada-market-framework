@@ -549,3 +549,22 @@ demo: build
 
 clean:
 	rm -rf build
+
+.PHONY: test-validation-inference test-validation-multiple-testing test-validation-overfitting test-external-validation-overfitting demo-validation-overfitting benchmark-validation-overfitting
+# One linked oracle exercises the interfaces together; Make deduplicates it.
+test-validation-inference test-validation-multiple-testing: test-validation-overfitting
+
+test-validation-overfitting:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_overfitting.adb test_capture.adb
+	$(PYTHON) -B validation/tests/overfitting_oracle.py ./build/bin/test_overfitting
+	./build/bin/test_capture
+
+test-external-validation-overfitting:
+	$(PYTHON) -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)" --overfitting
+
+demo-validation-overfitting:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_overfitting.adb
+	./build/bin/example_overfitting
+
+benchmark-validation-overfitting: test-validation-overfitting
+	$(PYTHON) -B validation/tests/profile_overfitting.py

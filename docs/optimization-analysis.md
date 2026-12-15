@@ -1,5 +1,10 @@
 # Analyze completed strategy experiments
 
+Summary ranking is not an aligned return matrix. For [multiple testing and
+overfitting diagnostics](overfitting-diagnostics.md), keep every executed
+trial including ineligible ones. Enable curve capture before a new sweep;
+never infer a path from an existing summary or a rerun.
+
 For an independent held-out evaluation, [chronological validation](validation.md)
 uses `Evaluate` and `Rank` only on completed training summaries. The held-out
 metrics never enter the selection assessment.

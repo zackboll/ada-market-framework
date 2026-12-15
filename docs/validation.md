@@ -1,5 +1,9 @@
 # Chronological strategy validation
 
+[CSCV](overfitting-diagnostics.md) describes complementary rankings in a
+completed matrix; it does not replace chronological evaluation. Never join
+independently funded test folds into a synthetic return path.
+
 For [parameter stability](parameter-stability.md), retain the completed result.
 `Raw_Count` reads a fold's training size without copying its ranking. A fold
 without a winner interrupts transitions. Independent funding does not produce
