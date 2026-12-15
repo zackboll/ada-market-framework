@@ -45,6 +45,7 @@ EXAMPLES = {
         "example_sensitivity": [],
         "example_continuous": [],
         "example_continuous_sensitivity": [],
+        "example_regimes": [],
         "example_benchmarks": [],
         "example_statistics": [],
     },

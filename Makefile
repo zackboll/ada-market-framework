@@ -317,6 +317,26 @@ benchmark-validation-continuous-sensitivity:
 	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr profile_continuous_sensitivity.adb
 	$(PYTHON) -B validation/tests/profile_continuous_sensitivity.py ./build/bin/profile_continuous_sensitivity
 
+.PHONY: test-validation-stability test-validation-regimes test-external-validation-regimes demo-validation-regimes benchmark-validation-regimes
+test-validation-stability:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_stability.adb
+	./build/bin/test_stability
+
+test-validation-regimes: demo-validation-regimes
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr test_regimes.adb
+	$(PYTHON) -B validation/tests/regimes_oracle.py ./build/bin/test_regimes ./build/bin/example_regimes
+
+test-external-validation-regimes:
+	$(PYTHON) -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)" --regimes
+
+demo-validation-regimes:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_regimes.adb
+	./build/bin/example_regimes
+
+benchmark-validation-regimes:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr profile_regimes.adb
+	$(PYTHON) -B validation/tests/profile_regimes.py ./build/bin/profile_regimes
+
 test-examples:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr
 	python3 -B examples/ada/run_examples.py

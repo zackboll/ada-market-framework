@@ -24,6 +24,11 @@ private package Market.Validation.Training is
    --  @param Value Exact integer field.
    procedure Number (Hash : in out GNAT.SHA256.Context; Value : Long_Long_Integer);
 
+   --  Frame the variant and exact native threshold, including all machine digits.
+   --  @param Hash Evidence accumulator.
+   --  @param Metric Finite metric or absence.
+   procedure Metric_Field (Hash : in out GNAT.SHA256.Context; Metric : Optimization.Analysis.Metric_Value);
+
    --  Hash source sequence, Gregorian day, and exact modeled UTC labels.
    --  @param Hash Accumulator to extend.
    --  @param Item Inclusive interval endpoint.

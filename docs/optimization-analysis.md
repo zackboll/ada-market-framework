@@ -69,6 +69,12 @@ translate one-based raw ordinals and coordinates; the last original axis varies
 fastest. `Outcome_At` distinguishes executed and excluded positions without
 copying parameters; use `Candidate_At` only when you need the typed settings.
 
+Selections retain this mapping for [parameter stability](parameter-stability.md).
+Read `Grid_Of`, `Axis_Field` and `Parameter_At` directly on a selection.
+The latter returns an empty string for manual imports. Sweep captures keep
+the canonical digest even for excluded rows. `Meeting` gives the exact
+numerator of the neighborhood threshold fraction.
+
 `Neighbors` returns the immediate predecessor and successor on one axis, and
 `Along` shows its full slice (including the center). Ordinal zero means a
 boundary, never an excluded candidate. No hole is skipped or wrapped. Cells

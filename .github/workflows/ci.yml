@@ -31,6 +31,7 @@ jobs:
           make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
           make test-validation-statistics test-external-validation-statistics
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
+          make test-validation-stability test-validation-regimes test-external-validation-regimes
 
   alire:
     runs-on: ubuntu-24.04
@@ -81,6 +82,7 @@ jobs:
           alr -n exec -- make test-validation-benchmarks test-external-validation-benchmarks
           alr -n exec -- make test-validation-statistics test-external-validation-statistics
           alr -n exec -- make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
+          alr -n exec -- make test-validation-stability test-validation-regimes test-external-validation-regimes
           alr -n exec -- make test-reference-strategies
           alr -n exec -- make test-backtest-cli
           alr -n exec -- make test-examples

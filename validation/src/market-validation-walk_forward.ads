@@ -159,6 +159,13 @@ package Market.Validation.Walk_Forward is
    --  @return Number of fold reports in chronological order.
    function Count (Item : Result) return Natural;
 
+   --  Inspect training size before copying a fold.
+   --  @param Item Completed reset validation.
+   --  @param Ordinal One-based scheduled fold.
+   --  @return Raw candidate count including exclusions.
+   --  @exception Constraint_Error Invalid fold.
+   function Raw_Count (Item : Result; Ordinal : Positive) return Natural;
+
    --  Read an independent copy, including complete ranking evidence.
    --  @param Item Completed validation.
    --  @param Ordinal One-based chronological fold number.

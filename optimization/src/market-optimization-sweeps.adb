@@ -611,6 +611,8 @@ package body Market.Optimization.Sweeps is
    function Count (Item : Experiment) return Natural is (Natural (Item.Data.Length));
    function Completed (Item : Experiment) return Natural is (Item.Executed);
    function Candidate_At (Item : Experiment; Ordinal : Positive) return Candidate is (Item.Data.Element (Ordinal));
+   function Parameter_At (Item : Experiment; Ordinal : Positive) return Digest is
+     (Item.Data (Ordinal).Parameter_ID);
    function Grid_Of (Item : Experiment) return Grid is (Item.Geometry);
 
    function Axis_Field_At (Item : Experiment; Axis : Positive; Index : Natural) return String is

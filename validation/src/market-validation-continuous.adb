@@ -448,6 +448,8 @@ package body Market.Validation.Continuous is
    end Stress_Account;
 
    function Count (Item : Result) return Positive is (Positive (Item.Data.Length));
+   function Raw_Count (Item : Result; Ordinal : Positive) return Natural is
+     (Item.Frozen.Data (Ordinal).Raw);
    function Fold_At (Item : Result; Ordinal : Positive) return Fold_Report is
       Pick : Selection renames Item.Frozen.Data (Ordinal);
       Fold : Evaluation_Fold renames Item.Data (Ordinal);

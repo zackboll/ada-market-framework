@@ -196,6 +196,13 @@ package Market.Validation.Continuous is
    --  @return Nonzero fold count.
    function Count (Item : Result) return Positive;
 
+   --  Inspect training size before copying a fold.
+   --  @param Item Completed continuous validation.
+   --  @param Ordinal One-based scheduled fold.
+   --  @return Raw candidate count including exclusions.
+   --  @exception Constraint_Error Invalid fold.
+   function Raw_Count (Item : Result; Ordinal : Positive) return Natural;
+
    --  Copy one fold and its training evidence.
    --  @param Item Successful continuous result.
    --  @param Ordinal One-based chronological fold ordinal.

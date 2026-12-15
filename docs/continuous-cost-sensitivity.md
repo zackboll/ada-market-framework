@@ -1,5 +1,10 @@
 # Continuous-capital execution cost sensitivity
 
+Visit the baseline once for [training stability](parameter-stability.md).
+Visit each completed ledger separately for [regime attribution](market-regimes.md)
+on one aligned timeline. The [synthetic example](example-regimes.md) compares
+actual fees and profits, not a hypothetical subtraction from the baseline.
+
 Import `market_validation.gpr`, instantiate `Market.Validation.Continuous`
 with the typed sweep, instantiate that instance's `Sensitivity` child, and
 optionally instantiate its `Analysis` child. All use admitted offline replay.
