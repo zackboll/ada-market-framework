@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Layout for the published guides and the landing page (MARKET-DOC-025).
+   Colors, fonts and code blocks come from the enhancer's API theme
+   (api/gnatdoc-theme.css), which every guide and the landing page load
+   first, so light and dark modes match the reference pages. The enhancer
+   publishes this file as guides/gnatdoc-guides.css and rejects imports,
+   url() and escapes in it. */
+header { padding: .9rem clamp(1rem, 4vw, 3rem); background: var(--nav); border-bottom: 1px solid var(--border); }
+header nav a { display: inline-block; margin: .15rem .35rem .15rem 0; }
+.guide-layout { display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); max-width: 92rem; margin: 0 auto; }
+.guide-nav { padding: 1rem .75rem; background: var(--nav); border-right: 1px solid var(--border); }
+.guide-nav ul { list-style: none; margin: 0; padding: 0; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
+.guide-nav a { display: block; padding: .35rem .55rem; border-left: 3px solid transparent; overflow-wrap: anywhere; line-height: 1.35; }
+.guide-nav a[aria-current="page"] { background: var(--active); border-left-color: var(--link); font-weight: 700; }
+main { min-width: 0; max-width: 62rem; padding: 1.5rem clamp(1rem, 4vw, 3rem) 3rem; overflow-wrap: anywhere; }
+main.landing { margin: 0 auto; max-width: 75rem; }
+main h2, main h3 { scroll-margin-top: 1rem; }
+main :target { background: var(--active); }
+main li { margin: .25rem 0; }
+code { font-size: .92em; }
+pre code { font-size: inherit; }
+.table-scroll { overflow-x: auto; max-width: 100%; margin: 1rem 0; }
+.table-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+table { border-collapse: collapse; min-width: 100%; font-size: .92rem; }
+th, td { padding: .5rem .6rem; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+th { background: var(--code); }
+blockquote { margin: 1rem 0; padding: .2rem 1rem; border-left: 3px solid var(--border); color: var(--muted); }
+.guide-source { border-top: 1px solid var(--border); padding-top: 1rem; font-size: .92rem; }
+.skip-link { position: absolute; left: .5rem; top: -5rem; padding: .5rem .75rem; background: var(--page); border: 1px solid var(--border); }
+.skip-link:focus { top: .5rem; }
+@media (max-width: 800px) {
+  .guide-layout { grid-template-columns: minmax(0, 1fr); }
+  .guide-nav { border-right: 0; border-bottom: 1px solid var(--border); }
+  .guide-nav ul { position: static; max-height: 14rem; }
+  main { padding-top: 1.25rem; }
+}

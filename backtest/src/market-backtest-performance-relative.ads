@@ -84,6 +84,11 @@ package Market.Backtest.Performance.Relative is
    end record;
 
    --  Financial evidence and statistics for the entire common interval.
+   --  Means, sample moments, regression, tracking and capture statistics are
+   --  available only when there is at least one scheduled release, every
+   --  release has both returns defined (Undefined = 0) and the result is
+   --  finite; sample moments and the statistics derived from them also need
+   --  two or more releases. A non-finite result is unavailable, not clamped.
    type Report is record
       --  Original exact strategy funding.
       Strategy_Start : Money.Amount;
@@ -103,9 +108,11 @@ package Market.Backtest.Performance.Relative is
       Excess_Return : Ratio;
       --  Strategy ACT/365 CAGR minus benchmark CAGR when both are available.
       Excess_CAGR : Metric;
-      --  Ending relative wealth; one with no observations.
+      --  Ending relative wealth; one with no observations, absent if the final
+      --  benchmark equity is zero.
       Terminal_Wealth : Metric;
-      --  Terminal_Wealth minus one, not the arithmetic excess return.
+      --  Terminal_Wealth minus one, not the arithmetic excess return; available
+      --  exactly when Terminal_Wealth is.
       Relative_Return : Metric;
       --  Whole-curve relative-wealth drawdown, including baseline of one.
       Drawdown : Relative_Drawdown;
@@ -123,19 +130,25 @@ package Market.Backtest.Performance.Relative is
       Covariance : Metric;
       --  Sample active return variance (fraction squared).
       Active_Variance : Metric;
-      --  Covariance divided by both sample standard deviations.
+      --  Covariance divided by both sample standard deviations; absent if
+      --  either variance is zero.
       Correlation : Metric;
-      --  Covariance divided by sample benchmark variance.
+      --  Covariance divided by sample benchmark variance; absent if that
+      --  variance is zero.
       Beta : Metric;
-      --  Arithmetic annualized regression intercept at zero risk-free rate.
+      --  Arithmetic annualized regression intercept at zero risk-free rate;
+      --  available when Beta is.
       Alpha : Metric;
       --  Sample active standard deviation times square root of periods/year.
       Tracking_Error : Metric;
-      --  Mean active return divided by active standard deviation, times sqrt(periods/year).
+      --  Mean active return divided by active standard deviation, times
+      --  sqrt(periods/year); absent if the active variance is zero.
       Information_Ratio : Metric;
-      --  Mean strategy return divided by mean benchmark return on positive benchmark periods.
+      --  Mean strategy return divided by mean benchmark return on positive
+      --  benchmark periods; absent without such a period.
       Upside_Capture : Metric;
-      --  Mean strategy return divided by mean benchmark return on negative benchmark periods.
+      --  Mean strategy return divided by mean benchmark return on negative
+      --  benchmark periods; absent without such a period.
       Downside_Capture : Metric;
       --  Explicit annualization factor used by both series.
       Periods : Periods_Per_Year;
@@ -145,11 +158,11 @@ package Market.Backtest.Performance.Relative is
       Defined : Natural := 0;
       --  Releases with either return unavailable; breaks both streaks.
       Undefined : Natural := 0;
-      --  Releases with defined positive benchmark return.
+      --  Releases with both returns defined and a positive benchmark return.
       Positive_Benchmark : Natural := 0;
-      --  Releases with defined negative benchmark return.
+      --  Releases with both returns defined and a negative benchmark return.
       Negative_Benchmark : Natural := 0;
-      --  Releases with defined exactly zero benchmark return.
+      --  Releases with both returns defined and an exactly zero benchmark return.
       Zero_Benchmark : Natural := 0;
       --  Strategy wins by exact rational comparison.
       Strategy_Wins : Natural := 0;
@@ -163,7 +176,8 @@ package Market.Backtest.Performance.Relative is
       Longest_Winning : Natural := 0;
       --  Maximum consecutive benchmark wins; ties and undefined periods break streaks.
       Longest_Losing : Natural := 0;
-      --  Number of valuations flagged stale on either side.
+      --  Releases whose strategy or benchmark valuation is stale, each
+      --  counted once.
       Either_Stale : Natural := 0;
       --  Count of rows with a defined relative wealth ratio.
       Defined_Wealth : Natural := 0;
@@ -192,8 +206,8 @@ package Market.Backtest.Performance.Relative is
    --    matching dates and release times, written after this check succeeds.
    --  @return Owned paired observations, exact equity identity and analytics.
    --  @exception Incompatible_Series Counts, dates, times or annualization differ.
-   --  @exception Invalid_Series (Market.Backtest.Performance) Invalid baseline,
-   --    chronology, date or equity.
+   --  @exception Invalid_Series (Market.Backtest.Performance) Nonpositive
+   --    starting capital, or invalid baseline, chronology, date or equity.
    function Analyze
      (Strategy_Initial, Benchmark_Initial : Money.Amount; Baseline_At : Collection.Timestamp;
       Strategy, Benchmark : Observations; Strategy_Periods, Benchmark_Periods : Periods_Per_Year;

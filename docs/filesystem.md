@@ -4,7 +4,7 @@
 `Market.Filesystem.Privacy`. It uses only the core (for the `Market` parent),
 the Ada/GNAT runtime and Linux/glibc. Neither SQLite nor the collector dictates
 its policy or links into it. There are no new production Alire dependencies.
-See [INFRA-002](tasks/INFRA-002.md) for compiled probes and the capability matrix.
+See [INFRA-002](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/INFRA-002.md) for compiled probes and the capability matrix.
 
 ## Paths outside Git
 

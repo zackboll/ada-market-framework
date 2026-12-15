@@ -112,7 +112,7 @@ For deliberate fault checks, run `python3 -B validation/tests/mutate_sensitivity
 from a tracked checkout with GNAT and GPRbuild on `PATH`. The script builds a
 disposable copy and requires each incorrect implementation to fail its oracle.
 
-The [compiled example](guides/example-sensitivity.md) is entirely synthetic.
+The [compiled example](example-sensitivity.md) is entirely synthetic.
 The Linux benchmark compares baseline-only, sequential and parallel training
 with the same 24 folds, checks baseline and result identities, and reports
 throughput and peak RSS without timing thresholds. No CLI, HTTP or GUI

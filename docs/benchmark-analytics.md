@@ -51,7 +51,10 @@ warm-up schedules can differ. Every evaluation session date, opening UTC and
 completion UTC must match in chronological order. A missing bar can produce a
 scheduled valuation with retained marks, but a missing *valuation record* is
 not substituted or discarded. Stale rows remain in analytics and can suppress
-observed volatility or make capture misleading.
+observed volatility or make capture misleading. `Compare` funds both curves at
+the opening of the first evaluation release; with no evaluation release the
+funding instant is the sentinel `0001-01-01T00:00:00Z`, which then labels the
+relative drawdown endpoints.
 
 `Market.Backtest.Performance.Relative.Analyze` accepts just two completed
 observation arrays, positive original amounts, a common UTC funding instant,
@@ -72,7 +75,8 @@ wealth is equity divided by original funding. Arithmetic excess total return
 is strategy total return minus benchmark total return. Relative terminal
 wealth is normalized strategy wealth divided by normalized benchmark wealth;
 relative cumulative return is that ratio minus one. These are distinct
-quantities. CAGR difference is arithmetic and needs both CAGRs.
+quantities; both are unavailable when the final benchmark equity is zero. CAGR
+difference is arithmetic and needs both CAGRs.
 
 For scheduled release `t`, period return is `(E[t] - E[t-1]) / E[t-1]`,
 with original funding as `E[0]`. Active return is strategy minus benchmark
@@ -103,7 +107,8 @@ of statistical significance. No epsilon denominators or clamping are applied.
 Exact rational ordering classifies wins, losses and ties. Ties or undefined
 periods break each streak. The win fraction uses only defined periods. The
 report also counts scheduled periods, defined relative wealth rows, and
-valuations stale on each side or either side. Each optional result has an
+rows whose valuation is stale on each side or on either side (a row stale on
+both sides counts once). Each optional result has an
 availability flag. An empty series has baseline wealth one and zero drawdown;
 even a singleton can have a period return but not sample dispersion or CAGR.
 
@@ -180,4 +185,4 @@ Run `make test-validation-benchmarks test-external-validation-benchmarks`;
 `make demo-validation-benchmarks` shows synthetic cases. Use
 `make benchmark-validation-benchmarks` on Linux for monotonic stages and peak
 RSS; no machine-specific performance threshold applies. See the
-[qualification ledger](tasks/VALIDATION-004.md) for results and limitations.
+[qualification ledger](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/VALIDATION-004.md) for results and limitations.

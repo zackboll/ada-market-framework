@@ -24,8 +24,6 @@ with Market.Bars;
 with Market.Fixtures;
 
 procedure Example_Dataset is
-   package B renames Market.Bars;
-   package F renames Market.Fixtures;
    use Ada.Strings.Unbounded;
    use Ada.Text_IO;
 
@@ -33,17 +31,18 @@ procedure Example_Dataset is
 
    --  Inspect checks the whole file without keeping its bars; Load applies
    --  the same checks and returns every bar in file order.
-   Facts : constant F.Summary := F.Inspect (Path);
-   Rows  : constant F.Bar_Vectors.Vector := F.Load (Path);
+   Facts : constant Market.Fixtures.Summary := Market.Fixtures.Inspect (Path);
+   Rows  : constant Market.Fixtures.Bar_Vectors.Vector := Market.Fixtures.Load (Path);
 begin
    Put_Line ("rows:" & Facts.Count'Image & ", symbols:" & Facts.Symbol_Count'Image);
    Put_Line ("first: " & To_String (Facts.First_Timestamp)
              & ", last: " & To_String (Facts.Last_Timestamp));
-   Put_Line ("provenance: " & B.Image (Facts.Source) & ", " & B.Image (Facts.Feed)
-             & ", " & B.Image (Facts.Adjustment));
+   Put_Line ("provenance: " & Market.Bars.Image (Facts.Source)
+             & ", " & Market.Bars.Image (Facts.Feed)
+             & ", " & Market.Bars.Image (Facts.Adjustment));
    for Item of Rows loop
-      Put_Line (B.Symbol (Item) & " " & B.Timestamp (Item)
-                & " close" & B.Price'Image (B.Close_Price (Item)));
+      Put_Line (Market.Bars.Symbol (Item) & " " & Market.Bars.Timestamp (Item)
+                & " close" & Market.Bars.Price'Image (Market.Bars.Close_Price (Item)));
    end loop;
 
    --  Parse checks text in memory against explicit row and symbol limits.
@@ -54,14 +53,15 @@ begin
         "TESTA,2026-01-05T14:30:00Z,1.00000000,1.00000000,1.00000000,"
         & "1.00000000,0.00000000,synthetic,synthetic,raw";
       Text : constant String :=
-        B.CSV_Header & ASCII.LF & Row & ASCII.LF & Row & ASCII.LF;
-      Parsed : F.Bar_Vectors.Vector;
-      Result : F.Summary;
+        Market.Bars.CSV_Header & ASCII.LF & Row & ASCII.LF & Row & ASCII.LF;
+      Parsed : Market.Fixtures.Bar_Vectors.Vector;
+      Result : Market.Fixtures.Summary;
    begin
-      F.Parse (Text, Max_Rows => 10, Max_Symbols => 2, Rows => Parsed, Result => Result);
+      Market.Fixtures.Parse
+        (Text, Max_Rows => 10, Max_Symbols => 2, Rows => Parsed, Result => Result);
       Put_Line ("unexpected: accepted");
    exception
-      when Error : F.Invalid_Fixture =>
+      when Error : Market.Fixtures.Invalid_Fixture =>
          Put_Line ("rejected: " & Ada.Exceptions.Exception_Message (Error));
    end;
 end Example_Dataset;
@@ -101,5 +101,5 @@ rejected: CSV:3: duplicate or non-increasing timestamp
   memory against explicit row and symbol limits. Its messages have the form
   `CSV:line: reason` with a fixed reason; messages from `Load` and `Inspect`
   start with the path instead.
-- Every failure raises
-  [`Invalid_Fixture`](api:Market.Fixtures.Invalid_Fixture).
+- Every failure raises `Invalid_Fixture`, declared in
+  [`Market.Fixtures`](api:Market.Fixtures).

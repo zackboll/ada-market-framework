@@ -4,12 +4,12 @@ Run `make demo-validation-statistics` from the repository root. This program
 uses invented equity and a fixed seed. The paired strategy earns a profit but
 lags its benchmark. Compare the 95th percentile of drawdown across methods;
 the 24-period scenario is not a confidence interval. See the
-[robustness guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/statistical-robustness.md).
+[robustness guide](statistical-robustness.md).
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0
 --  Demonstrate synthetic historical and scenario distributions. Run without
---  arguments; success exits zero. See docs/guides/example-statistics.md.
+--  arguments; success exits zero. See docs/example-statistics.md.
 
 with Ada.Calendar; use Ada.Calendar;
 with Ada.Calendar.Formatting;

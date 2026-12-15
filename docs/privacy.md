@@ -54,7 +54,7 @@ The shared development identity disposition is unchanged. Only synthetic
 qualification is in scope; production selection and disclosure are separate
 operator decisions.
 
-The optional [historical terminal](historical-terminal.md) sends the token only
+The optional [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md) sends the token only
 in same-origin historical API authorization headers. Lock, a current 401, reload
 and navigation clear the application's authorization and displayed history. This
 is not secure erasure or a confidentiality guarantee against browser memory,
@@ -62,7 +62,7 @@ extensions, developer tools, password managers, screenshots, privileged or
 compromised same-UID processes. Use a trusted browser profile; do not capture or
 publish real observations or diagnostic network traces.
 
-The [collection terminal](collection-terminal.md) adds a distinct owner-only
+The [collection terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/collection-terminal.md) adds a distinct owner-only
 authorization token. The historical token does not grant job or import access.
 Lock and navigation clear the collection token and application request state,
 but do not cancel accepted work. An authorized import discloses normalized data
@@ -75,7 +75,7 @@ not paths or raw archives. Lock does not cancel a confirmed synchronization
 batch. Keep real plan details, usage counts and screenshots private; publish
 only invented calendar and coverage examples.
 
-The [research terminal](research-terminal.md) has its own independent bearer
+The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md) has its own independent bearer
 token and only exposes the operator's startup-approved scope and results from
 one retained simulation. It never accepts filesystem paths from browsers or
 contacts a collection service. Lock and current 401 clear application state,

@@ -36,14 +36,20 @@ theme = true
 syntax_highlighting = true
 type_links = true
 
-# Authored portal: docs/index.html and Markdown guides docs/guides/<id>.md
-# (fixed paths required by the enhancer), rendered by the pinned markdown-it-py
-# and mdurl wheels in toolchain.json. A guide with an "example" in
-# site-map.json must contain exactly one Ada fence, equal to that compiled
-# program (MARKET-DOC-008); `make docs-check` also checks its output fence.
+# Published guides (MARKET-DOC-025 to 027): docs/index.html and the Markdown
+# guides docs/<id>.md named by the authored contract below, rendered by the
+# pinned markdown-it-py and mdurl wheels in toolchain.json. The contract pins
+# every published input and the pristine GNATdoc pages; `make
+# docs-source-pin-adopt` refreshes it and docs-guard and docs-check verify
+# it. Ada fences are highlighted, and names of published declarations in
+# them link to the reference pages where the enhancer can prove the
+# destination. See docs/api-documentation.md#guides.
 [guides]
-mode = "markdown"
-manifest = "docs/gnatdoc/site-map.json"
+mode = "authored-markdown"
+manifest = "docs/gnatdoc/authored.json"
+sha256 = "7021735b9309de41342b4df0a1aa895aa54739817c6d880a73bc1268046da5f9"
+ada_example_highlighting = true
+ada_example_api_links = true
 
 [security]
 external_hosts = ["github.com"]

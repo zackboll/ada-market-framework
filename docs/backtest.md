@@ -72,12 +72,13 @@ for that slot. Omission leaves it unchanged; explicit zero requests flat. In
 v1 a new target also requires a present completed bar, so an outstanding delta
 normally reconciles at that bar's opening before its new decision can replace
 the target. At a present eligible open, buy `target - position` if positive,
-or sell its absolute value if negative, then set the position to the target. Equality never
-produces a fill, even for a newly repeated target. The direction is separate
-from the positive exact quantity. Positions and targets use the same exact
-eight-place decimal grid as `Market.Strategies.Target_Quantity`; the difference
-of two nonnegative bounded targets fits in `Market.Strategies.Quantity`, and
-its magnitude fits too. Fill prices use `Market.Bars.Price` without floating
+or sell its absolute value if negative, then set the position to the target.
+Equality never produces a fill, even for a newly repeated target. The
+direction is separate from the positive exact quantity. Positions and targets
+use the same exact eight-place decimal grid as
+`Market.Strategies.Target_Quantity`; the difference of two nonnegative bounded
+targets fits in `Market.Strategies.Quantity`, and its magnitude fits too. Fill
+prices use [`Market.Bars.Price`](api:Market.Bars.Price) without floating
 point. Checks are enabled; there is no wrapping or truncation.
 
 `Require_Complete` rejects missing data during replay admission. With
@@ -164,5 +165,5 @@ newline outside the trace). It is not evidence of profitability.
 `make test-backtest` runs direct Ada tests and
 compares the example's full trace with a separate Python integer oracle.
 `alr exec -- make benchmark-backtest` compares isolated runner and full-engine
-workloads with and without fills. See [BACKTEST-001](tasks/BACKTEST-001.md) for
+workloads with and without fills. See [BACKTEST-001](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/BACKTEST-001.md) for
 results and qualification boundaries.

@@ -22,7 +22,6 @@ API_ASSETS = frozenset({
     "api/gnatdoc-navigation.js", "api/gnatdoc-search.css",
     "api/gnatdoc-search-index.json", "api/presentation.json",
 })
-PORTAL_FILES = frozenset({"index.html", "assets/gnatdoc-guides.css"})
 #: Text that must never appear in a publication built on a developer host.
 LEAK = re.compile(r"/home/|/tmp/|/root/|/Users/|file:")
 
@@ -73,7 +72,7 @@ def tree(root: Path) -> dict[str, str]:
     return result
 
 
-def check_site(site: Path, *, packages: set[str], guides: list[str],
+def check_site(site: Path, *, packages: set[str], guides: list[str], portal_files: frozenset[str],
                declarations: dict[str, list[str]], forbidden_packages: set[str],
                external_prefix: str, repository: Path,
                source_files: frozenset[str] = frozenset()) -> tuple[list[str], dict]:
@@ -81,15 +80,16 @@ def check_site(site: Path, *, packages: set[str], guides: list[str],
     published package to the names of its visible declarations;
     ``source_files`` are the source pages and stylesheet that the reviewed
     source-view evidence authorizes (``source_check.expected_files``), checked
-    in detail by ``source_check.page_problems``."""
+    in detail by ``source_check.page_problems``; ``portal_files`` are the
+    landing page and the stylesheets of the guides (``guide_check``)."""
     problems: list[str] = []
     files = tree(site)
     guide_files = {f"guides/{g}.html" for g in guides}
     package_pages = {f for f in files if f.startswith("api/") and HASH_PAGE.fullmatch(f[4:])}
-    unexpected = set(files) - API_ASSETS - PORTAL_FILES - guide_files - package_pages - source_files
+    unexpected = set(files) - API_ASSETS - portal_files - guide_files - package_pages - source_files
     if unexpected:
         problems.append(f"unexpected published files: {sorted(unexpected)}")
-    missing = (API_ASSETS | PORTAL_FILES | guide_files | source_files) - set(files)
+    missing = (API_ASSETS | portal_files | guide_files | source_files) - set(files)
     if missing:
         problems.append(f"missing published files: {sorted(missing)}")
 

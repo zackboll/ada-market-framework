@@ -25,6 +25,7 @@ import ada_specs  # noqa: E402
 import coverage  # noqa: E402
 import docs  # noqa: E402
 import guard  # noqa: E402
+import guide_check  # noqa: E402
 import pages  # noqa: E402
 import site_check  # noqa: E402
 import source_check  # noqa: E402
@@ -412,6 +413,7 @@ class SiteCheckTests(unittest.TestCase):
 
     def check(self, site: Path, repo: Path):
         return site_check.check_site(site, packages={"Demo"}, guides=["g"],
+                                     portal_files=frozenset({"index.html", "assets/gnatdoc-guides.css"}),
                                      declarations={"Demo": ["Run"]},
                                      forbidden_packages={"Demo.Hidden"},
                                      external_prefix="https://example.test/repo/blob/main/",
@@ -525,63 +527,274 @@ class ToolPinTests(unittest.TestCase):
             docs.remove(docs.ROOT / "docs")
 
 
-class ExampleGuideTests(unittest.TestCase):
-    """The output fence of each example guide (MARKET-DOC-008)."""
+class GuideCheckTests(unittest.TestCase):
+    """The authored guide contract, publication policy and published pages
+    (MARKET-DOC-025 to 027), including the example output fences of
+    MARKET-DOC-008."""
+
+    PROGRAM = "with Demo;\nprocedure Example_Demo is\nbegin\n   Demo.Run;\nend Example_Demo;\n"
+    PAGE = guide_check.page_name("Demo")
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        write(self.root, "examples/ada/example_demo.adb", "procedure Example_Demo is null;\n")
+        self.program = write(self.root, "examples/ada/example_demo.adb", self.PROGRAM)
         self.expected = write(self.root, "examples/ada/expected/example_demo.txt", "line 1\nline 2\n")
-        self.guide = write(self.root, "docs/guides/example-demo.md",
-                           "# Demo\n\n```ada\nprocedure Example_Demo is null;\n```\n\n"
+        self.guide = write(self.root, "docs/example-demo.md",
+                           "# Demo example\n\n```ada\n" + self.PROGRAM + "```\n\n"
                            "```sh\n./build/bin/example_demo\n```\n\n```text\nline 1\nline 2\n```\n")
-        self.site_map = {"guides": [
-            {"id": "architecture", "label": "Guides", "path": "guides/architecture.html"},
-            {"id": "example-demo", "label": "Demo", "path": "guides/example-demo.html",
-             "example": "examples/ada/example_demo.adb"}]}
+        self.home = write(self.root, "docs/index.html",
+                          f'<a href="guides/example-demo.html">Demo example</a>'
+                          f'<a href="api/{self.PAGE}">Demo</a>\n')
+        write(self.root, "docs/gnatdoc/guides.css", "main { margin: 0; }\n")
+        self.data = {
+            "schema_version": 2,
+            "home": {"source": "docs/index.html", "path": "index.html"},
+            "stylesheet": {"source": "docs/gnatdoc/guides.css", "path": "guides/gnatdoc-guides.css"},
+            "guides": [{"id": "example-demo", "label": "Demo example",
+                        "path": "guides/example-demo.html", "source": "docs/example-demo.md",
+                        "entry_points": ["Demo"]}],
+            "examples": ["examples/ada/example_demo.adb"],
+            "languages": ["ada", "sh", "shell", "text", ""],
+            "attribution_base": "https://example.test/repo/blob/main/", "title_suffix": "Demo",
+            "api_label": "API", "ada_policy": "source-text", "source_links": {},
+            "source_inventory": None, "landing_example": None, "example_project": None,
+            "landing_project": None, "site_map": None, "anchors": None, "groups": [],
+            "directory_pages": [], "renderer_exceptions": [], "inputs": {}, "native_sha256": {}}
+        self.setting = guide_check.Settings(guide_check.MANIFEST, "0" * 64, True, True)
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def problems(self) -> list[str]:
-        return docs.example_problems(self.site_map, self.root)
+    def read(self, path: str) -> bytes | None:
+        target = self.root / path
+        return target.read_bytes() if target.is_file() else None
 
-    def test_guide_showing_the_expected_output_passes(self):
-        self.assertEqual(self.problems(), [])
+    def policy(self, unpublished=None) -> list[str]:
+        return guide_check.policy_problems(self.root, self.data, packages={"Demo"},
+                                           unpublished=unpublished or {},
+                                           attribution="https://example.test/repo/blob/main/")
+
+    def test_valid_contract_passes_the_policy(self):
+        self.assertEqual(self.policy(), [])
 
     def test_output_that_differs_from_the_expected_file_is_reported(self):
         self.expected.write_text("line 1\nline 3\n", encoding="utf-8")
-        self.assertEqual(self.problems(), ["docs/guides/example-demo.md: the text fence differs "
-                                           "from examples/ada/expected/example_demo.txt"])
+        self.assertEqual(self.policy(), ["docs/example-demo.md: the text fence differs from "
+                                         "examples/ada/expected/example_demo.txt"])
 
-    def test_guide_needs_exactly_one_output_fence(self):
+    def test_example_guide_needs_exactly_one_output_fence(self):
         text = self.guide.read_text(encoding="utf-8")
         self.guide.write_text(text + "\n```text\nmore\n```\n", encoding="utf-8")
-        self.assertIn("found 2", self.problems()[0])
+        self.assertIn("found 2", self.policy()[0])
         self.guide.write_text(text.replace("```text", "```"), encoding="utf-8")
-        self.assertIn("found 0", self.problems()[0])
+        self.assertIn("found 0", self.policy()[0])
 
-    def test_every_example_source_needs_a_guide(self):
+    def test_example_guide_shows_no_other_ada_fence(self):
+        text = self.guide.read_text(encoding="utf-8")
+        self.guide.write_text(text + "\n```ada\nnull;\n```\n", encoding="utf-8")
+        self.assertIn("must contain no other Ada fence; found 2", self.policy()[0])
+
+    def test_every_example_program_is_shown_by_exactly_one_guide(self):
         write(self.root, "examples/ada/example_other.adb", "procedure Example_Other is null;\n")
-        self.assertEqual(self.problems(),
-                         ["examples/ada/example_other.adb is not the example of any guide"])
-
-    def test_example_must_be_an_example_source_with_expected_output(self):
-        self.site_map["guides"][1]["example"] = "src/market.ads"
-        self.assertIn("is not an example source", self.problems()[0])
-        self.site_map["guides"][1]["example"] = "examples/ada/example_demo.adb"
-        self.expected.unlink()
-        self.assertIn("no expected output", self.problems()[0])
+        self.data["examples"].append("examples/ada/example_other.adb")
+        self.assertIn("example_other.adb is shown verbatim (final line break included) by 0 "
+                      "guides", " ".join(self.policy()))
+        self.program.write_text(self.PROGRAM.rstrip("\n"), encoding="utf-8")
+        self.assertIn("example_demo.adb is shown verbatim (final line break included) by 0",
+                      " ".join(self.policy()))
 
     def test_one_example_cannot_back_two_guides(self):
-        self.site_map["guides"].append({"id": "example-copy", "label": "Copy",
-                                        "path": "guides/example-copy.html",
-                                        "example": "examples/ada/example_demo.adb"})
-        self.assertIn("already shown by guide example-demo", self.problems()[0])
+        write(self.root, "docs/example-copy.md", self.guide.read_text(encoding="utf-8")
+              .replace("# Demo example", "# Copy"))
+        self.data["guides"].append({"id": "example-copy", "label": "Copy",
+                                    "path": "guides/example-copy.html",
+                                    "source": "docs/example-copy.md", "entry_points": ["Demo"]})
+        self.home.write_text(self.home.read_text() + '<a href="guides/example-copy.html">C</a>')
+        self.assertIn("by 2 guides", self.policy()[0])
 
-    def test_repository_example_guides_are_consistent(self):
-        self.assertEqual(docs.example_problems(docs.load_json(docs.SITE_MAP)), [])
+    def test_examples_must_list_every_program_and_its_output(self):
+        write(self.root, "examples/ada/example_other.adb", "procedure Example_Other is null;\n")
+        self.assertIn("differ from the example programs", self.policy()[0])
+        (self.root / "examples/ada/example_other.adb").unlink()
+        self.expected.unlink()
+        self.assertIn("no expected output", self.policy()[0])
+
+    def test_guides_are_published_from_one_directory_under_their_label(self):
+        self.data["guides"][0]["source"] = "docs/guides/example-demo.md"
+        self.assertIn("must be published from docs/example-demo.md", self.policy()[0])
+        self.data["guides"][0]["source"] = "docs/example-demo.md"
+        self.data["guides"][0]["label"] = "Other"
+        self.assertIn("the first line must be `# Other`", self.policy()[0])
+        self.data["guides"][0]["label"] = "Demo example"
+        self.data["guides"][0]["entry_points"] = []
+        self.assertIn("needs at least one API entry point", self.policy()[0])
+
+    def test_every_markdown_file_in_docs_is_published_or_explained(self):
+        write(self.root, "docs/notes.md", "# Notes\n")
+        self.assertIn("docs/notes.md is neither published", self.policy()[0])
+        self.assertEqual(self.policy({"docs/notes.md": "Internal notes."}), [])
+        self.assertIn("needs a reason", self.policy({"docs/notes.md": " "})[0])
+        self.assertIn("which does not exist", self.policy({"docs/notes.md": "x", "docs/gone.md": "x"})[0])
+        self.assertIn("also listed as unpublished",
+                      self.policy({"docs/notes.md": "x", "docs/example-demo.md": "x"})[0])
+
+    def test_landing_page_links_every_guide_and_package_without_tokens(self):
+        self.home.write_text(f'<a href="api/{self.PAGE}">Demo</a>{{{{navigation}}}}\n')
+        problems = self.policy()
+        self.assertIn("double-brace tokens", problems[0])
+        self.assertIn("does not link the guide guides/example-demo.html", problems[1])
+        self.home.write_text('<a href="guides/example-demo.html">Demo example</a>\n')
+        self.assertIn(f"does not link the reference page of Demo (api/{self.PAGE})", self.policy()[0])
+
+    def test_fixed_contract_fields_are_enforced(self):
+        self.data["source_links"] = {"../README.md": {"source": "README.md", "url": "x"}}
+        self.data["attribution_base"] = "https://example.test/other/"
+        problems = self.policy()
+        self.assertIn("attribution_base must be", problems[0])
+        self.assertIn("source_links must be {}", problems[1])
+
+    def test_settings_accept_only_this_repository_configuration(self):
+        table = {"mode": "authored-markdown", "manifest": guide_check.MANIFEST, "sha256": "a" * 64,
+                 "ada_example_highlighting": True, "ada_example_api_links": True}
+        self.assertEqual(guide_check.settings({"guides": table}),
+                         guide_check.Settings(guide_check.MANIFEST, "a" * 64, True, True))
+        for change, message in ((dict(mode="markdown"), "mode must be"),
+                                (dict(manifest="docs/other.json"), "manifest must be"),
+                                (dict(sha256="A" * 64), "lower-case SHA-256"),
+                                (dict(verified_examples={}), "unsupported keys"),
+                                (dict(ada_example_highlighting="yes"), "Booleans"),
+                                (dict(ada_landing_example_highlighting=True), "no example")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                guide_check.settings({"guides": dict(table, **change)})
+        with self.assertRaisesRegex(ValueError, "missing"):
+            guide_check.settings({})
+
+    def pinned(self) -> tuple[bytes, guide_check.Settings]:
+        raw = guide_check.serialize(guide_check.candidate(self.read, self.root / "native", self.data))
+        return raw, guide_check.Settings(guide_check.MANIFEST, guide_check.sha256(raw), True, True)
+
+    def test_candidate_pins_every_input_deterministically(self):
+        write(self.root, "native/api/index.html", "<h1>Index</h1>")
+        write(self.root, f"native/api/{self.PAGE}", "<h1>Demo</h1>")
+        write(self.root, "native/api/other.html", "not a package page")
+        raw, setting = self.pinned()
+        self.assertEqual(raw, self.pinned()[0])
+        data, problems = guide_check.load(raw, setting)
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(data["inputs"]), ["docs/example-demo.md", "docs/gnatdoc/guides.css",
+                                                  "docs/index.html", "examples/ada/example_demo.adb"])
+        self.assertEqual(sorted(data["native_sha256"]), sorted(["api/index.html", f"api/{self.PAGE}"]))
+        self.assertEqual(guide_check.input_problems(self.read, data), [])
+        self.assertEqual(guide_check.native_problems(self.root / "native", data), [])
+
+    def test_stale_or_substituted_evidence_is_reported_by_file(self):
+        write(self.root, f"native/api/{self.PAGE}", "<h1>Demo</h1>")
+        raw, setting = self.pinned()
+        data, _ = guide_check.load(raw, setting)
+        self.guide.write_text(self.guide.read_text() + "\nMore.\n")
+        write(self.root, f"native/api/{self.PAGE}", "<h1>Demo</h1><h4>New</h4>")
+        write(self.root, f"native/api/{guide_check.page_name('Extra')}", "<h1>Extra</h1>")
+        self.assertEqual(guide_check.input_problems(self.read, data),
+                         ["authored input docs/example-demo.md changed since its evidence was adopted"])
+        problems = guide_check.native_problems(self.root / "native", data)
+        self.assertIn("is not in the authored evidence", problems[0])
+        self.assertIn("changed since the authored evidence was adopted", problems[1])
+        (self.root / "docs/gnatdoc/guides.css").unlink()
+        self.assertIn("authored input docs/gnatdoc/guides.css does not exist",
+                      guide_check.input_problems(self.read, data))
+        data["inputs"]["docs/extra.md"] = "0" * 64
+        self.assertIn("authored input docs/extra.md is pinned but no longer published",
+                      guide_check.input_problems(self.read, data))
+        self.assertIn("SHA-256", guide_check.load(raw + b" ", setting)[1][0])
+        duplicate = raw.replace(b'"schema_version": 2,', b'"schema_version": 2, "schema_version": 2,')
+        self.assertIn("duplicate key", guide_check.load(
+            duplicate, guide_check.Settings(guide_check.MANIFEST, guide_check.sha256(duplicate),
+                                            True, True))[1][0])
+
+    def site(self, *, block=None, example_anchor="a" * 64, prose="Run", entry="Demo",
+             styles=True) -> Path:
+        site = self.root / "site"
+        anchor = "a" * 64
+        write(site, f"api/{self.PAGE}", f"<h1>Demo</h1><h4 id={anchor}>Run</h4><h4 id={'b' * 64}>Stop</h4>")
+        write(site, "index.html", self.home.read_text())
+        code = block if block is not None else (
+            '<span class="ada-keyword">with</span> Demo;\n<span class="ada-keyword">procedure'
+            '</span> Example_Demo <span class="ada-keyword">is</span>\n<span class="ada-keyword">'
+            f'begin</span>\n   <a class="ada-api-reference" href="../api/{self.PAGE}#{example_anchor}">'
+            'Demo.Run</a>;\n<span class="ada-keyword">end</span> Example_Demo;\n'
+            '<span class="ada-example-end"></span>')
+        sheet = '<link rel="stylesheet" href="../assets/gnatdoc-examples.css">' if styles else ""
+        write(site, "guides/example-demo.html",
+              f'<html><head>{sheet}</head><body><main><h1>Demo example</h1>'
+              f'<pre class="ada-example" tabindex="0"><code class="language-ada">{code}</code></pre>'
+              f'<p>See <a href="../api/{self.PAGE}#{anchor}"><code>{prose}</code></a> and '
+              f'<a href="https://example.test/repo">the repository</a>.</p>'
+              '<pre><code class="language-sh">./build/bin/example_demo\n</code></pre>'
+              '<section aria-label="Native API entry points"><h2>Native API entry points</h2>'
+              f'<ul><li><a href="../api/{self.PAGE}">{entry}</a></li></ul></section>'
+              '</main></body></html>')
+        return site
+
+    def pages(self, site: Path) -> tuple[list[str], guide_check.GuideFacts]:
+        return guide_check.page_problems(site, self.root, self.data, self.setting)
+
+    def test_published_guide_matches_its_markdown_and_links(self):
+        problems, facts = self.pages(self.site())
+        self.assertEqual(problems, [])
+        self.assertEqual((facts.guide_pages, facts.highlighted_blocks, facts.highlighted_lines,
+                          facts.example_links, facts.api_links, facts.entry_point_links),
+                         (1, 1, 5, 1, 1, 1))
+
+    def test_highlighted_block_must_hold_exactly_its_fence(self):
+        problems, _ = self.pages(self.site(block='<span class="ada-keyword">null</span>;\n'))
+        self.assertIn("Ada block 1 differs from fence 1", problems[0])
+        problems, _ = self.pages(self.site(block=self.PROGRAM.replace(
+            "Example_Demo is", '<b>Example_Demo</b> is')))
+        self.assertIn("unexpected markup <b", problems[0])
+        problems, _ = self.pages(self.site(block=self.PROGRAM.replace(
+            "with", '<span class="ada-other">with</span>')))
+        self.assertIn("unexpected markup <span", problems[0])
+        problems, _ = self.pages(self.site(styles=False))
+        self.assertIn("does not load the example stylesheet", problems[0])
+
+    def test_api_links_must_name_their_destination(self):
+        problems, _ = self.pages(self.site(example_anchor="b" * 64))
+        self.assertIn("example link text 'Demo.Run' does not name its destination Demo.Stop",
+                      problems[0])
+        problems, _ = self.pages(self.site(example_anchor="c" * 64))
+        self.assertIn("example link 'Demo.Run' targets no declaration", problems[0])
+        problems, _ = self.pages(self.site(prose="Other.Run"))
+        self.assertIn("reference link text 'Other.Run'", problems[0])
+        problems, _ = self.pages(self.site(entry="Other"))
+        self.assertIn("API entry points ['Other'] differ from ['Demo']", problems[0])
+        site = self.site()
+        write(site, "index.html", f'<a href="api/{self.PAGE}">Market</a>')
+        self.assertIn("index.html: reference link text 'Market'", self.pages(site)[0][0])
+
+    def test_disabled_highlighting_must_leave_blocks_plain(self):
+        self.setting = guide_check.Settings(guide_check.MANIFEST, "0" * 64, False, False)
+        problems, _ = self.pages(self.site())
+        self.assertIn("highlighted, but highlighting is disabled", problems[0])
+
+    def test_adoption_rewrites_only_the_guide_digest(self):
+        text = f'[guides]\nmode = "authored-markdown"\nsha256 = "{"a" * 64}"\n# sha256 = "{"c" * 64}"\n'
+        self.assertEqual(docs.with_guide_digest(text, "b" * 64), text.replace("a" * 64, "b" * 64))
+        with self.assertRaisesRegex(docs.DocsError, "expected one"):
+            docs.with_guide_digest(text + f'sha256 = "{"d" * 64}"\n', "b" * 64)
+
+    def test_repository_guides_are_consistent(self):
+        setting = docs.guide_settings()
+        data, problems = guide_check.load(docs.read_file(setting.manifest), setting)
+        self.assertEqual(problems, [])
+        self.assertEqual(guide_check.input_problems(docs.read_file, data), [])
+        published = {u.name for u in docs.scan_dirs(
+            [d for p in docs.projects_with({"published"}) for d in p["source_dirs"]]).values()
+            if not u.private_unit}
+        scope = docs.load_json(docs.SCOPE)
+        self.assertEqual(guide_check.policy_problems(
+            docs.ROOT, data, packages=published, unpublished=scope["unpublished_guides"],
+            attribution=scope["guide_url_prefix"]), [])
 
 
 class TokenTests(unittest.TestCase):
@@ -1246,14 +1459,22 @@ class GuardTests(unittest.TestCase):
         ],
         "excluded": [{"pattern": "(?:.+/)?tests/.+\\.ads", "reason": "test"}],
     }
-    SITE_MAP = {"guides": [{"id": "example-core", "example": "examples/ada/example_core.adb"}]}
+    GUIDES = {"guides": [{"id": "example-core", "label": "Core example",
+                          "path": "guides/example-core.html", "source": "docs/example-core.md",
+                          "entry_points": ["Core"]}],
+              "examples": ["examples/ada/example_core.adb"]}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.git("init", "-q", "-b", "main")
         self.json("docs/gnatdoc/api-scope.json", self.SCOPE)
-        self.json("docs/gnatdoc/site-map.json", self.SITE_MAP)
+        write(self.root, "examples/ada/example_core.adb", "procedure Example_Core is null;\n")
+        write(self.root, "docs/example-core.md",
+              "# Core example\n\n```ada\nprocedure Example_Core is null;\n```\n")
+        write(self.root, "docs/index.html", '<a href="guides/example-core.html">Core example</a>\n')
+        write(self.root, "docs/gnatdoc/guides.css", "main { margin: 0; }\n")
+        self.pin_guides()
         write(self.root, "docs/gnatdoc/coverage-baseline.txt", "# accepted gaps\n")
         for name in ("core", "store", "tool"):
             write(self.root, f"gpr/{name}.gpr", f"project {name} is end {name};\n")
@@ -1313,6 +1534,31 @@ class GuardTests(unittest.TestCase):
     def run_guard(self) -> guard.Report:
         return guard.run(self.root, "main")
 
+    def pin_guides(self, edit=None, highlighting: bool = True) -> None:
+        """Pin the fixture's guide inputs in an authored contract, as
+        ``make docs-source-pin-adopt`` does, and configure it."""
+        data = {key: None for key in guide_check.ORDER}
+        data.update(schema_version=2, home={"source": "docs/index.html", "path": "index.html"},
+                    stylesheet={"source": "docs/gnatdoc/guides.css",
+                                "path": "guides/gnatdoc-guides.css"},
+                    languages=["ada", "text"], attribution_base="https://example.test/",
+                    title_suffix="T", api_label="API", ada_policy="source-text", source_links={},
+                    groups=[], directory_pages=[], renderer_exceptions=[], inputs={},
+                    native_sha256={}, **json.loads(json.dumps(self.GUIDES)))
+        if edit:
+            edit(data)
+        read = lambda path: (self.root / path).read_bytes() if (self.root / path).is_file() else None
+        raw = guide_check.serialize(guide_check.candidate(read, self.root / "build", data))
+        (self.root / guide_check.MANIFEST).write_bytes(raw)
+        flag = "true" if highlighting else "false"
+        self.guide_config = (f'[guides]\nmode = "authored-markdown"\nmanifest = "{guide_check.MANIFEST}"\n'
+                             f'sha256 = "{guide_check.sha256(raw)}"\n'
+                             f'ada_example_highlighting = {flag}\nada_example_api_links = {flag}\n')
+        write(self.root, "docs/gnatdoc/enhance.toml", self.config_text())
+
+    def config_text(self) -> str:
+        return '[sources]\ndirectories = ["core"]\n\n' + self.guide_config
+
     def assertFails(self, report: guard.Report, *fragments: str) -> None:
         for fragment in fragments:
             self.assertTrue(any(fragment in f for f in report.failures),
@@ -1365,7 +1611,7 @@ class GuardTests(unittest.TestCase):
         self.scope(lambda d: d.update(scope_reductions=[{"unit": "Store", "to": "deferred",
                                                          "reason": "x"},
                                                         {"unit": "Core", "to": "measured"}]))
-        self.assertFails(self.run_guard(), "does not occur", "needs unit, file, guide or source_view")
+        self.assertFails(self.run_guard(), "does not occur", "needs unit, file, guide, guides or source_view")
 
     def test_a_new_exclusion_rule_cannot_hide_production_specifications(self):
         self.scope(lambda d: (d["projects"].pop(2),
@@ -1374,9 +1620,60 @@ class GuardTests(unittest.TestCase):
         self.assertFails(report, "tool/tool.ads: excluded by a rule added in this change",
                          "gpr/tool.gpr is not classified")
 
-    def test_removing_a_compiled_example_guide_is_a_reduction(self):
-        self.json("docs/gnatdoc/site-map.json", {"guides": []})
-        self.assertFails(self.run_guard(), "compiled example guide example-core")
+    def test_removing_a_published_guide_is_a_reduction(self):
+        write(self.root, "docs/example-other.md", "# Other\n")
+        self.pin_guides(lambda d: d["guides"].append(
+            {"id": "example-other", "label": "Other", "path": "guides/example-other.html",
+             "source": "docs/example-other.md", "entry_points": ["Core"]}))
+        self.commit("second guide")
+        (self.root / "docs/example-other.md").unlink()
+        self.pin_guides()
+        self.assertFails(self.run_guard(), "documentation scope reduced: guide example-other: "
+                                           "published -> removed")
+        self.scope(lambda d: d.update(scope_reductions=[
+            {"guide": "example-other", "to": "removed", "reason": "merged into example-core"}]))
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertTrue(any("guides removed: example-other" in r for r in report.review))
+
+    def test_legacy_site_map_guides_count_as_published(self):
+        (self.root / guide_check.MANIFEST).unlink()
+        write(self.root, "docs/gnatdoc/enhance.toml", '[sources]\ndirectories = ["core"]\n')
+        self.json("docs/gnatdoc/site-map.json", {"guides": [{"id": "example-core"},
+                                                            {"id": "architecture"}]})
+        self.commit("legacy guides")
+        (self.root / "docs/gnatdoc/site-map.json").unlink()
+        self.pin_guides()
+        self.assertFails(self.run_guard(), "guide architecture: published -> removed")
+
+    def test_disabling_example_highlighting_is_a_reduction(self):
+        self.pin_guides(highlighting=False)
+        report = self.run_guard()
+        self.assertFails(report, "guide option ada_example_highlighting: enabled -> disabled",
+                         "guide option ada_example_api_links: enabled -> disabled")
+
+    def test_stale_guide_evidence_fails_before_gnatdoc(self):
+        guide = self.root / "docs/example-core.md"
+        guide.write_text(guide.read_text() + "\nMore.\n")
+        self.assertFails(self.run_guard(),
+                         "guide evidence: authored input docs/example-core.md changed since",
+                         "make docs-source-pin")
+        self.pin_guides()                               # refreshed evidence passes
+        report = self.run_guard()
+        self.assertEqual(report.failures, [])
+        self.assertTrue(any("authored guide evidence changed" in r
+                            and "inputs changed: docs/example-core.md" in r for r in report.review),
+                        report.review)
+
+    def test_new_markdown_must_be_published_or_explained(self):
+        write(self.root, "docs/notes.md", "# Notes\n")
+        self.assertFails(self.run_guard(), "docs/notes.md is neither published")
+        self.scope(lambda d: d.update(unpublished_guides={"docs/notes.md": "Internal notes."}))
+        self.assertEqual(self.run_guard().failures, [])
+
+    def test_unreadable_guide_configuration_fails(self):
+        write(self.root, "docs/gnatdoc/enhance.toml", '[sources]\ndirectories = ["core"]\n')
+        self.assertFails(self.run_guard(), "enhance.toml: [guides] is missing")
 
     def test_new_projects_and_specifications_must_be_classified(self):
         write(self.root, "gpr/extra.gpr", "project Extra is end Extra;\n")
@@ -1581,7 +1878,7 @@ class GuardTests(unittest.TestCase):
         raw = json.dumps({"schema_version": 1, "files": {}, "sources": {"core/core.ads": digest}})
         write(self.root, "docs/gnatdoc/source-native.json", raw)
         write(self.root, "docs/gnatdoc/enhance.toml", docs.with_source_view(
-            '[sources]\ndirectories = ["core"]\n', 1, "docs/gnatdoc/source-native.json",
+            self.config_text(), 1, "docs/gnatdoc/source-native.json",
             hashlib.sha256(raw.encode()).hexdigest()))
 
     def test_stale_source_view_evidence_fails_before_gnatdoc(self):
@@ -1607,7 +1904,7 @@ class GuardTests(unittest.TestCase):
     def test_disabling_source_browsing_is_a_scope_reduction(self):
         self.enable_source_view()
         self.commit("source view")
-        write(self.root, "docs/gnatdoc/enhance.toml", '[sources]\ndirectories = ["core"]\n')
+        write(self.root, "docs/gnatdoc/enhance.toml", self.config_text())
         self.assertFails(self.run_guard(),
                          "documentation scope reduced: source browsing: public-specifications -> disabled")
         self.scope(lambda d: d.update(scope_reductions=[

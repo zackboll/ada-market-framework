@@ -32,24 +32,73 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-018B (part of DOC-018) | Complex implementation bodies (collection coordinator, market-data service, worker and rate ledger, SQLite backend, planner, replay, backtest, performance metrics, money rounding, bar parsing, HTTP request validation, terminal compositions, dataset writer, synchronization, archive import) and the token-check lexer fix; [record](tasks/MARKET-DOC-018B.md) | Merged: PR #52 (consolidated), `main` `26c9e058ace29f6e7dddc5faa38f303ae0c5774b` (2026-12-14 UTC); live site verified |
 | MARKET-DOC-018C (part of DOC-018) | Private parts and bodies of `Market.Backtest.Portfolios`, `Market.Strategies.Runner`, `Market.Backtest.Allocation`, `Market.Optimization` and `.Sweeps`, and the `Market.Backtest.Sizing` body, as added or changed by PORTFOLIO-001/002 and OPTIMIZATION-001/002 (private-part warnings 11 → 0); [record](tasks/MARKET-DOC-018C.md) | Merged: PR #52 (consolidated), `main` `26c9e058ace29f6e7dddc5faa38f303ae0c5774b` (2026-12-14 UTC); live site verified |
 | MARKET-DOC-018D (part of DOC-018) | The 23 older uncommented private declarations in measured specifications, which GNATdoc does not report (indicator states, Alpaca client, budget, JSON and request types, export dataset, bar, session calendar, reference strategies); [record](tasks/MARKET-DOC-018D.md) | Merged: PR #52 (consolidated), `main` `26c9e058ace29f6e7dddc5faa38f303ae0c5774b` (2026-12-14 UTC); live site verified |
-| MARKET-DOC-020R1 | Audit refresh after VALIDATION-001 and 002: validation private parts and body invariants, recounted inventory and coverage; [record](tasks/MARKET-DOC-020R1.md) | In review in the CAMPAIGN-004 PR targeting `main` |
-| MARKET-DOC-021A | Specification source navigation (enhancer schema 1) qualified, with independent page, link and browser checks; [record](tasks/MARKET-DOC-021A.md) | In review in the CAMPAIGN-004 PR targeting `main` |
-| MARKET-DOC-021B | Implementation source navigation (schema 2) qualified and enabled; omitted body links inventoried; [record](tasks/MARKET-DOC-021B.md) | In review in the CAMPAIGN-004 PR targeting `main` |
-| MARKET-DOC-022 | Source-view evidence lifecycle: `docs-source-pin` targets, stale-evidence detection in CI, review listing, feature checklist; [record](tasks/MARKET-DOC-022.md) | In review in the CAMPAIGN-004 PR targeting `main` |
-| MARKET-DOC-023 | Documentation enforcement review and required-check recommendation (branch protection unchanged); [record](tasks/MARKET-DOC-023.md) | In review in the CAMPAIGN-004 PR targeting `main` |
-| MARKET-DOC-024 | Semantic audit of replay, accounting, optimization and validation documentation; 13 corrections; [record](tasks/MARKET-DOC-024.md) | In review in the CAMPAIGN-004 PR targeting `main` |
+| MARKET-DOC-020R1 | Audit refresh after VALIDATION-001 and 002: validation private parts and body invariants, recounted inventory and coverage; [record](tasks/MARKET-DOC-020R1.md) | Merged: PR #56 (consolidated), `main` `9e8d2750b506631494a6ea575d0cebd4bc9efdec` (2026-12-14 UTC); live site verified |
+| MARKET-DOC-021A | Specification source navigation (enhancer schema 1) qualified, with independent page, link and browser checks; [record](tasks/MARKET-DOC-021A.md) | Merged: PR #56 (consolidated), `main` `9e8d2750b506631494a6ea575d0cebd4bc9efdec` (2026-12-14 UTC); live site verified |
+| MARKET-DOC-021B | Implementation source navigation (schema 2) qualified and enabled; omitted body links inventoried; [record](tasks/MARKET-DOC-021B.md) | Merged: PR #56 (consolidated), `main` `9e8d2750b506631494a6ea575d0cebd4bc9efdec` (2026-12-14 UTC); live site verified |
+| MARKET-DOC-022 | Source-view evidence lifecycle: `docs-source-pin` targets, stale-evidence detection in CI, review listing, feature checklist; [record](tasks/MARKET-DOC-022.md) | Merged: PR #56 (consolidated), `main` `9e8d2750b506631494a6ea575d0cebd4bc9efdec` (2026-12-14 UTC); live site verified |
+| MARKET-DOC-023 | Documentation enforcement review and required-check recommendation (branch protection unchanged); [record](tasks/MARKET-DOC-023.md) | Merged: PR #56 (consolidated), `main` `9e8d2750b506631494a6ea575d0cebd4bc9efdec` (2026-12-14 UTC); live site verified |
+| MARKET-DOC-024 | Semantic audit of replay, accounting, optimization and validation documentation; 13 corrections; [record](tasks/MARKET-DOC-024.md) | Merged: PR #56 (consolidated), `main` `9e8d2750b506631494a6ea575d0cebd4bc9efdec` (2026-12-14 UTC); live site verified |
+| MARKET-DOC-020R2 | Walk-forward and training implementation comments and the `Market.Validation` description (deferred from 020R1 until VALIDATION-003 merged); review of the VALIDATION-004 documentation, 8 corrections; [record](tasks/MARKET-DOC-020R2.md) | In review in the CAMPAIGN-005 PR targeting `main` |
+| MARKET-DOC-025 | Guides published in the enhancer's `authored-markdown` mode: contract, refresh and stale-evidence checks, independent page checks; [record](tasks/MARKET-DOC-025.md) | In review in the CAMPAIGN-005 PR targeting `main` |
+| MARKET-DOC-026 | Ada example highlighting and example API links (38), with a Chromium check of text, focus, selection, contrast, links and narrow layout; [record](tasks/MARKET-DOC-026.md) | In review in the CAMPAIGN-005 PR targeting `main` |
+| MARKET-DOC-027 | 39 guides published (24 component guides added), every `docs/*.md` classified, new landing page, 30 new prose API links (53 in all); [record](tasks/MARKET-DOC-027.md) | In review in the CAMPAIGN-005 PR targeting `main` |
 | MARKET-DOC-019 | Expanded publication (includes 005B and 010C), with source navigation for the new packages | Publication blocked by DOC-004 (U1; v0.1.9 is still the latest enhancer release, rechecked 2026-12-14; unreleased upstream work is not adopted) |
-| MARKET-DOC-020 | Final documentation audit: every specification and body accounted for and given a documentation treatment by `make docs-inventory`, private parts guarded by `make docs-guard`, completion criteria, blocked scope; [record](tasks/MARKET-DOC-020.md) | Merged: PR #52 (consolidated), `main` `26c9e058ace29f6e7dddc5faa38f303ae0c5774b` (2026-12-14 UTC); live site verified; refreshed by MARKET-DOC-020R1 |
-| DOC-004 | Upstream enhancer fixes (U1–U8) and body-link enhancements (U9, U10) | Proposed (ada-gnatdoc-enhancer) |
+| MARKET-DOC-020 | Final documentation audit: every specification and body accounted for and given a documentation treatment by `make docs-inventory`, private parts guarded by `make docs-guard`, completion criteria, blocked scope; [record](tasks/MARKET-DOC-020.md) | Merged: PR #52 (consolidated), `main` `26c9e058ace29f6e7dddc5faa38f303ae0c5774b` (2026-12-14 UTC); live site verified; refreshed by MARKET-DOC-020R1 and 020R2 |
+| DOC-004 | Upstream enhancer fixes (U1–U8), body-link enhancements (U9, U10) and authored-mode link gaps (U11, U12) | Proposed (ada-gnatdoc-enhancer) |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Part of MARKET-DOC-019; blocked by DOC-004 (U1) |
 | MARKET-DOC-010C (part of DOC-010) | Publish `Market.Collection`, `Market.Replay`, `Market.Strategies`, `Market.Replay.SQLite` and `Market.Collection.Calendars` | Part of MARKET-DOC-019; blocked by DOC-004 (U1); the last two also need Sparrow, which the publication build does not use (measured since MARKET-DOC-013) |
-| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Delivered by MARKET-DOC-021A/021B (specifications and bodies) and MARKET-DOC-022 (evidence lifecycle); in review in the CAMPAIGN-004 PR |
+| MARKET-DOC-006 (DOC-006) | Specification source browsing and pin ownership | Delivered by MARKET-DOC-021A/021B (specifications and bodies) and MARKET-DOC-022 (evidence lifecycle); merged in PR #56 |
 | MARKET-DOC-007 (DOC-007) | Support decisions for deferred components | Replaced by MARKET-DOC-012 to 017, which classify each component by its actual consumers |
 
 Update this table and the coverage section when a task merges. Coverage
 numbers come from `make docs-coverage` (`build/docs/reports/coverage.md`).
 
 ## Campaign stack and resume point
+
+### MARKET-DOC-CAMPAIGN-005
+
+Started 2026-12-14 UTC from `main` `5904c7dbe0d21a2fc9f6a8f0b2c650c076a5c8d9`
+(tree `90560db6`), which has CAMPAIGN-004 (#56), VALIDATION-003 (#55) and
+VALIDATION-004 (#57). GNATdoc 26.0.0 and enhancer 0.1.9 (still the latest
+release) are pinned, and the gap baseline is empty. Starting figures:
+
+- 113 tracked specifications and 181 bodies;
+- 74 measured packages with 0 gaps;
+- 10 published packages, 19 source pages, 55 site files and 16 published
+  guide pages (the hub and the 15 example guides), without highlighting.
+
+On `main` the documentation checks passed. The push run of `5904c7d` first
+failed in the browser job: `packages.microsoft.com` refused the runner's
+`apt-get update` (HTTP 403) during `playwright install --with-deps`. A rerun
+of the failed jobs passed, deployed and verified the live site; no change
+was made for this runner incident.
+
+**Delivery.** MARKET-DOC-020R2, 025, 026 and 027 are delivered together in
+one pull request from `docs/market-doc-campaign-005` to `main`, as the owner
+prefers. The result:
+
+- every component guide published beside the API reference, with a
+  landing page and every remaining Markdown file classified;
+- Ada examples highlighted, with 38 verified example links and 53 verified
+  prose links, checked independently and in Chromium;
+- guide evidence that feature authors refresh like source-view evidence;
+- the deferred validation implementation comments, and 8 corrections from
+  the VALIDATION-004 review.
+
+**Reconciliation with VALIDATION-005.** PR #58 merged as `fbe78d7`.
+The consolidated delivery retains its bootstrap implementation, tests and
+examples. The statistical robustness guide and example join the authored
+manifest; the benchmark guide shows the updated compiled program verbatim.
+The legacy guide map and architecture hub remain superseded by the authored
+contract and landing page. The authored input hashes are refreshed; the
+published Ada library and pristine native evidence scope are unchanged.
+Fresh qualification must confirm the integrated inventory and coverage.
+
+**Resume point.** After merge, confirm that the push to `main` deploys and
+that `verify-live` passes with all 41 guide pages. Report U11 and U12
+upstream with U1 to U10. Resume MARKET-DOC-019 when an official enhancer
+release fixes U1; publishing more packages will then also link more example
+names. A release that fixes U12 would let examples keep `use type` clauses.
 
 ### MARKET-DOC-CAMPAIGN-004
 
@@ -81,15 +130,13 @@ as the owner prefers. The result:
 
 MARKET-DOC-019 stays blocked by U1.
 
-**Resume point.** After merge, confirm that the push to `main` deploys and
-that `verify-live` passes with the 19 source pages. Then repeat
-`make docs-inventory docs-coverage docs-guard` on `main`. The owner decides
-the merge settings in MARKET-DOC-023. When VALIDATION-003 (#55) merges,
-annotate the walk-forward and training bodies and name cost sensitivity in
-the `Market.Validation` description; both were deferred to avoid
-conflicting with it. Resume MARKET-DOC-019 when an
-official enhancer release fixes U1; U9 and U10 would complete the body
-links.
+**Complete.** #56 merged as `9e8d275`; its push deployed the site and
+`verify-live` passed with the 19 source pages. On `5904c7d` (after #57)
+`docs-inventory`, `docs-coverage` and `docs-guard` pass. The merge settings
+of MARKET-DOC-023 remain the owner's decision. The deferred walk-forward and
+training comments and the `Market.Validation` description were written in
+MARKET-DOC-020R2 (CAMPAIGN-005). MARKET-DOC-019 remains blocked by U1; U9
+and U10 would complete the body links.
 
 ### MARKET-DOC-CAMPAIGN-003 (complete)
 
@@ -1273,6 +1320,39 @@ is paid down by this campaign:
 Feature developers without GNATdoc run `make test-docs docs-guard` (Python
 and Git) and rely on CI for the GNATdoc targets.
 
+## MARKET-DOC-020R2: validation implementation comments and VALIDATION-004 review
+
+The walk-forward and training bodies are annotated where their invariants
+are implemented, against the code VALIDATION-003 merged: preflight before
+any factory, sequential folds, whole results, the testing slice only after
+selection, exact per-fold budgets and the versioned selection evidence.
+`Market.Validation` names all five parts. A review of VALIDATION-004's
+documentation found nine gaps and no contradiction; eight were confirmed
+and corrected (statistic availability, zero final benchmark equity, the
+funding baseline of `Compare`, sign and stale counts, an exception
+condition, a split paragraph, three body comments):
+[task record](tasks/MARKET-DOC-020R2.md).
+
+## MARKET-DOC-025/026/027: published guides, highlighted examples and API links
+
+The portal moved to the enhancer's `authored-markdown` mode. A contract
+(`docs/gnatdoc/authored.json`) pins every guide, example, the landing page,
+the layout and the pristine GNATdoc pages; `make docs-source-pin-adopt`
+refreshes it, `make docs-guard` rejects it when stale, and
+`docs/gnatdoc/guide_check.py` checks the rendered pages independently. 39
+guides are published, including the 24 component guides that were only on
+GitHub; 9 Markdown files stay unpublished with recorded reasons. Ada fences
+are highlighted (17 blocks, 1,920 lines, each identical to its fence) with
+38 example links; three examples and one snippet were rewritten with full
+names because the lexical resolver follows no renaming and is defeated by
+`use type` (U12). 53 prose links reach their declarations; exceptions
+cannot be linked in this mode (U11). A Chromium check covers keyboard
+entry, example focus and selection, 4.5:1 contrast in both schemes, example
+link navigation and 375 px layout: task records
+[MARKET-DOC-025](tasks/MARKET-DOC-025.md),
+[MARKET-DOC-026](tasks/MARKET-DOC-026.md) and
+[MARKET-DOC-027](tasks/MARKET-DOC-027.md).
+
 ## Upstream enhancer findings (DOC-004)
 
 Proposed as a separate task in
@@ -1349,6 +1429,40 @@ instance-declared types when matching a declaration with its body, with
 tests for overloads that differ only in those types. This does not block
 anything.
 
+**U11: authored `api:` links cannot target exceptions (found by
+MARKET-DOC-027).** In `authored-markdown` mode an `api:` link resolves only
+through the source destinations, which cover packages, types, subtypes,
+subprograms and constants. `[`Invalid_Bar`](api:Market.Bars.Invalid_Bar)`
+fails the build with an unknown authored API declaration, although GNATdoc
+renders the exception with an anchor and the `markdown` mode linked it.
+Proposal: resolve exceptions (and named numbers) to their rendered
+anchors, as the native page shows them. Workaround: the three guides name
+the exception and link its package.
+
+**U12: `use type` suppresses lexical example links (found by
+MARKET-DOC-026).**
+
+```ada
+with Market.Bars;
+procedure Demo (Item : Market.Bars.Bar) is
+   use type Market.Bars.Price;
+   Close : constant Market.Bars.Price := Market.Bars.Close_Price (Item);
+begin
+   null;
+end Demo;
+```
+
+With this repository's configuration, the enhancer's `Resolver` finds
+`Market.Bars.Bar`, `Market.Bars.Price` and `Market.Bars.Close_Price` in the
+fence without the `use type` line, and nothing with it or with `use all
+type`. It collects locally declared names with a pattern for
+`type|subtype|package|... <identifier>`, which also matches `type Market` in
+the use clause, so `market` is treated as shadowed. Proposal: exclude `use type` and `use all type`
+clauses from the declaration pattern; a regression test with a qualified
+call after such a clause. Workaround: examples avoid `use type` (the bar
+example compares written rows instead of bars). Renamings are also not
+followed; that is documented behavior, not a defect.
+
 ### Replay publication probe
 
 R1 tested whether `Market.Replay` could be published. A probe aggregate
@@ -1404,6 +1518,8 @@ and records evidence for new claims in the PR.
   option: guides show compiled example programs verbatim, the enhancer and
   `docs-check` enforce it, and `make test-examples` checks their output.
   Comments still hold no multi-line examples (documentation standard).
+  Since MARKET-DOC-026 the examples are highlighted and link names of
+  published packages.
 - **DOC-009, publication.** Host the site (for example GitHub Pages from
   `main`) and link guides to the documented commit rather than `main`.
   MARKET-DOC-009 publishes `main` on GitHub Pages and records its revision in
@@ -1436,6 +1552,11 @@ and records evidence for new claims in the PR.
   file needs refreshed, reviewed evidence in the same pull request.
 - `main` has no required checks, so a failing documentation job does not
   block a merge (MARKET-DOC-023).
+- Example links are lexical: names of unpublished packages, overloads,
+  enumeration literals, `use`-visible names and fences with `use type` (U12)
+  are not linked; exceptions cannot be linked from prose (U11). Six operator
+  guides with screenshots and the contributor documents are not published.
+  Every edit to a published guide or example needs refreshed guide evidence.
 
 ### MARKET-DOC-011R1 — guard corrections
 

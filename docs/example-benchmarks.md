@@ -1,18 +1,17 @@
 # Benchmark-relative comparison example
 
 Run `make demo-validation-benchmarks` from the repository root. This synthetic
-
 program compares completed portfolios with cash and an executable price-return
+benchmark, then reads cross-fold results after the continuous ledger is
+finalized.
 
-benchmark, then reads cross-fold results after the continuous ledger is finalized.
-
-See the [benchmark guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/benchmark-analytics.md).
+See the [benchmark guide](benchmark-analytics.md).
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0
 --  Synthetic passive comparisons: no arguments runs the demo and assertions;
 --  --measure profiles a bounded multi-year run. Success exits zero.
---  See docs/guides/example-benchmarks.md.
+--  See docs/example-benchmarks.md.
 
 with Ada.Command_Line;
 with Ada.Real_Time; use Ada.Real_Time;

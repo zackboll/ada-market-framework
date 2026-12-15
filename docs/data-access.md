@@ -3,7 +3,7 @@
 `market-data-request` uses a filesystem Unix socket, not Alpaca, environment
 credentials, or a network API. An operator must separately authorize deployment,
 authenticated collection, and any export. These are interface examples, not
-authorization. See [DATA-ACCESS-002](tasks/DATA-ACCESS-002.md) for the gates.
+authorization. See [DATA-ACCESS-002](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/DATA-ACCESS-002.md) for the gates.
 
 ```sh
 market-data-request status
@@ -22,10 +22,10 @@ lost response does not establish whether publication occurred. Do not blindly
 retry. Collection completion means a validated archive, not all requested
 symbols or all exchange sessions. A completely empty result is a failure.
 
-The optional [collection terminal](collection-terminal.md) uses this same
+The optional [collection terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/collection-terminal.md) uses this same
 protocol and requires separate browser operation authorization. It retains one
 job and submits `export_dataset` only on explicit import authorization, which
-may be included in an exact [synchronization batch](synchronization-terminal.md).
+may be included in an exact [synchronization batch](https://github.com/zackboll/ada-market-framework/blob/main/docs/synchronization-terminal.md).
 Offline planning and ordinary browser polls do not call the service. The
 terminal cannot enable export or inspect original archives, and the service's
 persistent rate limits and other administrator policies apply to every window.
@@ -78,7 +78,7 @@ with up to two accepted sockets: the active job's peer and one admission peer.
 
 Exact request objects (no unknown or duplicate decoded names):
 
-```json
+```text
 {"v":1,"op":"status"}
 {"v":1,"op":"collect","symbols":["SYNTHA","SYNTHB"],"start":"2024-01-02","end":"2024-01-02","asof":"2024-12-31"}
 {"v":1,"op":"export","run_id":"ABC123"}
@@ -86,13 +86,14 @@ Exact request objects (no unknown or duplicate decoded names):
 ```
 
 Dates are valid `YYYY-MM-DD` Gregorian dates in the collector's supported
-calendar range (1901–2399). Symbols follow `Market.Bars` and must be unique.
-Responses have `v`, `request_id` (process-local sequence, reset on restart),
-`ok` and `disposition` (`ready`, `completed`, `exported`, `dataset_exported`, or `failed`). Status
-includes `busy` and `export_enabled`. Completion includes `requested_symbols`,
-`received_symbols`, `missing_symbols`, `observations`, `http_attempts`,
-`elapsed_ms`, and an opaque `run_id`. Diagnostics never include exception
-text, raw headers, tokens or private paths. Stable failure `category` values:
+calendar range (1901–2399). Symbols follow [`Market.Bars`](api:Market.Bars)
+and must be unique. Responses have `v`, `request_id` (process-local sequence,
+reset on restart), `ok` and `disposition` (`ready`, `completed`, `exported`,
+`dataset_exported`, or `failed`). Status includes `busy` and `export_enabled`.
+Completion includes `requested_symbols`, `received_symbols`,
+`missing_symbols`, `observations`, `http_attempts`, `elapsed_ms`, and an
+opaque `run_id`. Diagnostics never include exception text, raw headers, tokens
+or private paths. Stable failure `category` values:
 
 - `invalid_request`, `request_timeout`, `busy`, `export_disabled`;
 - `rate_limited`, `rate_unavailable`, `archive_capacity`, `archive_unavailable`;
@@ -224,7 +225,7 @@ Keep imported data in the owner-only development database outside Git.
 **Once data is disclosed, the service cannot stop an agent from copying or
 transmitting it.** Verify provider data-use restrictions and authorize the
 data scope before enabling export; leave it off otherwise. See the
-[administrator guide](deployment/marketdata-service.md) for deployment and the
-[DATA-ACCESS-002](tasks/DATA-ACCESS-002.md) for the operator's acceptance record.
-The [DATA-ACCESS-003 synthetic qualification](tasks/DATA-ACCESS-003.md) is not
+[administrator guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/deployment/marketdata-service.md) for deployment and the
+[DATA-ACCESS-002](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/DATA-ACCESS-002.md) for the operator's acceptance record.
+The [DATA-ACCESS-003 synthetic qualification](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/DATA-ACCESS-003.md) is not
 authorization to deploy or enable export.

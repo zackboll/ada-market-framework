@@ -5,14 +5,14 @@ database. Coverage is relative to a local operator-supplied calendar and an
 exact series key. It does not establish complete exchange data, final bars, or
 point-in-time backtest correctness. Eligibility is only a scheduling gate.
 
-The [synchronization terminal](synchronization-terminal.md) uses the same v1
+The [synchronization terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/synchronization-terminal.md) uses the same v1
 calendar decoder and planner but confirms immutable, service-compatible batches.
 Unlike the direct CLI documented below, it uses typed local IPC and does not
 load provider credentials or replan its confirmed scope.
 
 ## Offline plan, then local synchronization
 
-Build with Alire as in the [README](../README.md#build-with-alire-recommended).
+Build with Alire as in the [README](https://github.com/zackboll/ada-market-framework/blob/main/README.md#build-with-alire-recommended).
 Use a trusted, owner-only local directory outside every Git worktree for the
 database, config, calendar, and run archives. Follow the
 [storage file rules](storage.md#private-files-and-archives). For a wholly
@@ -43,7 +43,7 @@ not initialize, write, check credentials, or invoke the network transport.
 
 After inspecting the plan, load `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY`
 through your local secret mechanism, not the config or command line. Use the
-same SIP access and TLS policies as [the existing collector](../README.md#collect-alpaca-historical-daily-bars).
+same SIP access and TLS policies as [the existing collector](https://github.com/zackboll/ada-market-framework/blob/main/README.md#collect-alpaca-historical-daily-bars).
 Run locally with your reviewed configuration:
 
 ```sh
@@ -65,7 +65,7 @@ symbols or private paths. Exit codes (`market-sync --help`):
 
 ## Calendar and configuration v1
 
-The [example calendar](../examples/sync-sessions.json) is strict JSON, up to
+The [example calendar](https://github.com/zackboll/ada-market-framework/blob/main/examples/sync-sessions.json) is strict JSON, up to
 512 KiB. It declares `schema_version: 1`, `calendar_id`, `timezone`, inclusive
 `from_date` / `through_date`, and an ordered `sessions` array. ID and timezone
 are 1–64 ASCII letters, digits, `/_.+-` characters; use a meaningful versioned
@@ -90,7 +90,7 @@ The declared span is an operator assertion: omitted trading sessions cannot
 be detected by this tool. Calendar files have no automatic refresh or external
 lookup. Keep the calendar and configuration unchanged while a command runs.
 
-The [example configuration](../examples/sync-config.json) shows every required
+The [example configuration](https://github.com/zackboll/ada-market-framework/blob/main/examples/sync-config.json) shows every required
 field. The config is at most 16 KiB, has no credentials, and rejects duplicate
 or unknown fields, unsupported versions, and duplicate symbols. Calendar
 references are absolute or relative to the config's directory. The configured
@@ -102,7 +102,7 @@ date is not an availability or retrieval date and never advances automatically.
 
 ## Planner and bounds
 
-[`Market.Collection`](../sync/planner/market-collection.ads) has no Alpaca,
+[`Market.Collection`](https://github.com/zackboll/ada-market-framework/blob/main/sync/planner/market-collection.ads) has no Alpaca,
 SQLite, HTTP, or authentication dependency. It consumes `Market.Storage.Database`,
 the calendar, full series keys, and an injected UTC snapshot. `expected` means
 eligible; `existing` and `missing` partition that count. `deferred` counts
@@ -127,7 +127,7 @@ chronologically. Each request has one symbol and inclusive first/last labels.
 | Per collector run | Existing bounds, including 20 pages, 10,000 bars, 1 MiB per response page, 3 attempts per page, 10 s per attempt, 120 s per run |
 | Request spacing | Configured start-to-start minimum (0–120,000 ms) across pages, retries, **and** windows |
 
-[`Alpaca.Sync`](../sync/alpaca/alpaca-sync.ads) reuses `Alpaca.Requests` and
+[`Alpaca.Sync`](https://github.com/zackboll/ada-market-framework/blob/main/sync/alpaca/alpaca-sync.ads) reuses `Alpaca.Requests` and
 `Alpaca.Collector`. The earlier of the collector and sync deadlines clips
 waits and transport timeouts. Retry/backoff and provider hints remain those of
 the collector; there is no extra sync retry loop. Local work uses cooperative

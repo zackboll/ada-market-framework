@@ -1,6 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Demonstrate synthetic historical and scenario distributions. Run without
---  arguments; success exits zero. See docs/guides/example-statistics.md.
+--  arguments; success exits zero. See docs/example-statistics.md.
 
 with Ada.Calendar; use Ada.Calendar;
 with Ada.Calendar.Formatting;

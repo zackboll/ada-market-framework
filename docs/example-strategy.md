@@ -3,7 +3,7 @@
 `Market.Strategies` defines the strategy interface and
 `Market.Strategies.Runner` runs a strategy over an admitted replay session.
 Neither is published on this site yet; see the
-[strategy guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/strategies.md). This strategy targets 10 units
+[strategy guide](strategies.md). This strategy targets 10 units
 of a series whose close rose since its previous bar, and 0 otherwise.
 
 This is the complete program [`examples/ada/example_strategy.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_strategy.adb).
@@ -178,5 +178,5 @@ finished: COMPLETED
 - To keep the example in one file, the strategy type is declared in the
   main program. A real strategy belongs in a package, as in the
   [moving-average example strategy](https://github.com/zackboll/ada-market-framework/blob/main/strategies/examples/example_averages.ads).
-  The [simulated execution guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/backtest.md) turns such targets
+  The [simulated execution guide](backtest.md) turns such targets
   into simulated fills.

@@ -122,10 +122,12 @@ An example in documentation must compile against the current API.
   them. Keep a comment to one-line call forms that appear in the
   specification, and link a compiled example or test instead.
 - A complete example belongs in `examples/ada/` with its expected output,
-  shown verbatim by a guide in `docs/guides/` (see
+  shown verbatim by a guide `docs/example-*.md` (see
   [compiled examples](api-documentation.md#compiled-examples)). `make
   test-examples` and `make docs-check` keep the program, its output and the
-  page in step.
+  page in step. Write it with full names (`Market.Bars.Create`, not a
+  renaming or `use type`), so that the published page can link each name to
+  its declaration.
 - Examples must use synthetic data and never credentials, account details,
   downloaded datasets or private strategy logic.
 
@@ -159,7 +161,12 @@ documentation task does it. Before requesting review:
    statuses.
 4. **Guides.** Update the guide under `docs/` that describes a changed
    command, option, file or message format, HTTP endpoint, configuration or
-   component boundary.
+   component boundary. Guides are published: follow the
+   [guide rules](api-documentation.md#guides) (links to other guides as
+   `name.md`, to other repository files as absolute GitHub URLs, `api:` links
+   to declarations of published packages, no images or raw HTML). A new
+   Markdown file in `docs/` is added to `docs/gnatdoc/authored.json` or,
+   with a reason, to `unpublished_guides` in `docs/gnatdoc/api-scope.json`.
 5. **Examples.** Keep `examples/ada/` compiling with current expected output
    (`make test-examples`). Add an example when a new library API is hard to
    use correctly without one.
@@ -179,16 +186,18 @@ documentation task does it. Before requesting review:
    code), then run `make docs-source-pin-adopt` and commit
    `docs/gnatdoc/source-native-bodies.json` with `docs/gnatdoc/enhance.toml`.
    Do not adopt evidence for a file you have not reviewed, and do not
-   disable source browsing to pass a check: that is a scope reduction.
+   disable source browsing to pass a check: that is a scope reduction. The
+   same adoption refreshes the guide contract after any edit to a published
+   guide or example; commit `docs/gnatdoc/authored.json` too.
 8. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
    GNATdoc, `make docs-check docs-inventory` and `alr -n exec -- make
    docs-coverage` (the measured scope imports Sparrow; see
    `docs/api-documentation.md`). CI runs all of them, and `make
    docs-browser`, on the pull request merged into its base branch.
 9. **Pull request.** List the documentation changes and check results, and
-   any source-view evidence change with the files `make docs-source-pin`
-   reported as newly authorized or changed; the reviewer confirms each may be
-   published whole. A change with no observable contract change (an internal
+   any source-view or guide evidence change with the files `make
+   docs-source-pin` reported as newly authorized or changed; the reviewer
+   confirms each may be published whole or as rendered. A change with no observable contract change (an internal
    refactoring, a test or build fix) says why no documentation changed.
 
 Do not write comments that restate a name to satisfy a check, and do not
@@ -277,8 +286,11 @@ change). It needs only Python and Git, and fails on:
 - a baseline addition other than a historical admission;
 - a published package that stops being published, a measured package that
   leaves the measured or published scope (including by deletion or renaming),
-  a production specification newly hidden by an exclusion rule, or a removed
-  compiled-example guide, unless the change records the reduction (below);
+  a production specification newly hidden by an exclusion rule, a removed
+  published guide, or Ada example highlighting or example links switched
+  off, unless the change records the reduction (below);
+- stale guide evidence, or a Markdown file in `docs/` that is neither
+  published nor listed under `unpublished_guides`;
 - a new specification or `gpr/*.gpr` project missing from `api-scope.json`;
 - outside the rendered scope (deferred components, applications and private
   units): a new or changed visible declaration without a comment directly
@@ -322,7 +334,9 @@ reduction fails:
 
 Use `"unit"` with the new publication state or `"removed"` for a package,
 `"file"` with `"to": "excluded"` for a specification matched by a new
-exclusion rule, `"guide"` with `"to": "removed"` for an example guide, and
+exclusion rule, `"guide"` with `"to": "removed"` for a published guide,
+`"guides"` with `ada_example_highlighting` or `ada_example_api_links` and
+`"to": "disabled"` for switching off Ada highlighting or example links, and
 `"source_view"` with the configured mode and `"to"` either `"disabled"` or
 `"public-specifications"` for turning off source browsing or dropping the
 bodies.
