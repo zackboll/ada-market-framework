@@ -36,6 +36,10 @@ package body Market.Validation.Walk_Forward is
       end;
    end Testing_Outcome;
 
+   --  The executor shared by Run_Fixed and Run_Account, which differ only in
+   --  the strategy class their factory builds: Train runs one fold's bounded
+   --  training sweep and Test evaluates the frozen winner on the held-out
+   --  slice.
    generic
       with function Train
         (Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
@@ -65,6 +69,8 @@ package body Market.Validation.Walk_Forward is
       function Training_Cost (Window : Windows.Fold) return Positive is
         (Slots * (Window.Training.Last.Sequence - Window.Training.First.Sequence + 1));
 
+      --  Charge Runs simulations of Cost slot-releases to the cumulative work
+      --  budget. Dividing instead of multiplying cannot overflow.
       procedure Charge_Work (Runs, Cost : Positive) is
       begin
          if Long_Long_Integer (Runs) > Work_Left / Long_Long_Integer (Cost) then
@@ -87,6 +93,10 @@ package body Market.Validation.Walk_Forward is
          Last : constant Positive := Window.Training.Last.Sequence;
          Out_First : constant Positive := Window.Test_Replay_First.Sequence;
          Out_Last : constant Positive := Window.Testing.Last.Sequence;
+         --  Declarations elaborate in order: the training slice, its sweep, the
+         --  ranking, the selection evidence and the winner are complete before
+         --  any testing bar is copied. The sweep's budget is exactly what
+         --  preflight charged for this fold, so it cannot exceed it.
          Training_Input : aliased constant Replay.Snapshot := Replay.Slice (Input, First, First, Last);
          Training : constant Sweep.Experiment := Train
            (Training_Input'Access, Openings (First, Last), (Raw, Raw * Training_Cost (Window)));
@@ -119,6 +129,8 @@ package body Market.Validation.Walk_Forward is
             Frame (Fold_Hash, Opening.Day);
             Frame (Fold_Hash, Opening.Opens_At);
          end loop;
+         --  A fold without an eligible candidate is reported, not skipped, and
+         --  runs no test.
          if not Chosen.Present then
             Frame (Fold_Hash, "no-eligible-candidate");
             return (No_Eligible_Candidate, Window, Raw, Completed, Raw - Completed, Eligible,
@@ -144,12 +156,19 @@ package body Market.Validation.Walk_Forward is
                     Ranking, Training_Replay, Testing_Replay, Selection, H.Digest (Fold_Hash), Profile,
                     (if Measure then To_Duration (Clock - Started) else 0.0), (Selected, Testing));
          exception
+            --  Name the fold and candidate. The exception leaves Execute's
+            --  extended return, so no partial result is published.
             when Fault : others =>
                raise Sweep.Candidate_Failure with "testing fold=" & Trim (Window.Ordinal'Image) &
                  " ordinal=" & Trim (Selected.Ordinal'Image) & " cause=" & Ada.Exceptions.Exception_Name (Fault);
          end;
       end Run_Fold;
    begin
+      --  Preflight: the policy, the configuration and every fold's workload
+      --  are checked before any factory, sweep or simulation runs. Each fold
+      --  costs up to Raw + 1 evaluations and retained rows (its training
+      --  candidates and one testing run); testing work includes the warm-up
+      --  releases the evaluation replay starts with.
       Policy := H.Digest (Policy_Hash (Filters, Objectives));
       P.Check_Configuration (Input, Schedule, Settings);
       if Long_Long_Integer (Plan'Length) > Limits.Evaluations / Long_Long_Integer (Raw + 1) or else
@@ -183,6 +202,11 @@ package body Market.Validation.Walk_Forward is
       Number (Hash, Long_Long_Integer (Request.Warm_Up));
       Frame (Hash, Request.Incomplete'Image);
       Number (Hash, Long_Long_Integer (Plan'Length));
+      --  Folds run one after another in plan order, each releasing its sweep
+      --  and test run before the next, and the result is built inside this
+      --  extended return: if a fold raises, the caller receives no partial
+      --  result. Data index I is fold ordinal I, which Fold_At and the
+      --  sensitivity walks rely on.
       return Item : Result do
          Item.Data.Reserve_Capacity (Ada.Containers.Count_Type (Plan'Length));
          for Window of Plan loop

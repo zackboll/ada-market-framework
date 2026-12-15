@@ -94,6 +94,10 @@ package body Market.Validation.Benchmarks is
                         Field (S.Window.Testing.Last.Sequence'Image);
                         Field (S.Window.Testing.First.Session.Day);
                         Field (S.Window.Testing.Last.Session.Day);
+                        --  Rows index the passive ledger by counting: each fold
+                        --  starts after the previous one. Continuous testing
+                        --  windows are contiguous, so that count must equal the
+                        --  fold's own offset; anything else is an internal fault.
                         if First /= S.Window.Testing.First.Sequence - Src_First + 1 then
                            raise Backtest.Execution_Failure with "benchmark_fold_geometry";
                         end if;

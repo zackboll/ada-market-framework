@@ -66,17 +66,18 @@ validation drivers do for training and testing windows. A strategy does not
 receive the snapshot or these additional capabilities.
 
 An `aliased Snapshot` owns the immutable input. `Initialize (Input'Access)`
-returns a limited session borrowing it; the snapshot must outlive its sessions.
-`Current` is a discriminated release value with no time before the first
-advance. `Advance` publishes the entire batch of observations at one modeled
-release and moves the cursor to it. Daily v1 calendars enforce strictly
-increasing eligibility across dates: this is one release per scheduled session,
-not one decision per symbol. Slots use lexicographic ASCII order of the seven
-wire fields listed above; neither reader order nor task timing affects delivery.
-The stable slot index identifies a full key. A completed-bar event consists of
-`Key_At`, `Observation` (including the original label via `Market.Bars.Timestamp`)
-and `Information.Available_At`. Availability lives on the release envelope;
-future event kinds can reuse that batching and clock contract without treating
+returns a limited session borrowing it; the snapshot must outlive its
+sessions. `Current` is a discriminated release value with no time before the
+first advance. `Advance` publishes the entire batch of observations at one
+modeled release and moves the cursor to it. Daily v1 calendars enforce
+strictly increasing eligibility across dates: this is one release per
+scheduled session, not one decision per symbol. Slots use lexicographic ASCII
+order of the seven wire fields listed above; neither reader order nor task
+timing affects delivery. The stable slot index identifies a full key. A
+completed-bar event consists of `Key_At`, `Observation` (including the
+original label via [`Market.Bars.Timestamp`](api:Market.Bars.Timestamp)) and
+`Information.Available_At`. Availability lives on the release envelope; future
+event kinds can reuse that batching and clock contract without treating
 non-bars as bars. No other event kinds are currently supported.
 
 `Has_Next` reports pending releases. Advancing at EOF raises `End_Of_Replay`;
@@ -94,7 +95,7 @@ A batch before `Evaluation_Start` is explicitly `Warm_Up`; otherwise it is
 separate [strategy runner](strategies.md) rejects warm-up targets and invokes
 strategies once per complete batch. For direct indicator use without the runner,
 in an Ada consumer with `Market.Replay` renamed `R` and
-`Market.Indicators.SMA` renamed `SMA`:
+[`Market.Indicators.SMA`](api:Market.Indicators.SMA) renamed `SMA`:
 
 ```ada
 declare
@@ -142,19 +143,19 @@ length in unsigned ASCII decimal (no padding, sign, or leading zeros, except
 `0`), `:` is literal and exactly `N` bytes follow, with no delimiter. Counts
 are field values written in the same unsigned decimal syntax. Fields, in order:
 
-1. `market-replay-v1`, replay start, evaluation start, replay end, cutoff,
-   and `complete` or `allow-missing`.
-2. Calendar identity, timezone, first and last coverage dates, lowercase
-   exact-byte decoder SHA-256 (empty field only for `Create_Calendar` values
-   without source bytes), calendar session count, then day, label and
-   eligibility fields for every calendar session in order, including outside
-   the replay interval.
-3. Count of selected keys followed by the seven fields of each key in canonical
-   order, using `Market.Bars.Image` for enumerations.
-4. Count of scheduled releases, then one field per slot (canonical key order)
-   for each scheduled release in order. It is empty for an absent bar or the
-   exact `Market.Bars.To_CSV` v1 row without a newline for a present bar. Modeled
-   availability is committed by the calendar release fields in step 2.
+1. `market-replay-v1`, replay start, evaluation start, replay end, cutoff, and
+`complete` or `allow-missing`. 2. Calendar identity, timezone, first and last
+coverage dates, lowercase exact-byte decoder SHA-256 (empty field only for
+`Create_Calendar` values without source bytes), calendar session count, then
+day, label and eligibility fields for every calendar session in order,
+including outside the replay interval. 3. Count of selected keys followed by
+the seven fields of each key in canonical order, using
+[`Market.Bars.Image`](api:Market.Bars.Image) for enumerations. 4. Count of
+scheduled releases, then one field per slot (canonical key order) for each
+scheduled release in order. It is empty for an absent bar or the exact
+[`Market.Bars.To_CSV`](api:Market.Bars.To_CSV) v1 row without a newline for a
+present bar. Modeled availability is committed by the calendar release fields
+in step 2.
 
 Admission computes the digest once from the complete snapshot. Reading it
 after admission does not traverse observations again. The digest is
@@ -167,7 +168,7 @@ or a guarantee that the stored content was knowable at that time.
 ## Bounds and lifetime
 
 | Ceiling | Limit |
-| --- | ---: |
+| --- | --- |
 | Selected complete keys | 32 |
 | Calendar sessions (including outside scope) | 4,096 |
 | Admitted bars per key | 4,096 |
@@ -182,7 +183,7 @@ subject to the per-series limit. For pinned x86-64 GNAT, conservatively budget
 256 bytes per admitted bar including its vector slot, heap object, symbol and
 allocator overhead (32 MiB), plus under 1 MiB for calendar, index, keys and
 scratch payload. SQLite, decoder, caller-owned inputs, allocator retention and
-runtime baseline add separate overhead. See [measured peak RSS](tasks/REPLAY-001.md).
+runtime baseline add separate overhead. See [measured peak RSS](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/REPLAY-001.md).
 
 EOF retains the snapshot for reset/reuse; scope exit finalizes it and frees its
 memory. Multiple sessions may share the same immutable input with independent

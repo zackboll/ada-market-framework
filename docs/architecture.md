@@ -30,13 +30,14 @@ probe projects live alongside their tests.
 ## Technical indicators
 
 `market_indicators.gpr` imports only `market_framework.gpr`. Its
-`Market.Indicators` children consume validated, completed `Market.Bars.Bar`
-values without a storage interface, provider, UI, or network dependency.
-One limited state owns one stream and publishes timestamped, explicitly ready
-derived values. Historical replay and prospective event-by-event consumers
-use the same updates; there is no look-ahead, gap filling, or trading logic.
-Exact bar representation and serialization remain in the core.
-See [indicator conventions and qualification](indicators.md).
+[`Market.Indicators`](api:Market.Indicators) children consume validated,
+completed [`Market.Bars.Bar`](api:Market.Bars.Bar) values without a storage
+interface, provider, UI, or network dependency. One limited state owns one
+stream and publishes timestamped, explicitly ready derived values. Historical
+replay and prospective event-by-event consumers use the same updates; there is
+no look-ahead, gap filling, or trading logic. Exact bar representation and
+serialization remain in the core. See [indicator conventions and
+qualification](indicators.md).
 
 `market_analysis.gpr` composes that library with `market_storage_interface.gpr`.
 `Market.Analysis.Evaluate` takes a `Bounded_Reader`, full daily key, display
@@ -46,7 +47,7 @@ states chronologically. Only display rows and their aligned samples leave the
 component. It has no HTTP or SQLite dependency. The history composition owns
 the wire grammar, derived-number formatting and JSON; the collection terminal
 inherits this route without a second reader. The synthetic executable does
-not link analysis. See [terminal semantics](indicator-terminal.md).
+not link analysis. See [terminal semantics](https://github.com/zackboll/ada-market-framework/blob/main/docs/indicator-terminal.md).
 
 ## Deterministic historical replay
 
@@ -170,7 +171,7 @@ SQLite snapshot, closes SQLite, executes once, then projects drawdowns, indicato
 and fill references before publishing the result. Presentation reads
 only the frozen replay and portfolio. The CLI contract and dependency boundary
 are unchanged. No collection client, provider adapter, libcurl or brokerage
-interface is linked by the terminal. See the [research terminal](research-terminal.md).
+interface is linked by the terminal. See the [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md).
 
 ## Alpaca data collection
 
@@ -191,7 +192,7 @@ The adapter keeps credential policy and ownership in Ada and uses a narrow
 libcurl bridge for HTTPS receipt and errors, plus native atomic Linux publication.
 Collector tests inject transport and time; `make test-https` also exercises the
 production adapter against an independent local TLS peer with invented keys.
-See [ALPACA-001](tasks/ALPACA-001.md) for request and output contracts and the
+See [ALPACA-001](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/ALPACA-001.md) for request and output contracts and the
 [HTTPS guide](https-transport.md) for policy, qualification and limitations.
 
 ## Historical storage
@@ -263,7 +264,7 @@ Availability for a complete series uses one indexed statement on the same worker
 as discovery and bars. The browser requests it only on explicit series selection
 or retry, and uses its whole-day recommendation to load the chart from a separate
 read snapshot. Database query presets do not replace client-only viewport controls.
-See [historical API](historical-api.md) and [historical terminal](historical-terminal.md).
+See [historical API](historical-api.md) and [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md).
 
 `market_collection_terminal.gpr` adds the typed IPC client, normalized storage
 adapter and `Market.Data_Access.Coordinator` to the historical reader and shared
@@ -273,8 +274,8 @@ worker separate service IPC and the short-lived import writer from the reactor
 and the historical SQLite reader. With a trusted calendar, the same operation
 slot and worker own offline planning, bounded reviewed batches and import-only
 recovery. Planning reads use a separate read-only connection. Neither the
-service nor the protocol changes. See the [collection terminal](collection-terminal.md)
-and [synchronization terminal](synchronization-terminal.md) guides.
+service nor the protocol changes. See the [collection terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/collection-terminal.md)
+and [synchronization terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/synchronization-terminal.md) guides.
 
 ## Deferred capabilities
 

@@ -252,7 +252,7 @@ benchmark-validation-sensitivity:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr --subdirs=sensitivity-opt example_sensitivity.adb -cargs:Ada -O2
 	$(PYTHON) -B validation/tests/benchmark_sensitivity.py
 
-# Compiled API examples shown in docs/guides/example-*.md (MARKET-DOC-008):
+# Compiled API examples shown in docs/example-*.md (MARKET-DOC-008):
 # build them against the public library projects, run each twice and compare
 # the output with examples/ada/expected/. The SQLite example needs Alire.
 test-validation-continuous:
@@ -490,7 +490,9 @@ docs-guard:
 # and docs-check reject the committed evidence. docs-source-pin writes a candidate
 # with the enhancer's official utility under build/docs/source-pin, checks it
 # independently and lists what it would authorize; docs-source-pin-adopt also
-# writes it and its digest into the tree for review in the pull request.
+# writes it and its digest into the tree for review in the pull request. The
+# same targets refresh the authored guide contract (docs/gnatdoc/authored.json)
+# after an edit to a published guide or example (MARKET-DOC-025).
 # SOURCE_SCHEMA=1|2 chooses the evidence schema (default: the configured one).
 SOURCE_SCHEMA ?=
 SOURCE_PIN_ARGS = $(if $(SOURCE_SCHEMA),--schema $(SOURCE_SCHEMA))
@@ -500,11 +502,13 @@ docs-source-pin:
 docs-source-pin-adopt:
 	$(DOCS_TOOL) source-pin --adopt $(SOURCE_PIN_ARGS)
 
-# Chromium check of source navigation in the built site (run `make docs` first;
-# needs `npm ci` and `npm exec -- playwright install chromium` in web/frontend,
-# or PLAYWRIGHT_MODULE=/path/to/node_modules/@playwright/test).
+# Chromium checks of source navigation and of the guides (MARKET-DOC-026) in
+# the built site. Run `make docs` first; needs `npm ci` and `npm exec --
+# playwright install chromium` in web/frontend, or
+# PLAYWRIGHT_MODULE=/path/to/node_modules/@playwright/test.
 docs-browser:
 	node docs/gnatdoc/tests/source_browser.mjs build/docs/site
+	node docs/gnatdoc/tests/guide_browser.mjs build/docs/site
 
 # GitHub Pages: stage the site verified by docs-check with its publication
 # record (PAGES_ARGS=--allow-modified previews uncommitted changes), and

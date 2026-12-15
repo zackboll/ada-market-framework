@@ -7,13 +7,13 @@ strategy requests two shares rather than three. The $95-fee scenario retires
 an unresolved order and ends in cash, illustrating non-monotonic performance.
 The fixed-share case retains its own cash deferrals. A matched cash benchmark
 and an explicitly bounded bootstrap read completed evidence without active
-strategy reruns. See the [continuous cost sensitivity guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/continuous-cost-sensitivity.md).
+strategy reruns. See the [continuous cost sensitivity guide](continuous-cost-sensitivity.md).
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0
 --  Exercise the synthetic continuous cost oracle and post-processing. No
 --  arguments; zero on success, unhandled assertion/exception on failure.
---  See docs/guides/example-continuous-sensitivity.md.
+--  See docs/example-continuous-sensitivity.md.
 
 with Ada.Exceptions;
 with Ada.Strings.Fixed;

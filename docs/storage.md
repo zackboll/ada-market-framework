@@ -11,9 +11,9 @@
 | `gpr/market_storage_export.gpr` | `Market.Data_Access.Storage_Import` over a `Database'Class`. Takes the opaque `Market.Data_Access.Exports.Dataset` produced by strict envelope and CSV validation. Does not need SQLite or the provider. |
 | `gpr/market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
 
-Build with the [README Alire toolchain](../README.md#build-with-alire-recommended)
+Build with the [README Alire toolchain](https://github.com/zackboll/ada-market-framework/blob/main/README.md#build-with-alire-recommended)
 and Linux/glibc with `libsqlite3-dev` **3.37+**. SQLite 3.46.1 was tested on Debian
-13. [Dependency evaluation and probe instructions](tasks/STORAGE-001.md) explain
+13. [Dependency evaluation and probe instructions](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/STORAGE-001.md) explain
 why Sparrow was selected over GNATCOLL. No ORM or generated model is used.
 
 Open a `Connection` with `Initialize` (create or validate), `Read_Write` (existing
@@ -47,7 +47,7 @@ limit; an ordered seek starts after the entire excluded row's UTC day. If the
 latest day does not fit, the range is absent. One SQLite statement keeps count,
 extent and recommendation consistent. A subsequent bar query sees an independent
 snapshot. No new schema, index, cached counters, or writes are needed. See the
-[query plan records](tasks/WEB-005A.md) and [WEB-003](tasks/WEB-003.md).
+[query plan records](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-005A.md) and [WEB-003](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md).
 
 `Market.Storage.SQLite.With_Read_Snapshot` runs synchronous bounded reads on
 one newly admitted read-only connection in a deferred transaction. The first
@@ -65,7 +65,7 @@ SQLite identifies the database with `application_id=0x4D4B5453` (`MKTS`) and
 `user_version=1`. Opening checks the exact schema definitions and rejects
 other versions, unrelated databases and unsupported journal modes without
 changing them. Foreign-key enforcement and the busy timeout are verified per
-connection. The v1 DDL lives in [`Market.Storage.SQLite.Schema`](../storage/sqlite/src/market-storage-sqlite-schema.ads).
+connection. The v1 DDL lives in [`Market.Storage.SQLite.Schema`](https://github.com/zackboll/ada-market-framework/blob/main/storage/sqlite/src/market-storage-sqlite-schema.ads).
 
 | Table | Identity and contents |
 | --- | --- |
@@ -74,16 +74,17 @@ connection. The v1 DDL lives in [`Market.Storage.SQLite.Schema`](../storage/sqli
 | `dataset_bars` | Composite primary key `(digest, bar_id)` and foreign keys to both parent tables. Stores each dataset/observation association exactly once. |
 
 Tables are `STRICT`. Numeric checks enforce positive OHLC, nonnegative volume,
-the core maximum `999999999999999999` scaled units, and the OHLC envelope.
-The unique observation index serves series and UTC timestamp range scans in
+the core maximum `999999999999999999` scaled units, and the OHLC envelope. The
+unique observation index serves series and UTC timestamp range scans in
 chronological order. `bars_by_symbol` serves symbol listing;
 `dataset_bars_by_bar` serves observation-to-dataset lookup. UTC strings use
-canonical whole-second `YYYY-MM-DDTHH:MM:SSZ`, ordered bytewise. The fixed-point
-coefficient is transferred exactly using GNAT's `Integer_Value`/`Fixed_Value`
-attributes with the declared decimal `Small` checked at compile time and the
-reverse integer range checked at runtime. For example `123.45678912` is stored
-as `12345678912`, and `0.00000001` as `1`. There is no binary floating-point
-intermediate. Each queried bar is reconstructed through `Market.Bars.Create`.
+canonical whole-second `YYYY-MM-DDTHH:MM:SSZ`, ordered bytewise. The
+fixed-point coefficient is transferred exactly using GNAT's
+`Integer_Value`/`Fixed_Value` attributes with the declared decimal `Small`
+checked at compile time and the reverse integer range checked at runtime. For
+example `123.45678912` is stored as `12345678912`, and `0.00000001` as `1`.
+There is no binary floating-point intermediate. Each queried bar is
+reconstructed through [`Market.Bars.Create`](api:Market.Bars.Create).
 
 The bar timestamp, mapping `asof`, and download retrieval time are separate.
 Selecting a full series key is mandatory; the library never merges or selects
@@ -108,7 +109,7 @@ including the final newline. The compact v1 writer fits in a conservative
 44,324-byte budget:
 
 | Component | Budget |
-| --- | ---: |
+| --- | --- |
 | Original request JSON, embedded verbatim including whitespace | 16,384 |
 | Three symbol arrays, each budgeted for 100 names × (32 ASCII bytes + two quotes and a comma) | 10,500 |
 | 100 per-symbol entries × 144 bytes (32-byte key plus punctuation, a row count up to 10,000, and two 20-byte UTC timestamps or nulls) | 14,400 |

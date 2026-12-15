@@ -1,7 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Exercise the synthetic continuous cost oracle and post-processing. No
 --  arguments; zero on success, unhandled assertion/exception on failure.
---  See docs/guides/example-continuous-sensitivity.md.
+--  See docs/example-continuous-sensitivity.md.
 
 with Ada.Exceptions;
 with Ada.Strings.Fixed;

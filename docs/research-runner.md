@@ -9,7 +9,7 @@ For typed parameter sweeps in a separate Ada application, use the
 It cannot collect missing observations. Neither Python nor Node.js is needed
 by the executable. Python is used by the invented-data qualification targets.
 
-The optional [research terminal](research-terminal.md) reuses the typed
+The optional [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md) reuses the typed
 configuration parser, strategy construction and report/hash code from
 `market_research.gpr`. Its web responses represent approximate ratios as
 scientific-notation strings, but the CLI v1 report, hash framing and canonical
@@ -33,11 +33,11 @@ SQLite v1 database with invented bars and distractors, writes the v1 calendar
 and research configuration, validates each of the four runs against an
 independent oracle and removes the temporary files. It prints results
 separately with identical data, dates, initial capital and cost settings. No
-real data or configuration is needed. See the [task record](tasks/STRATEGY-002.md).
+real data or configuration is needed. See the [task record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/STRATEGY-002.md).
 
 ## Config v1
 
-The [synthetic example](../examples/research-config.json) has placeholder
+The [synthetic example](https://github.com/zackboll/ada-market-framework/blob/main/examples/research-config.json) has placeholder
 absolute paths. Put a working copy of the configuration, calendar and
 database in trusted owner-only directories **outside Git**. Files must be
 regular, owner-only and pass the existing filesystem checks. Do not nest the
@@ -142,10 +142,10 @@ implementation identity and supplied parameters.
 
 ## Separate Ada consumer
 
-The compiled [external example](../app/backtest/tests/external_research.adb)
+The compiled [external example](https://github.com/zackboll/ada-market-framework/blob/main/app/backtest/tests/external_research.adb)
 defines a limited type and owned SMA state, captures one SQLite series and
 passes an explicit schedule and costs to the portfolio engine. Its
-[GPR](../app/backtest/tests/external_research.gpr) imports projects by name,
+[GPR](https://github.com/zackboll/ada-market-framework/blob/main/app/backtest/tests/external_research.gpr) imports projects by name,
 not framework source directories. `alr exec -- make test-external-research`
 copies it to a clean temporary crate with an Alire path pin to this checkout
 and checks its invented result. To use a reviewed public commit instead, use
@@ -161,4 +161,4 @@ The reference rules are qualification examples, not recommendations;
 controls and fixed-share exposure do not establish investment merit.
 `alr exec -- make benchmark-research` runs 10 × 2,520 and 32 × 4,096 invented
 workloads in separate processes, with no CI timing threshold. See the
-[measurements and caveats](tasks/STRATEGY-002.md#performance).
+[measurements and caveats](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/STRATEGY-002.md#performance).

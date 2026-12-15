@@ -1,7 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Synthetic passive comparisons: no arguments runs the demo and assertions;
 --  --measure profiles a bounded multi-year run. Success exits zero.
---  See docs/guides/example-benchmarks.md.
+--  See docs/example-benchmarks.md.
 
 with Ada.Command_Line;
 with Ada.Real_Time; use Ada.Real_Time;

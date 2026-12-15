@@ -3,7 +3,7 @@
 Import `market_validation.gpr`, instantiate `Market.Validation.Continuous`
 with the typed sweep, instantiate that instance's `Sensitivity` child, and
 optionally instantiate its `Analysis` child. All use admitted offline replay.
-See the [compiled synthetic example](guides/example-continuous-sensitivity.md).
+See the [compiled synthetic example](example-continuous-sensitivity.md).
 
 ## Select once, then let each portfolio respond
 

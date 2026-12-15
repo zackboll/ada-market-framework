@@ -127,11 +127,14 @@ jobs:
           retention-days: 7
 
   browser:
-    # Follows the Ada source navigation of the site that the gnatdoc job of
-    # this run built and verified, in Chromium on loopback: the reader journey
-    # out of the API frame and back, every source link, the text of every
-    # source page and documentation search (MARKET-DOC-021A/B). Read-only; no
-    # secrets. Playwright and Chromium come from the web/frontend lockfile.
+    # Reads the site that the gnatdoc job of this run built and verified, in
+    # Chromium on loopback. Source navigation: the reader journey out of the
+    # API frame and back, every source link, the text of every source page and
+    # documentation search (MARKET-DOC-021A/B). Guides: keyboard entry from the
+    # landing page, the text, focus and selection of every highlighted
+    # example, light and dark contrast, example API links and narrow layout
+    # (MARKET-DOC-026). Read-only; no secrets. Playwright and Chromium come
+    # from the web/frontend lockfile.
     needs: gnatdoc
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -155,7 +158,7 @@ jobs:
           test "$(npm --version)" = 10.9.9
           npm ci --no-audit --no-fund
           npm exec --no -- playwright install --with-deps chromium
-      - name: Follow source navigation in Chromium
+      - name: Follow source navigation and read the guides in Chromium
         run: make docs-browser
 
   deploy:

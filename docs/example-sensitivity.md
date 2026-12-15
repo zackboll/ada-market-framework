@@ -3,7 +3,7 @@
 Run `make demo-validation-sensitivity` from the repository root. The example
 uses only invented sessions and prices. It shows both a loss of profitability
 and a reversal caused by a cash deferral, plus rolling held-out tests with
-frozen training winners. See the [cost sensitivity guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/cost-sensitivity.md).
+frozen training winners. See the [cost sensitivity guide](cost-sensitivity.md).
 ```ada
 --  SPDX-License-Identifier: Apache-2.0
 

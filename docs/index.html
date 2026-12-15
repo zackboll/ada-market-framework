@@ -1,90 +1,140 @@
 <!doctype html>
-<!-- Landing page source for the generated API documentation (make docs).
-     The enhancer replaces the double-brace navigation, package-directory
-     and package tokens with verified links; see docs/api-documentation.md. -->
+<!-- Landing page of the published documentation (MARKET-DOC-027). The
+     enhancer publishes this file unchanged, so every link is literal.
+     `make docs-check` requires it to link every published package page and
+     every guide in docs/gnatdoc/authored.json, and the enhancer rejects a
+     link without a target. Package pages are named by the SHA-256 of the
+     lower-case package name. See docs/api-documentation.md. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ada Market Framework API documentation</title>
-<link rel="stylesheet" href="assets/gnatdoc-guides.css">
+<link rel="stylesheet" href="api/gnatdoc-theme.css">
+<link rel="stylesheet" href="guides/gnatdoc-guides.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header>{{navigation}}</header>
-<main id="main">
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header><nav aria-label="Documentation"><a href="index.html" aria-current="page">Documentation home</a> · <a href="api/index.html">API reference</a> · <a href="#guides">Guides</a> · <a href="#examples">Compiled examples</a></nav></header>
+<main id="main-content" class="landing">
 <h1>Ada Market Framework API documentation</h1>
-<p>Reference pages for the reusable Ada libraries in this repository. GNATdoc
-26.0.0 generates them from the public parts of the library specifications;
-ada-gnatdoc-enhancer 0.1.9 adds package navigation, documentation search, Ada
-syntax highlighting and verified type links, then verifies the result. Colors
-follow your system's light or dark preference.</p>
+<p>Reference pages for the reusable Ada libraries in this repository, the
+guides for every framework component, and complete example programs.
+GNATdoc 26.0.0 generates the reference pages from the public parts of the
+library specifications. ada-gnatdoc-enhancer 0.1.9 adds package navigation,
+documentation search, Ada syntax highlighting, verified declaration links and
+source pages, publishes the guides, and verifies the result. Colors follow
+your system's light or dark preference.</p>
 
-<h2>Published libraries</h2>
+<h2 id="libraries">Published libraries</h2>
 <ul>
 <li><code>gpr/market_framework.gpr</code>: the market-data core:
-{{package:Market}}, {{package:Market.Bars}} and {{package:Market.Fixtures}}.</li>
+<a href="api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html">Market</a>,
+<a href="api/8b49134e8fb46e713d007b6e6debd1572115f3693da65108626cecaecfc85bd9.html">Market.Bars</a> and
+<a href="api/2d3b2455f01b74d8af30b8f4bd0072db412e263b59d34cd1f9dc5bc9a54638f8.html">Market.Fixtures</a>.</li>
 <li><code>gpr/market_indicators.gpr</code>: provider-independent streaming
-indicators: {{package:Market.Indicators}} and its public children
-{{package:Market.Indicators.SMA}}, {{package:Market.Indicators.EMA}},
-{{package:Market.Indicators.RSI}}, {{package:Market.Indicators.MACD}},
-{{package:Market.Indicators.Bollinger}} and {{package:Market.Indicators.ATR}}.</li>
+indicators:
+<a href="api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html">Market.Indicators</a>
+and its public children
+<a href="api/de1e4d4cf299e87d2998c9c2733343ed29e46811facc6c6148b45b4d10e1f24a.html">Market.Indicators.SMA</a>,
+<a href="api/07d0bc0a6dc783e427a83327d354c0f96d6fc65639d53979ddca9f5d024ba4dd.html">Market.Indicators.EMA</a>,
+<a href="api/afdc287c7c18af9279bc139a6e741fff1f6cb5039259590551644866a823353e.html">Market.Indicators.RSI</a>,
+<a href="api/e0e085cc6d88ea683462b2df428e274771f02e03ef771335b37d640294512399.html">Market.Indicators.MACD</a>,
+<a href="api/2f93b5aa216c39478e38d3af319c0fe4bcbb522e09accb1fb4424cda6867e079.html">Market.Indicators.Bollinger</a> and
+<a href="api/4229923f0b251645755bd4c054fb41a7a21c149e260d6cd36d65a30f9fc8648a.html">Market.Indicators.ATR</a>.</li>
 </ul>
-<p>Private child packages and the private parts of specifications are not
-published. The storage contract <code>Market.Storage</code>, the SQLite
-backend, the historical replay library <code>Market.Replay</code> with its
-SQLite capture, and the <code>Market.Collection</code> calendar types that
-replay uses are supported libraries that cannot be published yet; the
+<p>Each package page links to its specification and, for its operations,
+to their bodies, shown as published source pages. Private child packages
+are not published. The storage contract <code>Market.Storage</code> and its
+SQLite backend, the historical replay library <code>Market.Replay</code>,
+and the strategy, backtest, optimization and validation libraries are
+supported and documented, but their reference pages cannot be published
+yet. The guides below describe them, and the
 <a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/api-documentation.md">documentation build guide</a>
 explains why.</p>
 
-<h2>Reading these pages</h2>
+<h2 id="guides">Guides</h2>
+<p>Each guide is published from the repository's Markdown at the revision
+these pages were built from.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Guides"><table>
+<thead><tr><th scope="col">Guide</th><th scope="col">Covers</th><th scope="col">Published API</th></tr></thead>
+<tbody>
+<tr><td><a href="guides/architecture.html">Architecture</a></td><td>Component responsibilities, dependency direction, and the split between the public framework and a private application.</td><td><a href="api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html">Market</a></td></tr>
+<tr><td><a href="guides/indicators.html">Technical indicators</a></td><td>Stream rules, formulas, precision, readiness and benchmark results for the indicator library.</td><td><a href="api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html">Market.Indicators</a></td></tr>
+<tr><td><a href="guides/storage.html">Historical storage</a></td><td>The backend-independent storage contract, the SQLite backend, schema, exact values and provenance.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/filesystem.html">Local filesystem</a></td><td>Paths outside Git, file creation, publication and ownership checks, and SQLite locking rules.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/incremental-collection.html">Incremental collection</a></td><td>Calendar-relative gap planning and bounded collection.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/replay.html">Historical replay</a></td><td>Snapshot admission against a session calendar, the simulated release clock and batches, SQLite capture, content identity, bounds and lifetime.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/strategies.html">Strategy interfaces</a></td><td>Implementing a strategy and running it against an admitted replay session.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/reference-strategies.html">Reference strategies</a></td><td>Four ready-made strategies (cash, buy and hold, dual moving average, RSI) for qualifying daily-bar runs.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/backtest.html">Simulated execution</a></td><td>Deterministic daily-bar simulated execution over an admitted replay snapshot.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/portfolio-accounting.html">Portfolio accounting</a></td><td>Cash-constrained daily portfolio backtests: settlement, exact arithmetic, the ledger and valuation, and the financial trace.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/backtest-performance.html">Return and risk metrics</a></td><td>Returns, drawdown, volatility and their exact inputs over completed portfolio equity curves.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/optimization.html">Typed experiments</a></td><td>Cartesian indexing, sequential portfolio runs, resource bounds and reproducible identities.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/optimization-analysis.html">Experiment analysis</a></td><td>Filters, rankings, the Pareto frontier and grid-local sensitivity over completed experiments.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/validation.html">Chronological validation</a></td><td>Walk-forward windows, training-only parameter selection and independently funded held-out tests.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/cost-sensitivity.html">Cost sensitivity</a></td><td>Transaction cost and execution scenarios over standalone and walk-forward runs.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/validation-continuous.html">Continuous-capital validation</a></td><td>Adjacent held-out folds run on one funded ledger, with boundary cancellation and carried balances.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/continuous-cost-sensitivity.html">Continuous cost sensitivity</a></td><td>One frozen training schedule, independent continuous portfolios under different costs, and aligned comparison.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/benchmark-analytics.html">Benchmark-relative analytics</a></td><td>Executable passive benchmarks, paired equity curves and relative return, risk and drawdown.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/statistical-robustness.html">Statistical robustness</a></td><td>Historical and scenario distributions, paired bootstrap and block-length sensitivity.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/data-access.html">Credential-isolated data access</a></td><td>The local service trust model, protocol and normalized export.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/https-transport.html">HTTPS transport</a></td><td>The Alpaca HTTPS transport contract, the selected implementation and its loopback qualification.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/research-runner.html">Research runner</a></td><td>The offline daily research command: configuration, read-only capture and reports.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/research-api.html">Research REST API</a></td><td>The research terminal's routes, request limits and result format.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/historical-api.html">Historical REST API</a></td><td>The read-only historical data service over an explicitly selected SQLite database.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/web-architecture.html">Web architecture</a></td><td>The local HTTP service and browser demo: HTTP contract, lifecycle and bounds.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/privacy.html">Privacy and publication</a></td><td>What may and may not be committed or published.</td><td>–</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="examples">Compiled examples</h2>
+<p>Each example page shows a complete program from <code>examples/ada/</code>
+and its output. <code>make test-examples</code> compiles the programs against
+the public library projects, runs each twice and requires exactly the output
+shown; the documentation build requires each page to show its program and
+output unchanged. The data are invented.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Compiled examples"><table>
+<thead><tr><th scope="col">Example</th><th scope="col">Shows</th></tr></thead>
+<tbody>
+<tr><td><a href="guides/example-bar.html">Bar example</a></td><td>Creating, writing and reading back a validated bar; a rejected bar.</td></tr>
+<tr><td><a href="guides/example-dataset.html">Dataset example</a></td><td>Checking and loading a synthetic CSV dataset; parsing text in memory.</td></tr>
+<tr><td><a href="guides/example-indicators.html">Indicator example</a></td><td>Warm-up and readiness of SMA, EMA and RSI; a rejected update; reset.</td></tr>
+<tr><td><a href="guides/example-storage.html">Storage example</a></td><td>Importing a dataset into SQLite once, querying a series and its provenance.</td></tr>
+<tr><td><a href="guides/example-replay.html">Replay example</a></td><td>Admitting a snapshot and what each release makes visible.</td></tr>
+<tr><td><a href="guides/example-strategy.html">Strategy example</a></td><td>A minimal strategy run by the replay runner.</td></tr>
+<tr><td><a href="guides/example-account-feedback.html">Account feedback example</a></td><td>Exact simulated account state, equity-based sizing and later fills.</td></tr>
+<tr><td><a href="guides/example-portfolio-allocation.html">Portfolio allocation example</a></td><td>Shared budgets, allocation priority, retained buys and opening gaps.</td></tr>
+<tr><td><a href="guides/example-optimization-fixed.html">Fixed-share SMA sweep</a></td><td>Typed periods and shares with deliberately excluded combinations.</td></tr>
+<tr><td><a href="guides/example-optimization-account.html">Account-aware allocation sweep</a></td><td>192 runs varying windows, position allocations and cash reserves.</td></tr>
+<tr><td><a href="guides/example-optimization-analysis.html">Completed experiment analysis</a></td><td>Typed filters, rankings, Pareto frontier and descriptive grid sensitivity.</td></tr>
+<tr><td><a href="guides/example-validation.html">Chronological validation example</a></td><td>Training-only parameter selection with an independent test reset in each fold.</td></tr>
+<tr><td><a href="guides/example-sensitivity.html">Transaction-cost sensitivity example</a></td><td>Cost and execution scenarios over a standalone run and walk-forward folds.</td></tr>
+<tr><td><a href="guides/example-continuous.html">Continuous-capital validation example</a></td><td>Training-only selection, continuous holdings, boundary target cancellation and synthetic compounding.</td></tr>
+<tr><td><a href="guides/example-continuous-sensitivity.html">Continuous cost sensitivity example</a></td><td>Independent scenario ledgers, carried funding, cost-dependent decisions, and optional benchmark and bootstrap analysis.</td></tr>
+<tr><td><a href="guides/example-benchmarks.html">Benchmark-relative comparison example</a></td><td>Executable cash and buy-and-hold comparisons, relative drawdown and carried fold balances.</td></tr>
+<tr><td><a href="guides/example-statistics.html">Historical bootstrap and block sensitivity</a></td><td>Invented historical and scenario distributions, paired comparisons and alternative block lengths.</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="reading">Reading these pages</h2>
 <p>Descriptions come from Ada comments placed immediately before each
-declaration, and every declaration on these pages has one. The architecture
-guides describe how the components fit together. The
-<a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/gnatdoc-campaign-progress.md">documentation campaign</a>
-tracks coverage, including the packages that are documented but not yet
-published.</p>
-<p>Search needs the site to be served over HTTP from <code>localhost</code> or
-over HTTPS. It does not work when the files are opened directly.</p>
+declaration, and every declaration on the reference pages has one. In the
+example programs, names of published declarations link to their reference
+entries where the enhancer can prove the destination. Search needs the site
+to be served over HTTP from <code>localhost</code> or over HTTPS. It does
+not work when the files are opened directly.</p>
 
-<h2>Packages</h2>
-{{package-directory}}
-
-<h2>Compiled examples</h2>
-<p>Complete programs with their output. The checks compile them against the
-public libraries, run them, and require the pages to show each program and
-its output unchanged. The data are invented.</p>
+<h2 id="repository">Repository documents</h2>
 <ul>
-<li><a href="guides/example-bar.html">Bar example</a>: create, write and
-read back a validated bar.</li>
-<li><a href="guides/example-dataset.html">Dataset example</a>: check and
-load a synthetic CSV dataset.</li>
-<li><a href="guides/example-indicators.html">Indicator example</a>: warm-up
-and readiness of SMA, EMA and RSI.</li>
-<li><a href="guides/example-storage.html">Storage example</a>: import a
-dataset into SQLite once and query it.</li>
-<li><a href="guides/example-replay.html">Replay example</a>: what each
-replay release makes visible.</li>
-<li><a href="guides/example-strategy.html">Strategy example</a>: a minimal
-strategy run over a replay.</li>
-<li><a href="guides/example-account-feedback.html">Account feedback example</a>:
-size positions from simulated equity and inspect subsequent fills.</li>
-<li><a href="guides/example-optimization-fixed.html">Fixed-share sweep example</a>:
-vary SMA periods and exact shares, deliberately excluding invalid pairs.</li>
-<li><a href="guides/example-optimization-account.html">Account-aware sweep example</a>:
-compare 192 independent portfolio runs over one invented replay snapshot.</li>
-<li><a href="guides/example-optimization-analysis.html">Completed experiment analysis example</a>:
-filter, rank and inspect grid-local sensitivity without rerunning a strategy.</li>
-</ul>
-
-<h2>Related guides</h2>
-<ul>
-<li><a href="guides/architecture.html">Architecture guides</a>: components,
-dependency direction and where each library fits.</li>
+<li><a href="https://github.com/zackboll/ada-market-framework/blob/main/README.md">README</a>:
+builds, the CSV dataset contract and its limits, and how a consuming project
+imports the libraries.</li>
 <li><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/documentation-standard.md">Ada documentation standard</a>:
 what a public declaration's documentation must state.</li>
 <li><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/api-documentation.md">Building and checking this documentation</a>.</li>
+<li><a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/gnatdoc-campaign-progress.md">Documentation campaign</a>:
+coverage, including the packages that are documented but not yet published.</li>
 </ul>
 </main>
 </body>

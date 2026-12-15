@@ -8,7 +8,7 @@ portfolio contracts and their `market-portfolio-v1` bytes are unchanged.
 Import `market_backtest.gpr` and use `Market.Backtest.Portfolios`. This is a
 separate execution model, result type and financial trace; the [idealized
 Backtest v1](backtest.md) remains unchanged. The libraries do not link SQLite,
-providers, networking or brokerage adapters. [The synthetic consumer](../backtest/examples/example_portfolio.adb)
+providers, networking or brokerage adapters. [The synthetic consumer](https://github.com/zackboll/ada-market-framework/blob/main/backtest/examples/example_portfolio.adb)
 uses only public Ada interfaces; `make demo-portfolio` needs only GNAT.
 
 For cost experiments, [transaction-cost sensitivity](cost-sensitivity.md)
@@ -174,7 +174,7 @@ does not reserve funds, combine simultaneous allocations or guarantee a later
 fill. Opening gaps, costs and shared cash remain subject to the same full-fill
 settlement engine and canonical priority.
 
-`make demo-account-feedback` runs the [synthetic reference program](../examples/ada/example_account_feedback.adb).
+`make demo-account-feedback` runs the [synthetic reference program](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_account_feedback.adb).
 It shows one held instrument moving equity while a second instrument at a
 constant closing reference price sizes up, sizes down, then requests zero.
 An opening gap leaves a target unresolved until superseded. None of this adds
@@ -244,7 +244,7 @@ Consult `Before` and `Projected` to distinguish actual breaches, prior targets,
 and retained or newly approved commitments. The planner may leave a pre-existing
 or retained breach; it does not force trades or promise to clear breaches.
 
-Run `make demo-portfolio-allocation` for the [compiled synthetic example](../examples/ada/example_portfolio_allocation.adb).
+Run `make demo-portfolio-allocation` for the [compiled synthetic example](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_portfolio_allocation.adb).
 Allocation priority does not alter the engine's canonical fill order. A later
 opening gap, fee assumption mismatch, unavailable opening, or price move can
 invalidate the estimates; neither a constraint nor a cash reserve is enforced

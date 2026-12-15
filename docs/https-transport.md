@@ -35,7 +35,7 @@ write/header callbacks, and classification by `CURLcode` rather than by error
 message. Ada owns the fixed destination, credential policy, budget conversion,
 and response publication. The `Alpaca.Collector`/`Alpaca.Sync` contracts,
 status handling, pagination, shared budgets and retry policy are unchanged. See
-[INFRA-001](tasks/INFRA-001.md) for the dependency matrix and probe procedures.
+[INFRA-001](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/INFRA-001.md) for the dependency matrix and probe procedures.
 
 ### Credentials
 

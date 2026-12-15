@@ -1,5 +1,5 @@
 --  Compiler-verified API examples (MARKET-DOC-008). Each main is shown
---  verbatim in a guide under docs/guides/; `make test-examples` builds and
+--  verbatim in a guide docs/example-*.md; `make test-examples` builds and
 --  runs them and compares their output with expected/.
 
 with "../../gpr/market_indicators.gpr";

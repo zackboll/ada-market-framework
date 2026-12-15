@@ -13,8 +13,9 @@ feature work cannot add documentation debt without it showing up:
   measured gaps to equal the baseline, so a new undocumented declaration,
   parameter, return value, component or literal in the measured scope fails.
 * **Scope.** A package that was published, or measured, must stay so; a
-  specification may not be newly hidden by an exclusion rule; a compiled
-  example guide may not disappear. Each such reduction fails unless this
+  specification may not be newly hidden by an exclusion rule; a published
+  guide may not disappear, and Ada example highlighting and example links
+  may not be switched off. Each such reduction fails unless this
   change adds a matching ``scope_reductions`` record (with a reason) to
   ``api-scope.json`` for the owner to approve in review.
 * **Classification.** Every new specification and every ``gpr/*.gpr``
@@ -46,6 +47,13 @@ feature work cannot add documentation debt without it showing up:
   independent review with the files it newly authorizes or changes.
   Disabling source browsing or dropping from schema 2 to schema 1 is a scope
   reduction (MARKET-DOC-022, MARKET-DOC-023).
+* **Guides.** The authored contract (``docs/gnatdoc/authored.json``) must pin
+  the current bytes of the landing page, the guide stylesheet, every
+  published guide and every example program, so an edit to any of them fails
+  here until ``make docs-source-pin-adopt`` refreshes it; a change to the
+  contract is listed for independent review. Every Markdown file in
+  ``docs/`` must be published or listed with a reason under
+  ``unpublished_guides`` in ``api-scope.json`` (MARKET-DOC-025, 027).
 
 Existing undocumented declarations that a change does not touch are not
 reported, so historical debt in deferred components does not block
@@ -62,6 +70,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import ada_specs
+import guide_check
 import source_check
 
 SCOPE = "docs/gnatdoc/api-scope.json"
@@ -69,6 +78,7 @@ CONFIG = "docs/gnatdoc/enhance.toml"
 BASELINE = "docs/gnatdoc/coverage-baseline.txt"
 SITE_MAP = "docs/gnatdoc/site-map.json"
 RENDERED = ("published", "measured")
+#: Until MARKET-DOC-025 the enhancer's site map listed the published guides.
 #: Files whose change alters what the documentation checks enforce. The
 #: guard lists them for independent review; it cannot judge them itself.
 POLICY = re.compile(r"^(?:docs/gnatdoc/(?!tests/|coverage-baseline\.txt$).+|\.github/workflows/.+|"
@@ -124,7 +134,6 @@ class Snapshot:
     files: set[str]
     scope: dict
     baseline: list[str]
-    site_map: dict
     specs: dict[str, Spec] = field(default_factory=dict)
     texts: dict[str, str] = field(default_factory=dict)
     unreadable: list[str] = field(default_factory=list)
@@ -145,6 +154,35 @@ class Snapshot:
         except ValueError:
             return setting, None
 
+    def authored(self) -> tuple[guide_check.Settings | None, dict | None]:
+        """Guide settings and the committed authored contract, unverified
+        (None if absent or unreadable)."""
+        try:
+            setting = guide_check.settings(self.config)
+        except ValueError:
+            return None, None
+        if setting.manifest not in self.files:
+            return setting, None
+        try:
+            data = json.loads(self.read(setting.manifest))
+        except ValueError:
+            return setting, None
+        return setting, (data if isinstance(data, dict) and isinstance(data.get("guides"), list)
+                         else None)
+
+    def guide_ids(self) -> set[str]:
+        """Identities of the published guides: the authored contract's, or
+        before MARKET-DOC-025 the site map's."""
+        data = self.authored()[1]
+        if data is not None:
+            return {str(g.get("id")) for g in data["guides"] if isinstance(g, dict)}
+        if SITE_MAP in self.files:
+            try:
+                return {g["id"] for g in json.loads(self.read(SITE_MAP)).get("guides", [])}
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return set()
+        return set()
+
     def by_unit(self) -> dict[str, Spec]:
         names: dict[str, list[Spec]] = {}
         for spec in self.specs.values():
@@ -162,8 +200,7 @@ def _build(label: str, files: set[str], read) -> Snapshot:
         return read(path) if path in files else default
 
     scope = json.loads(optional(SCOPE, '{"projects": [], "excluded": []}'))
-    snapshot = Snapshot(label, files, scope, _baseline_lines(optional(BASELINE, "")),
-                        json.loads(optional(SITE_MAP, '{"guides": []}')))
+    snapshot = Snapshot(label, files, scope, _baseline_lines(optional(BASELINE, "")))
     try:
         snapshot.config = tomllib.loads(optional(CONFIG, ""))
     except tomllib.TOMLDecodeError as error:
@@ -255,7 +292,7 @@ def _code(text: str) -> list[tuple[str, str]]:
 
 
 def _reduction_key(record: dict) -> tuple[str, str, str] | None:
-    for kind in ("unit", "file", "guide", "source_view"):
+    for kind in ("unit", "file", "guide", "guides", "source_view"):
         if kind in record:
             return kind, str(record[kind]).lower(), str(record.get("to", "")).lower()
     return None
@@ -280,11 +317,16 @@ def check_scope(base: Snapshot, head: Snapshot, report: Report) -> None:
                 and exclusion_reason(spec.path, base_rules) is None:
             found.append((("file", spec.path.lower(), "excluded"),
                           f"{spec.path}: excluded by a rule added in this change"))
-    head_guides = {g["id"] for g in head.site_map.get("guides", [])}
-    for guide in base.site_map.get("guides", []):
-        if guide.get("example") and guide["id"] not in head_guides:
-            found.append((("guide", guide["id"].lower(), "removed"),
-                          f"compiled example guide {guide['id']}: published -> removed"))
+    for guide in sorted(base.guide_ids() - head.guide_ids()):
+        found.append((("guide", guide.lower(), "removed"), f"guide {guide}: published -> removed"))
+    before_guides, after_guides = base.authored()[0], head.authored()[0]
+    if before_guides is not None:
+        for option, label in (("highlighting", "ada_example_highlighting"),
+                              ("api_links", "ada_example_api_links")):
+            if getattr(before_guides, option) and (after_guides is None
+                                                   or not getattr(after_guides, option)):
+                found.append((("guides", label, "disabled"),
+                              f"guide option {label}: enabled -> disabled"))
     before_view, after_view = base.source_view()[0], head.source_view()[0]
     if before_view is not None and (after_view is None or after_view.schema < before_view.schema):
         to = "disabled" if after_view is None else after_view.mode
@@ -297,8 +339,8 @@ def check_scope(base: Snapshot, head: Snapshot, report: Report) -> None:
             continue
         key = _reduction_key(record)
         if key is None or not str(record.get("reason", "")).strip():
-            report.failures.append(f"{SCOPE}: scope_reductions record needs unit, file, guide "
-                                   f"or source_view, to and reason: {record}")
+            report.failures.append(f"{SCOPE}: scope_reductions record needs unit, file, guide, "
+                                   f"guides or source_view, to and reason: {record}")
             continue
         records[key] = record
     for key, description in found:
@@ -550,6 +592,49 @@ def check_source_view(root: Path, base: Snapshot, head: Snapshot, report: Report
                          "compare with the `make docs-source-pin` report): " + "; ".join(parts))
 
 
+def check_guides(root: Path, base: Snapshot, head: Snapshot, report: Report) -> None:
+    """Reject stale guide evidence and unclassified Markdown; list changed
+    authorization for review."""
+    try:
+        setting = guide_check.settings(head.config)
+    except ValueError as error:
+        report.failures.append(f"{CONFIG}: {error}")
+        return
+
+    def read(path: str) -> bytes | None:
+        target = root / path
+        return target.read_bytes() if path in head.files and target.is_file() else None
+
+    data, problems = guide_check.load(read(setting.manifest), setting)
+    if data is not None:
+        problems = guide_check.input_problems(read, data)
+    if problems:
+        report.failures += [f"guide evidence: {p}" for p in problems]
+        report.failures.append("the authored guide evidence does not match the published files; "
+                               + guide_check.PIN_HINT)
+    unpublished = head.scope.get("unpublished_guides", {})
+    published = {g.get("source") for g in data["guides"]} if data is not None else set()
+    for path in sorted(f for f in head.files if re.fullmatch(r"docs/[^/]+\.md", f)):
+        if path not in published and path not in unpublished:
+            report.failures.append(f"{path} is neither published in {guide_check.MANIFEST} nor "
+                                   f"listed with a reason under unpublished_guides in {SCOPE}")
+    if data is None:
+        return
+    before = base.authored()[1]
+    if before is None:
+        before = {"guides": [{"id": i} for i in sorted(base.guide_ids())]}
+    if before == data:
+        return
+    parts = []
+    for label, items in guide_check.changes(before, data).items():
+        if items:
+            shown = ", ".join(items[:12]) + (f" and {len(items) - 12} more" if len(items) > 12 else "")
+            parts.append(f"{label}: {shown}")
+    report.review.append("authored guide evidence changed (independent review: each listed guide "
+                         "and input is published as rendered; compare with the `make "
+                         "docs-source-pin` report): " + "; ".join(parts))
+
+
 def check_policy(root: Path, base: str, report: Report) -> None:
     changed = git(root, "diff", "--name-only", "--no-renames", base).split()
     changed += git(root, "ls-files", "--others", "--exclude-standard").split()
@@ -573,5 +658,6 @@ def run(root: Path, revision: str) -> Report:
     check_classification(before, after, report)
     check_sources(before, after, report)
     check_source_view(root, before, after, report)
+    check_guides(root, before, after, report)
     check_policy(root, base, report)
     return report

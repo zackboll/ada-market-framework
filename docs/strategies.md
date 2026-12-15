@@ -15,8 +15,8 @@ concrete instance. Implement `Start`, `On_Release` and `Finish`. The runner uses
 normal Ada dispatch. There is no registry, dynamic plugin loading or JSON
 configuration.
 
-The [synthetic example](../strategies/examples/example_averages.ads) is compiled
-as a [separate GPR consumer](../strategies/examples/strategy_example.gpr) of the
+The [synthetic example](https://github.com/zackboll/ada-market-framework/blob/main/strategies/examples/example_averages.ads) is compiled
+as a [separate GPR consumer](https://github.com/zackboll/ada-market-framework/blob/main/strategies/examples/strategy_example.gpr) of the
 public strategy and indicator libraries. It initializes two SMA states per slot,
 updates them only for present bars, then compares the readings after all updates
 in the batch. `Parameters` controls the two periods and invented long target;
@@ -34,7 +34,7 @@ For a private project, pin the public framework to a reviewed commit. Add a
 dependency and a Git pin in the private project's `alire.toml` (replace
 `<reviewed-commit>` with its full hash):
 
-```toml
+```text
 [[depends-on]]
 market_framework = "*"
 
@@ -73,15 +73,16 @@ and invalidates the batch. Even catching `Invalid_Decision` in the strategy does
 not clear that failure. Evaluation begins without calling `Start` again.
 
 `Quantity` is a distinct exact decimal type on the eight-place grid used by
-`Market.Bars.Volume`; it can represent signed proposals so the validator can
-reject negative values. `Target_Quantity` is the nonnegative subtype. No
-floating point is needed to express `0.00000001`, `100.12345678`, or the maximum
-`9_999_999_999.99999999`. Omission leaves the existing target unchanged, whereas
-explicit zero requests flat. Neither assumes a change in holdings. Intention
-keys identify *data series*, not economic instruments. The separate
-[offline backtest](backtest.md) restricts them to one raw USD daily identity per
-symbol and reconciles against simulated holdings, not brokerage orders.
-The base strategy interface does not model execution, leverage, cash or fills.
+[`Market.Bars.Volume`](api:Market.Bars.Volume); it can represent signed
+proposals so the validator can reject negative values. `Target_Quantity` is
+the nonnegative subtype. No floating point is needed to express `0.00000001`,
+`100.12345678`, or the maximum `9_999_999_999.99999999`. Omission leaves the
+existing target unchanged, whereas explicit zero requests flat. Neither
+assumes a change in holdings. Intention keys identify *data series*, not
+economic instruments. The separate [offline backtest](backtest.md) restricts
+them to one raw USD daily identity per symbol and reconciles against simulated
+holdings, not brokerage orders. The base strategy interface does not model
+execution, leverage, cash or fills.
 
 ## Opt into simulated account feedback
 
@@ -106,7 +107,7 @@ backtest and the original `Portfolios.Run` do not supply snapshots: the default
 inherited `On_Release` raises `Account_Feedback_Required` if called there.
 
 See [account semantics and sizing](portfolio-accounting.md#strategy-account-feedback)
-and the [compiled example](../examples/ada/example_account_feedback.adb), run by
+and the [compiled example](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_account_feedback.adb), run by
 `make demo-account-feedback`. The dynamic example is a public Ada consumer,
 not a new strategy kind in the research CLI or REST contracts.
 
@@ -188,4 +189,4 @@ scheduling. This does not guarantee reproducibility for arbitrary strategy
 code. A future backtest manifest can add inputs, implementation identity,
 parameters and execution assumptions; these trace bytes are not that manifest.
 
-See [STRATEGY-001](tasks/STRATEGY-001.md) for qualification and performance.
+See [STRATEGY-001](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/STRATEGY-001.md) for qualification and performance.

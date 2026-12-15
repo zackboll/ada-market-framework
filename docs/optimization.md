@@ -55,8 +55,8 @@ make benchmark-optimization
 make benchmark-optimization-parallel
 ```
 
-The compiled [fixed-share example](guides/example-optimization-fixed.md) uses
-the reference dual SMA. The [account example](guides/example-optimization-account.md)
+The compiled [fixed-share example](example-optimization-fixed.md) uses
+the reference dual SMA. The [account example](example-optimization-account.md)
 uses SMAs, `Sizing.Percent_Of_Equity` and `Allocation.Plan` to request targets
 from each run's own equity, holdings and settled cash. Its 192 combinations
 vary both periods, desired allocation and cash reserve. The Make demo prints
@@ -128,7 +128,7 @@ and finalization can overlap for distinct candidates. Keep their state
 independent, and synchronize any unavoidable shared state without making
 decisions depend on scheduling. Do not retain borrows, reenter the sweep or
 abort workers. The replay and schedule must outlive the call and cannot be
-modified or finalized during it. The [qualification record](tasks/OPTIMIZATION-002.md)
+modified or finalized during it. The [qualification record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/OPTIMIZATION-002.md)
 describes the read-only runtime paths and pinned GNAT implementation evidence.
 
 A protected gate holds workers until the entire pool activates. A task
@@ -237,12 +237,12 @@ bound callback stack, CPU, or heap usage.
 
 For private use, pin a reviewed framework revision in Alire or put the
 checkout's absolute `gpr/` directory on `GPR_PROJECT_PATH`. The
-[external project](../optimization/tests/external_optimization.gpr) imports
+[external project](https://github.com/zackboll/ada-market-framework/blob/main/optimization/tests/external_optimization.gpr) imports
 the public projects by name; the test compiles it outside the checkout,
 without any relative source path back to it. Use `-gnat2022` as the examples
 do. Keep real replay data, implementations, parameter ranges, result output
 and credentials outside the public project. The library does not persist,
 print, send or publish experiment inputs or results. The demo and benchmarks
-print only invented data. See the [sequential baseline](tasks/OPTIMIZATION-001.md)
-and [parallel qualification](tasks/OPTIMIZATION-002.md) for observed performance,
+print only invented data. See the [sequential baseline](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/OPTIMIZATION-001.md)
+and [parallel qualification](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/OPTIMIZATION-002.md) for observed performance,
 not guarantees.

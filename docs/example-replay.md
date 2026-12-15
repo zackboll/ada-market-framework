@@ -3,7 +3,7 @@
 `Market.Replay` turns stored daily bars into an immutable snapshot and
 releases them one session at a time, which is how a strategy sees history.
 It is not published on this site yet; see the
-[replay guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/replay.md) and the
+[replay guide](replay.md) and the
 [specification](https://github.com/zackboll/ada-market-framework/blob/main/replay/src/market-replay.ads). Here a procedure stands
 in for the store.
 

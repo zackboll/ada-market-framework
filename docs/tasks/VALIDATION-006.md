@@ -67,3 +67,21 @@ test-external-validation-continuous-sensitivity`,
 `make benchmark-validation-continuous-sensitivity`, then the existing offline
 regressions, compiled examples and documentation checks. Mutation sources are
 written only in a temporary copy and a build failure never counts as detection.
+
+## R1: Integration with the merged authored documentation campaign
+
+Reconciled against `main` `e73e82ca548cf6b2e2ffc56ad778f72ed68d1cfd` (merged PR #59) while
+preserving the previously reviewed feature source from `a6553f3344082e3f1e81afbe593a35ea86464576`.
+The legacy site map is intentionally not restored. The continuous cost guide
+and its compiled example are registered in the authored guide contract and
+landing page. The example moved to `docs/example-continuous-sensitivity.md`;
+its source comment and final newline match the published Ada fence, and the
+output fence matches the existing expected output. The measured-package test
+includes both new sensitivity packages. The 10 changed/new authored input
+hashes and the manifest hash were recomputed against the composed bytes; the
+native/source publication pins and all previous guide registrations remain
+unchanged. No production Ada code changes are introduced by reconciliation.
+The previous qualification applies only to the original integration tree;
+new hosted checks must qualify this merge. The reconciliation environment
+cannot run GNAT or the local repository build, so no new local build pass
+is claimed.

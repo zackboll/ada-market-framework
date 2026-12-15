@@ -8,7 +8,7 @@ with an existing `Market.Optimization.Sweeps` instance. It consumes an admitted
 daily replay and an explicit opening schedule, without a provider, SQLite,
 HTTP, JSON, browser or brokerage dependency. `Market.Validation.Windows.Generate`
 previews boundaries without reading bars; `Market.Validation.Analysis` describes
-completed folds. See the [compiled demonstration](guides/example-validation.md).
+completed folds. See the [compiled demonstration](example-validation.md).
 
 This guide describes independent reset semantics. For adjacent test intervals
 sharing one funded ledger, use [continuous-capital validation](validation-continuous.md);
