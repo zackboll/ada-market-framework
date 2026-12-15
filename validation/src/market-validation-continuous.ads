@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 with Ada.Containers.Indefinite_Vectors;
+private with Ada.Containers.Vectors;
 with Ada.Finalization;
 with Market.Backtest.Money;
 with Market.Backtest.Performance;
@@ -261,12 +262,51 @@ package Market.Validation.Continuous is
    function Identity (Item : Result) return Optimization.Digest;
 
 private
-   --  Own the ordered fold reports and all their copied training rankings.
-   package Reports is new Ada.Containers.Indefinite_Vectors (Positive, Fold_Report);
+   --  The training-only portion of a fold. No replay or training ledger survives Prepare.
+   type Selection is record
+      --  Inclusive training, evaluation, and warm-up geometry.
+      Window : Windows.Fold;
+      --  The winning candidate, including its original ordinal and identities.
+      Winner : Sweep.Candidate;
+      --  Raw and excluded candidate counts, respectively.
+      Raw, Excluded : Natural;
+      --  Owned eligibility decisions and ordering.
+      Ranking : Optimization.Analysis.Selection;
+      --  Exact training replay and opening identities, experiment identity,
+      --  and selection evidence, respectively.
+      Training_Replay, Schedule_ID, Training_Result, Selection_ID : Optimization.Digest;
+      --  Optional measured baseline training timings.
+      Profile : Sweep.Wall_Timings;
+   end record;
+   --  Chronological selections shared read-only after the baseline completes.
+   package Selections is new Ada.Containers.Vectors (Positive, Selection);
+   --  Manually reference-counted schedule. All owners are created and destroyed
+   --  on the calling task; workers never see this object.
+   type Frozen_Schedule is record
+      --  Number of owning continuous results.
+      Owners : Positive := 1;
+      --  Baseline selections in chronological order.
+      Data : Selections.Vector;
+   end record;
+   --  Ownership is acquired by each successful or in-construction result.
+   type Schedule_Access is access Frozen_Schedule;
+   --  Financial state belongs to one result, never to the frozen schedule.
+   --  @field Slots Number of replay series.
+   type Evaluation_Fold (Slots : Positive) is record
+      --  Digest of the fresh lifecycle's replay, including warm-up.
+      Strategy_Replay : Optimization.Digest;
+      --  Scenario-specific boundaries, after retirement and before retirement respectively.
+      Entry_State, Exit_State : Backtest.Portfolios.Segmented.Boundary_State (Slots);
+      --  Incremental execution and retirement counts.
+      Executions : Activity;
+   end record;
+   --  Own the per-portfolio boundary snapshots, not the training rankings.
+   package Reports is new Ada.Containers.Indefinite_Vectors (Positive, Evaluation_Fold);
    --  Own the build-in-place limited portfolio, independent of replay lifetimes.
    type Ledger_Access is access Backtest.Portfolios.Result;
    --  Own the complete run and free storage on failure as well as success.
-   --  @field Data Ordered fold reports.
+   --  @field Data Ordered financial boundary snapshots.
+   --  @field Frozen Owned reference to the completed chronological selections.
    --  @field Ledger Owned uninterrupted financial result.
    --  @field Trace Exact financial trace digest.
    --  @field ID Validation digest including training selection evidence.
@@ -275,12 +315,75 @@ private
    --  @field Evaluation_Time Adapter wall seconds less Training_Time.
    type Result is new Ada.Finalization.Limited_Controlled with record
       Data : Reports.Vector;
+      Frozen : Schedule_Access;
       Ledger : Ledger_Access;
       Trace, ID : Optimization.Digest;
       Cancelled : Natural := 0;
       Training_Time, Evaluation_Time : Duration := 0.0;
    end record;
-   --  Release the ledger; the controlled vector finalizes separately.
+   --  Release the ledger and the schedule reference.
    --  @param Item Result, possibly partially built.
    overriding procedure Finalize (Item : in out Result);
+
+   --  Cumulative admission charges, in the units of Budget.
+   type Work is record
+      --  Raw training candidates and training evaluations (including exclusions).
+      Training : Long_Long_Integer;
+      --  Maximum evaluation strategy instances across all scenarios.
+      Lifecycles : Long_Long_Integer;
+      --  Training and warm-up slot-releases, respectively.
+      Training_Work, Warm_Up_Work : Long_Long_Integer;
+      --  Evaluation slots, ranking rows, financial cells and valuations, respectively.
+      Evaluation, Ranking, Financial, Valuations : Long_Long_Integer;
+   end record;
+   --  Check adjacent geometry and cumulative execution and retention limits.
+   --  @param Input Admitted source history.
+   --  @param Request Chronological geometry.
+   --  @param Limit Maximum fold count.
+   --  @return Validated chronological plan.
+   function Adjacent_Plan
+     (Input : Replay.Snapshot; Request : Windows.Configuration; Limit : Natural) return Windows.Plan;
+   --  Charge every scenario, with one training campaign and one ranking schedule.
+   --  @param Plan Validated adjacent geometry.
+   --  @param Slots Number of replay series.
+   --  @param Raw Raw candidates per fold.
+   --  @param Limits Combined work and retention ceilings.
+   --  @param Execution Baseline training policy.
+   --  @param Multiplicity Number of scenarios including baseline.
+   --  @return Exact cumulative charges.
+   --  @exception Limit_Exceeded A cumulative or hard sweep limit would be exceeded.
+   function Admit
+     (Plan : Windows.Plan; Slots : Positive; Raw : Natural; Limits : Budget;
+      Execution : Optimization.Execution_Policy; Multiplicity : Positive) return Work;
+
+   --  Reuse Run_Fixed's execution path without training; only the experiment
+   --  driver calls this after full admission, against the original source geometry.
+   --  @param Input Same admitted source as the baseline.
+   --  @param Schedule Same opening schedule as the baseline.
+   --  @param Settings Scenario finance settings.
+   --  @param Baseline Completed baseline with an owned frozen schedule.
+   --  @param Create Fresh fixed-share strategy factory.
+   --  @param Measure Collect evaluation timing.
+   --  @return Independent financial result sharing only immutable baseline selections.
+   function Stress_Fixed
+     (Input : Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
+      Settings : Backtest.Portfolios.Configuration; Baseline : Result;
+      Create : not null access function
+        (Item : Sweep.Parameters; Finance : Backtest.Portfolios.Configuration) return Strategies.Strategy'Class;
+      Measure : Boolean) return Result;
+
+   --  Reuse Run_Account's execution path without training, after full admission.
+   --  @param Input Same admitted source as the baseline.
+   --  @param Schedule Same opening schedule as the baseline.
+   --  @param Settings Scenario finance settings.
+   --  @param Baseline Completed baseline with an owned frozen schedule.
+   --  @param Create Fresh account-aware strategy factory.
+   --  @param Measure Collect evaluation timing.
+   --  @return Independent financial result sharing only immutable baseline selections.
+   function Stress_Account
+     (Input : Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
+      Settings : Backtest.Portfolios.Configuration; Baseline : Result;
+      Create : not null access function
+        (Item : Sweep.Parameters; Finance : Backtest.Portfolios.Configuration) return Backtest.Portfolios.Account_Strategy'Class;
+      Measure : Boolean) return Result;
 end Market.Validation.Continuous;

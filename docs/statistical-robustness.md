@@ -6,6 +6,12 @@ the experiment. This library has no provider, database, service or GUI
 dependency. It accepts no factory, strategy, replay or benchmark policy.
 There is no new CLI or HTTP interface.
 
+For [continuous cost sensitivity](continuous-cost-sensitivity.md), capture a
+completed scenario directly, capture its already completed passive comparison,
+or explicitly capture an aligned scenario/active-baseline pair as
+cost-relative evidence. None of these reruns the active strategy or training;
+bootstrap budgets remain separate from the sensitivity budget.
+
 ## Capture the actual releases
 
 `Capture` takes an ordinary fixed-share or account-aware portfolio, an already

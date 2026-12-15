@@ -1,5 +1,8 @@
 # Chronological strategy validation
 
+Use [continuous cost sensitivity](continuous-cost-sensitivity.md) when cost
+comparisons require capital and holdings to carry across evaluation folds.
+
 Import `market_validation.gpr` and instantiate `Market.Validation.Walk_Forward`
 with an existing `Market.Optimization.Sweeps` instance. It consumes an admitted
 daily replay and an explicit opening schedule, without a provider, SQLite,

@@ -303,6 +303,20 @@ benchmark-validation-statistics:
 	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr profile_statistics.adb
 	$(PYTHON) -B validation/tests/profile_statistics.py ./build/bin/profile_statistics
 
+.PHONY: test-validation-continuous-sensitivity demo-validation-continuous-sensitivity test-external-validation-continuous-sensitivity benchmark-validation-continuous-sensitivity
+test-validation-continuous-sensitivity: demo-validation-continuous-sensitivity
+
+demo-validation-continuous-sensitivity:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_continuous_sensitivity.adb
+	./build/bin/example_continuous_sensitivity
+
+test-external-validation-continuous-sensitivity:
+	$(PYTHON) -B validation/tests/test_external.py --gprbuild "$(GPRBUILD)" --jobs "$(JOBS)" --continuous-sensitivity
+
+benchmark-validation-continuous-sensitivity:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_tests.gpr profile_continuous_sensitivity.adb
+	$(PYTHON) -B validation/tests/profile_continuous_sensitivity.py ./build/bin/profile_continuous_sensitivity
+
 test-examples:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr
 	python3 -B examples/ada/run_examples.py

@@ -144,6 +144,12 @@ completed baseline tests, and reruns each additional cost assumption with the
 same typed fold winner, scoped replay and opening schedule. Stress runs are
 sequential and retain only their owned summaries and exact trace digests. See
 [cost sensitivity](cost-sensitivity.md) for budgets and comparison semantics.
+The `Market.Validation.Continuous.Sensitivity` child reuses the ordinary
+continuous baseline and shares its owned frozen selection schedule across
+sequential, independently funded segmented runs. Its `Analysis` child adapts
+whole-run summaries to sensitivity grid analytics and compares exact aligned
+equity without relaxing passive benchmark matching. See the
+[continuous cost sensitivity guide](continuous-cost-sensitivity.md).
 
 ## Offline research composition
 
