@@ -170,7 +170,8 @@ package body Alpaca.Storage_Import is
    function Inspect_Run
      (DB : access Market.Storage.Database'Class; Directory : String;
       Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector);
-      Export_View : access procedure (Config : Requests.Request; Source : Acquisition; CSV : String) := null)
+      Export_View : access procedure (Config : Requests.Request; Source : Acquisition; CSV : String) := null;
+      Not_Before : String := "")
       return Result
    is
       use Market.Bars;
@@ -341,6 +342,7 @@ package body Alpaca.Storage_Import is
          Validate_Timestamp (Started);
          Validate_Timestamp (Retrieved);
          Expect (Started <= Retrieved, "invalid_retrieval_time");
+         Expect (Started >= Not_Before, "ineligible_archive_start");
          Requests.Check_Completed (Config, Started);
          Expect (Page_Count in 1 .. Long_Long_Integer (Caps.Pages), "invalid_page_count");
          Expect (Kind (Doc, Member ("sha256")) = J.Object_Kind and then
@@ -413,9 +415,10 @@ package body Alpaca.Storage_Import is
 
    function Import_Run
      (DB : in out Market.Storage.Database'Class; Directory : String;
-      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null)
+      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null;
+      Not_Before : String := "")
       return Result is
-     (Inspect_Run (DB'Access, Directory, Check));
+     (Inspect_Run (DB'Access, Directory, Check, Not_Before => Not_Before));
 
    procedure Verify_Run
      (Directory : String;

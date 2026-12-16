@@ -136,6 +136,8 @@ package Alpaca.Collector is
    --  @param Timer Clock for deadlines, spacing and manifest times.
    --  @param Before_Write Test hook, or null.
    --  @param Budget Shared budget, or null for a standalone run.
+   --  @param Not_Before Optional canonical UTC acquisition floor. A start
+   --  earlier than this instant raises Error before publication or transport.
    --  @param Allow_Empty Publish a run that received no bars.
    --  @return The published directory, the symbols without bars and the
    --  bar count.
@@ -149,7 +151,8 @@ package Alpaca.Collector is
    function Collect
      (Config : Requests.Request; Output_Dir : String; Client : in out Transport'Class;
       Timer : in out Clock'Class; Before_Write : access procedure (Path : String) := null;
-      Budget : access Work_Budget := null; Allow_Empty : Boolean := False)
+      Budget : access Work_Budget := null; Allow_Empty : Boolean := False;
+      Not_Before : String := "")
       return Completed_Run;
 
 private

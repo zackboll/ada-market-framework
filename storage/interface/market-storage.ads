@@ -153,6 +153,24 @@ package Market.Storage is
    --    End_At (message `invalid_timestamp_range`).
    procedure Validate_Range (Start_At, End_At : String);
 
+   --  Optional capability for streaming label coverage without decoding
+   --  prices. Implementations need not derive from Database. Serialize
+   --  access and do not reenter the reader from the visitor.
+   type Timestamp_Reader is limited interface;
+
+   --  Visits distinct labels in increasing order, stopping at Limit or EOF.
+   --  @param DB Open reader, borrowed for this call.
+   --  @param Key Full series identity.
+   --  @param Start_At Inclusive canonical UTC lower bound.
+   --  @param End_At Inclusive canonical UTC upper bound.
+   --  @param Limit Maximum rows to read.
+   --  @param Visit Synchronous callback; Stamp is borrowed canonical UTC.
+   --  Callback exceptions propagate and stop iteration.
+   --  @exception Invalid_Input Invalid key or range.
+   procedure Query_Timestamps
+     (DB : Timestamp_Reader; Key : Series; Start_At, End_At : String; Limit : Positive;
+      Visit : not null access procedure (Stamp : String)) is abstract;
+
    --  Number and extent of the bars of one series in a range. The default
    --  value describes no bars.
    --  @field First_Timestamp Earliest timestamp counted; empty when `Rows`

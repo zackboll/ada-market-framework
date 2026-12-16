@@ -189,8 +189,6 @@ package body Market.Collection is
       elsif Left.Timeframe /= Right.Timeframe then Left.Timeframe < Right.Timeframe
       elsif Left.Currency /= Right.Currency then Left.Currency < Right.Currency
       else Left.Asof < Right.Asof);
-   package Sorting is new Series_Lists.Generic_Sorting (Earlier);
-
    --  Planning, in order:
    --  1. Sessions in the date range whose bars are not yet released
    --     (`Eligible_UTC` after Now_UTC) are deferred. Eligible times

@@ -28,7 +28,7 @@ package body Alpaca.Sync is
       Symbol : constant String := To_String (Key.Symbol);
    begin
       Require_Config (Key.Provider = Market.Bars.Alpaca and then Key.Feed = SIP and then Key.Adjustment = Raw
-                      and then Key.Timeframe = "1Day" and then Key.Currency = "USD" and then Asof'Length = 10);
+                      and then Key.Timeframe = Requests.Timeframe_Image (Config.Profile) and then Key.Currency = "USD" and then Asof'Length = 10);
       Validate_Symbol (Symbol);
       Validate_Timestamp (Asof & "T00:00:00Z");
       Validate_Timestamp (First);
@@ -36,8 +36,9 @@ package body Alpaca.Sync is
       --  Only validated symbols/dates and integers are interpolated. Parse
       --  with the existing model to enforce all limits and encode the query.
       return Requests.Parse
-        ("{""schema_version"":1,""provider"":""alpaca"",""endpoint"":""" & Endpoint &
-         """,""request"":{""symbols"":[""" & Symbol & """],""timeframe"":""1Day""," &
+        ("{""schema_version"":" & Image (Requests.Schema_Version (Config.Profile)) &
+         ",""provider"":""alpaca"",""endpoint"":""" & Endpoint &
+         """,""request"":{""symbols"":[""" & Symbol & """],""timeframe"":""" & To_String (Key.Timeframe) & """," &
          """start"":""" & First & """,""end"":""" & Last & """,""feed"":""sip""," &
          """adjustment"":""raw"",""currency"":""USD"",""sort"":""asc"",""asof"":""" & Asof &
          """,""limit"":" & Image (Config.Page_Limit) & "},""bounds"":{" &
@@ -52,13 +53,15 @@ package body Alpaca.Sync is
    end Make_Request;
 
    procedure Validate (Config : Settings) is
+      Width : constant Positive := (if Config.Profile = Requests.One_Minute then
+        Config.Minute_Bounds.Minutes_Per_Window else Config.Plan_Bounds.Sessions_Per_Window);
    begin
       Require_Config (Config.Total_Attempts <= Max_HTTP_Attempts and then Config.Total_Seconds <= Max_Seconds
                       and then Length (Config.Archive) in 1 .. 4_095
                       and then (for all C of To_String (Config.Archive) => C >= ' ' and then C /= ASCII.DEL)
                       and then Natural (Config.Targets.Length) in 1 .. Planning.Max_Series);
-      Require_Config (Config.Plan_Bounds.Sessions_Per_Window <= Config.Request_Bounds.Bars and then
-                      Long_Long_Integer (Config.Plan_Bounds.Sessions_Per_Window) <=
+      Require_Config (Width <= Config.Request_Bounds.Bars and then
+                      Long_Long_Integer (Width) <=
                         Long_Long_Integer (Config.Page_Limit) *
                         Long_Long_Integer'Min (Long_Long_Integer (Config.Request_Bounds.Pages), Requests.Max_Pages));
       for Key of Config.Targets loop
@@ -81,6 +84,7 @@ package body Alpaca.Sync is
       Checkpoint : access procedure) return Planning.Plan is
    begin
       Validate (Config);
+      Require_Config (Config.Profile = Requests.One_Day);
       return Planning.Build (DB, Config.Calendar, Config.Targets, Config.From_Date,
                              Config.Through_Date, Now_UTC, Config.Plan_Bounds, Checkpoint);
    end Build_Plan;
@@ -89,9 +93,28 @@ package body Alpaca.Sync is
      (DB : Storage.Database'Class; Config : Settings; Now_UTC : Planning.Timestamp) return Planning.Plan is
      (Build_Plan (DB, Config, Now_UTC, null));
 
+   function Plan_Minutes
+     (DB : Storage.Database'Class; Config : Settings; Now_UTC : Planning.Timestamp;
+      Checkpoint : access procedure := null) return Minutes.Minute_Plan
+   is
+   begin
+      Require_Config (Config.Profile = Requests.One_Minute and then DB in Storage.Timestamp_Reader'Class);
+      Validate (Config);
+      return Proposed : constant Minutes.Minute_Plan := Minutes.Build
+        (Storage.Timestamp_Reader'Class (DB), Config.Schedule, Config.Targets, Config.From_Date,
+         Config.Through_Date, Now_UTC, Config.Lag, Config.Minute_Bounds, Checkpoint)
+      do
+         --  Every nonempty window costs at least one attempt even when the
+         --  response is empty. Pagination and retries spend the balance.
+         if Proposed.Windows.Last_Index > Config.Total_Attempts then
+            raise Planning.Limit_Exceeded;
+         end if;
+      end return;
+   end Plan_Minutes;
+
    function Request_For (Config : Settings; Item : Planning.Window) return Requests.Request is
    begin
-      Require_Config (Item.First <= Item.Last and then Item.Last - Item.First < Config.Plan_Bounds.Sessions_Per_Window
+      Require_Config (Config.Profile = Requests.One_Day and then Item.First <= Item.Last and then Item.Last - Item.First < Config.Plan_Bounds.Sessions_Per_Window
                       and then Config.Targets.Contains (Item.Key));
       return Make_Request (Config, Item.Key, Planning.Session_At (Config.Calendar, Item.First).Label_UTC,
                            Planning.Session_At (Config.Calendar, Item.Last).Label_UTC);
@@ -105,7 +128,10 @@ package body Alpaca.Sync is
       use Collector;
       Unexpected : exception;
       Budget : aliased Work_Budget := Start_Budget (Timer, Config.Total_Attempts, Config.Total_Seconds);
-      Proposed : Planning.Plan;
+      Intraday : constant Boolean := Config.Profile = Requests.One_Minute;
+      Snapshot : constant Planning.Timestamp := Times.UTC_Image (Timer.Wall);
+      Daily : Planning.Plan;
+      Proposed : Minutes.Minute_Plan;
       Report : Result;
 
       procedure Checkpoint is
@@ -114,10 +140,16 @@ package body Alpaca.Sync is
       end Checkpoint;
    begin
       begin
-         Proposed := Build_Plan (DB, Config, Times.UTC_Image (Timer.Wall), Checkpoint'Access);
-         Report.Initial := Proposed.Totals;
-         Report.Windows := Natural (Proposed.Windows.Length);
-         Report.Remaining := Proposed.Totals.Missing;
+         if Intraday then
+            Proposed := Plan_Minutes (DB, Config, Snapshot, Checkpoint'Access);
+            Report.Initial := Proposed.Totals;
+            Report.Windows := Proposed.Windows.Last_Index;
+         else
+            Daily := Build_Plan (DB, Config, Snapshot, Checkpoint'Access);
+            Report.Initial := Daily.Totals;
+            Report.Windows := Daily.Windows.Last_Index;
+         end if;
+         Report.Remaining := Report.Initial.Missing;
          Checkpoint;
       exception
          when Work_Limit =>
@@ -125,14 +157,28 @@ package body Alpaca.Sync is
             Report.Remaining_Known := False;
             return Report;
       end;
-      if Proposed.Windows.Is_Empty then
+      if Report.Windows = 0 then
          Report.Status := No_Work;
          return Report;
       end if;
 
-      for Item of Proposed.Windows loop
+      --  Both profiles share the same publication, transaction, deadline
+      --  and recovery path. Only window translation and coverage differ.
+      for Index in 1 .. Report.Windows loop
          declare
-            Request : constant Requests.Request := Request_For (Config, Item);
+            function Translate return Requests.Request is
+            begin
+               if Intraday then
+                  declare
+                     Item : Minutes.Gap renames Proposed.Windows (Index);
+                  begin
+                     return Make_Request (Config, Item.Key, Item.First, Item.Last);
+                  end;
+               end if;
+               return Request_For (Config, Daily.Windows (Index));
+            end Translate;
+            Request : constant Requests.Request := Translate;
+            Floor : constant String := (if Intraday then Proposed.Windows (Index).Eligible_At else "");
             Archive : constant String := To_String (Config.Archive);
             --  The step reached: an Alpaca.Error is reported as the failure
             --  of the step that raised it (the environment check, collection
@@ -145,14 +191,25 @@ package body Alpaca.Sync is
             procedure Check_Window (Actual : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) is
             begin
                Checkpoint;
-               if Requests.Timeframe (Actual) /= Requests.One_Day or else
+               if Requests.Timeframe (Actual) /= Config.Profile or else
                  Requests.Query (Actual, "") /= Requests.Query (Request, "") or else
                  Requests.Bounds (Actual) /= Requests.Bounds (Request)
                then
                   raise Unexpected;
                end if;
                for Row of Rows loop
-                  if not Planning.Includes (Config.Calendar, Item, Timestamp (Row)) then
+                  if Intraday then
+                     declare
+                        Stamp : constant Planning.Timestamp := Timestamp (Row);
+                        Item : Minutes.Gap renames Proposed.Windows (Index);
+                     begin
+                        if Symbol (Row) /= To_String (Item.Key.Symbol) or else Stamp < Item.First or else
+                          Stamp > Item.Last or else Stamp (18 .. 19) /= "00" or else Item.Eligible_At > Snapshot
+                        then
+                           raise Unexpected;
+                        end if;
+                     end;
+                  elsif not Planning.Includes (Config.Calendar, Daily.Windows (Index), Timestamp (Row)) then
                      raise Unexpected;
                   end if;
                end loop;
@@ -165,8 +222,21 @@ package body Alpaca.Sync is
             --  is replaced by its current missing count.
             procedure Recheck is
             begin
-               Report.Remaining := Report.Remaining - (Item.Last - Item.First + 1) +
-                 Planning.Count_Missing (DB, Config.Calendar, Item, Checkpoint'Access);
+               if Intraday then
+                  declare
+                     Item : Minutes.Gap renames Proposed.Windows (Index);
+                  begin
+                     Report.Remaining := Report.Remaining - Item.Minutes + Minutes.Count_Missing
+                       (Storage.Timestamp_Reader'Class (DB), Item, Config.Minute_Bounds.Query_Rows, Checkpoint'Access);
+                  end;
+               else
+                  declare
+                     Item : Planning.Window renames Daily.Windows (Index);
+                  begin
+                     Report.Remaining := Report.Remaining - (Item.Last - Item.First + 1) +
+                       Planning.Count_Missing (DB, Config.Calendar, Item, Checkpoint'Access);
+                  end;
+               end if;
             exception
                when others =>
                   Report.Remaining_Known := False;
@@ -181,7 +251,8 @@ package body Alpaca.Sync is
                Stage := Collection_Failed;
                declare
                   Run : constant Completed_Run := Collect (Request, Archive, Client, Timer,
-                                                           Budget => Budget'Access, Allow_Empty => True);
+                                                           Budget => Budget'Access, Allow_Empty => True,
+                                                           Not_Before => Floor);
                begin
                   Published := True;
                   Report.Completed_Archives := Report.Completed_Archives + 1;
@@ -192,7 +263,7 @@ package body Alpaca.Sync is
                   Checkpoint;
                   declare
                      Imported : constant Storage_Import.Result :=
-                       Storage_Import.Import_Run (DB, To_String (Run.Directory), Check_Window'Access);
+                       Storage_Import.Import_Run (DB, To_String (Run.Directory), Check_Window'Access, Floor);
                      use type Storage.Import_Disposition;
                   begin
                      if Imported.Has_Observations then

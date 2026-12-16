@@ -323,4 +323,15 @@ private
       Sessions : Session_Lists.Vector;
       Byte_Digest : String (1 .. 64) := (others => ' ');
    end record;
+   --  Enforces a calendar or planner invariant.
+   --  @param Test Required condition.
+   --  @exception Invalid_Input Test is false.
+   procedure Check (Test : Boolean);
+   --  Total order used by both planners.
+   --  @param Left First key.
+   --  @param Right Second key.
+   --  @return Whether Left sorts before Right, symbol first.
+   function Earlier (Left, Right : Storage.Series) return Boolean;
+   --  Deterministic ordering of complete keys.
+   package Sorting is new Series_Lists.Generic_Sorting (Earlier);
 end Market.Collection;

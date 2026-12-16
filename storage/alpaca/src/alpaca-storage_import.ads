@@ -57,6 +57,8 @@ package Alpaca.Storage_Import is
    --  @param DB Destination database.
    --  @param Directory The run directory, named `run-` and six letters or
    --  digits; trailing slashes are ignored.
+   --  @param Not_Before Optional canonical UTC lower bound for started_at.
+   --  An earlier acquisition raises Invalid_Dataset before any DB write.
    --  @param Check Called with the request and the bars in `bars.csv`
    --  order, or null. An exception it raises stops the import and
    --  propagates, except that `Error` and `Market.Bars.Invalid_Bar` become
@@ -68,7 +70,8 @@ package Alpaca.Storage_Import is
    --  `Import_Dataset` propagate as well.
    function Import_Run
      (DB : in out Market.Storage.Database'Class; Directory : String;
-      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null)
+      Check : access procedure (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) := null;
+      Not_Before : String := "")
       return Result;
 
    --  Run the same offline verification without storage or returning the

@@ -392,6 +392,29 @@ package body Market.Storage.SQLite is
       Bind (Stmt, 9, End_At);
    end Bind_Range;
 
+   overriding procedure Query_Timestamps
+     (DB : Connection; Key : Series; Start_At, End_At : String; Limit : Positive;
+      Visit : not null access procedure (Stamp : String))
+   is
+      Stmt : Statement := Prepare
+        (DB, "SELECT timestamp FROM bars WHERE " & Range_Predicate & " ORDER BY timestamp LIMIT ?10");
+   begin
+      Bind_Range (Stmt, Key, Start_At, End_At);
+      Bind (Stmt, 10, Int64 (Limit));
+      while Next (Stmt) loop
+         declare
+            Stamp : constant String := Text_At (Stmt, 0);
+         begin
+            begin
+               Bars.Validate_Timestamp (Stamp);
+            exception
+               when Bars.Invalid_Bar => raise Invalid_Database with "invalid_stored_timestamp";
+            end;
+            Visit (Stamp);
+         end;
+      end loop;
+   end Query_Timestamps;
+
    procedure Query_Rows
      (DB : Connection; Key : Series; Start_At, End_At : String; Limit : Natural;
       Visit : not null access procedure (Item : Bars.Bar))

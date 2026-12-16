@@ -4,8 +4,8 @@ private with Ada.Finalization;
 private with Sparrow.Sqlite;
 
 package Market.Storage.SQLite is
-   --  SQLite backend of `Market.Storage`: `Connection` implements both the
-   --  `Database` and `Bounded_Reader` interfaces on a schema v1 database
+   --  SQLite backend of `Market.Storage`: `Connection` implements the
+   --  `Database`, `Timestamp_Reader` and `Bounded_Reader` interfaces on a schema v1 database
    --  file, through the Sparrow 1.0.0 SQLite binding (`sparrow_sqlite`,
    --  pinned in `alire.toml`). The shared contract of every operation, the
    --  callback rules and the exceptions are documented in `Market.Storage`;
@@ -43,7 +43,23 @@ package Market.Storage.SQLite is
    --  finalization close it. Operations other than `Open` and `Close` on a
    --  closed connection raise `Invalid_Input` (`database_not_open`, or
    --  `database_not_writable` from `Import_Dataset`).
-   type Connection is limited new Database and Bounded_Reader with private;
+   type Connection is limited new Database and Bounded_Reader and Timestamp_Reader with private;
+
+   --  Streams canonical labels from the covering series index in ascending
+   --  order. Releases the statement even when the callback raises.
+   --  @param DB Open, exclusively borrowed connection.
+   --  @param Key Complete series key.
+   --  @param Start_At First permitted UTC timestamp, inclusive.
+   --  @param End_At Last permitted UTC timestamp, inclusive.
+   --  @param Limit Maximum number of rows.
+   --  @param Visit Synchronous non-reentrant visitor of borrowed Stamp.
+   --  @exception Invalid_Input Closed DB or invalid key or range.
+   --  @exception Invalid_Database Invalid timestamp in storage.
+   --  @exception Busy SQLite lock timeout.
+   --  @exception Database_Failure Query failed.
+   overriding procedure Query_Timestamps
+     (DB : Connection; Key : Series; Start_At, End_At : String; Limit : Positive;
+      Visit : not null access procedure (Stamp : String));
 
    --  Initialize reserves a new private file or validates an existing v1
    --  database. Other modes require a pre-existing database. All modes check
@@ -249,7 +265,8 @@ private
 
    --  @field Handle Open database, or null when closed.
    --  @field Writable The connection was opened for writing.
-   type Connection is limited new Ada.Finalization.Limited_Controlled and Database and Bounded_Reader with record
+   type Connection is limited new Ada.Finalization.Limited_Controlled and Database and Bounded_Reader
+     and Timestamp_Reader with record
       Handle : Database_Owner;
       Writable : Boolean := False;
    end record;
