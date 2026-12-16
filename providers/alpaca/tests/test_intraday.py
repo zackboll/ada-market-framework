@@ -46,9 +46,9 @@ def encoded(data):
     return json.dumps(data, separators=(",", ":")).encode("ascii")
 
 
-def call(name, *args, status=0, timezone="UTC"):
+def call(name, *args, status=0, timezone="UTC", stdin=None):
     # Do not inherit provider credentials, proxy settings, or loader hooks.
-    result = subprocess.run([BIN / name, *map(str, args)], text=True, capture_output=True, timeout=60,
+    result = subprocess.run([BIN / name, *map(str, args)], input=stdin, text=True, capture_output=True, timeout=60,
                             env={"TZ": timezone, "LC_ALL": "C", "PATH": os.defpath})
     assert result.returncode == status, (name, args[:5], result.returncode, result.stdout, result.stderr)
     if not status:
@@ -304,6 +304,63 @@ class Intraday(unittest.TestCase):
                 self.rejected(case, diagnostic, [("first", page({"SYNTHA": [row]}))], 1)
         self.rejected("symbol", "unrequested symbol", [("first", page({"OTHER": [bar(FIRST)]}))], 1)
         self.rejected("currency", "currency is not USD", [("first", page({"SYNTHA": [bar(FIRST)]}, currency="EUR"))], 1)
+
+    def test_price_fields(self):
+        # Vary one field only. The other fields leave room on both sides
+        # of the test value, including for a one-unit conflict.
+        def sample(label, text):
+            prices = dict(o="123", h="125", l="121", c="123", vw="122")
+            if field == "l":
+                prices.update(o="124", c="124")
+            prices[field] = text
+            return bar(label, **prices)
+
+        def pages(*rows):
+            return [("first", page({"SYNTHA": rows}))]
+
+        def snapshot():
+            with contextlib.closing(sqlite3.connect(db)) as sql:
+                return list(sql.iterdump())
+
+        for profile in ("1Day", "1Min"):
+            req = request(profile, symbols=("SYNTHA",))
+            for field in ("o", "h", "l", "c", "vw"):
+                with self.subTest(profile=profile, field=field):
+                    name = f"{profile}-{field}"
+                    db = self.root / f"{name}.sqlite"
+                    call("market-storage", "init", "--db", db)
+                    raw_hashes, manifests, csvs = set(), set(), set()
+                    spellings = ("123.45678912", "0.0012345678912e5", "1234567891200E-10")
+                    for i, text in enumerate(spellings):
+                        run, config, files = self.acquire(f"{name}-{i}", req, pages(sample(LAST, text)))
+                        expected = inspect_archive(run, config, files)
+                        manifest = (run / "manifest.json").read_bytes()
+                        raw_hashes.add(json.loads(manifest)["sha256"]["raw/page-000001.json"])
+                        manifests.add(digest(manifest))
+                        csvs.add((run / "bars.csv").read_bytes())
+                        self.assertEqual(call("intraday_probe", "verify", run).stdout, f"{profile} 1\n")
+                        self.assertIn(f"new_bars={int(i == 0)}", import_run(db, run).stdout)
+
+                    self.assertEqual(len(csvs), 1)
+                    self.assertEqual(len(raw_hashes), len(spellings))
+                    self.assertEqual(len(manifests), len(spellings))
+                    with contextlib.closing(sqlite3.connect(db)) as sql:
+                        cols = KEY + ("open", "high", "low", "close", "volume")
+                        self.assertEqual(sql.execute("SELECT " + ",".join(cols) + " FROM bars").fetchall(), expected)
+                        links = sql.execute("SELECT digest FROM datasets JOIN dataset_bars USING(digest) "
+                                            "JOIN bars ON bars.id=bar_id").fetchall()
+                        self.assertCountEqual(links, [(d,) for d in manifests])
+
+                    self.rejected(name + "-precision", "eight decimal places",
+                                  pages(sample(LAST, "0.123456789121e3")), 1, req)
+                    if field != "vw":
+                        # A new earlier row and its provenance must not survive
+                        # the later same-key conflict. VWAP is not stored.
+                        conflict = pages(sample(FIRST, spellings[0]), sample(LAST, "0.12345678913e3"))
+                        run, _, _ = self.acquire(name + "-conflict", req, conflict)
+                        before = snapshot()
+                        self.assertIn("conflicting_observation", import_run(db, run, status=3).stderr)
+                        self.assertEqual(snapshot(), before)
 
     def test_storage_oracle(self):
         db = self.root / "history.sqlite"

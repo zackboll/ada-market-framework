@@ -68,7 +68,12 @@ package body Alpaca.Pages is
          Require (Scale >= -8, "price exceeds eight decimal places");
          Require (Places <= 10, "price exceeds the supported range");
          declare
-            Significant : constant String := Digits_Only (Left .. Right);
+            --  Ada slices keep their bounds. Rebase after leading zeros:
+            --  Places counts digits from the first significant digit, not
+            --  from the start of Digits_Only. The checks above bound the
+            --  length to ten integer plus eight fractional digits.
+            Significant : constant String (1 .. Right - Left + 1) :=
+              Digits_Only (Left .. Right);
             use Ada.Strings.Fixed;
          begin
             if Scale >= 0 then

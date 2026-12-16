@@ -45,6 +45,20 @@ attempt and at most 120 seconds per run. Request spacing, retry hints and the
 monotonic deadline apply unchanged. Larger histories need separate bounded
 acquisitions. Failed runs do not publish completed archives.
 
+## Exact prices in both profiles
+
+Collection and offline verification interpret JSON `o`, `h`, `l`, `c` and
+`vw` as exact positive decimals. After applying the exponent, the value must
+be a multiple of `0.00000001` no greater than `9999999999.99999999`.
+For example, `0.1234e3`, `123400e-3` and `123.400000000` all mean `123.4`.
+The decoder rejects `123.400000001` rather than rounding it. VWAP (`vw`)
+is checked but stays in the raw evidence, not the CSV or stored bar.
+
+Changing only a price spelling changes the raw bytes and their SHA-256,
+not the normalized CSV. Separate acquisitions retain distinct manifests
+and can link to the same observation. A difference of even one unit of
+`0.00000001` in OHLC for the same key conflicts and rolls back the import.
+
 ## Offline import and retrieval
 
 Use `market-storage import` with the finished run directory. The importer

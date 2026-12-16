@@ -22,9 +22,10 @@ package Alpaca.Pages is
    --  `currency`, which must be `USD`. Each bar has `t` (an RFC 3339 time
    --  inside the inclusive request window, later than the symbol's previous
    --  bar even across pages; minute labels must be whole UTC minutes),
-   --  `o`, `h`, `l`, `c` and `vw` (positive numbers with at most eight
-   --  decimal places, in the range of `Market.Bars.Price`, converted
-   --  exactly, exponent notation included), `v` (an
+   --  `o`, `h`, `l`, `c` and `vw` (positive JSON numbers exactly
+   --  representable as `Market.Bars.Price`; after applying the decimal
+   --  exponent and removing insignificant zeros, at most eight fractional
+   --  places are allowed, without rounding), `v` (an
    --  integer volume up to 9,999,999,999) and `n` (a nonnegative trade
    --  count); the OHLC values must pass `Market.Bars.Create`. `vw` and `n`
    --  are checked but not kept. Other members are allowed.
