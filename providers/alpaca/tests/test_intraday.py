@@ -379,6 +379,9 @@ class Intraday(unittest.TestCase):
         changed["configuration"]["request"]["timeframe"] = "1Day"
         path.write_bytes(encoded(changed))
         self.assertIn("invalid_manifest_identity", call("intraday_probe", "verify", run, status=1).stderr)
+        path.write_bytes(encoded(original).replace(b'"schema_version":2',
+                         b'"schema_version":2,"schema_versio\\u006e":2', 1))
+        self.assertIn("invalid_dataset_content", call("intraday_probe", "verify", run, status=1).stderr)
 
     def test_raw_csv_disagreement(self):
         run, _, _ = self.acquire("tampered")

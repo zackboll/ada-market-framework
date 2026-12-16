@@ -5,7 +5,9 @@ Run from the repository root using `alr -n exec -- python3 -B
 providers/alpaca/tests/mutate_intraday.py`. No working sources are edited.
 """
 
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -62,6 +64,22 @@ def run(root, args, **kwargs):
                           timeout=180, **kwargs)
 
 
+def private_dependencies(root):
+    # Alire may expose shared, writable dependency build directories. Copy
+    # source and configuration so no concurrent toolchain or GPR build can
+    # replace the ALIs or objects used by these controls.
+    paths = [root / "gpr"]
+    for entry in os.environ["GPR_PROJECT_PATH"].split(os.pathsep):
+        source = Path(entry).resolve()
+        if not any(source.glob("sparrow_*.gpr")):
+            continue
+        target = root / "build" / "dependencies" / source.name
+        shutil.copytree(source, target, ignore=shutil.ignore_patterns("obj", "lib", "alire", "*.ali", "*.o"))
+        paths.append(target)
+    assert len(paths) > 1, "run inside the pinned Alire environment"
+    os.environ["GPR_PROJECT_PATH"] = os.pathsep.join(map(str, paths))
+
+
 def build(root, project):
     result = run(root, ["gprbuild", "-p", "-j8", "-P", project])
     assert result.returncode == 0, result.stdout
@@ -81,6 +99,7 @@ def main():
             with tarfile.open(fileobj=source.stdout, mode="r|*") as archive:
                 archive.extractall(root, filter="data")
             assert source.wait() == 0
+        private_dependencies(root)
         for project in dict.fromkeys(m[4] for m in MUTATIONS):
             build(root, project)
         for args in dict.fromkeys(m[5] for m in MUTATIONS):
