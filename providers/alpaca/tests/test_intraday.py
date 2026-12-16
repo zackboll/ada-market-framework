@@ -46,9 +46,9 @@ def encoded(data):
     return json.dumps(data, separators=(",", ":")).encode("ascii")
 
 
-def call(name, *args, status=0, timezone="UTC"):
+def call(name, *args, status=0, timezone="UTC", stdin=None):
     # Do not inherit provider credentials, proxy settings, or loader hooks.
-    result = subprocess.run([BIN / name, *map(str, args)], text=True, capture_output=True, timeout=60,
+    result = subprocess.run([BIN / name, *map(str, args)], input=stdin, text=True, capture_output=True, timeout=60,
                             env={"TZ": timezone, "LC_ALL": "C", "PATH": os.defpath})
     assert result.returncode == status, (name, args[:5], result.returncode, result.stdout, result.stderr)
     if not status:

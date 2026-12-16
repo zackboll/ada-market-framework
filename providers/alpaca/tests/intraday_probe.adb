@@ -15,6 +15,7 @@ with Alpaca.Requests;
 with Alpaca.Storage_Import;
 with Alpaca.Test_Transport; use Alpaca.Test_Transport;
 with Alpaca.Times;
+with Market.Bars;
 with Market.Fixtures;
 
 procedure Intraday_Probe is
@@ -121,6 +122,31 @@ procedure Intraday_Probe is
          raise;
    end Collect_Fixture;
 
+   --  One independent single-row SYNTHA page per line. Report the open
+   --  coefficient directly from fixed point, without CSV formatting or
+   --  another decimal conversion. Unexpected exceptions fail the batch.
+   procedure Batch (Config : Requests.Request) is
+   begin
+      while not End_Of_File loop
+         declare
+            Text : constant String := Get_Line;
+            Rows : Pages.Symbol_Bars.Map;
+            Token : Unbounded_String;
+            Currency : Boolean;
+            Count : Natural := 0;
+         begin
+            Rows.Insert ("SYNTHA", Market.Fixtures.Bar_Vectors.Empty_Vector);
+            Pages.Decode (Text, Config, Rows, Count, Token, Currency);
+            pragma Assert (Count = 1);
+            Put_Line (Long_Long_Integer'Image (Long_Long_Integer'Integer_Value
+              (Market.Bars.Open_Price (Rows ("SYNTHA").First_Element))));
+         exception
+            when E : Alpaca.Error =>
+               Put_Line ("reject: " & Ada.Exceptions.Exception_Message (E));
+         end;
+      end loop;
+   end Batch;
+
    procedure Verify (Directory : String) is
       procedure Visit (Config : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) is
       begin
@@ -132,6 +158,7 @@ procedure Intraday_Probe is
 
 begin
    case Argument (1) (1) is
+      when 'b' => Batch (Requests.Load (Argument (2)));
       when 't' =>
          declare
             T : constant Times.Timestamp := Requests.Normalize_Label (Requests.One_Minute, Argument (2));

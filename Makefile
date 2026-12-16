@@ -356,6 +356,7 @@ test-intraday:
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/intraday_tests.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(PYTHON) -B providers/alpaca/tests/test_intraday.py -v
+	$(PYTHON) -B providers/alpaca/tests/test_prices.py -v
 
 benchmark-intraday: test-intraday
 	$(PYTHON) -B providers/alpaca/tests/profile_intraday.py
