@@ -77,3 +77,37 @@ combined Python and Ada memory. Cumulative workloads add disjoint histories,
 each in at most 10 pages of at most 1,000 rows. Outer batches reproduced CSV
 and manifest bytes modulo run ID. Same-archive imports retained the same digest
 and inserted no rows; a fresh acquisition gets a distinct provenance digest.
+
+## Local regression and mutation results
+
+- Debian system GNAT (`gnat-14` 14.2.0-19, GPRbuild package 2025.0.0-4)
+  passed the core, Alpaca, intraday, HTTPS, SQLite, sync, filesystem, data
+  access, export/import, replay, SQLite replay, backtest, portfolio, overfitting,
+  examples, storage examples, history web, indicator web and research CLI
+  targets in a clean checkout-shaped export. The system build compiled its
+  own copy of the pinned Sparrow sources rather than reusing Alire objects.
+- Pinned Alire passed the same affected suites (plus the external
+  overfitting and research consumers). Historical, collection,
+  synchronization and research terminal suites passed their Ada/HTTP checks
+  and Chromium tests (6, 10, 2 and 1 browser tests respectively). The optional
+  previous client/service test also passed with real baseline binaries rebuilt
+  from `4cd140fbda547e63dce125cb4131185e5603e129`; only the alternate loopback
+  TLS transport and invented keys were used.
+- The isolated mutation driver compiled and rejected 11/11 controls: stored
+  daily instead of minute; unaligned page label; shifted interval label;
+  unfinished window; missing cross-page order; duplicate observation;
+  manifest/profile mismatch; raw/CSV mismatch; daily legacy export; daily
+  versioned export with relabeled metadata; and daily replay admission. Clean
+  controls ran first; each fault was reverted in the disposable tree and the
+  corresponding project rebuilt. No production worktree was mutated.
+- Documentation: 113 tooling tests, guard, inventory (129 specifications and
+  211 bodies), byte-reproducible build and Chromium source/guide checks passed.
+  GNATdoc measured 90 packages with zero measured or accepted gaps. The
+  authored pin adds the intraday guide and Ada example and updates the
+  architecture, data access, historical API, incremental collection, landing,
+  research API and storage inputs. The native/source pins and empty accepted-gap
+  baseline are unchanged.
+
+Exact delivery and GitHub trial-merge identities, hosted checks and independent
+review request are recorded on the pull request. No inference about real SIP
+access or point-in-time availability is supported by these offline results.
