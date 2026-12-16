@@ -49,10 +49,10 @@ MUTATIONS = [
     ("ignore-raw-csv", ADAPTER, 'Expect (CSV_Bar = Raw_Bar, "raw_csv_mismatch");',
      "null;", PROBE, intraday("raw_csv_disagreement"), "AssertionError"),
     ("allow-minute-legacy-export", WORKER,
-     "             Require_Daily (Request);\n             if Rows.Length", "             if Rows.Length",
+     "Require_Daily (Request);\n            if Rows.Length", "null;\n            if Rows.Length",
      "services/market_data/tests/service_tls.gpr", EXPORT, "minute archive escaped daily export"),
     ("allow-minute-versioned-export", WORKER,
-     "              Require_Daily (Request);\n              if Source.Observations", "              if Source.Observations",
+     "Require_Daily (Request);\n             if Source.Observations", "null;\n             if Source.Observations",
      "services/market_data/tests/service_tls.gpr", EXPORT, "minute archive escaped daily export"),
     ("allow-minute-replay", "replay/src/market-replay.adb", ' or else Key.Timeframe /= "1Day"', "",
      "replay/tests/replay_tests.gpr", ("build/bin/test_replay",), "unexpected admission"),
@@ -114,8 +114,12 @@ def main():
             if label == "allow-minute-versioned-export":
                 # Model a would-be relabeler that supplies v1 metadata to the
                 # v1 encoder as well as ignoring the typed worker guard.
-                modified = modified.replace(b"=> Source.Parser,", b'=> To_Unbounded_String ("alpaca-stock-bars/1+sparrow_json/1.0.0"),')
-                modified = modified.replace(b"=> Source.Manifest_Schema_Version,", b"=> 1,")
+                for before, after in [
+                    (b"=> Source.Parser,", b'=> To_Unbounded_String ("alpaca-stock-bars/1+sparrow_json/1.0.0"),'),
+                    (b"=> Source.Manifest_Schema_Version,", b"=> 1,"),
+                ]:
+                    assert modified.count(before) == 1
+                    modified = modified.replace(before, after)
             source.write_bytes(modified)
             try:
                 build(root, project)
