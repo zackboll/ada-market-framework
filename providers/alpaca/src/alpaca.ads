@@ -9,14 +9,15 @@ package Alpaca is
    --  the response decoder (`Alpaca.Pages`) and the writer of private
    --  `run-*` archives (`Alpaca.Datasets`). Only the HTTPS transport
    --  (`Alpaca.HTTPS`, `market_alpaca_http.gpr`) uses the network; the rest
-   --  works offline with test doubles. Only daily, raw, SIP, USD bars in
-   --  ascending order are supported.
+   --  works offline with test doubles. Daily and one-minute raw SIP USD
+   --  bars in ascending order are supported, with an explicit mapping date.
    --
    --  This is an internal engineering interface of `market-alpaca`,
    --  `market-sync`, the Alpaca storage importer and the local market-data
    --  service, not a supported library API. Guides:
    --  `docs/https-transport.md` (transport and credentials),
-   --  `docs/storage.md` (archive import) and
+   --  `docs/storage.md` (archive import), `docs/intraday-market-data.md`
+   --  (minute labels and completion) and
    --  `docs/incremental-collection.md` (sync).
    --
    --  The comments describe what this code accepts, rejects and writes.

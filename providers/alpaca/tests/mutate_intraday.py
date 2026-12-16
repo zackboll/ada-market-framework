@@ -46,8 +46,8 @@ MUTATIONS = [
      '         Expect (Integer_64 (Doc, Member ("schema_version")) = Long_Long_Integer (Version) and then\n'
      '                 String_Field ("parser") = Datasets.Parser_Identity (Profile), "invalid_manifest_identity");\n',
      "", PROBE, intraday("manifest_profile"), "AssertionError"),
-    ("ignore-raw-csv", ADAPTER, '                         Expect (CSV_Bar = Raw_Bar, "raw_csv_mismatch");\n',
-     "", PROBE, intraday("raw_csv_disagreement"), "AssertionError"),
+    ("ignore-raw-csv", ADAPTER, 'Expect (CSV_Bar = Raw_Bar, "raw_csv_mismatch");',
+     "null;", PROBE, intraday("raw_csv_disagreement"), "AssertionError"),
     ("allow-minute-legacy-export", WORKER,
      "             Require_Daily (Request);\n             if Rows.Length", "             if Rows.Length",
      "services/market_data/tests/service_tls.gpr", EXPORT, "minute archive escaped daily export"),
