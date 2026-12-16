@@ -29,7 +29,8 @@ package body Alpaca.Collector is
    function Collect
      (Config : Requests.Request; Output_Dir : String; Client : in out Transport'Class;
       Timer : in out Clock'Class; Before_Write : access procedure (Path : String) := null;
-      Budget : access Work_Budget := null; Allow_Empty : Boolean := False)
+      Budget : access Work_Budget := null; Allow_Empty : Boolean := False;
+      Not_Before : String := "")
       return Completed_Run
    is
       Caps : constant Requests.Limits := Requests.Bounds (Config);
@@ -132,6 +133,7 @@ package body Alpaca.Collector is
       if Budget /= null and then Budget.Used >= Budget.Limit then
          raise Work_Limit;
       end if;
+      Require (Started >= Not_Before, "request not yet eligible");
       Requests.Check_Completed (Config, Started);
       Datasets.Start (Writer, Output_Dir);
       for Symbol of Requests.Symbols (Config) loop

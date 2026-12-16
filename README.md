@@ -36,7 +36,7 @@ This repository currently provides:
 - A reusable SQLite library and separate `market-storage` CLI for verified
   offline imports and deterministic series queries.
 - A separate `market-sync` CLI for offline, calendar-relative gap planning and
-  bounded Alpaca collection into SQLite.
+  bounded daily or one-minute Alpaca collection into SQLite.
 - A restricted Unix-socket `market-data-service` and unprivileged
   `market-data-request` CLI, and `market-storage import-export` for authorized
   normalized history with exact values and acquisition provenance. See the
@@ -400,7 +400,7 @@ Daily v1 and minute v2 archives can coexist in the same SQLite v1 database
 without migration. Select `--timeframe 1Day` or `--timeframe 1Min` explicitly.
 See the [intraday guide](docs/intraday-market-data.md) for the minute request,
 completed-interval semantics, and an offline Ada retrieval example. The installed
-market-data service, synchronization, replay, historical charts and research
+market-data service, synchronization terminal, replay, historical charts and research
 remain daily-only.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
@@ -411,12 +411,15 @@ credentials, raw archive access, or a plaintext CSV file. Export is disabled by
 default. See [data access](docs/data-access.md#normalized-dataset-export-schema-1)
 and the [administrator upgrade guide](docs/deployment/marketdata-service.md#upgrade-for-normalized-dataset-export).
 
-## Collect missing eligible daily bars
+## Collect missing eligible daily or minute bars
 
 `market-sync plan --db DATABASE --config CONFIG.json` compares a locally supplied
 session calendar to an existing database without writing or using credentials.
 `market-sync sync` with the same options collects and imports only the resulting
-gaps. See the [incremental collection guide](docs/incremental-collection.md) for
+gaps. Use the [v2 minute configuration](examples/sync-minute-config.json) with
+its [synthetic UTC intervals](examples/sync-minute-sessions.json) for offline
+planning; missing minutes need not have qualifying trades. The installed service
+and graphical workflow still use daily bars only. See the [incremental collection guide](docs/incremental-collection.md) for
 calendar validation, configuration, privacy, and recovery instructions.
 
 ## Run the local browser demo

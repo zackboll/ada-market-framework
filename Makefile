@@ -367,6 +367,18 @@ test-storage: build
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/alpaca_tests.gpr
 	python3 storage/sqlite/tests/test_storage.py
 
+.PHONY: build-intraday-sync test-intraday-sync benchmark-intraday-sync
+build-intraday-sync:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_sync_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P sync/tests/sync_tests.gpr minute_probe.adb
+
+test-intraday-sync: build-intraday-sync
+	$(PYTHON) -B sync/tests/test_minutes.py -v
+
+benchmark-intraday-sync: build-intraday-sync
+	$(PYTHON) -B sync/tests/profile_minutes.py
+
 test-sync:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_sync_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

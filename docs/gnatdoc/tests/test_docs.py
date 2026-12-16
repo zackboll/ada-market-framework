@@ -1343,6 +1343,7 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Validation.Statistics.Continuous",
                                     "Market.Validation.Sensitivity", "Market.Validation.Sensitivity.Analysis",
                                     "Market.Validation.Sensitivity.Runs", "Market.Validation.Sensitivity.Scenarios",
+                                    "Market.Collection.Intraday", "Market.Collection.Intraday.Calendars",
                                     "Market.Collection.Calendars", "Research_Config", "Research_Report",
                                     "Research_Simulation", "Alpaca", "Alpaca.Collector",
                                     "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",

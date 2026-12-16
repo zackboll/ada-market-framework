@@ -2,14 +2,14 @@
 
 with Alpaca.Collector;
 with Alpaca.Requests;
-with Market.Collection;
+with Market.Collection.Intraday;
 with Market.Storage;
 
 package Alpaca.Sync is
-   --  Incremental synchronization of daily Alpaca bars into a
+   --  Incremental synchronization of daily or minute Alpaca bars into a
    --  `Market.Storage` database (`market-sync`, `market_sync.gpr`). `Load`
-   --  reads a version 1 configuration and its session calendar; `Plan`
-   --  finds the missing sessions offline with `Market.Collection`; and
+   --  reads a version 1 or 2 configuration and its session calendar; `Plan`
+   --  and `Plan_Minutes` find missing labels offline with `Market.Collection`;
    --  `Synchronize` collects each missing window with `Alpaca.Collector`,
    --  verifies and imports each archive with `Alpaca.Storage_Import`, and
    --  rechecks coverage. The formats, bounds and recovery steps are
@@ -18,6 +18,8 @@ package Alpaca.Sync is
 
    --  The provider-independent planner.
    package Planning renames Market.Collection;
+   --  Provider-independent one-minute planner.
+   package Minutes renames Market.Collection.Intraday;
    --  The storage contract.
    package Storage renames Market.Storage;
 
@@ -29,7 +31,10 @@ package Alpaca.Sync is
    --  Largest `sync_timeout_seconds` bound: one hour.
    Max_Seconds : constant := 3_600;
 
-   --  A validated synchronization configuration.
+   --  A validated synchronization configuration. Use Load before planning;
+   --  keep settings and files stable throughout the invocation. Calendar and
+   --  Plan_Bounds apply only to One_Day; Schedule, Lag and Minute_Bounds
+   --  only to One_Minute. Values own their data; serialize changes.
    --  @field Calendar Sessions of the referenced calendar file.
    --  @field Targets Series to complete, one per configured symbol, all
    --  with the configured profile and `asof`.
@@ -46,18 +51,30 @@ package Alpaca.Sync is
    --  @field Total_Seconds `sync_timeout_seconds`: time for the whole
    --  synchronization, planning included.
    type Settings is record
+      --  Request and synchronization schema selected by Load.
+      Profile : Requests.Bar_Timeframe := Requests.One_Day;
+      --  Explicit UTC trading spans for schema 2.
+      Schedule : Minutes.Schedule;
+      --  Whole seconds after completion for schema 2.
+      Lag : Minutes.Delay_Seconds := 0;
+      --  Resource ceilings for schema 2.
+      Minute_Bounds : Minutes.Bounds;
       Calendar : Planning.Session_Calendar;
       Targets : Planning.Series_Lists.Vector;
       From_Date, Through_Date : Planning.Date;
       Archive : Storage.Text;
-      Plan_Bounds : Planning.Bounds;
+      Plan_Bounds : Planning.Bounds := (1, 1, 1);
       Request_Bounds : Requests.Limits;
       Page_Limit : Positive;
       Total_Attempts, Total_Seconds : Positive;
    end record;
 
    --  Reads and validates a configuration file (see
-   --  `examples/sync-config.json`), at most 16 KiB, with exactly nine
+   --  `examples/sync-config.json` and `examples/sync-minute-config.json`),
+   --  at most 16 KiB. V2 requires 1Min, a v2 calendar, explicit eligibility
+   --  delay in seconds, and interval, planned-minute and query row limits.
+   --  Minutes per window replace sessions per window with the same request
+   --  capacity checks. V1 has exactly nine
    --  members: `schema_version` (1); `from_date` and `through_date`;
    --  `archive_directory`, an absolute path; `page_limit`; `series`, with
    --  exactly `provider` (`alpaca`), `feed` (`sip`), `adjustment` (`raw`),
@@ -77,7 +94,7 @@ package Alpaca.Sync is
    --  @exception Invalid_Configuration The configuration or calendar cannot
    --  be read or is invalid.
    function Load (Path : String) return Settings;
-   --  Computes the collection plan offline: the eligible sessions of each
+   --  Computes the daily collection plan offline: the eligible sessions of each
    --  target that DB lacks, grouped into windows. No network access.
    --  Storage exceptions raised while reading DB propagate.
    --  @param DB Database to inspect; it is only read.
@@ -91,6 +108,20 @@ package Alpaca.Sync is
    --  exceeds its row or window limits.
    function Plan
      (DB : Storage.Database'Class; Config : Settings; Now_UTC : Planning.Timestamp) return Planning.Plan;
+   --  Constructs an offline minute plan using one supplied UTC snapshot.
+   --  Storage and cancellation errors propagate. No resources are retained.
+   --  @param DB Open database implementing Timestamp_Reader; borrowed exclusively.
+   --  @param Config Minute settings from Load.
+   --  @param Now_UTC Canonical snapshot for the entire plan.
+   --  @param Checkpoint Optional synchronous non-reentrant budget check.
+   --  @return Ordered plan including deferred minutes and storage work.
+   --  @exception Invalid_Configuration Unsupported database or settings.
+   --  @exception Invalid_Input Invalid minute planner inputs.
+   --  @exception Limit_Exceeded Planned minutes, windows, minimum attempts or minimum spacing exceed bounds.
+   function Plan_Minutes
+     (DB : Storage.Database'Class; Config : Settings; Now_UTC : Planning.Timestamp;
+      Checkpoint : access procedure := null) return Minutes.Minute_Plan;
+
    --  Item must be a window from Plan for this configuration.
    --  Builds the collector request for one window: its symbol, from the UTC
    --  label of its first session to that of its last, with the configured
@@ -105,11 +136,11 @@ package Alpaca.Sync is
 
    --  Overall outcome of `Synchronize`.
    type Disposition is (
-      --  Every eligible session of every target is stored.
+      --  Every eligible label of every target is stored.
       Complete,
       --  The plan had no window; nothing was collected.
       No_Work,
-      --  Every window was processed, but sessions are still missing
+      --  Every window was processed, but labels are still missing
       --  because the provider returned no bar for them.
       Incomplete,
       --  A failure stopped the synchronization; see `Failure`.
@@ -125,7 +156,7 @@ package Alpaca.Sync is
       --  window.
       Collection_Failed,
       --  An archive's request differs from the window's, or a bar is not
-      --  the label of one of the window's sessions; nothing was imported.
+      --  an eligible label in that window; nothing was imported.
       Unexpected_Observations,
       --  A published archive failed verification.
       Invalid_Archive,
@@ -158,7 +189,7 @@ package Alpaca.Sync is
       Windows, Completed_Archives, Imported_Datasets, Empty_Archives, HTTP_Attempts : Natural := 0;
       --  Bars stored that were not stored before.
       New_Bars : Storage.Count := 0;
-      --  Eligible sessions still missing after the processed windows.
+      --  Eligible labels still missing after the processed windows.
       Remaining : Natural := 0;
       --  False when planning ran out of budget or a recheck failed; then
       --  `Remaining` is not reliable.
@@ -180,6 +211,9 @@ package Alpaca.Sync is
    --  imports and archives are kept. Running out of budget while planning
    --  is reported as `Budget_Exhausted`; any other planning exception,
    --  including a storage exception, propagates before any collection.
+   --  Minute settings require a timestamp reader and recheck delay at the
+   --  actual start. Initial.Expected counts eligible labels in either mode.
+   --  Borrow all arguments synchronously; do not share DB, Client or Timer.
    --  @param DB Database to complete.
    --  @param Config Settings from `Load`.
    --  @param Client Transport for every window.

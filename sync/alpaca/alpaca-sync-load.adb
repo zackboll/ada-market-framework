@@ -5,6 +5,7 @@ with Ada.Streams.Stream_IO;
 with Alpaca.JSON;
 with GNAT.OS_Lib;
 with Market.Collection.Calendars;
+with Market.Collection.Intraday.Calendars;
 
 separate (Alpaca.Sync)
 function Load (Path : String) return Settings is
@@ -16,6 +17,22 @@ function Load (Path : String) return Settings is
 
    function Safe_Path (Name : String) return Boolean is
      (Name'Length in 1 .. 4_095 and then (for all C of Name => C >= ' ' and then C /= ASCII.DEL));
+
+   --  For new configurations reject ambiguous components before planning;
+   --  filesystem ownership and Git exclusion remain publication checks.
+   function Clean (Name : String) return Boolean is
+      Start : Positive := Name'First + Boolean'Pos (Name (Name'First) = '/');
+   begin
+      for I in Start .. Name'Last + 1 loop
+         if I > Name'Last or else Name (I) = '/' then
+            if I - Start not in 1 .. 255 or else Name (Start .. I - 1) in "." | ".." then
+               return False;
+            end if;
+            Start := I + 1;
+         end if;
+      end loop;
+      return True;
+   end Clean;
 
    function Read (Name : String; Cap : Positive) return String is
       use Ada.Streams;
@@ -72,16 +89,22 @@ function Load (Path : String) return Settings is
    Doc : Document (Nodes_For (Data'Length), Data'Length);
    Result : Settings;
    Series, Caps, List, Item : Node;
-   Session_Limit : Positive;
+   Session_Limit, Interval_Limit : Positive := 1;
+   Intraday : Boolean;
 begin
    Parse (Doc, Data);
-   Object_Size (Doc, J.Root, 9);
-   Require_Config (Bounded (Doc, J.Root, "schema_version", 1, 1) = 1);
+   Intraday := Bounded (Doc, J.Root, "schema_version", 1, 2) = 2;
+   Object_Size (Doc, J.Root, (if Intraday then 10 else 9));
+   if Intraday then
+      Result.Profile := Requests.One_Minute;
+      Result.Lag := Bounded (Doc, J.Root, "eligibility_delay_seconds", 0, Minutes.Delay_Seconds'Last);
+   end if;
    Result.From_Date := Field_Text (Doc, J.Root, "from_date");
    Result.Through_Date := Field_Text (Doc, J.Root, "through_date");
    Result.Archive := To_Unbounded_String (Field_Text (Doc, J.Root, "archive_directory"));
    Require_Config (Safe_Path (To_String (Result.Archive)) and then
-                   GNAT.OS_Lib.Is_Absolute_Path (To_String (Result.Archive)));
+                   GNAT.OS_Lib.Is_Absolute_Path (To_String (Result.Archive)) and then
+                   (not Intraday or else Clean (To_String (Result.Archive))));
    Result.Page_Limit := Bounded (Doc, J.Root, "page_limit", 1, 10_000);
    Series := Field (Doc, J.Root, "series");
    Object_Size (Doc, Series, 7);
@@ -90,12 +113,22 @@ begin
                    Field_Text (Doc, Series, "adjustment") = "raw" and then
                    Field_Text (Doc, Series, "sort") = "asc");
    Caps := Field (Doc, J.Root, "bounds");
-   Object_Size (Doc, Caps, 13);
+   Object_Size (Doc, Caps, (if Intraday then 16 else 13));
    Session_Limit := Bounded (Doc, Caps, "max_calendar_sessions", 1, Planning.Max_Sessions);
-   Result.Plan_Bounds :=
-     (Bounded (Doc, Caps, "max_symbols", 1, Planning.Max_Series),
-      Bounded (Doc, Caps, "max_windows", 1, Planning.Max_Windows),
-      Bounded (Doc, Caps, "max_sessions_per_window", 1, Planning.Max_Sessions));
+   if Intraday then
+      Interval_Limit := Bounded (Doc, Caps, "max_calendar_intervals", 1, Minutes.Max_Intervals);
+      Result.Minute_Bounds :=
+        (Bounded (Doc, Caps, "max_symbols", 1, Planning.Max_Series),
+         Bounded (Doc, Caps, "max_planned_minutes", 1, Minutes.Max_Minutes),
+         Bounded (Doc, Caps, "max_windows", 1, Minutes.Max_Gaps),
+         Bounded (Doc, Caps, "max_minutes_per_window", 1, Minutes.Max_Length),
+         Bounded (Doc, Caps, "max_query_rows", 1, Planning.Max_Query_Rows));
+   else
+      Result.Plan_Bounds :=
+        (Bounded (Doc, Caps, "max_symbols", 1, Planning.Max_Series),
+         Bounded (Doc, Caps, "max_windows", 1, Planning.Max_Windows),
+         Bounded (Doc, Caps, "max_sessions_per_window", 1, Planning.Max_Sessions));
+   end if;
    Result.Total_Attempts := Bounded (Doc, Caps, "max_http_attempts", 1, Max_HTTP_Attempts);
    Result.Total_Seconds := Bounded (Doc, Caps, "sync_timeout_seconds", 1, Max_Seconds);
    --  All collector bounds are checked by Requests.Parse in Validate.
@@ -109,7 +142,8 @@ begin
       Interval_MS => Bounded (Doc, Caps, "min_request_interval_milliseconds", 0, Natural'Last));
 
    List := Field (Doc, J.Root, "symbols");
-   Require_Config (Kind (Doc, List) = J.Array_Kind and then Size (Doc, List) in 1 .. Result.Plan_Bounds.Series_Limit);
+   Require_Config (Kind (Doc, List) = J.Array_Kind and then Size (Doc, List) in 1 ..
+                   (if Intraday then Result.Minute_Bounds.Series_Limit else Result.Plan_Bounds.Series_Limit));
    Item := First (Doc, List);
    while Item /= J.No_Node loop
       declare
@@ -128,16 +162,21 @@ begin
    declare
       Ref : constant String := Field_Text (Doc, J.Root, "session_calendar");
    begin
-      Require_Config (Safe_Path (Ref));
+      Require_Config (Safe_Path (Ref) and then (not Intraday or else Clean (Ref)));
       declare
          Name : constant String := (if GNAT.OS_Lib.Is_Absolute_Path (Ref) then Ref
                                     else D.Containing_Directory (D.Full_Name (Path)) & '/' & Ref);
-         Loaded : constant Market.Collection.Calendars.Snapshot := Market.Collection.Calendars.Decode
-           (Read (Name, Market.Collection.Calendars.Max_Bytes), Session_Limit);
       begin
-         Result.Calendar := Loaded.Calendar;
-         Require_Config (Result.From_Date >= Planning.First_Date (Result.Calendar) and then
-                         Result.Through_Date <= Planning.Last_Date (Result.Calendar));
+         if Intraday then
+            Result.Schedule := Minutes.Calendars.Decode
+              (Read (Name, Minutes.Calendars.Max_Bytes), Session_Limit, Interval_Limit);
+            Require_Config (Minutes.Covers (Result.Schedule, Result.From_Date, Result.Through_Date));
+         else
+            Result.Calendar := Market.Collection.Calendars.Decode
+              (Read (Name, Market.Collection.Calendars.Max_Bytes), Session_Limit).Calendar;
+            Require_Config (Result.From_Date >= Planning.First_Date (Result.Calendar) and then
+                            Result.Through_Date <= Planning.Last_Date (Result.Calendar));
+         end if;
       end;
    end;
    return Result;

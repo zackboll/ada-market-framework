@@ -1,10 +1,10 @@
 # Incremental historical collection
 
-This workflow is daily-only. [Minute collection](intraday-market-data.md)
-does not use the daily session planner, eligibility schedule, or service
-synchronization. Minute holes are not synchronization targets in this release.
+The direct CLI accepts daily configuration and calendar schema 1, or minute
+configuration and calendar schema 2. Never mix versions. The installed service,
+its exports and the graphical synchronization workflow remain daily-only.
 
-`market-sync` fills missing **eligible daily-bar labels** in an existing SQLite
+`market-sync` fills missing **eligible labels** in an existing SQLite
 database. Coverage is relative to a local operator-supplied calendar and an
 exact series key. It does not establish complete exchange data, final bars, or
 point-in-time backtest correctness. Eligibility is only a scheduling gate.
@@ -30,13 +30,8 @@ cp examples/sync-config.json examples/sync-sessions.json "$work/"
 ./build/bin/market-sync plan --db "$work/bars.db" --config "$work/sync-config.json"
 ```
 
-```text
-expected=4
-existing=0
-missing=4
-deferred=0
-windows=1
-```
+The daily fixture reports `expected=4`, `existing=0`, `missing=4`,
+`deferred=0` and `windows=1`.
 
 The example archive path is a placeholder. For real use, set `archive_directory`
 to an absolute private path, supply your actual schedule and symbols, choose
@@ -67,7 +62,83 @@ symbols or private paths. Exit codes (`market-sync --help`):
 | 3 | Sync did not need collection; deferred observations may still exist |
 | 4 | Sync processed the planned windows, but eligible gaps remain |
 
-## Calendar and configuration v1
+## Minute workflow (v2)
+
+Use [the synthetic config](https://github.com/zackboll/ada-market-framework/blob/main/examples/sync-minute-config.json)
+and [its calendar](https://github.com/zackboll/ada-market-framework/blob/main/examples/sync-minute-sessions.json)
+with the private database initialized above. Only three invented sessions are
+listed; this is not an exchange schedule. Plan without provider access:
+
+```sh
+cp examples/sync-minute-*.json "$work/"
+./build/bin/market-sync plan --db "$work/bars.db" --config "$work/sync-minute-config.json" --details
+```
+
+On an empty database after the last release, expect `scheduled=1470`,
+`eligible=1470`, `existing=0`, `missing=1470`, `deferred=0` and `windows=6`.
+Details include calendar ID, timezone, exact input-byte SHA-256, UTC snapshot,
+eligibility delay, full series identities and inclusive window labels and
+counts. For direct collection the same `sync` command and exit codes apply.
+Never send this invented schedule to the provider. Set the archive destination
+and review your actual calendar, entitlement and bounds before any acquisition.
+
+All example fields are mandatory; unknown and duplicate fields are errors.
+Use a 16 KiB or smaller config. As in v1 the calendar reference is absolute or
+relative to the config, and the archive path must be absolute. In v2 use
+nonempty path components of at most 255 bytes without `.` or `..` components.
+Keep secrets out of both files. `series` is exactly Alpaca `alpaca`, `sip`,
+`raw`, `1Min`, `USD`, fixed `asof` date and `asc`. Neither a daily row at the
+same instant nor another mapping date satisfies a missing minute.
+
+The 2 MiB maximum calendar uses the same ID, timezone and inclusive exchange-date
+coverage fields as v1. Use canonical dates (1901–2399) and ordered `sessions`.
+Each `date` has a nonempty `intervals` list. `open_utc` is inclusive and on
+that date; `close_utc` is exclusive, later, and at most 24 hours after open.
+Use whole-minute `YYYY-MM-DDTHH:MM:00Z` boundaries. Intervals must be globally
+chronological and disjoint. Adjacent intervals still split requests. Supply
+explicit UTC offsets through your choice of boundaries across DST; there is no
+timezone lookup. List authorized extended hours separately, omit breaks and
+holidays, or supply an empty sessions array for a fully closed span. No weekday
+or session length is assumed. The example winter 14:30–21:00 session gives 390
+labels; the July 13:30–17:00 early close gives 210.
+
+A label T represents the minute starting at T. Eligibility begins at T plus
+60 seconds plus `eligibility_delay_seconds` (0–604800, inclusive). The planner
+uses one injected UTC snapshot. Every scheduled label is eligible or deferred,
+even when already stored. Every eligible label is existing or missing. For
+14:30–14:40, snapshot 14:39 and a 120-second delay, only 14:30 through 14:36
+are eligible. Existing 14:31 and 14:34 split the three gaps; stored 14:38 is
+still deferred. Actual acquisition start must also satisfy the latest release
+in the window. Time advancing never expands the plan. Retrieval time and
+[historical publication or correction](intraday-market-data.md) are distinct.
+
+| v2 bound | Positive maximum or admission rule |
+| --- | --- |
+| `max_calendar_sessions`, `max_calendar_intervals` | 4096 sessions, 16384 intervals across the entire calendar |
+| `max_symbols`, `max_planned_minutes` | 100 distinct symbols; 10000000 scheduled minutes including deferred across symbols |
+| `max_windows` | 10000; the plan must also fit at least one HTTP attempt per window |
+| `max_minutes_per_window` | 1440 and no more than either `max_bars` or `page_limit` times `max_pages` |
+| `max_query_rows` | 16384 per indexed call; use a few hundred or more for dense history |
+
+The HTTP limits below also apply to v2. Page capacity checks do not guarantee
+success: short pages with distinct continuation tokens, retries or the elapsed
+deadline can exhaust a budget. Even the minimum start spacing between windows
+must fit strictly inside the synchronization timeout. Release instants must be
+representable through year 2399. Planning rejects an oversized result before any
+collection. `Market.Collection.Intraday.Build` streams timestamps with constant
+scan workspace, retaining only bounded intervals, series totals and windows.
+It partitions missing runs at existing minutes and every interval boundary,
+not at query page boundaries. Daily limits and daily output are unchanged.
+
+`sync` adds `completed_archives`, `imported_datasets`, `empty_archives`,
+`http_attempts`, `new_bars`, `remaining` and `disposition`. A missing minute
+may have no qualifying trades. Sparse or empty archives do not close gaps;
+only verified stored observations count. No filling, feed substitution or
+negative cache is used. Exit 4 means unresolved, not necessarily an error at
+the provider. A later explicit `sync` replans from committed rows. Follow the
+recovery procedure below for interrupted imports, conflicts or `remaining=unknown`.
+
+## Daily calendar and configuration v1
 
 The [example calendar](https://github.com/zackboll/ada-market-framework/blob/main/examples/sync-sessions.json) is strict JSON, up to
 512 KiB. It declares `schema_version: 1`, `calendar_id`, `timezone`, inclusive
@@ -104,7 +175,7 @@ profile is US-listed stocks/ETFs with Alpaca `1Day` / `sip` / `raw` / `USD` /
 adjustment, timeframe, or currency selects a different series. The mapping
 date is not an availability or retrieval date and never advances automatically.
 
-## Planner and bounds
+## Daily planner and shared acquisition bounds
 
 [`Market.Collection`](https://github.com/zackboll/ada-market-framework/blob/main/sync/planner/market-collection.ads) has no Alpaca,
 SQLite, HTTP, or authentication dependency. It consumes `Market.Storage.Database`,
@@ -175,3 +246,68 @@ import `.incomplete-*` directories. Assume one synchronization writer per
 database. Stable instrument identity, corporate actions, revisions, scheduling,
 multi-symbol requests, and authenticated qualification for this feature are not
 covered by the offline implementation and tests.
+
+## Compiled offline minute example
+
+`alr -n exec -- make test-examples-storage` builds this separate Ada consumer
+of the storage and collection projects. It seeds one synthetic observation,
+constructs a calendar and inspects the two gaps at a fixed snapshot.
+
+```ada
+--  SPDX-License-Identifier: Apache-2.0
+
+--  Offline example_minute_plan DATABASE; supply a new private database.
+--  See docs/incremental-collection.md. Exit 0 on success; errors propagate.
+
+with Ada.Command_Line;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Text_IO;
+with Market.Bars;
+with Market.Collection.Intraday;
+with Market.Fixtures;
+with Market.Storage.SQLite;
+
+procedure Example_Minute_Plan is
+   DB : Market.Storage.SQLite.Connection;
+   Day : constant String := "2024-01-02";
+   Targets : Market.Collection.Series_Lists.Vector;
+   Intervals : Market.Collection.Intraday.Interval_Lists.Vector;
+   Rows : Market.Fixtures.Bar_Vectors.Vector;
+   Metadata : constant Market.Storage.Dataset_Metadata :=
+     (Market.Bars.Synthetic, To_Unbounded_String ("invented"), To_Unbounded_String ("example"),
+      To_Unbounded_String ("example"), 1, To_Unbounded_String (Day & "T15:00:00Z"),
+      To_Unbounded_String (Day & "T15:00:00Z"), 1, 1, To_Unbounded_String ("synthetic example"));
+begin
+   Targets.Append (Market.Storage.Series'
+     (Market.Bars.Synthetic, To_Unbounded_String ("SYNTHA"), Market.Bars.Synthetic_Feed, Market.Bars.Raw,
+      To_Unbounded_String ("1Min"), To_Unbounded_String ("USD"), To_Unbounded_String (Day)));
+   Intervals.Append (Market.Collection.Intraday.Interval'
+     (Day, Day & "T14:30:00Z", Day & "T14:40:00Z"));
+   DB.Open (Ada.Command_Line.Argument (1), Market.Storage.Initialize);
+   Rows.Append (Market.Bars.Create ("SYNTHA", Day & "T14:31:00Z", 1.0, 1.0, 1.0, 1.0, 10.0,
+                                   Market.Bars.Synthetic, Market.Bars.Synthetic_Feed, Market.Bars.Raw));
+   declare
+      Seed : constant Market.Storage.Import_Result := DB.Import_Dataset
+        (Metadata, Market.Bars.Synthetic_Feed, Market.Bars.Raw, "1Min", "USD", Day, Rows);
+      Calendar : constant Market.Collection.Intraday.Schedule :=
+        Market.Collection.Intraday.Create ("example", "America/New_York", Day, Day, Intervals);
+      Plan : constant Market.Collection.Intraday.Minute_Plan := Market.Collection.Intraday.Build
+        (DB, Calendar, Targets, Day, Day, Day & "T14:39:00Z", Lag => 120, Limits => (others => <>));
+   begin
+      Ada.Text_IO.Put_Line ("seeded" & Seed.New_Bars'Image & " existing" & Plan.Totals.Existing'Image &
+                            " missing" & Plan.Totals.Missing'Image & " deferred" & Plan.Totals.Deferred'Image);
+      for Item of Plan.Windows loop
+         Ada.Text_IO.Put_Line (Item.First & " through " & Item.Last);
+      end loop;
+   end;
+   DB.Close;
+end Example_Minute_Plan;
+```
+
+Expected output:
+
+```text
+seeded 1 existing 1 missing 6 deferred 3
+2024-01-02T14:30:00Z through 2024-01-02T14:30:00Z
+2024-01-02T14:32:00Z through 2024-01-02T14:36:00Z
+```

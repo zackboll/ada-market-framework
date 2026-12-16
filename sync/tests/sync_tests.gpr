@@ -6,7 +6,7 @@ project Sync_Tests is
    for Source_Dirs use (".", "../../providers/alpaca/tests/support");
    for Object_Dir use "../../build/obj/sync_tests";
    for Exec_Dir use "../../build/bin";
-   for Main use ("test_sync.adb");
+   for Main use ("test_sync.adb", "minute_probe.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use

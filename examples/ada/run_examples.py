@@ -53,6 +53,7 @@ EXAMPLES = {
     "storage_example.gpr": {
         "example_storage": [DATABASE, DATASET],
         "example_intraday_storage": [DATABASE],
+        "example_minute_plan": [DATABASE],
     },
 }
 

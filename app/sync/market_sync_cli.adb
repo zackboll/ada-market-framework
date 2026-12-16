@@ -9,6 +9,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
 with Alpaca.Collector;
 with Alpaca.HTTPS;
+with Alpaca.Requests;
 with Alpaca.Sync;
 with Alpaca.Times;
 with Market.Bars;
@@ -29,6 +30,7 @@ with Market.Storage.SQLite;
 --  Exit status: 0 complete or planned; 1 failed (`failure=CATEGORY` on
 --  standard error); 2 invalid arguments; 3 no work; 4 gaps remain.
 procedure Market_Sync_CLI is
+   use type Alpaca.Requests.Bar_Timeframe;
    package Sync renames Alpaca.Sync;
    package Planning renames Market.Collection;
    package Bars renames Market.Bars;
@@ -55,9 +57,14 @@ procedure Market_Sync_CLI is
       Put_Line (Name & "=" & Alpaca.Image (Value));
    end Metric;
 
-   procedure Summary (Totals : Planning.Coverage; Windows : Natural) is
+   procedure Summary (Totals : Planning.Coverage; Windows : Natural; Intraday : Boolean := False) is
    begin
-      Metric ("expected", Totals.Expected);
+      if Intraday then
+         Metric ("scheduled", Totals.Expected + Totals.Deferred);
+         Metric ("eligible", Totals.Expected);
+      else
+         Metric ("expected", Totals.Expected);
+      end if;
       Metric ("existing", Totals.Existing);
       Metric ("missing", Totals.Missing);
       Metric ("deferred", Totals.Deferred);
@@ -110,9 +117,32 @@ begin
    declare
       Config : constant Sync.Settings := Sync.Load (To_String (Config_Path));
       DB : SQLite.Connection;
+      Intraday : constant Boolean := Config.Profile = Alpaca.Requests.One_Minute;
    begin
       DB.Open (To_String (DB_Path), (if Is_Plan then Read_Only else Read_Write));
-      if Is_Plan then
+      if Is_Plan and then Intraday then
+         declare
+            package M renames Sync.Minutes;
+            Snapshot : constant Planning.Timestamp := Alpaca.Times.UTC_Image (Ada.Calendar.Clock);
+            Plan : constant M.Minute_Plan := Sync.Plan_Minutes (DB, Config, Snapshot);
+         begin
+            Summary (Plan.Totals, Plan.Windows.Last_Index, True);
+            if Details then
+               Put_Line ("calendar=" & M.Identity (Config.Schedule) & " timezone=" & M.Timezone (Config.Schedule) &
+                         " sha256=" & M.Exact_Byte_Digest (Config.Schedule));
+               Put_Line ("snapshot=" & Snapshot & " eligibility_delay_seconds=" & Alpaca.Image (Config.Lag));
+               for Detail of Plan.By_Series loop
+                  Put_Line ("series symbol=" & To_String (Detail.Key.Symbol) &
+                            " provider=alpaca feed=sip adjustment=raw timeframe=1Min currency=USD asof=" &
+                            To_String (Detail.Key.Asof));
+               end loop;
+               for Item of Plan.Windows loop
+                  Put_Line ("window symbol=" & To_String (Item.Key.Symbol) & " start=" & Item.First &
+                            " end=" & Item.Last & " minutes=" & Alpaca.Image (Item.Minutes));
+               end loop;
+            end if;
+         end;
+      elsif Is_Plan then
          declare
             Plan : constant Planning.Plan := Sync.Plan (DB, Config, Alpaca.Times.UTC_Image (Ada.Calendar.Clock));
          begin
@@ -143,7 +173,7 @@ begin
             Result : constant Sync.Result := Sync.Synchronize
               (DB, Config, Client, Timer, Check_Environment'Access);
          begin
-            Summary (Result.Initial, Result.Windows);
+            Summary (Result.Initial, Result.Windows, Intraday);
             Metric ("completed_archives", Result.Completed_Archives);
             Metric ("imported_datasets", Result.Imported_Datasets);
             Metric ("empty_archives", Result.Empty_Archives);
