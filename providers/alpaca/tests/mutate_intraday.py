@@ -19,6 +19,7 @@ PROBE = "providers/alpaca/tests/intraday_tests.gpr"
 CLI = "gpr/market_storage_cli.gpr"
 WORKER = "services/market_data/src/service/market-data_access-worker.adb"
 EXPORT = ("services/market_data/tests/test_export_import.py", "ExportImport.test_daily_exports_refuse_minute_archive")
+PRICES = ("providers/alpaca/tests/test_prices.py", "Prices.test_oracle")
 
 
 def intraday(name):
@@ -57,6 +58,25 @@ MUTATIONS = [
      "services/market_data/tests/service_tls.gpr", EXPORT, "minute archive escaped daily export"),
     ("allow-minute-replay", "replay/src/market-replay.adb", ' or else Key.Timeframe /= "1Day"', "",
      "replay/tests/replay_tests.gpr", ("build/bin/test_replay",), "unexpected admission"),
+    # Match the oracle's exact first discrepancy, not just a failing exit.
+    ("price-slice-bounds", PROVIDER + "pages.adb", "Significant : constant String (1 .. Right - Left + 1)",
+     "Significant : constant String", PROBE, PRICES,
+     "1Day 0.1234e3: expected 12340000000, got reject: price exceeds the supported range"),
+    ("price-point-left", PROVIDER + "pages.adb", "Places := Right - Left + 1 + Scale;",
+     "Places := Right - Left + Scale;", PROBE, PRICES,
+     "1Day 123.4: expected 12340000000, got 1234000000"),
+    ("price-exponent-sign", PROVIDER + "pages.adb", "if Negative_Exponent then",
+     "if not Negative_Exponent then", PROBE, PRICES,
+     "1Day 1.234e2: expected 12340000000, got 1234000"),
+    ("price-accept-ninth", PROVIDER + "pages.adb", "Places := Right - Left + 1 + Scale;",
+     "Scale := Integer'Max (Scale, -8);\n         Places := Right - Left + 1 + Scale;", PROBE, PRICES,
+     "1Day 0.000000001: expected None, got 1"),
+    ("price-accept-overflow", PROVIDER + "pages.adb", 'Require (Places <= 10, "price exceeds the supported range");',
+     "if Places > 10 then return Market.Bars.Price'Last; end if;", PROBE, PRICES,
+     "1Day 10000000000: expected None, got 999999999999999999"),
+    ("price-drop-last", PROVIDER + "pages.adb", "Significant (Places + 1 .. Significant'Last)",
+     "Significant (Places + 1 .. Significant'Last - 1) & '0'", PROBE, PRICES,
+     "1Day 123.4: expected 12340000000, got 12300000000"),
 ]
 
 
@@ -134,7 +154,12 @@ def main():
             try:
                 build(root, project)
                 result = test(root, args)
-                assert result.returncode != 0 and message in result.stdout, (label, result.stdout)
+                if args == PRICES:
+                    assert result.returncode == 1 and any(
+                        line.startswith("AssertionError: ") and line.endswith(" : " + message)
+                        for line in result.stdout.splitlines()), (label, result.stdout)
+                else:
+                    assert result.returncode != 0 and message in result.stdout, (label, result.stdout)
                 print(f"{label}: compiled, rejected by {args[-1]}", flush=True)
             finally:
                 replace_source(source, original)
