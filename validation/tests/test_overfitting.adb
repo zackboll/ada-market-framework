@@ -1,7 +1,8 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Synthetic assertions and oracle output (overfitting-diagnostics.md).
 --  No arguments runs checks. Sessions, candidates, blocks and Boolean matrix
---  retention select a Linux profile. Nonzero exit on failed qualification.
+--  retention select a Linux profile. One argument selects an isolated
+--  regression (tie, tiny, stale, drawdown). Nonzero on failed qualification.
 
 with Ada.Calendar.Formatting;
 with Ada.Calendar.Arithmetic;
@@ -11,6 +12,7 @@ with Ada.Text_IO; use Ada.Text_IO;
 with Interfaces;
 with GNAT.SHA256;
 with Market.Backtest.Money;
+with Market.Backtest.Portfolios;
 with Market.Collection;
 with Market.Validation.Statistics.Overfitting.CSCV;
 with Market.Validation.Statistics.Distributions;
@@ -358,6 +360,206 @@ procedure Test_Overfitting is
       end;
    end Edge_Cases;
 
+   --  Keep the two paths separate even where a half has identical returns.
+   procedure Partitions (Tiny : Boolean) is
+      use type C.Validity;
+      N : constant Amount := 2 ** 40;
+      Masks : constant array (1 .. 6) of Interfaces.Unsigned_64 := [3, 5, 9, 6, 10, 12];
+      Tiny_Winners : constant array (1 .. 6) of Positive := [2, 2, 1, 2, 1, 1];
+
+      function Score (Name : String; Initial : Amount; Left, Right : Curve; Basis : T.Basis) return C.Report is
+         Items : T.Register := [Make (Left, 1, Initial), Make (Right, 2, Initial)];
+         Benchmark : constant Curve (Left'Range) := [others => Initial];
+      begin
+         if Basis = T.Active_Return then
+            for J in Items'Range loop
+               Items (J).Data.Replace_Element (S.Capture_Paired
+                 (Initial, Initial, Funding, Observations (if J = 1 then Left else Right),
+                  Observations (Benchmark), 252, 252, S.Allow_Stale, 8));
+            end loop;
+         end if;
+         declare
+            Data : constant T.Family := T.Admit (Items, T.Complete, 0, Basis, Budget);
+            R : constant C.Report := C.Run (Data, 4, C.Sharpe, [], Max);
+            Key : constant String := Name & "_" & Basis'Image;
+         begin
+            Put_Line ("coverage " & Key & R.Successful'Image & R.Below'Image & R.Median'Image & R.Above'Image &
+                      (if R.PBO.Available then R.PBO.Value'Image else " NA"));
+            for X of R.Rows loop
+               Put_Line ("sharpe " & Key & X.Mask'Image & X.Winner'Image & X.Training_Ties'Image &
+                         X.Testing_Ties'Image & X.Rank'Image & " " & X.Training'Image & " " & X.Testing'Image);
+            end loop;
+            return R;
+         end;
+      end Score;
+
+      procedure Same_Training (Original, Changed : C.Report) is
+         X : constant C.Split := Original.Rows.Element (6);
+         Y : constant C.Split := Changed.Rows.Element (6);
+      begin
+         --  Mask 12 starts from the unchanged second close. Only the
+         --  complementary first close was perturbed in each experiment.
+         pragma Assert (Original.Successful = 6 and Changed.Successful = 6 and X.Mask = 12 and Y.Mask = 12);
+         pragma Assert (X.Training = Y.Training and X.Training_Ties = Y.Training_Ties and
+                        X.Winner = Y.Winner, "held-out perturbation");
+      end Same_Training;
+
+      procedure Check (R : C.Report) is
+      begin
+         pragma Assert (R.Attempted = 6 and R.Successful = 6 and R.PBO.Available, "Sharpe coverage");
+         for J in Masks'Range loop
+            declare
+               X : constant C.Split := R.Rows.Element (J);
+            begin
+               pragma Assert (X.Mask = Masks (J) and X.Status = C.Valid);
+               if Tiny then
+                  pragma Assert (X.Winner = Tiny_Winners (J) and X.Training_Ties = 1 and
+                                 X.Testing_Ties = 1 and X.Rank = 1.0, "tiny Sharpe ranks");
+               else
+                  pragma Assert (X.Winner = (if J = 1 then 2 else 1) and
+                                 X.Training_Ties = (if J = 6 then 2 else 1) and
+                                 X.Testing_Ties = (if J = 1 then 2 else 1) and
+                                 X.Rank = (if J = 1 then 1.5 elsif J = 6 then 1.0 else 2.0),
+                                 "partition-local Sharpe");
+               end if;
+            end;
+         end loop;
+         if Tiny then
+            pragma Assert (R.Below = 6 and R.Median = 0 and R.Above = 0 and R.PBO.Value = 1.0);
+         else
+            pragma Assert (R.Below = 1 and R.Median = 1 and R.Above = 4 and R.PBO.Value = 1.0 / 3.0);
+         end if;
+      end Check;
+   begin
+      for Basis in T.Basis loop
+         if Tiny then
+            declare
+               Other : constant Curve := [N + N / 8, N, N + N / 16, N - N / 16];
+               R : constant C.Report := Score ("tiny", N, [N + N / 16, N, N + 1, N + 2], Other, Basis);
+               Changed : constant C.Report := Score ("changed", N, [N + N / 2 ** 20, N, N + 1, N + 2], Other, Basis);
+            begin
+               Check (R);
+               Check (Changed);
+               Same_Training (R, Changed);
+            end;
+         else
+            declare
+               Other : constant Curve := [10_700, 10_000, 10_100, 10_302];
+               R : constant C.Report := Score ("tie", 10_000, [10_600, 10_000, 10_100, 10_302], Other, Basis);
+               Changed : constant C.Report := Score ("moved", 10_000, [10_500, 10_000, 10_100, 10_302], Other, Basis);
+            begin
+               Check (R);
+               Same_Training (R, Changed);
+            end;
+            Check (Score ("multi", 10_000, [10600, 10000, 10400, 10000, 10100, 10302, 10100, 10403],
+                          [10700, 10000, 10800, 10000, 10100, 10302, 10100, 10403], Basis));
+            Check (Score ("wide", 10_000 * N * N, [10600 * N * N, 10000 * N * N, 10100 * N * N, 10302 * N * N],
+                          [10700 * N * N, 10000 * N * N, 10100 * N * N, 10302 * N * N], Basis));
+         end if;
+      end loop;
+   end Partitions;
+
+   procedure Sharpe_Limits is
+      --  The last two returns of the first trial are genuinely constant.
+      --  Only masks 3 and 12 are invalid. No full-coverage PBO is available.
+      Data : constant T.Family := T.Admit
+        ([Make ([10600, 10000, 10100, 10201], 1, 10000), Make ([10700, 10000, 10100, 10302], 2, 10000)],
+         T.Complete, 0, T.Absolute_Return, Budget);
+      Limits : C.Limits := (4, 6, 6, 24, 48, 14);
+      Result : constant C.Report := C.Run (Data, 4, C.Sharpe, [], Limits);
+      use type C.Validity;
+   begin
+      pragma Assert (Result.Successful = 4 and not Result.PBO.Available);
+      for X of Result.Rows loop
+         pragma Assert ((X.Status = C.Undefined_Score) = (X.Mask in 3 | 12));
+      end loop;
+      Limits.Workspace := 13;
+      begin
+         raise Program_Error with C.Run (Data, 4, C.Sharpe, [], Limits).ID;
+      exception
+         when S.Limit_Exceeded => null;
+      end;
+      Limits.Workspace := 6;
+      pragma Assert (C.Run (Data, 4, C.Average, [], Limits).Successful = 6);
+   end Sharpe_Limits;
+
+   procedure Stale_Policies is
+      use type S.Stale_Policy;
+      Clean : F.Observations := Observations (A);
+      Items : T.Register := [Make (A, 1), Make (A, 2), Make (A, 3), Make (A, 4)];
+      function Capture (Kind : T.Basis; Policy : S.Stale_Policy; Rows : F.Observations) return S.Source is
+        (if Kind = T.Absolute_Return then S.Capture (1000, Funding, Rows, 252, Policy, 8)
+         else S.Capture_Paired (1000, 1000, Funding, Rows, Clean, 252, 252, Policy, 8));
+   begin
+      Clean (2).Stale := False;
+      Items (1).State := T.Excluded;
+      Items (2).State := T.Summary_Only;
+      Items (1).Data.Clear;
+      Items (2).Data.Clear;
+      for Kind in T.Basis loop
+         for Left in S.Stale_Policy loop
+            Items (3).Data.Replace_Element (Capture (Kind, Left, Clean));
+            for Right in S.Stale_Policy loop
+               Items (4).Data.Replace_Element (Capture (Kind, Right, Clean));
+               declare
+                  Accepted : Boolean := False;
+               begin
+                  begin
+                     Accepted := T.Counts (T.Admit (Items, T.Subset, 0, Kind, Budget)).Aligned = 2;
+                  exception
+                     when S.Invalid_Source => pragma Assert (Left /= Right);
+                  end;
+                  pragma Assert (Accepted = (Left = Right), "common stale policy");
+               end;
+            end loop;
+         end loop;
+         Items (3).Data.Replace_Element (Capture (Kind, S.Allow_Stale, Clean));
+         Items (4).Data.Replace_Element (Capture (Kind, S.Allow_Stale, Observations (A)));
+         pragma Assert (T.Counts (T.Admit (Items, T.Subset, 0, Kind, Budget)).Aligned = 2);
+         begin
+            raise Program_Error with S.Source_Evidence (Capture (Kind, S.Reject_Stale, Observations (A))).ID;
+         exception
+            when S.Stale_Source => null;
+         end;
+      end loop;
+   end Stale_Policies;
+
+   procedure Drawdowns is
+      function Identity (X : Curve; Display_Only : Boolean := False) return T.Accounting is
+         Item : T.Trial := Make (X, 1, 1000);
+         R : Market.Backtest.Portfolios.Report;
+      begin
+         Item.State := T.Summary_Only;
+         Item.Data.Clear;
+         R.Final.Cash := 1100;
+         R.Final.Equity := 1100;
+         R.Metrics := F.Analyze (1000, Funding, Observations (X), 252);
+         if Display_Only then
+            R.Metrics.Maximum_Drawdown.Magnitude := Real'Adjacent (R.Metrics.Maximum_Drawdown.Magnitude, 1.0);
+         end if;
+         Item.Summary.Replace_Element (R);
+         return T.Counts (T.Admit ([Item], T.Complete, 0, T.Absolute_Return, Budget));
+      end Identity;
+      Early : constant T.Accounting := Identity ([1100, 990, 1100, 1100]);
+      Late : constant T.Accounting := Identity ([1100, 1100, 990, 1100]);
+      Peak : constant T.Accounting := Identity ([1000, 1100, 990, 1100]);
+      None : constant T.Accounting := Identity ([1000, 1100, 1100, 1100]);
+      Again : constant T.Accounting := Identity ([1100, 1100, 990, 1100]);
+      Rounded : constant T.Accounting := Identity ([1100, 1100, 990, 1100], True);
+   begin
+      pragma Assert (Early.ID /= Late.ID and Early.Matrix_ID /= Late.Matrix_ID, "drawdown trough identity");
+      pragma Assert (Peak.ID /= Late.ID and Peak.Matrix_ID /= Late.Matrix_ID, "drawdown peak identity");
+      pragma Assert (None.ID /= Late.ID and None.Matrix_ID /= Late.Matrix_ID, "drawdown presence");
+      pragma Assert (Again.ID = Late.ID and Again.Matrix_ID = Late.Matrix_ID and
+                     Rounded.ID = Late.ID and Rounded.Matrix_ID = Late.Matrix_ID);
+      --  Independent length-framed SHA-256 vectors pin the Boolean frame
+      --  even when no timestamps follow, and the order for an actual loss.
+      pragma Assert (None.ID = "d1f2bfd62d19d08a4364adee6111188ff715f24fd816cb157dea9fdd7e5e50b7",
+                     "drawdown discriminant");
+      pragma Assert (Late.ID = "0abab26c501d84104cb5922196cc19a1c296fceedc737df8c8a3835192658a01",
+                     "drawdown serialization");
+   end Drawdowns;
+
    procedure Profile is
       use Ada.Command_Line;
       L : constant Positive := Positive'Value (Argument (1));
@@ -402,7 +604,21 @@ procedure Test_Overfitting is
       end;
    end Profile;
 begin
-   if Ada.Command_Line.Argument_Count > 0 then
+   if Ada.Command_Line.Argument_Count = 1 then
+      declare
+         Name : constant String := Ada.Command_Line.Argument (1);
+      begin
+         if Name = "tie" or Name = "tiny" then
+            Partitions (Name = "tiny");
+         elsif Name = "stale" then
+            Stale_Policies;
+         elsif Name = "drawdown" then
+            Drawdowns;
+         else
+            raise Program_Error;
+         end if;
+      end;
+   elsif Ada.Command_Line.Argument_Count > 0 then
       Profile;
    else
       Check_Normal;
@@ -410,5 +626,10 @@ begin
       Corrections;
       Diagnostics;
       Edge_Cases;
+      Partitions (False);
+      Partitions (True);
+      Sharpe_Limits;
+      Stale_Policies;
+      Drawdowns;
    end if;
 end Test_Overfitting;

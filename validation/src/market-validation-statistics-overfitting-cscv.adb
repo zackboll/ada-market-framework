@@ -11,22 +11,14 @@ package body Market.Validation.Statistics.Overfitting.CSCV is
    package Math is new Ada.Numerics.Generic_Elementary_Functions (Real);
    procedure Sort is new Ada.Containers.Generic_Array_Sort (Positive, Real, Distributions.Values);
 
-   --  Shift the variance origin before floating conversion, independently
-   --  of the mean used to score each block. Merge in chronological order.
+   --  Center is relative to the first included return. Anchor indexes the
+   --  exact source, not a rounded return. Sum remains in period units.
    type Block is record
       N : Natural := 0;
+      Anchor : Positive := 1;
       Sum, Center, SS : Real := 0.0;
    end record;
    package Blocks_By_Trial is new Ada.Containers.Vectors (Positive, Block);
-   procedure Merge (A : in out Block; B : Block) is
-      D : constant Real := B.Center - A.Center;
-      Weight : constant Real := Real (B.N) / Real (A.N + B.N);
-   begin
-      A.SS := A.SS + B.SS + Real (A.N) * Weight * D ** 2;
-      A.Center := A.Center + Weight * D;
-      A.Sum := A.Sum + B.Sum;
-      A.N := A.N + B.N;
-   end Merge;
 
    function Score (B : Block; Rule : Scoring) return Metric is
       Mean : constant Real := B.Sum / Real (B.N);
@@ -59,8 +51,29 @@ package body Market.Validation.Statistics.Overfitting.CSCV is
          return A * B;
       end Product;
 
-      procedure Prepare is
-         Size : constant Work := Product (Work (N), Work (Blocks), Work (Positive'Last));
+      procedure Merge (A : in out Block; B : Block; Ordinal : Positive) is
+         Shift, D, Weight : Real;
+      begin
+         if A.N = 0 then
+            A := B;
+            return;
+         end if;
+         if Rule = Sharpe then
+            --  Translate B to A's origin before combining centered moments.
+            --  Within a block the origins already coincide. Across blocks
+            --  only this half's two exact anchor returns enter the shift.
+            Shift := (if B.Anchor = A.Anchor then 0.0 else
+                      Trials.Return_Difference (Item, Ordinal, B.Anchor, A.Anchor));
+            D := (Shift + B.Center) - A.Center;
+            Weight := Real (B.N) / Real (A.N + B.N);
+            A.SS := A.SS + B.SS + Real (A.N) * Weight * D ** 2;
+            A.Center := A.Center + Weight * D;
+         end if;
+         A.Sum := A.Sum + B.Sum;
+         A.N := A.N + B.N;
+      end Merge;
+
+      procedure Prepare (Size : Work) is
       begin
          Cache.Reserve_Capacity (Ada.Containers.Count_Type (Size));
          for I in 1 .. N loop
@@ -68,9 +81,12 @@ package body Market.Validation.Statistics.Overfitting.CSCV is
                declare
                   A : Block;
                   O : constant Positive := Trials.Original (Item, I);
+                  Anchor : constant Positive := (J - 1) * Width + 1;
                begin
                   for K in (J - 1) * Width + 1 .. J * Width loop
-                     Merge (A, (1, Trials.Value (Item, O, K), Trials.Value (Item, O, K, True), 0.0));
+                     Merge (A, (1, Anchor, Trials.Value (Item, O, K),
+                            (if Rule = Sharpe then Trials.Return_Difference (Item, O, K, Anchor) else 0.0),
+                            0.0), O);
                   end loop;
                   Cache.Append (A);
                end;
@@ -87,15 +103,16 @@ package body Market.Validation.Statistics.Overfitting.CSCV is
             declare
                Train, Test : Block;
                X, Y : Metric;
+               O : constant Positive := Trials.Original (Item, I);
             begin
                for B in 1 .. Blocks loop
                   declare
                      Part : constant Block := Cache.Element ((I - 1) * Blocks + B);
                   begin
                      if (Mask and Bit (B)) /= 0 then
-                        Merge (Train, Part);
+                        Merge (Train, Part, O);
                      else
-                        Merge (Test, Part);
+                        Merge (Test, Part, O);
                      end if;
                   end;
                end loop;
@@ -108,7 +125,7 @@ package body Market.Validation.Statistics.Overfitting.CSCV is
                Testing (I) := Y.Value;
                --  Strict comparison preserves the earliest raw ordinal on ties.
                if D.Winner = 0 or else X.Value > D.Training then
-                  D.Winner := Trials.Original (Item, I);
+                  D.Winner := O;
                   D.Training := X.Value;
                   D.Testing := Y.Value;
                   D.Training_Ties := 1;
@@ -210,10 +227,17 @@ package body Market.Validation.Statistics.Overfitting.CSCV is
       end loop;
       Evaluations := Product (Count, 2 * Work (N), Budget.Evaluations);
       Observations := Product (Evaluations, Work (C.Sessions / 2), Budget.Observations);
-      if Count + 5 * Work (Percentiles'Length) > Budget.Workspace or 5 * Work (Percentiles'Length) > Work (Natural'Last) then
-         raise Limit_Exceeded;
-      end if;
-      Prepare;
+      declare
+         Size : constant Work := Product (Work (N), Work (Blocks), Work (Positive'Last));
+         Points : constant Work := Product (5, Work (Percentiles'Length), Work (Natural'Last));
+         Anchors : constant Work := (if Rule = Sharpe then Size else 0);
+      begin
+         --  All three terms are bounded by Natural'Last before addition.
+         if Count + Points + Anchors > Budget.Workspace then
+            raise Limit_Exceeded;
+         end if;
+         Prepare (Size);
+      end;
       Frame (H, "market-cscv-v1");
       Frame (H, C.Matrix_ID);
       Frame (H, Blocks'Image);

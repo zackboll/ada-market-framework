@@ -15,6 +15,8 @@ package Market.Validation.Statistics.Overfitting.CSCV is
       --  Arithmetic mean per scheduled period.
       Average,
       --  Mean divided by sample deviation (active: information ratio).
+      --  Each half centers on its own first included return, never on a
+      --  complementary observation. Constant halves have no score.
       Sharpe);
    --  Caller ceilings in logical records or operations, all checked up front.
    type Limits is record
@@ -22,7 +24,8 @@ package Market.Validation.Statistics.Overfitting.CSCV is
       Blocks, Splits, Records : Work;
       --  Candidate halves and their total underlying observations.
       Evaluations, Observations : Work;
-      --  Reusable distribution workspace plus retained percentile cells.
+      --  One distribution cell per split plus five per percentile level;
+      --  Sharpe also charges one anchor index per aligned trial and block.
       Workspace : Work;
    end record;
    --  Split availability; constant returns have no defined Sharpe.
@@ -110,6 +113,8 @@ package Market.Validation.Statistics.Overfitting.CSCV is
       Points : Quantiles.Vector;
    end record;
    --  Enumerate every half-block combination and score its complement.
+   --  Merge chronological blocks independently within each half. Only exact
+   --  score equality ties; there is no dispersion floor or tie tolerance.
    --  @param Item Complete aligned evidence for all executed candidates.
    --  @param Blocks Even divisor of session count, at least four.
    --  @param Rule Higher-is-better policy for both sides.

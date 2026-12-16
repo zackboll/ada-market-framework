@@ -90,7 +90,9 @@ package Market.Validation.Statistics.Trials is
       Aligned, Missing : Natural := 0;
       --  Evaluation length and total retained observations including undefined.
       Sessions, Cells : Natural := 0;
-      --  Family and ordered aligned evidence identities.
+      --  Family and ordered aligned evidence identities. Exact summary
+      --  evidence includes drawdown presence and, for a loss, UTC peak then
+      --  trough. Computed ratios, including loss magnitude, are excluded.
       ID, Matrix_ID : Digest;
    end record;
    --  Immutable, nondefaultable register including all scheduled rows.
@@ -98,6 +100,8 @@ package Market.Validation.Statistics.Trials is
 
    --  Admit an entire campaign or fail without publishing a prefix.
    --  @param Items Nonempty one-based register, with nonempty provenance.
+   --    All recorded sources must share the first recorded stale policy;
+   --    individual stale counts need not agree under Allow_Stale.
    --  @param Scope Explicit historical coverage.
    --  @param Additional Positive exactly for Historical, zero otherwise.
    --  @param Definition Active_Return requires matched benchmark curves.
@@ -135,6 +139,15 @@ package Market.Validation.Statistics.Trials is
    --  @exception Constraint_Error Invalid position or unavailable curve.
    function Value (Item : Family; Ordinal, Session : Positive;
                    Centered : Boolean := False) return Real;
+   --  Subtract two period returns using exact cross-products before rounding.
+   --  Unlike the full-sample centered cache, no third session contributes.
+   --  @param Item Admitted absolute or active family.
+   --  @param Ordinal Raw trial with complete aligned evidence.
+   --  @param Session One-based session whose return is the minuend.
+   --  @param Anchor One-based session whose return is subtracted.
+   --  @return Approximate signed per-period difference.
+   --  @exception Constraint_Error Invalid position or unavailable curve.
+   function Return_Difference (Item : Family; Ordinal, Session, Anchor : Positive) return Real;
    --  Encode finite floating policy inputs without decimal display rounding.
    --  @param X Approximate input on the GNAT binary floating grid.
    --  @return Signed exponent and exact binary significand, zero normalized.

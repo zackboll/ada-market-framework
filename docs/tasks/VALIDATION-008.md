@@ -142,3 +142,105 @@ near ties are target-sensitive. No bootstrap hypothesis test, serial correction,
 causal retraining, automatic effective count or recommendation. Independent
 ChatGPT technical review is requested against the exact delivered HEAD in
 the PR continuation. Do not self-approve, merge or enable auto-merge.
+
+## R1 — independent review corrections
+
+Fetched `main` at `124fe47dd21a11496bece4f691b09c048ebda1c4` and PR #62
+at `3b45037eb0a590028b3d48a256f733f412635ffa`. The reviewed trial merge
+`109fbedcb6342616e7cb704fe3688d1225125126` had those parents in that order
+and tree `1c38991d0bd4fd3b75d7b8efd291582214e7fd17`, identical to reviewed
+HEAD. Debian, Alire, Chromium, GNATdoc and documentation browser had all
+passed on that revision. The following controls were missing.
+
+### Reproduce first, then correct
+
+In two disposable detached checkouts of the reviewed revision, changed only
+`validation/tests/test_overfitting.adb` and `validation/tests/overfitting_oracle.py`.
+Built the driver with `validation/tests/validation_tests.gpr` and ran the
+`tie`, `tiny`, `stale` and `drawdown` arguments separately so one failure
+could not hide another. Both compilers reproduced all four assertion failures
+before production changes. Repeated the isolated runs with the final tests.
+
+| Linux x86-64 toolchain | Reviewed tie | Reviewed tiny | Reviewed stale / drawdown | R1 |
+| --- | --- | --- | --- | --- |
+| System GNAT 14.2.0 | 6 above, PBO 0 | 4 valid, no PBO | mixed policies accepted / trough IDs collide | all four pass |
+| Alire GNAT Native 14.2.1, GPRbuild 25.0.1 | 6 above, PBO 0 | 4 valid, no PBO | mixed policies accepted / trough IDs collide | all four pass |
+
+The baseline lost masks 3 and 12 for the first tiny path, but when only the
+first close changed it recovered six valid splits. For the tie path both
+masks originally gave winner 2, no tie and rank 2. After R1:
+
+| Mask | Winner | Training ties | Test ties | Test rank |
+| --- | --- | --- | --- | --- |
+| 3 | 2 | 1 | 2 | 1.5 |
+| 5 | 1 | 1 | 1 | 2 |
+| 9 | 1 | 1 | 1 | 2 |
+| 6 | 1 | 1 | 1 | 2 |
+| 10 | 1 | 1 | 1 | 2 |
+| 12 | 1 | 2 | 1 | 1 |
+
+The corrected figures are one below, one median and four above, inclusive
+PBO 1/3. Both tiny paths give six valid orientations, PBO 1 and identical
+mask-12 training Sharpe 1.55494425598844455e12. Mask 12 starts at the
+unchanged second close. Training scores, multiplicities and winners also
+remain exactly equal on perturbing the first close of the tied fixture.
+The isolated corrected outputs were byte-identical across compilers.
+
+The Python oracle ranks `mean * abs(mean) / sample_variance` using exact
+fractions (strictly increasing in Sharpe), taking square roots only to check
+emitted scores. It checks 72 orientations: original and perturbed ties,
+two tiny paths, wide monetary products and two-session blocks, each with
+absolute returns and active returns against a constant benchmark. The
+average-score controls remain. Genuinely constant halves still invalidate
+their orientations. No tie tolerance, variance floor or effective count.
+
+CSCV caches local shifted moments. Each aggregate keeps the first included
+session as its origin; block merges translate means with exact-before-rounding
+anchor differences. Full-sample PSR and dependence retain their own cache.
+Sharpe now charges one workspace cell per block and candidate in addition to
+distribution storage. The two-candidate four-block control accepts 14 cells,
+rejects 13 before scoring, and still permits mean scoring with six.
+
+The first recorded source establishes the stale policy after excluded and
+summary-only positions. Both clean mixed orders raise `Invalid_Source` on
+both bases; matching policies pass, differing strategy stale counts remain
+valid with `Allow_Stale`, and prohibited marks still raise `Stale_Source`.
+For present summaries the corrected `market-trials-v1` frames append the
+loss Boolean after stale valuations, then UTC peak and trough only for a loss.
+The tests compare summary-only families with the same metadata and totals,
+different trough or peak, no loss, repeat input and changed approximate
+magnitude. Independent SHA-256 vectors pin frame order and the no-loss case.
+This changes IDs downstream of summaries, not portfolio, optimization or
+bootstrap identities. Equal paths still retain distinct ordinals.
+
+### Qualification and cost
+
+Both toolchains passed the new oracle, external consumer and fixed/account
+factory checks. System GNAT and pinned Alire passed the Debian job targets,
+including optimization, parallel sweeps, statistics, continuous and independent
+validation, both sensitivities, benchmarks, stability, regimes and examples.
+Pinned Alire also passed SQLite replay and the compiled storage example.
+All 18 isolated mutations recompiled and failed their intended runtime
+assertions: the original 13 plus full-path centering, mixed policies and
+independent omissions of trough, peak and loss discriminant.
+
+Repeated the Linux profile on reviewed and corrected Ada code. All 24
+geometries matched within-run identities and these particular benchmark
+paths also preserved their composite digests across revisions. Median of
+per-case R1/baseline times: 3.26 for CSCV, 1.02 overall. Exact anchor
+differences add work, especially during block preparation. For 256 trials,
+1,260 sessions, six blocks and retained pairs, CSCV changed from 0.02320 to
+0.07529 s; total 3.62835 to 3.64082 s, peak RSS 68,792 to 69,400 KiB.
+Retained payload stayed 2,982,386 bytes. These are noisy measurements with
+other local work running, not timing requirements or a general speed claim.
+
+`make test-docs docs-guard`, `make docs-check docs-inventory docs-browser`
+and `alr -n exec -- make docs-coverage` passed with pinned GNATdoc: 113 tests,
+48 guides, 21 highlighted blocks, zero measured or accepted gaps. Reviewed
+and refreshed only `docs/overfitting-diagnostics.md` among publication inputs;
+no new authorizations. Authored SHA-256
+`a93fd098b91d3127c20833dab37dca27f2d57a4a2827923d6053d439a1f361bb`.
+Native/source pins and the gap baseline are unchanged. No CLI or HTTP change.
+The R1 PR ledger continuation records the corrective commit, exact tested
+tree, GitHub trial parents/tree, individual hosted outcomes and skips without
+embedding a self-referential commit hash. Fresh independent review is required.

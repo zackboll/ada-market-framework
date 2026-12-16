@@ -52,7 +52,12 @@ Deflation is absolute only.
 
 Admission requires identical session counts, dates, UTC completion times,
 funding time, initial strategy capital (even for arrays), annualization,
-evaluation and assumptions IDs. Ledger sources also bind evaluation openings,
+evaluation and assumptions IDs. The first recorded source establishes one
+stale policy for the family, even after exclusions or summary-only rows.
+Mixing policies raises `Invalid_Source` even on clean curves. A prohibited
+mark still raises `Stale_Source` during capture. With `Allow_Stale`, strategy
+stale counts may differ; a shared active benchmark must still agree exactly.
+Ledger sources also bind evaluation openings,
 execution model, slippage and fixed and proportional commission. Share caps
 can vary. Arrays have no opening evidence: never mix them with ledger sources;
 certify comparable costs and execution via the assumptions digest. There is
@@ -160,9 +165,17 @@ least two observations. This describes the supplied matrix, not different
 training histories or a causal walk-forward test. No account traverses
 disconnected blocks. There is no CAGR or drawdown score.
 
-Cache counts, sums, shifted means and centered sums of squares per block.
-Merge A then B in chronological order, adding the between-block term
-`(meanB-meanA)^2 * nA*nB/(nA+nB)` to their centered sums of squares.
+Cache counts and raw return sums per block. For Sharpe, center each block
+on its own first return and retain that session index. When merging A then B
+chronologically, translate B's centered mean into A's coordinates by adding
+`return(anchorB) - return(anchorA)`. Compute that difference by exact
+integer cross-products before rounding, including both sides of active
+returns. With the means now in the same coordinates, add the between-block
+term `(meanB-meanA)^2 * nA*nB/(nA+nB)` to their centered sums of squares.
+Keep A's anchor. The numerator uses the unshifted sum. Neither half borrows
+the other half's centering origin. Each period still uses its actual prior
+equity, even at a block boundary. The first-return cache for full-sample
+PSR and dependence is separate. No tie tolerance or variance floor applies.
 Enumerate all `C(S,S/2)` in-sample block combinations lexicographically;
 bit zero is the first block. Score both that subset and its complement
 using arithmetic mean or nonannualized Sharpe. Both orientations count.
@@ -199,7 +212,8 @@ pairs and that count times T pair observations, plus one optional packed
 cell per pair. CSCV checks the block ceiling (64-bit mask), binomial count K
 against both split and retained record ceilings, `2*K*N` evaluations,
 `K*N*T` logical observations, and `K + 5*number_of_levels` distribution
-cells. Count products are checked by division or bounded intermediates.
+cells. For Sharpe add `N*S` workspace cells for block anchor indexes, checked
+before cache allocation. Count products use division or bounded intermediates.
 Indexes and retained counts must also fit the Ada container index type.
 The workspace is not an OS memory quota. Execution is sequential.
 
@@ -207,6 +221,14 @@ Identities are SHA-256 over length-prefixed fields, with separate v1 domains
 for trials, aligned matrix, PSR, DSR, adjustments, dependence and CSCV.
 The family binds declared coverage and history, definition, order, metadata,
 status, exact summary fields, source hashes and financial alignment contract.
+In the corrected `market-trials-v1` framing, each present portfolio summary
+ends with `Stale_Valuations`, then `Maximum_Drawdown.Has_Loss` (Ada image
+`TRUE` or `FALSE`). Only for `TRUE`, append the UTC `Peak_At` then `Trough_At`
+as separate frames. Magnitude and other computed ratios remain excluded.
+Compared with the pre-review implementation, any retained summary therefore
+changes the family ID, matrix ID and IDs derived from them. Corrected Sharpe
+rankings can also change CSCV IDs without summaries. Existing financial,
+optimization and bootstrap formats are unchanged.
 The matrix adds complete aligned ordinals. Derived experiments bind their
 matrix, selected ordinal and reference or policy as applicable, including
 ordered effective counts or percentile requests. CSCV additionally frames

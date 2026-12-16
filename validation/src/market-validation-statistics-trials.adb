@@ -55,6 +55,24 @@ package body Market.Validation.Statistics.Trials is
         Real'Value (Big.To_String (Den (A) * Den (B)));
    end Active_Difference;
 
+   function Return_Difference (Item : Family; Ordinal, Session, Anchor : Positive) return Real is
+      X : Cached renames Item.Data (Ordinal);
+   begin
+      if Positive'Max (Session, Anchor) > X.Values.Last_Index then
+         raise Constraint_Error with "unavailable period";
+      elsif Session = Anchor then
+         return 0.0;
+      end if;
+      declare
+         S : Source renames X.Raw.Data.Constant_Reference.Element.all;
+         A : constant Observation := At_Ordinal (S, Session);
+         B : constant Observation := At_Ordinal (S, Anchor);
+      begin
+         return (if Item.Info.Definition = Absolute_Return then Difference (A.Strategy, B.Strategy)
+                 else Active_Difference (A, B));
+      end;
+   end Return_Difference;
+
    function Admit (Items : Register; Scope : History; Additional : Natural;
                    Definition : Basis; Budget : Limits) return Family is
       H : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
@@ -73,6 +91,7 @@ package body Market.Validation.Statistics.Trials is
       procedure Check (S, Base : Source) is
       begin
          if S.Info.Count /= Base.Info.Count or S.Info.Periods /= Base.Info.Periods
+           or S.Info.Stale /= Base.Info.Stale
            or S.Info.Funding /= Base.Info.Funding or S.Alignment /= Base.Alignment
            or (Definition = Active_Return and not S.Info.Paired)
            or S.Data (1).Strategy.Before /= Base.Data (1).Strategy.Before
@@ -149,6 +168,13 @@ package body Market.Validation.Statistics.Trials is
                   Frame (H, R.Metrics.Net_Profit'Image);
                   Frame (H, R.Metrics.Undefined_Returns'Image);
                   Frame (H, R.Metrics.Stale_Valuations'Image);
+                  --  These exact comparisons select the drawdown interval;
+                  --  a summary-only caller need not have a covering trace.
+                  Frame (H, R.Metrics.Maximum_Drawdown.Has_Loss'Image);
+                  if R.Metrics.Maximum_Drawdown.Has_Loss then
+                     Frame (H, R.Metrics.Maximum_Drawdown.Peak_At);
+                     Frame (H, R.Metrics.Maximum_Drawdown.Trough_At);
+                  end if;
                   if T.State = Recorded and then R.Final.Equity /=
                     T.Data.Constant_Reference.Element.Data.Last_Element.Strategy.After
                   then

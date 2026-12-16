@@ -14,13 +14,14 @@ inference = prefix + 'inference.adb'
 multiple = prefix + 'multiple_testing.adb'
 cscv = prefix + 'overfitting-cscv.adb'
 sweeps = 'optimization/src/market-optimization-sweeps.adb'
+trials = prefix + 'trials.adb'
 # Keep denominators, ranks, family membership and the candidate lifecycle
 # independently observable. The harness never writes into the source checkout.
 cases = [
     (inference, 'S := M.Sharpe.Value;', 'S := M.Annualized.Value;', 'period PSR'),
     (inference, 'M.M4.Value / M.M2.Value ** 2', 'M.M4.Value / M.M2.Value ** 2 - 3.0', 'Pearson'),
     (inference, 'if S.Available then', 'if S.Available and then S.Value > 0.0 then', 'trial burden'),
-    (prefix + 'trials.adb', 'C.Executed + Additional;', 'C.Executed + Additional + C.Skipped;', 'trial burden'),
+    (trials, 'C.Executed + Additional;', 'C.Executed + Additional + C.Skipped;', 'trial burden'),
     (inference, 'Real (N) * Ada.Numerics.e', 'Real (N) * 2.0', 'null maximum'),
     (multiple, 'M : constant Real := Real (Declared);', 'M : constant Real := Real (R.Available);', 'missing burden'),
     (multiple, "Real'Max (Running, Real (Declared - I + 1) * X.P)", 'Real (Declared - I + 1) * X.P', 'Holm maximum'),
@@ -35,6 +36,12 @@ cases = [
                 begin
                    null;
                 end;''', 'factory once'),
+    (cscv, 'Anchor : constant Positive := (J - 1) * Width + 1;',
+     'Anchor : constant Positive := 1;', 'partition-local Sharpe'),
+    (trials, 'or S.Info.Stale /= Base.Info.Stale', '', 'common stale policy'),
+    (trials, 'Frame (H, R.Metrics.Maximum_Drawdown.Trough_At);', '', 'drawdown trough identity'),
+    (trials, 'Frame (H, R.Metrics.Maximum_Drawdown.Peak_At);', '', 'drawdown peak identity'),
+    (trials, "Frame (H, R.Metrics.Maximum_Drawdown.Has_Loss'Image);", '', 'drawdown discriminant'),
 ]
 
 with tempfile.TemporaryDirectory(prefix='market-qualification-') as directory:

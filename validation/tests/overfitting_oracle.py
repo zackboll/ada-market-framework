@@ -51,6 +51,50 @@ for blocks in combinations(range(4), 2):
     w = rank / (len(test) + 1)
     expected['split', sum(2**b for b in blocks)] = [winner+1, train[winner], test[winner], rank, w, log(w/(1-w))]
 
+def partitions(initial, left, right):
+    """Rank signed squared Sharpes exactly; take roots only for display."""
+    series = [[F(x - p, p) for p, x in zip([initial] + path, path)] for path in (left, right)]
+    width = len(left) // 4
+    rows = {}
+    ranks = []
+    for blocks in combinations(range(4), 2):
+        def score(path, inside):
+            values = [x for k, x in enumerate(path) if (k // width in blocks) == inside]
+            mu = mean(values)
+            return mu * abs(mu) / variance(values)
+
+        train, test = ([score(r, side) for r in series] for side in (True, False))
+        w = train.index(max(train))
+        ties = test.count(test[w])
+        rank = F(ties + 1, 2) + sum(x < test[w] for x in test)
+        ranks.append(rank)
+        scores = [(1 if x >= 0 else -1) * sqrt(abs(x)) for x in (train[w], test[w])]
+        rows[sum(2**b for b in blocks)] = [w + 1, train.count(train[w]), ties, rank, *scores]
+    below = sum(x < F(3, 2) for x in ranks)
+    median = ranks.count(F(3, 2))
+    return rows, [6, below, median, 6 - below - median, F(below + median, 6)]
+
+
+n = 2**40
+tie = ([10600, 10000, 10100, 10302], [10700, 10000, 10100, 10302])
+other = [n + n//8, n, n + n//16, n - n//16]
+fixtures = {
+    'tie': partitions(10000, *tie),
+    'moved': partitions(10000, [10500, 10000, 10100, 10302], tie[1]),
+    'wide': partitions(10000*n*n, *[[v*n*n for v in path] for path in tie]),
+    'multi': partitions(10000, [10600, 10000, 10400, 10000, 10100, 10302, 10100, 10403],
+                         [10700, 10000, 10800, 10000, 10100, 10302, 10100, 10403]),
+    'tiny': partitions(n, [n + n//16, n, n + 1, n + 2], other),
+    'changed': partitions(n, [n + n//2**20, n, n + 1, n + 2], other),
+}
+for name, (rows, summary) in fixtures.items():
+    # Subtracting a constant benchmark's zero return leaves all scores unchanged.
+    for basis in ('ABSOLUTE_RETURN', 'ACTIVE_RETURN'):
+        label = name + '_' + basis
+        expected['coverage', label] = summary
+        for mask, row in rows.items():
+            expected['sharpe', label, mask] = row
+
 # Direct extrema over exact rational prefix/suffix sets, including three
 # charged unknown tests. No recurrence or original-order scatter.
 pvals = [F(p, 1000) for p in (40, 10, 11, 40, 0, 1000)] + [F(1)] * 3
@@ -73,7 +117,12 @@ for line in subprocess.check_output([sys.argv[1]], text=True).splitlines():
         assert isclose(actual, target, rel_tol=3e-13), (line, target)
         seen += 1
     else:
-        key = kind, int(fields.pop(0))
+        if kind == 'sharpe':
+            key = kind, fields.pop(0), int(fields.pop(0))
+        elif kind == 'coverage':
+            key = kind, fields.pop(0)
+        else:
+            key = kind, int(fields.pop(0))
         if kind == 'pair':
             values = expected[key].pop(0)
             if not expected[key]:
@@ -84,4 +133,4 @@ for line in subprocess.check_output([sys.argv[1]], text=True).splitlines():
         for field, target in zip(fields, values):
             assert isclose(float(field), target, rel_tol=1e-11, abs_tol=2e-15), (line, target)
 assert not expected and seen == 207
-print('independent synthetic overfitting oracles passed')
+print('independent synthetic overfitting oracles passed, including 72 Sharpe orientations')
