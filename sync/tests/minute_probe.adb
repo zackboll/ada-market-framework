@@ -34,12 +34,14 @@ procedure Minute_Probe is
       Put_Line ("counts" & P.Totals.Expected'Image & P.Totals.Existing'Image & P.Totals.Missing'Image &
                 P.Totals.Deferred'Image & P.Windows.Last_Index'Image & P.Queries'Image & P.Rows'Image);
       Put_Line ("gap_bytes" & Integer'Image (Alpaca.Sync.Minutes.Gap'Size / 8));
-      Start := Ada.Real_Time.Clock;
-      for Item of P.Windows loop
-         Total := Total + Alpaca.Sync.Minutes.Count_Missing (DB, Item, Config.Minute_Bounds.Query_Rows);
-      end loop;
-      Measure ("recheck");
-      pragma Assert (Mode /= "bench" or else Total = P.Totals.Missing);
+      if Mode = "bench" then
+         Start := Ada.Real_Time.Clock;
+         for Item of P.Windows loop
+            Total := Total + Alpaca.Sync.Minutes.Count_Missing (DB, Item, Config.Minute_Bounds.Query_Rows);
+         end loop;
+         Measure ("recheck");
+         pragma Assert (Total = P.Totals.Missing);
+      end if;
       if Mode = "plan" then
          for Item of P.Windows loop
             Put_Line ("gap " & To_String (Item.Key.Symbol) & " " & Item.First & " " & Item.Last &

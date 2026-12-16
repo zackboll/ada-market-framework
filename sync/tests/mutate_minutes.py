@@ -21,7 +21,9 @@ FAULTS = [
     ('exclusive-close', 'closed_end', 'exclusive close', P, 'Integer (Stop - Start) / 60;', 'Integer (Stop - Start) / 60 + 1;'),
     ('daily', 'identity', 'identity isolation', DB, 'Bind (Stmt, 5, To_String (Key.Timeframe));', 'Bind (Stmt, 5, "1Day");'),
     ('mapping', 'identity', 'identity isolation', DB, 'Bind (Stmt, 7, To_String (Key.Asof));', 'Bind (Stmt, 7, "2024-01-01");'),
-    ('bridge-break', 'splits', 'interval partition', P, 'Finish - 60.0', 'Finish - 60.0 + (if First + Size = Length then 180.0 else 0.0)'),
+    ('bridge-break', 'splits', 'interval partition', P, '''Finish : constant Time := Start + Duration ((First + Size) * 60);''',
+     '''Finish : constant Time := Start + Duration ((First + Size) * 60) +
+                    (if First + Size = Length then 180.0 else 0.0);'''),
     ('bridge-existing', 'fixed', 'fixed coverage', P, 'Missing (Cursor, Index - Cursor);', 'Missing (Cursor, Index - Cursor + 1);'),
     ('split', 'splits', 'interval partition', P, "Natural'Min (Limits.Minutes_Per_Window,", "Natural'Min (Limits.Minutes_Per_Window + 1,"),
     ('empty', 'sparse', 'empty remains unresolved', S, '               Recheck;',
