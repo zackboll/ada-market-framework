@@ -133,7 +133,8 @@ class Minutes(unittest.TestCase):
         counts, expected, missing = oracle(self.con, spans, cfg, snapshot)
         output = self.probe(now=stamp(snapshot)).splitlines()
         actual = [line.split()[1:] for line in output if line.startswith('gap ')]
-        self.assertEqual(tuple(map(int, output[1].split()[1:6])), counts, reason)
+        measured = tuple(map(int, output[1].split()[1:6]))
+        self.assertTrue(measured == counts, f'{reason}: got {measured}, expected {counts}')
         self.assertTrue(actual == expected, reason+f": got {actual[:4]}, expected {expected[:4]}")
         labels = [(sym, datetime.fromisoformat(t)+i*MIN) for sym, t, end, n, release in actual for i in range(int(n))]
         self.assertEqual(len(labels), len(set(labels)), reason)
