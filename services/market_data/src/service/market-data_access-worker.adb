@@ -23,6 +23,7 @@ with Market.Fixtures;
 package body Market.Data_Access.Worker is
    use type Interfaces.Integer_64;
    use type Native.C.int;
+   use type Alpaca.Requests.Bar_Timeframe;
    package AC renames Alpaca.Collector;
 
    procedure Load (Client : in out Alpaca.HTTPS.Client) is
@@ -114,6 +115,15 @@ package body Market.Data_Access.Worker is
          Files.Write (Result_Path, ID & ASCII.LF & JSON);
       end Reply;
 
+       procedure Require_Daily (Request : Alpaca.Requests.Request) is
+       begin
+          --  The worker's wire operations deliberately have narrower
+          --  contracts than the offline request and archive readers.
+          if Alpaca.Requests.Timeframe (Request) /= Alpaca.Requests.One_Day then
+             raise Invalid_Message;
+          end if;
+       end Require_Daily;
+
       procedure Collect (Request : Alpaca.Requests.Request) is
          Timer : System_Clock;
          Budget : aliased AC.Work_Budget := AC.Start_Budget
@@ -131,6 +141,7 @@ package body Market.Data_Access.Worker is
                    Summary (0, Symbols, 0) & "}");
          end Failed;
       begin
+          Require_Daily (Request);
          Transport.State := Config.State;
          Transport.Limit := Config.Caps.Per_Minute;
          Transport.Hard_End := Hard_End;
@@ -168,6 +179,7 @@ package body Market.Data_Access.Worker is
          procedure Visit (Request : Alpaca.Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) is
             CSV : Unbounded_String := To_Unbounded_String (Market.Bars.CSV_Header & ASCII.LF);
          begin
+             Require_Daily (Request);
             if Rows.Length not in 1 .. Max_Bars then
                raise Invalid_Message;
             end if;
@@ -183,6 +195,7 @@ package body Market.Data_Access.Worker is
           procedure Dataset_View
             (Request : Alpaca.Requests.Request; Source : Alpaca.Storage_Import.Acquisition; CSV : String) is
           begin
+              Require_Daily (Request);
              if Source.Observations not in 1 .. Max_Bars then
                 raise Invalid_Message;
              end if;

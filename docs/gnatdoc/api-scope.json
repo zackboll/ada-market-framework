@@ -70,7 +70,7 @@
     {"gpr": "gpr/market_analysis.gpr", "source_dirs": ["services/market_history/analysis"], "support": "component", "publication": "measured",
      "evidence": "docs/architecture.md: composes indicators and the storage interface for the history server. Imported by market_history_server.gpr (and so the collection terminal) and the analysis tests."},
     {"gpr": "gpr/market_alpaca_provider.gpr", "source_dirs": ["providers/alpaca/src"], "support": "component", "publication": "measured",
-     "evidence": "docs/architecture.md: provider adapter; Alpaca JSON stays behind it. Imported by market_alpaca.gpr (market-alpaca), market_alpaca_http.gpr and market_storage_alpaca.gpr (and through it market_sync.gpr and market_data_service.gpr), and by the provider tests."},
+     "evidence": "docs/architecture.md and docs/intraday-market-data.md: typed daily and minute request/manifest profiles; Alpaca JSON stays behind the provider adapter. Imported by market_alpaca.gpr (market-alpaca), market_alpaca_http.gpr and market_storage_alpaca.gpr (and through it market_sync.gpr and market_data_service.gpr), and by provider tests."},
     {"gpr": "gpr/market_alpaca_http.gpr", "source_dirs": ["providers/alpaca/https"], "support": "component", "publication": "measured",
      "evidence": "docs/https-transport.md: production HTTPS transport and credential policy. Imported by market_alpaca.gpr (market-alpaca), market_sync_cli.gpr (market-sync), market_data_service.gpr and the HTTPS and service TLS tests."},
     {"gpr": "gpr/market_storage_alpaca.gpr", "source_dirs": ["storage/alpaca/src"], "support": "component", "publication": "measured",

@@ -11,6 +11,7 @@ package body Alpaca.Sync is
    use Market.Bars;
    use type Interfaces.Integer_64;
    use type Requests.Limits;
+   use type Requests.Bar_Timeframe;
 
    procedure Require_Config (Condition : Boolean) is
    begin
@@ -144,7 +145,8 @@ package body Alpaca.Sync is
             procedure Check_Window (Actual : Requests.Request; Rows : Market.Fixtures.Bar_Vectors.Vector) is
             begin
                Checkpoint;
-               if Requests.Query (Actual, "") /= Requests.Query (Request, "") or else
+               if Requests.Timeframe (Actual) /= Requests.One_Day or else
+                 Requests.Query (Actual, "") /= Requests.Query (Request, "") or else
                  Requests.Bounds (Actual) /= Requests.Bounds (Request)
                then
                   raise Unexpected;

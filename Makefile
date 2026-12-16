@@ -21,7 +21,7 @@ DOCS_TOOL = $(PYTHON) -I -B docs/gnatdoc/docs.py --gnatdoc "$(GNATDOC)"
 .PHONY: build-backtest test-backtest demo-backtest benchmark-backtest
 .PHONY: test-portfolio demo-portfolio benchmark-portfolio demo-account-feedback demo-portfolio-allocation benchmark-allocation
 .PHONY: build-reference-strategies test-reference-strategies build-backtest-cli test-backtest-cli demo-reference-strategies benchmark-research test-external-research
-.PHONY: test-examples test-examples-storage
+.PHONY: test-examples test-examples-storage test-intraday benchmark-intraday
 .PHONY: test-optimization test-optimization-parallel test-external-optimization demo-optimization demo-optimization-parallel benchmark-optimization benchmark-optimization-parallel
 .PHONY: test-optimization-analysis demo-optimization-analysis benchmark-optimization-analysis
 .PHONY: test-validation test-external-validation demo-validation benchmark-validation
@@ -351,6 +351,14 @@ test-alpaca: build
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/receipt_tests.gpr
 	./build/bin/test_receipt
 	sh providers/alpaca/tests/test_datasets.sh
+
+test-intraday:
+	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/intraday_tests.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B providers/alpaca/tests/test_intraday.py -v
+
+benchmark-intraday: test-intraday
+	$(PYTHON) -B providers/alpaca/tests/profile_intraday.py
 
 test-storage: build
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

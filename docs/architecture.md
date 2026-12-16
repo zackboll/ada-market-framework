@@ -201,6 +201,13 @@ source timestamps and distinguish them from local receipt times when relevant.
 Make incomplete responses and invalid bars visible instead of silently filling
 gaps or substituting another feed.
 
+The adapter admits a typed timeframe from schema 1 (`1Day`) or schema 2
+(`1Min`). The profile links request construction, page label validation,
+manifest parser identity, and the import series key. The minute label stays
+at interval start; interval end gates acquisition but is not publication
+time. The core bar and CSV formats remain interval-agnostic. See
+[intraday market data](intraday-market-data.md).
+
 The adapter keeps credential policy and ownership in Ada and uses a narrow
 libcurl bridge for HTTPS receipt and errors, plus native atomic Linux publication.
 Collector tests inject transport and time; `make test-https` also exercises the
@@ -218,6 +225,9 @@ read-only dataset adapter over the existing request and page validators, and
 `market_storage_cli.gpr` composes them. The CLI does not link Alpaca HTTPS or
 authentication. See the [storage guide](storage.md) for ownership, schema,
 exact values, and provenance.
+Both profiles use the same SQLite v1 schema. Timeframe and `asof` distinguish
+independent series even when their symbols and UTC labels agree. Daily-only
+consumers do not obtain broader authorization from the offline verifier.
 
 ## Local filesystem
 

@@ -6,6 +6,9 @@ browser UI, filesystem download route, or installed market-data service client.
 `market-server` and `market-terminal` still serve invented data only.
 The optional [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md) serves this same API
 and a same-origin `/history` dashboard from one executable.
+The database may also contain [minute series](intraday-market-data.md), but
+observation, availability and indicator endpoints only serve `1Day`; they
+reject a `1Min` key rather than aggregating it.
 
 ## Provision and run
 

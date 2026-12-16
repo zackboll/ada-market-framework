@@ -90,6 +90,7 @@ jobs:
           alr -n exec -- make test-examples
           alr -n exec -- make test-examples-storage
           TZ=America/New_York alr -n exec -- make test-alpaca
+          alr -n exec -- make test-intraday
           alr -n exec -- make test-storage
           TZ=America/New_York alr -n exec -- make test-sync
           alr -n exec -- make test-web

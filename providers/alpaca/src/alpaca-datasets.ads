@@ -13,7 +13,7 @@ package Alpaca.Datasets is
    --  final name only by `Publish`. `docs/storage.md` describes how the
    --  importer checks the archive.
 
-   --  v1 UTF-8 file bytes, including the trailing LF. See docs/storage.md.
+   --  UTF-8 manifest file bytes (either version), including the trailing LF.
    --  Largest manifest, 49,152 bytes. The compile-time check below keeps
    --  the worst-case budget of a valid request within it.
    Max_Manifest_Bytes : constant := 48 * 1024;
@@ -24,7 +24,12 @@ package Alpaca.Datasets is
         (3 * (Requests.Max_Symbol_Length + 3) + Requests.Max_Symbol_Length + 112) +
         (Requests.Max_Pages + 1) * 96 + 1024 >
         Max_Manifest_Bytes,
-      "v1 manifest byte budget exceeds the collector/importer limit");
+      "manifest byte budget exceeds the collector/importer limit");
+
+   --  Identifies the decoder and its versioned validation rules.
+   --  @param Profile Admitted request timeframe.
+   --  @return The exact parser identifier required by its archive schema.
+   function Parser_Identity (Profile : Requests.Bar_Timeframe) return String;
 
    --  One archive being written. Finalization removes a directory that was
    --  started but not published (best effort). The discriminant
@@ -50,7 +55,7 @@ package Alpaca.Datasets is
    function Page_Path (N : Positive) return String;
    --  Writes `bars.csv` (the `Market.Bars` CSV header, then each symbol's
    --  bars, symbols in ascending order) and `manifest.json` (compact JSON
-   --  and a final LF): schema 1, parser and build names, the run ID, both
+   --  and a final LF): the request's schema, parser and build names, the run ID, both
    --  times, the request text verbatim, the reported currency or null,
    --  page and row counts, the requested, returned and missing symbols,
    --  each symbol's count and first and last timestamps, and the SHA-256
@@ -63,8 +68,8 @@ package Alpaca.Datasets is
    --  @param Retrieved Canonical UTC time the last page arrived.
    --  @param Currency_Reported Whether any page reported its currency.
    --  @param Missing Receives the requested symbols without bars.
-   --  @exception Error A file cannot be written, or the manifest would
-   --  exceed `Max_Manifest_Bytes`.
+   --  @exception Error A file cannot be written, the manifest would exceed
+   --  `Max_Manifest_Bytes`, or an intraday retrieval precedes its start.
    procedure Finish
      (Writer : in out Run; Config : Requests.Request; Rows : Pages.Symbol_Bars.Map;
       Total : Natural; Started, Retrieved : String; Currency_Reported : Boolean;

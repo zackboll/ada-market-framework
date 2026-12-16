@@ -17,6 +17,14 @@ package Alpaca.Times is
    --  @exception Error Text is malformed, has a nonzero fraction or names
    --  an invalid date or time.
    function Normalize (Text : String) return Timestamp;
+
+   --  Calculates the exclusive end of a one-minute interval in UTC. This
+   --  is modeled completion, not provider publication or correction time.
+   --  @param Label_Text Canonical UTC label of the first instant, at :00 seconds.
+   --  @return The next whole minute, in canonical UTC.
+   --  @exception Error Label_Text is invalid, noncanonical or not minute
+   --  aligned, or the exclusive end is outside `Ada.Calendar`'s range.
+   function Minute_End (Label_Text : Timestamp) return Timestamp;
    --  Formats Value in UTC, without fractions of a second.
    --  @param Value Time to format.
    --  @return The canonical UTC timestamp.

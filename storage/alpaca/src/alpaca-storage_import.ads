@@ -15,7 +15,10 @@ package Alpaca.Storage_Import is
    --  page through `Alpaca.Pages`, with a null token only on the last page
    --  and no repeated token; and `bars.csv`, whose rows must equal the
    --  decoded bars exactly. Symbolic links and non-regular files are
-   --  rejected. Used by `market-storage import`, `Alpaca.Sync` and the
+   --  rejected. The manifest version and parser must match the request's
+   --  typed profile. The last requested minute must end no later than
+   --  `started_at`, and `started_at` must not follow `retrieved_at`.
+   --  Used by `market-storage import`, `Alpaca.Sync` and the
    --  local market-data service; `docs/storage.md` describes the import
    --  policy. This is an internal component, not a supported library API.
 
@@ -47,8 +50,8 @@ package Alpaca.Storage_Import is
    --  DB write. A verified zero-row run never calls Import_Dataset.
    --
    --  Verifies the run, then imports its bars as one dataset (provider
-   --  `Alpaca`, feed `SIP`, adjustment `Raw`, timeframe `1Day`, currency
-   --  `USD` and the request's `asof`) with the run ID, parser, build,
+   --  `Alpaca`, feed `SIP`, adjustment `Raw`, currency `USD` and the verified
+   --  request's timeframe and `asof`) with the run ID, parser, build,
    --  times, page and row counts, and the exact manifest bytes as its
    --  manifest.
    --  @param DB Destination database.
@@ -83,7 +86,7 @@ package Alpaca.Storage_Import is
    --  export.
    --  @field Manifest_SHA256 Lowercase hexadecimal SHA-256 of the manifest
    --  bytes.
-   --  @field Manifest_Schema_Version Manifest schema version, 1.
+   --  @field Manifest_Schema_Version Verified manifest schema version, 1 or 2.
    --  @field Parser Manifest `parser`.
    --  @field Build Manifest `build`.
    --  @field Started_At Manifest `started_at`, canonical UTC.
@@ -104,7 +107,8 @@ package Alpaca.Storage_Import is
    --  Verifies the run as `Verify_Run` does. The run and `raw` directories
    --  must also be owned by the user with mode 0700, and every file read
    --  must be a regular file owned by the user, with one link and no group
-   --  or other permissions.
+   --  or other permissions. Daily-only exporters must check the request's
+   --  typed timeframe before encoding a daily export.
    --  @param Directory The `run-XXXXXX` directory.
    --  @param Visit Called once, with the request, the acquisition fields
    --  and the exact `bars.csv` bytes.

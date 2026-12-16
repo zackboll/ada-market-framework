@@ -92,8 +92,11 @@ among variants automatically. A symbol is not a stable instrument identifier.
 
 ## Import and conflict policy
 
-Only completed v1 `run-*` layouts from the current daily/SIP/raw/USD Alpaca
-collector are supported. Symbols, inclusive request range and `asof` are not
+Completed Alpaca `run-*` archives support daily schema 1 and minute schema 2,
+both SIP/raw/USD. The admitted request profile, manifest schema and parser
+identity must agree. The verified request determines timeframe for storage;
+no daily default or caller override applies to these imports. Symbols,
+inclusive request range and `asof` are not
 tied to the qualification example. The adapter validates the exact inventory,
 request configuration, timestamps, page termination and distinct continuation
 tokens, counts, currency, symbol summaries, and all recorded hashes. Each file
@@ -102,10 +105,13 @@ validates raw observations, and every CSV row must match the corresponding
 decoded bar exactly. Manifest and CSV input and raw decoder workspace are
 bounded; collector limits include 20 pages, 1 MiB per page and 10,000 bars per run.
 
-### v1 manifest byte budget
+For schema 2, the final requested minute must end at or before `started_at`,
+which must not follow `retrieved_at`. See [intraday semantics](intraday-market-data.md).
+
+### Manifest byte budget
 
 The collector and importer share a **48 KiB (49,152-byte)** manifest limit,
-including the final newline. The compact v1 writer fits in a conservative
+including the final newline. Both versions fit in a conservative
 44,324-byte budget:
 
 | Component | Budget |
@@ -138,7 +144,8 @@ repeat export of the unchanged source archive uses the existing export digest
 and adds nothing. The `manifest` column is reused as the adapter provenance
 BLOB, not as a fabricated original manifest. SQLite schema remains version 1.
 
-`market-sync` can publish a fully received, valid **zero-row** archive. The
+`market-sync` can publish a fully received, valid **zero-row** daily archive.
+An Ada collector caller can explicitly allow an all-empty result in either profile. The
 offline importer verifies it normally, reports `no_observations`, and does not
 start a transaction or register a dataset. The standalone `market-alpaca`
 command still rejects all-empty runs.
@@ -198,6 +205,8 @@ run_dir='/absolute/private/path/to/run-XXXXXX'
 emit normalized OHLC/volume in the inspector's CSV format. An empty export is
 header-only (the inspector requires at least one bar). Keep an export private
 and discard it if the command reports an error after streaming partial output.
+Use the complete `1Min` key to read minute bars; both query endpoints are
+inclusive UTC labels. `import-export` remains for daily service exports only.
 `summary`, `series`, and `query` do not create a missing database. `--help`
 shows syntax. Exit statuses: `0` success (including empty queries and repeat
 imports), `1` database/path/dataset failure, `2` invalid arguments, `3` conflict,

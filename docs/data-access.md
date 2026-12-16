@@ -1,5 +1,10 @@
 # Credential-isolated local market data
 
+The installed service remains daily-only. Its collection protocol does not
+admit a timeframe or intraday labels, and both `export` and `export_dataset`
+refuse a minute archive even if it is valid for offline import. See
+[intraday market data](intraday-market-data.md) for the separate offline path.
+
 `market-data-request` uses a filesystem Unix socket, not Alpaca, environment
 credentials, or a network API. An operator must separately authorize deployment,
 authenticated collection, and any export. These are interface examples, not

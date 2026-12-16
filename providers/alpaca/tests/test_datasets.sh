@@ -53,6 +53,12 @@ for run in paths[:-1]:
 
 first, second = paths[:2]
 assert first.parent == second.parent == root / 'success'
+# Captured on the PR #62 merge tree. The injected clock is fixed; only
+# mkdtemp's suffix is substituted. The manifest covers both CSV and raw bytes.
+for run in (first, second):
+    manifest_bytes = (run / 'manifest.json').read_bytes()
+    assert hashlib.sha256(manifest_bytes.replace(run.name.encode(), b'run-FIXED0')).hexdigest() == (
+        '05011e342b6eb0cec0992ec6e515a44001972842a1f26d6d119c115ea1e73f99')
 assert (first / 'bars.csv').read_bytes() == (second / 'bars.csv').read_bytes()
 for name in ('page-000001.json', 'page-000002.json', 'page-000003.json'):
     assert (first / 'raw' / name).read_bytes() == (second / 'raw' / name).read_bytes()
@@ -99,7 +105,7 @@ sed 's/"sip"/"iex"/' examples/alpaca-request.json > "$tmp/unsupported.json"
     > "$tmp/stdout" 2> "$tmp/stderr" || status=$?
 test "$status" -eq 1
 test ! -e "$tmp/no-feed-fallback"
-grep -q 'only 1Day/raw/SIP/USD/ascending is supported' "$tmp/stderr"
+grep -q 'only raw/SIP/USD/ascending is supported' "$tmp/stderr"
 status=0
 APCA_API_KEY_ID=synthetic-no-network-key APCA_API_SECRET_KEY=synthetic-never-save-secret \
     SSLKEYLOGFILE="$tmp/tls-keys" ./build/bin/market-alpaca collect --request examples/alpaca-request.json \
