@@ -7,7 +7,7 @@ project Replay_SQLite_Tests is
    for Source_Dirs use (".", "..");
    for Object_Dir use "../../../build/obj/replay_sqlite_tests";
    for Exec_Dir use "../../../build/bin";
-   for Main use ("test_replay_sqlite.adb");
+   for Main use ("test_replay_sqlite.adb", "minute_replay_probe.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use

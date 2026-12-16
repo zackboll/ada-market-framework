@@ -112,6 +112,12 @@ still deferred. Actual acquisition start must also satisfy the latest release
 in the window. Time advancing never expands the plan. Retrieval time and
 [historical publication or correction](intraday-market-data.md) are distinct.
 
+`Market.Collection.Intraday.Covers` returns false for malformed, impossible
+or reversed dates. `Interval_At` copies a span by its one-based ordinal in
+the full calendar. [Minute replay](replay.md) traverses those spans, **not**
+the gap plan, and uses the same checked completion-plus-delay calculation
+as the planner. Replay rejects a late final release instead of deferring it.
+
 | v2 bound | Positive maximum or admission rule |
 | --- | --- |
 | `max_calendar_sessions`, `max_calendar_intervals` | 4096 sessions, 16384 intervals across the entire calendar |

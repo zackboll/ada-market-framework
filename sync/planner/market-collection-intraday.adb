@@ -35,6 +35,29 @@ package body Market.Collection.Intraday is
       when Bars.Invalid_Bar => return False;
    end Covers;
 
+   function First_Date (Calendar : Schedule) return Date is (First_Date (Calendar.Header));
+   function Last_Date (Calendar : Schedule) return Date is (Last_Date (Calendar.Header));
+   function Interval_Count (Calendar : Schedule) return Natural is (Calendar.Spans.Last_Index);
+   function Interval_At (Calendar : Schedule; Index : Positive) return Interval is
+     (Calendar.Spans.Element (Index));
+
+   --  GNAT's internal time range can exceed its printable year range.
+   Latest : constant Time := UTC ("2399-12-31T23:59:59Z");
+
+   function Release_Time (Start : Time; Lag : Delay_Seconds) return Time is
+   begin
+      Check (Start <= Latest - Duration (60 + Lag));
+      return Start + Duration (60 + Lag);
+   exception
+      when Time_Error => raise Invalid_Input;
+   end Release_Time;
+
+   function Release_At (Label : Timestamp; Lag : Delay_Seconds) return Timestamp is
+   begin
+      Check (Label (18 .. 19) = "00");
+      return Image (Release_Time (UTC (Label), Lag));
+   end Release_At;
+
    function Create (Identity, Timezone : String; From_Date, Through_Date : Date;
                     Intervals : Interval_Lists.Vector) return Schedule
    is
@@ -126,15 +149,12 @@ package body Market.Collection.Intraday is
       Snapshot : constant Time := UTC (Now_UTC);
       Result : Minute_Plan;
       Scheduled : Natural := 0;
-      --  GNAT may represent the first moments of 2400 internally even
-      --  though no canonical Ada Calendar image can express that year.
-      Latest : constant Time := UTC ("2399-12-31T23:59:59Z");
 
       procedure Process (Detail : in out Series_Coverage; Span : Interval) is
          Start : constant Time := UTC (Span.Open_UTC);
          Stop : constant Time := UTC (Span.Close_UTC);
          Length : constant Positive := Integer (Stop - Start) / 60;
-         Final_Release : constant Time := Stop + Duration (Lag);
+         Final_Release : constant Time := Release_Time (Stop - 60.0, Lag);
          --  Clamp before subtraction: no conversion of multi-year spans to
          --  Integer. Whole seconds divided by 60 admit only completed bars.
          Ready : constant Natural :=
@@ -155,7 +175,7 @@ package body Market.Collection.Intraday is
                   Finish : constant Time := Start + Duration ((First + Size) * 60);
                begin
                   Result.Windows.Append (Gap'(Detail.Key, Image (Start + Duration (First * 60)),
-                                             Image (Finish - 60.0), Image (Finish + Duration (Lag)), Size));
+                                             Image (Finish - 60.0), Image (Release_Time (Finish - 60.0, Lag)), Size));
                   Detail.Windows := Detail.Windows + 1;
                   First := First + Size;
                end;
@@ -165,7 +185,6 @@ package body Market.Collection.Intraday is
          if Checkpoint /= null then
             Checkpoint.all;
          end if;
-         Check (Final_Release <= Latest);
          Scheduled := Scheduled + Length;
          if Scheduled > Limits.Minute_Limit then
             raise Limit_Exceeded;

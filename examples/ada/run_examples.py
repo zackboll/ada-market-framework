@@ -35,6 +35,7 @@ EXAMPLES = {
         "example_dataset": [DATASET],
         "example_indicators": [],
         "example_replay": [],
+        "example_minute_replay": [],
         "example_strategy": [],
         "example_account_feedback": [],
         "example_portfolio_allocation": [],

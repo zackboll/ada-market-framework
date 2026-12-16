@@ -57,6 +57,21 @@ test-replay:
 	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/replay_tests.gpr
 	./build/bin/test_replay
 
+.PHONY: build-replay-minute test-replay-minute benchmark-replay-minute mutate-replay-minute
+build-replay-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr minute_replay_probe.adb
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/replay_sqlite_tests/minute_audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-replay-minute: build-replay-minute
+	$(PYTHON) -B replay/tests/sqlite/test_minute_replay.py
+
+benchmark-replay-minute: build-replay-minute
+	$(PYTHON) -B replay/tests/sqlite/test_minute_replay.py --benchmark
+
+mutate-replay-minute:
+	$(PYTHON) -B replay/tests/sqlite/mutate_minute_replay.py
+
 test-replay-sqlite:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr

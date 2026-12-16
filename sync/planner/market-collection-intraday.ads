@@ -62,6 +62,31 @@ package Market.Collection.Intraday is
    --  otherwise True, even if no intervals are scheduled in the range.
    function Covers (Calendar : Schedule; From_Date, Through_Date : Date) return Boolean;
 
+   --  Read Calendar's inclusive lower coverage date, including closed days.
+   --  @param Calendar Validated schedule.
+   --  @return First exchange date of a validated Calendar.
+   function First_Date (Calendar : Schedule) return Date;
+   --  Read Calendar's inclusive upper coverage date, including closed days.
+   --  @param Calendar Validated schedule.
+   --  @return Last exchange date of a validated Calendar.
+   function Last_Date (Calendar : Schedule) return Date;
+   --  Count all authorized spans in Calendar.
+   --  @param Calendar Schedule to inspect.
+   --  @return Zero for a closed or default schedule.
+   function Interval_Count (Calendar : Schedule) return Natural;
+   --  Copy one span from Calendar without expanding its minutes.
+   --  @param Calendar Validated schedule.
+   --  @param Index One-based chronological ordinal across all sessions.
+   --  @return Original half-open UTC interval and session date.
+   --  @exception Constraint_Error Index exceeds Interval_Count.
+   function Interval_At (Calendar : Schedule; Index : Positive) return Interval;
+   --  Compute modeled availability without testing calendar membership.
+   --  @param Label Canonical whole-minute UTC start.
+   --  @param Lag Whole seconds after completion.
+   --  @return Label plus 60 seconds plus Lag, in UTC.
+   --  @exception Invalid_Input Bad Label or result outside 1901..2399.
+   function Release_At (Label : Timestamp; Lag : Delay_Seconds) return Timestamp;
+
    --  Admission ceilings. Values above the hard limits are invalid.
    type Bounds is record
       --  Distinct series, at most Max_Series.

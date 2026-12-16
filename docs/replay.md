@@ -14,7 +14,96 @@ capture. Both projects are exposed through Alire. The core imports the domain
 types and `Market.Collection` but does not link SQLite, JSON, HTTP, provider
 authentication, brokerage interfaces, browser code, or indicators.
 
-## Admission and availability
+## Completed minute bars
+
+Import the same projects and choose `Market.Replay.Intraday` for memory or
+`Market.Replay.Intraday.SQLite.Capture` for storage. This is a separate
+clock, not a new input to daily strategies. Both use `Market.Replay.Series_List`,
+exceptions, phases and missing policies. Supply distinct full `1Min` keys;
+`asof` is a symbol-mapping date, not a revision filter. No daily, mixed,
+duplicate or empty selection is accepted. The original daily API remains
+`1Day` only.
+
+Use `Market.Collection.Intraday.Create` or `Market.Collection.Intraday.Calendars.Decode`
+for a [v2 schedule](incremental-collection.md). `Scope` takes inclusive
+`First`, `Evaluation_Start`, `Last` in that order, then `Lag` in whole seconds
+(0 through 604800), `Availability_Cutoff` and `Missing`. All three labels must
+be scheduled whole minutes. Times are canonical UTC `YYYY-MM-DDTHH:MM:SSZ`
+from 1901 through 2399. A label T covers `[T,T+60 seconds)` and becomes
+available at T + 60 seconds + Lag. Equality at the cutoff is admitted. Even
+an absent final bar must have a representable release by then; otherwise no
+bars are read. This simulation does not establish publication times and the
+source may include later revisions.
+
+One `Advance` delivers all slots at one scheduled minute. `Information`
+provides `Sequence` from one, `Day` (the original session date even past
+midnight), `Interval_Index` (one-based across the whole calendar), `Label`,
+`Available_At` and `Stage`. The first evaluation **label**, not the release
+time, ends warm-up without resetting state. Adjacent intervals retain their
+own identities. No breaks, weekends, offsets or market hours are inferred:
+only supplied half-open UTC intervals produce events. `Require_Complete`
+rejects any absent slot; `Allow_Missing` keeps every release, even when no
+key is present. See the [compiled minute example](example-minute-replay.md)
+for an SMA that skips absent slots.
+
+The owner can inspect `Totals` or `By_Series` for releases, expected slots,
+present and missing counts, `Key_At` and `Digest`. Give consumers only a
+session or batch. The cursor, retention, errors and concurrency rules below
+apply to both clocks; the minute session exposes neither final counts nor
+future observations. Use `Totals (Input).Releases` for the minute count.
+
+Memory sources must return the first requested number of exact rows, or all
+remaining rows if fewer, for each inclusive key/range query. As with daily
+admission the source must be consistent and propagate visitor exceptions.
+SQLite uses one read-only transaction as described below. Both read each
+clipped authorized interval separately, not every intervening day. After a
+full page ending before the last label the next inclusive lower bound is the
+previous timestamp plus **one second**, not one minute. This excludes the
+last row without skipping off-grid timestamps. Out-of-range, off-grid,
+mis-keyed, unordered, duplicate or excess rows fail admission. No callback
+or database is needed for delivery, reset or finalization.
+
+`Bounds` can lower the maxima: 32 series, 16,384 intervals including outside
+scope, 100,000 releases, 1,000,000 logical slots, 1,000,000 admitted bars
+and 16,384 rows per page. Sizes are checked before allocating the timeline
+and slot map. Missing slots use a zero index, not a bar. Storage grows with
+releases, slots and actual rows. Admission after key sorting is linear in
+intervals, slots and returned rows plus source costs. Delivery costs one
+pass over the keys; resetting a cursor takes constant work.
+
+### Minute identity and golden vector
+
+Use the daily `N:value` framing defined below, including unsigned decimal
+counts, ASCII bytes, no separators or line endings. Hash the following fields
+in order with SHA-256, rendered as lowercase hexadecimal:
+
+1. `market-replay-minute-v1`, First, Evaluation_Start, Last, Lag,
+   Availability_Cutoff and `complete` or `allow-missing`.
+2. Calendar ID, timezone, inclusive from and through dates, lowercase SHA-256
+   of exact calendar bytes (empty field for a constructed schedule), interval
+   count, then session date, UTC open and exclusive close for every interval
+   in calendar order, even outside scope.
+3. Key count, then each key's seven wire fields in daily v1 order.
+4. Release count, then for each release: sequence, full interval ordinal,
+   UTC label, availability and one field per sorted key (empty for absence,
+   exact `Market.Bars.To_CSV` otherwise). Day and phase follow from the
+   interval and evaluation boundary. No path, insertion order, caller key
+   order, page size, resource ceilings or playback speed enters the encoding.
+
+Golden input: `2024-01-02`, `14:30` through `14:36`, evaluation from `14:33`,
+lag 120, cutoff `14:39`, all UTC at second zero, `allow-missing`. Use these
+exact calendar bytes without a trailing newline:
+
+`{"schema_version":2,"calendar_id":"demo","timezone":"America/New_York","from_date":"2024-01-02","through_date":"2024-01-02","sessions":[{"date":"2024-01-02","intervals":[{"open_utc":"2024-01-02T14:30:00Z","close_utc":"2024-01-02T14:40:00Z"}]}]}`
+
+Keys are `synthetic`, A or B, `synthetic`, `raw`, `1Min`, `USD`, `2024-01-02`.
+Both have a 14:31 bar with open and close 51.12345678; A at 14:34 has
+50.12345678 and B at 14:36 has 65.12345678. Each high is open plus 1.00000001,
+low is open minus 0.00000001 and volume is 0.00000001. All other slots are
+absent. The seven batches (four present bars, ten absent slots) hash to
+`55f2e8bf181c9bc27c42b5961f9aa55fd1eb37afa7b4ddffc32a5cec56ae3f4e`.
+
+## Daily admission and availability
 
 Supply one or more explicit `Market.Storage.Series` keys: provider, symbol,
 feed, adjustment, timeframe, currency and `asof` mapping date. Only `1Day` is
@@ -201,6 +290,6 @@ payload never exceeds 32 bars. No machine-specific timing threshold is enforced.
 Causal replay alone does not eliminate historical revision bias, survivorship
 bias, inaccurate availability assumptions, or incomplete calendar coverage.
 The replay library itself does not run strategies, model openings, orders,
-fills or portfolio state, or support intraday data, quotes, trades or live
+fills or portfolio state, or support quotes, trades or live
 events. The separate [backtest](backtest.md) adds modeled openings strictly
 after the decision release, without changing replay's completed-bar clock.
