@@ -64,7 +64,10 @@ validated evidence, not part of financial identity.
 Run `alr -n exec -- python3 -B providers/alpaca/tests/mutate_intraday.py`
 from a committed tree. The driver exports HEAD, copies Sparrow sources and
 configuration without objects, builds and runs the clean controls first,
-then restores and rebuilds after each fault. Both toolchains compiled and
+then restores and rebuilds after each fault. One system rerun with incremental
+builds unexpectedly passed the ninth-place mutant. To rule out stale objects
+or links, every decimal mutation and restoration now starts with empty
+framework object, library and executable directories. Both toolchains compiled and
 detected all 11 ALPACA-003 controls and all six new controls. For the latter,
 the oracle must fail with the specific input and observed result below;
 compiler failures, crashes and unrelated assertions do not count.

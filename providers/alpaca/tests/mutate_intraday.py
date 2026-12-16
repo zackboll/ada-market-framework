@@ -101,7 +101,14 @@ def private_dependencies(root):
     os.environ["GPR_PROJECT_PATH"] = os.pathsep.join(map(str, paths))
 
 
-def build(root, project):
+def build(root, project, *, fresh=False):
+    if fresh:
+        # Repeated changes to the same body must not depend on GNAT's
+        # timestamp resolution or reuse an already linked clean probe.
+        # Only discard framework outputs in this disposable export;
+        # build/dependencies contains the independent Sparrow copies.
+        for directory in ("obj", "lib", "bin"):
+            shutil.rmtree(root / "build" / directory)
     result = run(root, ["gprbuild", "-p", "-j8", "-P", project])
     assert result.returncode == 0, result.stdout
 
@@ -152,7 +159,7 @@ def main():
                     modified = modified.replace(before, after)
             replace_source(source, modified)
             try:
-                build(root, project)
+                build(root, project, fresh=args == PRICES)
                 result = test(root, args)
                 if args == PRICES:
                     assert result.returncode == 1 and any(
@@ -163,7 +170,7 @@ def main():
                 print(f"{label}: compiled, rejected by {args[-1]}", flush=True)
             finally:
                 replace_source(source, original)
-                build(root, project)
+                build(root, project, fresh=args == PRICES)
 
 
 if __name__ == "__main__":
