@@ -242,9 +242,18 @@ its lock-preserving header inspection. See [filesystem policy](filesystem.md).
 `market_collection.gpr` builds the provider-independent `Market.Collection`
 planner using only the storage interface and core. It matches exact eligible
 calendar labels to observations and coalesces consecutive missing sessions.
+Its `Market.Collection.Intraday` child instead merges the eligible prefix of
+each explicit UTC interval with an indexed timestamp stream. It keeps a cursor
+and bounded output, not a table of scheduled minutes. The sibling project
+`market_session_calendar.gpr` supplies `Market.Collection.Intraday.Calendars`
+for strict v2 decoding and exact byte digests. Neither planner contacts Alpaca.
+
 `market_sync.gpr` provides `Alpaca.Sync`: strict configuration loading, translation
 to existing Alpaca requests, shared collector work limits, and validated offline
-import. It needs neither the SQLite backend nor HTTPS. `market_sync_cli.gpr`
+import. The direct CLI selects the planner by schema. Both profiles use one
+collection loop; minute acquisitions also enforce the release floor at the
+collector's actual start and on the verified manifest before import. It needs
+neither the SQLite backend nor HTTPS. `market_sync_cli.gpr`
 composes it with SQLite and the production HTTPS transport. The plan command
 never invokes the transport. See [incremental collection](incremental-collection.md).
 `market_session_calendar.gpr` shares the v1 calendar decoder between the CLI and

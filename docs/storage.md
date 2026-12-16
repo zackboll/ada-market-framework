@@ -7,7 +7,7 @@
 | `gpr/market_framework.gpr`, `gpr/market_cli.gpr` | Core bars/fixtures and inspector, independent of SQLite, HTTP and JSON. |
 | `gpr/market_storage_interface.gpr` | Backend-independent `Market.Storage` contract; depends only on the core. |
 | `gpr/market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core, shared filesystem, and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
-| `gpr/market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
+| `gpr/market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1/v2 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
 | `gpr/market_storage_export.gpr` | `Market.Data_Access.Storage_Import` over a `Database'Class`. Takes the opaque `Market.Data_Access.Exports.Dataset` produced by strict envelope and CSV validation. Does not need SQLite or the provider. |
 | `gpr/market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
 
@@ -29,6 +29,14 @@ returns database-wide counts. `Provenance` takes a full series key and a single
 timestamp, and visits all associated datasets in digest order with the exact
 manifest. `Import_Dataset` is the storage boundary for **already validated**
 datasets; use the adapter for unverified collector files.
+
+For [minute synchronization](incremental-collection.md), SQLite implements
+`Market.Storage.Timestamp_Reader.Query_Timestamps` as a separate optional
+interface. It streams ascending canonical labels from the existing unique
+index, with all seven key fields, inclusive UTC endpoints and a positive SQL
+row limit. It does not read or validate prices. Each call owns one statement;
+the same callback and concurrency restrictions apply. No migration or new
+operation on `Database` or `Bounded_Reader` is required.
 
 SQLite also implements the optional backend-neutral `Market.Storage.Bounded_Reader`
 interface, without changing the legacy `Database` operations. Its symbol and
@@ -144,7 +152,7 @@ repeat export of the unchanged source archive uses the existing export digest
 and adds nothing. The `manifest` column is reused as the adapter provenance
 BLOB, not as a fabricated original manifest. SQLite schema remains version 1.
 
-`market-sync` can publish a fully received, valid **zero-row** daily archive.
+`market-sync` can publish a fully received, valid **zero-row** daily or minute archive.
 An Ada collector caller can explicitly allow an all-empty result in either profile. The
 offline importer verifies it normally, reports `no_observations`, and does not
 start a transaction or register a dataset. The standalone `market-alpaca`

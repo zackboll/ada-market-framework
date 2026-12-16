@@ -75,10 +75,19 @@ asof)` series key and an inclusive range of UTC labels. In an existing SQLite
 v1 database, daily and minute rows may share a symbol and label without a
 collision. Exact coefficients, idempotent imports and conflict rollback use
 the same [storage contract](storage.md). Both local service export operations,
-incremental synchronization, daily replay/backtests, daily indicators,
+the synchronization terminal, daily replay/backtests, daily indicators,
 historical observation and analysis endpoints, and research remain daily-only.
 No installed service permission is expanded. There is no interval aggregation,
 streaming, tick collection, intraday accounting, or event replay.
+
+## Incremental recovery
+
+The direct [v2 synchronization workflow](incremental-collection.md) uses the
+same request and archive profile. It requests only gaps in authorized UTC
+intervals that have completed plus the configured delay. Missing first,
+interior or last rows stay missing after a sparse response. Empty archives
+are verified evidence of that response, not evidence of a closed session.
+An explicit later sync can retry; no synthetic bars or negative cache are used.
 
 ## Ada example
 

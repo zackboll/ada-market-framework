@@ -1,5 +1,9 @@
 # Historical synchronization terminal
 
+This workflow remains daily-only, using the v1 calendar. Minute intervals
+and v2 configurations belong to the [direct CLI](incremental-collection.md),
+not to terminal review, authorization or export.
+
 `market-collection-terminal` can plan multi-symbol, multi-year backfills without
 contacting the provider or the local marketdata service. It uses the existing
 service **only** after a separate operator confirmation. The manual one-request
