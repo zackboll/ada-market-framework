@@ -18,7 +18,7 @@ project Api_Examples is
        "example_portfolio_allocation.adb", "example_optimization_fixed.adb", "example_optimization_account.adb",
        "example_optimization_analysis.adb", "example_validation.adb", "validation_data.ads", "validation_data.adb",
        "example_sensitivity.adb", "sensitivity_data.ads", "sensitivity_data.adb",
-       "example_continuous.adb", "example_continuous_sensitivity.adb", "example_benchmarks.adb", "example_statistics.adb",
+       "example_continuous.adb", "example_continuous_sensitivity.adb", "example_benchmarks.adb", "example_overfitting.adb", "example_statistics.adb",
        "continuous_data.ads", "continuous_data.adb", "example_regimes.adb",
        "optimization_data.ads", "optimization_data.adb", "optimization_allocation.ads", "optimization_allocation.adb");
    for Main use
@@ -26,7 +26,7 @@ project Api_Examples is
        "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb",
        "example_portfolio_allocation.adb", "example_optimization_fixed.adb", "example_optimization_account.adb",
        "example_optimization_analysis.adb", "example_validation.adb", "example_sensitivity.adb", "example_continuous.adb",
-       "example_continuous_sensitivity.adb", "example_benchmarks.adb", "example_statistics.adb", "example_regimes.adb");
+       "example_continuous_sensitivity.adb", "example_benchmarks.adb", "example_overfitting.adb", "example_statistics.adb", "example_regimes.adb");
    for Object_Dir use "../../build/obj/api_examples";
    for Exec_Dir use "../../build/bin";
 

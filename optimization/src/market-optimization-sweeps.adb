@@ -173,7 +173,7 @@ package body Market.Optimization.Sweeps is
    function Execute
      (Values : Axes; Source : Provenance; Limits : Budget;
       Input : not null access constant Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
-       Settings : P.Configuration; Execution : Execution_Policy; Measure, With_Account : Boolean;
+       Settings : P.Configuration; Execution : Execution_Policy; Measure, With_Account : Boolean; Capture : Capture_Policy;
       Run_One : not null access function
         (Item : Parameters; Replay_Input : not null access constant Replay.Snapshot;
          Openings : Backtest.Execution_Schedule; Finance : P.Configuration) return P.Result)
@@ -227,7 +227,7 @@ package body Market.Optimization.Sweeps is
        --  summary.
        procedure Execute_Row
          (Row : Candidate; Replay_Hash, Opening_Hash : Digest;
-          Result : out Outcome; Timing : in out Timings) is
+          Result : out Outcome; Timing : in out Timings; Curve : access Curves.Vector := null) is
           Started : Time := Stamp;
          Trace_Hash, Run_Hash : H.Context := H.Initial_Context;
          Trace : Digest;
@@ -264,6 +264,17 @@ package body Market.Optimization.Sweeps is
              Frame (Run_Hash, Opening_Hash);
             Frame (Run_Hash, Trace);
              Result := (True, P.Summary (Run), Settings.Starting_Capital, Trace, H.Digest (Run_Hash));
+             --  This is the only point where the original ledger is still live.
+             if Curve /= null then
+                for I in 1 .. P.Release_Count (Run, Replay.Evaluation) loop
+                   declare
+                      V : constant P.Valuation := P.Valuation_At (Run, I);
+                   begin
+                      Curve.Append (Mark'(V.Sequence, P.Session_At (Run, V.Sequence).Opening,
+                                          V.At_Time, V.Account.Equity, V.Stale_Holdings));
+                   end;
+                end loop;
+             end if;
              Lap (Timing.Summary);
          end;
       end Execute_Row;
@@ -277,7 +288,15 @@ package body Market.Optimization.Sweeps is
                 Row : Rows.Reference_Type := Item.Data.Reference (Ordinal);
                 Outcome_Of_Row : Outcome;
              begin
-                Execute_Row (Row, Item.Replay_Hash, Item.Opening_Hash, Outcome_Of_Row, Item.Timing);
+                if Capture.Enabled then
+                   declare
+                      Curve : Histories.Reference_Type := Item.Evidence.Reference (Ordinal);
+                   begin
+                      Execute_Row (Row, Item.Replay_Hash, Item.Opening_Hash, Outcome_Of_Row, Item.Timing, Curve.Element);
+                   end;
+                else
+                   Execute_Row (Row, Item.Replay_Hash, Item.Opening_Hash, Outcome_Of_Row, Item.Timing);
+                end if;
                 Row.Result := Outcome_Of_Row;
              exception
                 when Fault : others => Fail ("execution", Ordinal, Fault);
@@ -515,6 +534,15 @@ package body Market.Optimization.Sweeps is
          end;
 
          Item.Definition := H.Digest (Definition);
+         Item.Finance := Settings;
+         if Capture.Enabled then
+            if Execution.Workers /= 0 then
+               raise Invalid_Execution_Policy with "sequential capture required";
+            elsif Ready > 0 and then Schedule'Length > Capture.Max_Cells / Ready then
+               raise Limit_Exceeded with "equity evidence cells";
+            end if;
+            Item.Evidence.Set_Length (Item.Data.Length);
+         end if;
           if Ready /= 0 then
              Check_Capacity (Execution, Cost);
           end if;
@@ -566,7 +594,7 @@ package body Market.Optimization.Sweeps is
       Settings : P.Configuration;
       Create : not null access function (Item : Parameters; Finance : P.Configuration) return Strategies.Strategy'Class;
       Execution : Execution_Policy;
-      Measure : Boolean := False) return Experiment
+      Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment
    is
       function Run_One
         (Item : Parameters; Replay_Input : not null access constant Replay.Snapshot;
@@ -577,7 +605,7 @@ package body Market.Optimization.Sweeps is
          return P.Run (Replay_Input, Self, Openings, Finance);
       end Run_One;
    begin
-       return Execute (Values, Source, Limits, Input, Schedule, Settings, Execution, Measure, False, Run_One'Access);
+       return Execute (Values, Source, Limits, Input, Schedule, Settings, Execution, Measure, False, Capture, Run_One'Access);
    end Run_Fixed;
 
    function Run_Account
@@ -594,7 +622,7 @@ package body Market.Optimization.Sweeps is
       Settings : P.Configuration;
       Create : not null access function (Item : Parameters; Finance : P.Configuration) return P.Account_Strategy'Class;
       Execution : Execution_Policy;
-      Measure : Boolean := False) return Experiment
+      Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment
    is
       function Run_One
         (Item : Parameters; Replay_Input : not null access constant Replay.Snapshot;
@@ -605,14 +633,25 @@ package body Market.Optimization.Sweeps is
          return P.Run_With_Account (Replay_Input, Self, Openings, Finance);
       end Run_One;
    begin
-       return Execute (Values, Source, Limits, Input, Schedule, Settings, Execution, Measure, True, Run_One'Access);
+       return Execute (Values, Source, Limits, Input, Schedule, Settings, Execution, Measure, True, Capture, Run_One'Access);
    end Run_Account;
+
+   function Finance_Of (Item : Experiment) return P.Configuration is (Item.Finance);
+
+   function Mark_Count (Item : Experiment; Ordinal : Positive) return Natural is
+     (if Ordinal > Count (Item) then raise Constraint_Error
+      elsif Item.Evidence.Is_Empty then 0 else Natural (Item.Evidence (Ordinal).Length));
+
+   function Mark_At (Item : Experiment; Ordinal, Index : Positive) return Mark is
+     (Item.Evidence (Ordinal).Element (Index));
 
    function Count (Item : Experiment) return Natural is (Natural (Item.Data.Length));
    function Completed (Item : Experiment) return Natural is (Item.Executed);
    function Candidate_At (Item : Experiment; Ordinal : Positive) return Candidate is (Item.Data.Element (Ordinal));
    function Parameter_At (Item : Experiment; Ordinal : Positive) return Digest is
      (Item.Data (Ordinal).Parameter_ID);
+   function Configuration_At (Item : Experiment; Ordinal : Positive) return Digest is
+     (Item.Data (Ordinal).Configuration_ID);
    function Grid_Of (Item : Experiment) return Grid is (Item.Geometry);
 
    function Axis_Field_At (Item : Experiment; Axis : Positive; Index : Natural) return String is

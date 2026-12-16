@@ -2,6 +2,7 @@
 
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
+with Market.Collection;
 with Market.Backtest.Money;
 with Market.Backtest.Portfolios;
 with Market.Replay;
@@ -179,6 +180,29 @@ package Market.Optimization.Sweeps is
    --  @return Canonical schedule digest; the array lower bound is not semantic.
    function Schedule_Digest (Schedule : Backtest.Execution_Schedule) return Digest;
 
+   --  Optional sequential capture, charged for every admitted candidate
+   --  times all scheduled releases (including warm-up) before any factory.
+   type Capture_Policy is record
+      --  Retain evaluation equity, without affecting existing identities.
+      Enabled : Boolean := False;
+      --  Cumulative release bound; zero permits no charged cells.
+      Max_Cells : Natural := 0;
+   end record;
+
+   --  One original evaluation release, without positions or orders.
+   type Mark is record
+      --  Ledger index including warm-up.
+      Sequence : Positive;
+      --  Session date and modeled UTC opening.
+      Opening : Backtest.Session_Opening;
+      --  UTC completion availability.
+      At_Time : Collection.Timestamp;
+      --  Exact marked USD quanta.
+      Equity : Backtest.Money.Amount;
+      --  Number of retained marks at this close.
+      Stale : Natural;
+   end record;
+
    --  Run a fresh fixed-share strategy for each admitted candidate. The factory
    --  constructs and configures an owned limited object, not an access value.
    --  @param Values Ordered typed axes and constant strategy settings.
@@ -219,6 +243,7 @@ package Market.Optimization.Sweeps is
    --  @param Create Borrowed factory for a fresh owned strategy. It and the
    --  instance's initialization, callbacks and finalization must support
    --  overlapping calls for distinct candidates in Parallel mode.
+   --  @param Capture Optional equity retention; parallel capture raises Invalid_Execution_Policy.
    --  @param Execution Sequential or bounded native worker policy.
    --  @param Measure Collect monotonic timing observations, not hashed.
    --  @return Independent experiment; zero completed candidates is valid.
@@ -236,7 +261,8 @@ package Market.Optimization.Sweeps is
       Settings : Backtest.Portfolios.Configuration;
       Create : not null access function
         (Item : Parameters; Finance : Backtest.Portfolios.Configuration) return Strategies.Strategy'Class;
-      Execution : Execution_Policy; Measure : Boolean := False) return Experiment;
+      Execution : Execution_Policy; Measure : Boolean := False;
+      Capture : Capture_Policy := (others => <>)) return Experiment;
 
    --  Uses causal portfolio feedback with the same preflight and ownership rules.
    --  @param Values Ordered typed axes and constant strategy settings.
@@ -275,6 +301,7 @@ package Market.Optimization.Sweeps is
    --  @param Create Borrowed factory for a fresh owned account strategy.
    --  It and the entire instance lifecycle must be safe to run concurrently
    --  for distinct candidates in Parallel mode, including any sizing and allocation.
+   --  @param Capture Optional equity retention; parallel capture raises Invalid_Execution_Policy.
    --  @param Execution Sequential or bounded native worker policy.
    --  @param Measure Collect monotonic timing observations, not hashed.
    --  @return Independent experiment; zero completed candidates is valid.
@@ -292,7 +319,27 @@ package Market.Optimization.Sweeps is
       Settings : Backtest.Portfolios.Configuration;
       Create : not null access function
         (Item : Parameters; Finance : Backtest.Portfolios.Configuration) return Backtest.Portfolios.Account_Strategy'Class;
-      Execution : Execution_Policy; Measure : Boolean := False) return Experiment;
+      Execution : Execution_Policy; Measure : Boolean := False;
+      Capture : Capture_Policy := (others => <>)) return Experiment;
+
+   --  Read retained evaluation length, including stale releases.
+   --  @param Item Completed experiment.
+   --  @param Ordinal One-based raw row; raises Constraint_Error outside grid.
+   --  @return Zero for summary-only, excluded or empty rows.
+   function Mark_Count (Item : Experiment; Ordinal : Positive) return Natural;
+
+   --  Copy compact evidence without executing the candidate again.
+   --  @param Item Completed experiment.
+   --  @param Ordinal Raw grid row.
+   --  @param Index One-based evaluation position through Mark_Count.
+   --  @return Original close and opening evidence.
+   --  @exception Constraint_Error Either position is outside retained evidence.
+   function Mark_At (Item : Experiment; Ordinal, Index : Positive) return Mark;
+
+   --  Read original shared financial assumptions.
+   --  @param Item Completed experiment.
+   --  @return Configuration used by every executed candidate.
+   function Finance_Of (Item : Experiment) return Backtest.Portfolios.Configuration;
 
    --  Read the raw grid size, including exclusions.
    --  @param Item Completed experiment.
@@ -317,6 +364,13 @@ package Market.Optimization.Sweeps is
    --  @return Original canonical parameter digest, even for exclusions.
    --  @exception Constraint_Error Ordinal exceeds Count.
    function Parameter_At (Item : Experiment; Ordinal : Positive) return Digest;
+
+   --  Read configuration provenance without copying caller-defined parameters.
+   --  @param Item Completed experiment.
+   --  @param Ordinal One-based raw grid position.
+   --  @return Original configuration digest, including for exclusions.
+   --  @exception Constraint_Error Ordinal exceeds Count.
+   function Configuration_At (Item : Experiment; Ordinal : Positive) return Digest;
 
    --  Read the Cartesian shape without copying any candidate parameters.
    --  @param Item Completed experiment.
@@ -382,6 +436,10 @@ package Market.Optimization.Sweeps is
    function Summary_Bytes (Item : Experiment) return Long_Long_Integer;
 
 private
+   --  Contiguous rows for each raw candidate, empty for exclusions.
+   package Curves is new Ada.Containers.Vectors (Positive, Mark);
+   --  Indexed only when evidence capture is enabled.
+   package Histories is new Ada.Containers.Vectors (Positive, Curves.Vector, Curves."=");
    --  Candidates indexed by raw ordinal.
    package Rows is new Ada.Containers.Vectors (Positive, Candidate);
    --  One axis's canonical text as framed in the definition identity: index
@@ -394,6 +452,8 @@ private
    --  vector owns every row.
    --  @field Data One row per raw ordinal, appended in order during
    --    preflight; executed outcomes are filled in after the runs.
+   --  @field Finance Shared cost and annualization settings.
+   --  @field Evidence Compact curves in raw order, empty when disabled.
    --  @field Geometry Grid created from the declared axis lengths, set before
    --    preflight; the default has no candidates.
    --  @field Metadata Axis names and values recorded while framing the
@@ -408,6 +468,8 @@ private
    --  @field Wall Wall-clock timings and effective workers.
    type Experiment is limited record
       Data : Rows.Vector;
+      Finance : Backtest.Portfolios.Configuration;
+      Evidence : Histories.Vector;
       Geometry : Grid := Create_Grid ([0]);
       Metadata : Axis_List;
       Executed : Natural := 0;

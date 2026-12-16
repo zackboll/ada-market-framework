@@ -47,6 +47,7 @@ EXAMPLES = {
         "example_continuous_sensitivity": [],
         "example_regimes": [],
         "example_benchmarks": [],
+        "example_overfitting": [],
         "example_statistics": [],
     },
     "storage_example.gpr": {

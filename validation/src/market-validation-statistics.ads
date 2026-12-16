@@ -189,11 +189,44 @@ private
 
    --  Retain the series without borrowing a ledger or caller array.
    --  @field Info Exact-evidence digest, chronology convention and diagnostics.
+   --  @field Alignment Execution terms and opening schedule digest, absent for arrays.
    --  @field Data All admitted chronological rows.
    type Source is record
       Info : Evidence;
+      Alignment : Digest := No_Origin;
       Data : Rows.Vector;
    end record;
+
+   --  Compact adapter input shared with completed sweeps.
+   --  @field Sequence Original index including warm-up.
+   --  @field Day Session date.
+   --  @field At_Time UTC release time.
+   --  @field Equity USD quanta.
+   --  @field Stale Number of retained marks.
+   type Mark is record
+      Sequence : Positive;
+      Day : Collection.Date;
+      At_Time : Collection.Timestamp;
+      Equity : Backtest.Money.Amount;
+      Stale : Natural;
+   end record;
+
+   --  Validate and own exact rows or raise Invalid_Source or Stale_Source.
+   --  Count evaluation rows, Initial and Benchmark_Initial funding at Funding,
+   --  Periods per year and Policy govern admission. Parent and Origin bind
+   --  provenance; Strategy and optional Benchmark supply one Mark per Index.
+   function Build
+     (Count : Positive; Initial, Benchmark_Initial : Backtest.Money.Amount; Funding : Collection.Timestamp;
+      Periods : Performance.Periods_Per_Year; Policy : Stale_Policy; Parent, Origin : Digest;
+      Strategy : not null access function (Index : Positive) return Mark;
+      Benchmark : access function (Index : Positive) return Mark := null) return Source
+;
+
+   --  Hash Settings costs and execution model with Count evaluation openings
+   --  supplied by Read at each Index. Excludes strategy-specific share caps.
+   function Contract
+     (Settings : Backtest.Portfolios.Configuration; Count : Positive;
+      Read : not null access function (Index : Positive) return Backtest.Session_Opening) return Digest;
 
    --  Append an unambiguous decimal length, colon and the field bytes.
    --  @param Hash Running SHA-256 state.

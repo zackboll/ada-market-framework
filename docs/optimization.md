@@ -174,6 +174,18 @@ Floating-point precision and near-boundary strategy comparisons can differ
 across compilers/targets; where actual decisions differ, so will the exact
 trace identity. Exact accounting is distinct from approximate analytics.
 
+## Retaining evaluation curves
+
+New sequential experiments may opt in to [trial diagnostics](overfitting-diagnostics.md).
+Use the explicit execution overload of `Run_Fixed` or `Run_Account` with
+`Execution => Market.Optimization.Sequential` and
+`Capture => (Enabled => True, Max_Cells => limit)`. Admission additionally
+charges admitted positions times schedule length, including warm-up, before
+factories. Parallel capture raises `Invalid_Execution_Policy`. `Mark_Count`
+and `Mark_At` expose only evaluation releases, not a second ledger.
+`Summary_Bytes` excludes curves. Disabled capture retains no curves and
+neither mode changes the financial definition or execution hashes.
+
 ## Canonical identities, v1
 
 `H(fields...)` is SHA-256, lowercase hex, over the concatenation of frames

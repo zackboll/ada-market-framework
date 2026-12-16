@@ -1,0 +1,10 @@
+Synthetic only; ratios and probabilities in thousandths.
+Prespecified period Sharpe: 458 PSR: 899
+Conditional DSR (97 prior results missing), N=3 / 100: 768 / 366
+Correlations above 0.95: 3 constant-path PSR: unavailable
+BONFERRONI adjusted approximate p: 1000
+HOLM adjusted approximate p: 1000
+BH adjusted approximate p: 1000
+BY_METHOD adjusted approximate p: 1000
+Unstable / persistent PBO: 1000 / 0
+A historical winner is not evidence of live profitability.
