@@ -3,12 +3,13 @@
 --  builds it; see api_examples.gpr for the others.
 
 with "../../gpr/market_storage.gpr";
+with "../../gpr/market_collection.gpr";
 
 project Storage_Example is
    for Languages use ("Ada");
    for Source_Dirs use (".");
-   for Source_Files use ("example_storage.adb", "example_intraday_storage.adb");
-   for Main use ("example_storage.adb", "example_intraday_storage.adb");
+   for Source_Files use ("example_storage.adb", "example_intraday_storage.adb", "example_minute_plan.adb");
+   for Main use ("example_storage.adb", "example_intraday_storage.adb", "example_minute_plan.adb");
    for Object_Dir use "../../build/obj/storage_example";
    for Exec_Dir use "../../build/bin";
 
