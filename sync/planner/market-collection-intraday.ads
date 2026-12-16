@@ -58,7 +58,8 @@ package Market.Collection.Intraday is
    --  @param Calendar Schedule to check.
    --  @param From_Date Inclusive first session date.
    --  @param Through_Date Inclusive last session date.
-   --  @return Whether Calendar covers the ordered range of valid dates.
+   --  @return False for malformed, impossible, reversed or uncovered dates;
+   --  otherwise True, even if no intervals are scheduled in the range.
    function Covers (Calendar : Schedule; From_Date, Through_Date : Date) return Boolean;
 
    --  Admission ceilings. Values above the hard limits are invalid.

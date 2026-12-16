@@ -26,8 +26,14 @@ package body Market.Collection.Intraday is
    function Timezone (Calendar : Schedule) return String is (Timezone (Calendar.Header));
    function Exact_Byte_Digest (Calendar : Schedule) return String is (Exact_Byte_Digest (Calendar.Header));
    function Covers (Calendar : Schedule; From_Date, Through_Date : Date) return Boolean is
-     (Length (Calendar.Header.ID) > 0 and then Calendar.Header.First <= From_Date and then
-      From_Date <= Through_Date and then Through_Date <= Calendar.Header.Last);
+   begin
+      Bars.Validate_Timestamp (From_Date & "T00:00:00Z");
+      Bars.Validate_Timestamp (Through_Date & "T00:00:00Z");
+      return Length (Calendar.Header.ID) > 0 and then Calendar.Header.First <= From_Date and then
+        From_Date <= Through_Date and then Through_Date <= Calendar.Header.Last;
+   exception
+      when Bars.Invalid_Bar => return False;
+   end Covers;
 
    function Create (Identity, Timezone : String; From_Date, Through_Date : Date;
                     Intervals : Interval_Lists.Vector) return Schedule
