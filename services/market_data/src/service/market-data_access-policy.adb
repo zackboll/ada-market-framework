@@ -108,6 +108,8 @@ package body Market.Data_Access.Policy is
          end if;
          Append (List, Quote (Symbol));
       end loop;
+      --  The service wire request has calendar dates and no timeframe.
+      --  Keep authorization a fixed daily profile, not caller-supplied JSON.
       return Alpaca.Requests.Parse
         ("{""schema_version"":1,""provider"":""alpaca"",""endpoint"":" & Quote (Alpaca.Endpoint) &
          ",""request"":{""symbols"":[" & To_String (List) & "],""start"":" & Quote (First) &

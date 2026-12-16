@@ -12,7 +12,8 @@ with Alpaca.HTTPS;
 with Alpaca.Requests;
 
 --  `market-alpaca` (`gpr/market_alpaca.gpr`): one Alpaca historical bar
---  collection into a new run directory. See `docs/data-access.md`.
+--  collection (daily v1 or minute v2) into a new run directory.
+--  See `docs/intraday-market-data.md` for the request profiles.
 --
 --  Usage: `market-alpaca collect --request REQUEST.json --output-dir
 --  DIRECTORY` (the two options in either order). Loads the request, then

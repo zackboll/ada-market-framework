@@ -8,6 +8,37 @@ package body Alpaca.Requests is
    use type J.Kind;
    use type Node;
 
+   function Timeframe_Image (Profile : Bar_Timeframe) return String is
+     (case Profile is when One_Day => "1Day", when One_Minute => "1Min");
+
+   function Schema_Version (Profile : Bar_Timeframe) return Positive is
+     (case Profile is when One_Day => 1, when One_Minute => 2);
+
+   function Normalize_Label (Profile : Bar_Timeframe; Text : String) return Times.Timestamp is
+   begin
+      case Profile is
+         when One_Day => return Times.Normalize (Text);
+         when One_Minute =>
+            declare
+               Label : constant Times.Timestamp := Times.Normalize (Text);
+               Last : constant Times.Timestamp := Times.Minute_End (Label);
+               pragma Unreferenced (Last);
+            begin
+               return Label;
+            end;
+      end case;
+   end Normalize_Label;
+
+   procedure Check_Completed (Config : Request; Started : Times.Timestamp) is
+   begin
+      case Timeframe (Config) is
+         when One_Day => null;
+         when One_Minute =>
+            Require (Times.Minute_End (End_At (Config)) <= Started,
+                     "last requested minute has not ended");
+      end case;
+   end Check_Completed;
+
    function Encoded (Text : String) return String is
       Hex : constant String := "0123456789ABCDEF";
       Result : Unbounded_String;
@@ -50,7 +81,6 @@ package body Alpaca.Requests is
    begin
       JSON.Parse (Doc, Text);
       Require (Kind (Doc, Root) = J.Object_Kind and then Size (Doc, Root) = 5 and then
-               Integer_64 (Doc, Field (Doc, Root, "schema_version")) = 1 and then
                JSON.Text (Doc, Field (Doc, Root, "provider")) = "alpaca" and then
                JSON.Text (Doc, Field (Doc, Root, "endpoint")) = Endpoint,
                "unsupported request schema, provider, or endpoint");
@@ -59,9 +89,15 @@ package body Alpaca.Requests is
       Require (Kind (Doc, Params) = J.Object_Kind and then Size (Doc, Params) = 10 and then
                Kind (Doc, Caps) = J.Object_Kind and then Size (Doc, Caps) = 7,
                "invalid request or bounds fields");
-      Require (Setting ("timeframe") = "1Day" and then Setting ("feed") = "sip" and then
+      case Integer_64 (Doc, Field (Doc, Root, "schema_version")) is
+         when 1 => Config.Profile := One_Day;
+         when 2 => Config.Profile := One_Minute;
+         when others => raise Error with "unsupported request schema";
+      end case;
+      Require (Setting ("timeframe") = Timeframe_Image (Config.Profile), "timeframe does not match request schema");
+      Require (Setting ("feed") = "sip" and then
                Setting ("adjustment") = "raw" and then Setting ("currency") = "USD" and then
-               Setting ("sort") = "asc", "only 1Day/raw/SIP/USD/ascending is supported");
+               Setting ("sort") = "asc", "only raw/SIP/USD/ascending is supported");
       Config.Caps :=
         (Pages           => Bounded (Caps, "max_pages", 1, Max_Pages),
          Bars            => Bounded (Caps, "max_bars", 1, 10_000),
@@ -71,8 +107,8 @@ package body Alpaca.Requests is
          Run_Seconds     => Bounded (Caps, "run_timeout_seconds", 1, 120),
          Interval_MS     => Bounded (Caps, "min_request_interval_milliseconds", 0, 120_000));
       Config.Limit := Bounded (Params, "limit", 1, 10_000);
-      Config.First := Times.Normalize (Setting ("start"));
-      Config.Last := Times.Normalize (Setting ("end"));
+      Config.First := Normalize_Label (Config.Profile, Setting ("start"));
+      Config.Last := Normalize_Label (Config.Profile, Setting ("end"));
       Require (Config.First <= Config.Last, "start is later than end");
       declare
          Asof : constant String := Setting ("asof");
@@ -104,8 +140,9 @@ package body Alpaca.Requests is
       end loop;
       Require (Count > 0, "at least one request symbol is required");
       Config.Parameters := To_Unbounded_String
-        ("symbols=" & Encoded (To_String (Joined)) & "&timeframe=1Day&start=" &
-         Encoded (Setting ("start")) & "&end=" & Encoded (Setting ("end")) &
+        ("symbols=" & Encoded (To_String (Joined)) & "&timeframe=" & Timeframe_Image (Config.Profile) &
+         "&start=" & Encoded (if Config.Profile = One_Day then Setting ("start") else Config.First) &
+         "&end=" & Encoded (if Config.Profile = One_Day then Setting ("end") else Config.Last) &
          "&feed=sip&adjustment=raw&asof=" & Setting ("asof") &
          "&currency=USD&sort=asc&limit=" & Image (Config.Limit));
       Config.Original := To_Unbounded_String (Text);
@@ -139,6 +176,7 @@ package body Alpaca.Requests is
    end Load;
 
    function Bounds (Config : Request) return Limits is (Config.Caps);
+   function Timeframe (Config : Request) return Bar_Timeframe is (Config.Profile);
    function Symbols (Config : Request) return Strings.Vector is (Config.Selected);
    function Start_At (Config : Request) return Times.Timestamp is (Config.First);
    function End_At (Config : Request) return Times.Timestamp is (Config.Last);

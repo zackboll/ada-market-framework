@@ -128,7 +128,8 @@ package Alpaca.Collector is
    --  kept as raw bytes; `Alpaca.Datasets` then writes `bars.csv` and the
    --  manifest and publishes the directory without replacing anything. On
    --  failure nothing is published and the temporary directory is removed
-   --  (best effort).
+   --  (best effort). An intraday request's last inclusive label must have
+   --  completed at the run's initial wall time, before any transport attempt.
    --  @param Config Validated request.
    --  @param Output_Dir Directory for the archive, outside any Git checkout.
    --  @param Client Transport for the attempts.
@@ -141,8 +142,9 @@ package Alpaca.Collector is
    --  @exception Error A limit or deadline was reached, a response was
    --  rejected (HTTP 3xx, 401, 403 or another unexpected status, too
    --  large, unsafe, a permanent failure or an invalid page), the run has
-   --  no bars and Allow_Empty is false, or a file could not be written or
-   --  published.
+   --  no bars and Allow_Empty is false, the requested minute has not ended,
+   --  the wall clock moved before the recorded intraday start, or a file
+   --  could not be written or published.
    --  @exception Work_Limit Budget has no attempts or time left.
    function Collect
      (Config : Requests.Request; Output_Dir : String; Client : in out Transport'Class;

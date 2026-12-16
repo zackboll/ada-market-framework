@@ -186,6 +186,7 @@ def invalid_cases(root, cfg):
     fail(dict(cfg, openings=cfg['openings'][:-1]), 'opening_schedule_count')
     fail(dict(cfg, openings=list(reversed(cfg['openings']))), 'opening_session_mismatch')
     fail(dict(cfg, series=[cfg['series'][0], dict(cfg['series'][0], asof='2000-01-02')]))
+    fail(dict(cfg, series=[dict(cfg['series'][0], timeframe='1Min'), *cfg['series'][1:]]))
     fail(dict(cfg, availability_cutoff=cfg['replay_start']+'T00:00:00Z'), 'releases_after_cutoff')
     for kind, params in [('cash', {'secret-canary': 2}), ('mystery', {}),
                          ('dual_sma', dict(STRATEGIES['dual_sma'], fast_period=4)),

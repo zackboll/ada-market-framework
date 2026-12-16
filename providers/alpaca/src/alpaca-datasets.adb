@@ -11,6 +11,12 @@ with Sparrow.Json.Builders;
 
 package body Alpaca.Datasets is
    package FS renames Market.Filesystem;
+   use type Requests.Bar_Timeframe;
+
+   function Parser_Identity (Profile : Requests.Bar_Timeframe) return String is
+     (case Profile is
+         when Requests.One_Day    => "alpaca-stock-bars/1+sparrow_json/1.0.0",
+         when Requests.One_Minute => "alpaca-stock-bars/2+sparrow_json/1.0.0");
 
    procedure Remove_Unpublished (Path : String) is
    begin
@@ -129,6 +135,7 @@ package body Alpaca.Datasets is
       Missing : out Strings.Vector)
    is
       use Pages.Symbol_Bars;
+      Profile : constant Requests.Bar_Timeframe := Requests.Timeframe (Config);
       File : IO.File_Type;
       Hash : GNAT.SHA256.Context;
       Buffer : aliased Sparrow.Buffers.Buffer;
@@ -152,6 +159,7 @@ package body Alpaca.Datasets is
          M.End_Array;
       end Symbol_List;
    begin
+      Require (Profile = Requests.One_Day or else Started <= Retrieved, "intraday retrieval precedes start");
       Create (Writer, File, "bars.csv");
       Line (Market.Bars.CSV_Header);
       for Position in Rows.Iterate loop
@@ -171,8 +179,8 @@ package body Alpaca.Datasets is
       IO.Close (File);
 
       M.Begin_Object;
-      M.Member ("schema_version", Long_Long_Integer'(1));
-      M.Member ("parser", "alpaca-stock-bars/1+sparrow_json/1.0.0");
+      M.Member ("schema_version", Long_Long_Integer (Requests.Schema_Version (Profile)));
+      M.Member ("parser", Sparrow.UTF8_String (Parser_Identity (Profile)));
       M.Member ("build", "market-alpaca/0.1.0-dev");
       M.Member ("run_id", Sparrow.UTF8_String (Ada.Directories.Simple_Name (Final_Path (Writer))));
       M.Member ("started_at", Sparrow.UTF8_String (Started));
@@ -218,7 +226,7 @@ package body Alpaca.Datasets is
       M.End_Object;
       M.End_Object;
       Require (M.Complete, "cannot serialize manifest");
-      Require (Buffer.Length < Max_Manifest_Bytes, "manifest exceeds v1 byte limit");
+      Require (Buffer.Length < Max_Manifest_Bytes, "manifest exceeds byte limit");
       Save (Writer, "manifest.json", Sparrow.Buffers.Content (Buffer) & ASCII.LF);
       Sparrow.Buffers.Free (Buffer);
    exception

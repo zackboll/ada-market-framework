@@ -132,6 +132,7 @@ package body Alpaca.Collector is
       if Budget /= null and then Budget.Used >= Budget.Limit then
          raise Work_Limit;
       end if;
+      Requests.Check_Completed (Config, Started);
       Datasets.Start (Writer, Output_Dir);
       for Symbol of Requests.Symbols (Config) loop
          Rows.Insert (Symbol, Market.Fixtures.Bar_Vectors.Empty_Vector);

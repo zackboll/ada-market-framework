@@ -323,23 +323,25 @@ package body Alpaca.Storage_Import is
    begin
       Parse (Doc, Bytes);
       Expect (Kind (Doc, J.Root) = J.Object_Kind and then Size (Doc, J.Root) = 15 and then
-              Integer_64 (Doc, Member ("schema_version")) = 1 and then
-              String_Field ("parser") = "alpaca-stock-bars/1+sparrow_json/1.0.0" and then
               String_Field ("run_id") = Run_ID and then String_Field ("build")'Length in 1 .. 256 and then
               (for all Ch of String_Field ("build") => Ch in '!' .. '~'), "invalid_manifest_identity");
       declare
          Config : constant Requests.Request := Requests.Parse (Configuration (Doc, Member ("configuration")));
+         Profile : constant Requests.Bar_Timeframe := Requests.Timeframe (Config);
+         Version : constant Positive := Requests.Schema_Version (Profile);
          Caps : constant Requests.Limits := Requests.Bounds (Config);
          Requested : constant Strings.Vector := Requests.Symbols (Config);
-         Asof : constant String := Text (Doc, Field (Doc, Field (Doc, Member ("configuration"), "request"), "asof"));
          Started : constant String := String_Field ("started_at");
          Retrieved : constant String := String_Field ("retrieved_at");
          Page_Count : constant Long_Long_Integer := Integer_64 (Doc, Member ("page_count"));
          Expected_Files : Names.Set;
       begin
+         Expect (Integer_64 (Doc, Member ("schema_version")) = Long_Long_Integer (Version) and then
+                 String_Field ("parser") = Datasets.Parser_Identity (Profile), "invalid_manifest_identity");
          Validate_Timestamp (Started);
          Validate_Timestamp (Retrieved);
          Expect (Started <= Retrieved, "invalid_retrieval_time");
+         Requests.Check_Completed (Config, Started);
          Expect (Page_Count in 1 .. Long_Long_Integer (Caps.Pages), "invalid_page_count");
          Expect (Kind (Doc, Member ("sha256")) = J.Object_Kind and then
                  Size (Doc, Member ("sha256")) = Natural (Page_Count) + 1, "invalid_hash_inventory");
@@ -384,7 +386,7 @@ package body Alpaca.Storage_Import is
                Check (Config, Verified);
             end if;
             if Export_View /= null then
-               Export_View (Config, (GNAT.SHA256.Digest (Bytes), 1,
+               Export_View (Config, (GNAT.SHA256.Digest (Bytes), Version,
                  To_Unbounded_String (String_Field ("parser")), To_Unbounded_String (String_Field ("build")),
                  Started, Retrieved, Positive (Page_Count), Total), CSV);
             end if;
@@ -394,11 +396,12 @@ package body Alpaca.Storage_Import is
             declare
                Metadata : constant Market.Storage.Dataset_Metadata :=
                  (Market.Bars.Alpaca, To_Unbounded_String (Run_ID), To_Unbounded_String (String_Field ("parser")),
-                  To_Unbounded_String (String_Field ("build")), 1, To_Unbounded_String (Started),
+                   To_Unbounded_String (String_Field ("build")), Version, To_Unbounded_String (Started),
                   To_Unbounded_String (Retrieved), Positive (Page_Count), Total, To_Unbounded_String (Bytes));
             begin
                return (True, Total, Positive (Page_Count), Natural (Missing.Length),
-                       DB.Import_Dataset (Metadata, SIP, Raw, "1Day", "USD", Asof, Verified));
+                        DB.Import_Dataset (Metadata, SIP, Raw, Requests.Timeframe_Image (Profile), "USD",
+                                           Requests.Mapping_Date (Config), Verified));
             end;
          end;
       end;

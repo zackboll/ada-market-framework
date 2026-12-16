@@ -142,7 +142,8 @@ package body Alpaca.Pages is
                      declare
                         function Field_Price (Key : String) return Market.Bars.Price is
                           (Price (Number (Doc, Field (Doc, Row, Key))));
-                        Stamp : constant String := Times.Normalize (Text (Doc, Field (Doc, Row, "t")));
+                         Stamp : constant Times.Timestamp := Requests.Normalize_Label
+                           (Requests.Timeframe (Config), Text (Doc, Field (Doc, Row, "t")));
                         Volume : constant Long_Long_Integer := Integer_64 (Doc, Field (Doc, Row, "v"));
                         Trades : constant Long_Long_Integer := Integer_64 (Doc, Field (Doc, Row, "n"));
                         VWAP : constant Market.Bars.Price := Field_Price ("vw");

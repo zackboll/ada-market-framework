@@ -219,6 +219,34 @@ class ExportImport(unittest.TestCase):
             self.assertEqual((len(fx.tls.requests), fx.tls.accepted), (2, 2))
             self.oracle(payload)
 
+    def test_daily_exports_refuse_minute_archive(self):
+        with self.fixture(export=True) as fx:
+            fx.route(response(PAGE))
+            with fx.running():
+                daily = fx.raw(REQUEST)["run_id"]
+                self.assertTrue(fx.raw({"v": 1, "op": "export", "run_id": daily})["ok"])
+                self.assertTrue(fx.raw(export_request(daily))["ok"])
+                archive, = fx.runs()
+                # Turn this private invented fixture into a fully verified
+                # minute archive without asking the worker to collect minutes.
+                manifest = json.loads((archive / "manifest.json").read_bytes())
+                manifest["schema_version"] = 2
+                manifest["parser"] = "alpaca-stock-bars/2+sparrow_json/1.0.0"
+                manifest["configuration"]["schema_version"] = 2
+                manifest["configuration"]["request"].update(timeframe="1Min", end="2024-01-02T05:00:00Z")
+                (archive / "manifest.json").write_text(canonical(manifest), encoding="ascii")
+                self.storage("import", "--db", self.db, "--dataset", archive,
+                             out="disposition=imported bars=1 pages=1 new_bars=1 missing_symbols=1")
+                for op in ("export", "export_dataset"):
+                    with self.subTest(op=op):
+                        rejected = fx.raw({"v": 1, "op": op, "run_id": daily})
+                        self.assertFalse(rejected["ok"], "minute archive escaped daily export")
+                        self.assertEqual(rejected["category"], "run_unavailable")
+                        self.assertNotIn("csv", rejected)
+                self.assertEqual(fx.raw(dict(REQUEST, timeframe="1Min"))["category"], "invalid_request")
+                self.assertEqual(fx.raw(dict(REQUEST, start="2024-01-02T05:00:00Z"))["category"], "invalid_request")
+            self.assertEqual((len(fx.tls.requests), fx.tls.accepted), (1, 1))
+
     def test_maximum_legitimate_payload(self):
         with self.fixture(export=True) as fx:
             symbols = ["S" * 31 + str(i) for i in range(10)]

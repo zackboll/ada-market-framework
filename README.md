@@ -32,7 +32,7 @@ This repository currently provides:
   `make demo-portfolio` for a report on invented observations, or
   `make demo-account-feedback` for equity-based sizing and later settlement.
 - A command-line inspector, invented fixtures, and offline regression checks.
-- A separate `market-alpaca` command for historical daily bars and dataset provenance.
+- A separate `market-alpaca` command for historical daily and [one-minute bars](docs/intraday-market-data.md) with dataset provenance.
 - A reusable SQLite library and separate `market-storage` CLI for verified
   offline imports and deterministic series queries.
 - A separate `market-sync` CLI for offline, calendar-relative gap planning and
@@ -396,6 +396,12 @@ database in a private local directory outside **every** Git worktree. Import
 validates the completed Alpaca run, its hashes, and raw-to-CSV agreement without
 credentials or network access. Keep the original run archive. Queries emit
 statistics by default; `--csv` explicitly emits normalized prices and volume.
+Daily v1 and minute v2 archives can coexist in the same SQLite v1 database
+without migration. Select `--timeframe 1Day` or `--timeframe 1Min` explicitly.
+See the [intraday guide](docs/intraday-market-data.md) for the minute request,
+completed-interval semantics, and an offline Ada retrieval example. The installed
+market-data service, synchronization, replay, historical charts and research
+remain daily-only.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
 For authorized data from a compatible installed local service, use

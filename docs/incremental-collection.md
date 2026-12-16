@@ -1,5 +1,9 @@
 # Incremental historical collection
 
+This workflow is daily-only. [Minute collection](intraday-market-data.md)
+does not use the daily session planner, eligibility schedule, or service
+synchronization. Minute holes are not synchronization targets in this release.
+
 `market-sync` fills missing **eligible daily-bar labels** in an existing SQLite
 database. Coverage is relative to a local operator-supplied calendar and an
 exact series key. It does not establish complete exchange data, final bars, or

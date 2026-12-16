@@ -20,7 +20,8 @@ package Alpaca.Pages is
    --  `bars`, an object that maps requested symbols to arrays of bar
    --  objects, `next_page_token`, a nonempty string or null, and optionally
    --  `currency`, which must be `USD`. Each bar has `t` (an RFC 3339 time
-   --  inside the request window, later than the symbol's previous bar),
+   --  inside the inclusive request window, later than the symbol's previous
+   --  bar even across pages; minute labels must be whole UTC minutes),
    --  `o`, `h`, `l`, `c` and `vw` (positive numbers with at most eight
    --  decimal places, in the range of `Market.Bars.Price`, converted
    --  exactly, exponent notation included), `v` (an

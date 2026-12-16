@@ -4,6 +4,8 @@ Only the `market-backtest-terminal` composition registers these routes. Public
 GETs are `/api/v1/health`, `/research`, and `/charts-assets/terminal.css`,
 `/charts-assets/terminal.js`, `/charts-assets/notices.txt`. They allow no query.
 There are no history, collection, synchronization or synthetic demo routes.
+Approved series are daily. Data imported under `1Min` is not admitted to
+research; use the separate [offline retrieval path](intraday-market-data.md).
 
 Every route below requires exactly one `Authorization: Bearer <research token>`
 and the canonical `Host` for `127.0.0.1:<port>` (port may be omitted on 80).

@@ -318,6 +318,9 @@ procedure Test_Replay is
       end;
    end Check_Scope_Digest;
 begin
+   --  Refuse the requested key itself before asking any reader for rows.
+   Expect_Failure (R.Invalid_Request'Identity, Request,
+                   (1 => (Targets (1) with delta Timeframe => To_Unbounded_String ("1Min"))), Before_Read => True);
    Targets (2).Symbol := Targets (1).Symbol;
    Targets (1).Currency := To_Unbounded_String ("CAD");
    Expect_Failure (R.Invalid_Request'Identity, Request, (Targets (1), Targets (1)), Before_Read => True);

@@ -71,6 +71,23 @@ package body Alpaca.Times is
          raise Error with "invalid or unsupported RFC3339 timestamp";
    end Normalize;
 
+   function Minute_End (Label_Text : Timestamp) return Timestamp is
+   begin
+      Require (Label_Text (18 .. 19) = "00" and then Normalize (Label_Text) = Label_Text,
+               "one-minute label must align to a whole UTC minute");
+      declare
+         Start : constant Time := Value (Label_Text (1 .. 10) & ' ' & Label_Text (12 .. 19), Time_Zone => 0);
+         Last : constant Timestamp := UTC_Image (Start + 60.0);
+      begin
+         --  Formatting and Calendar arithmetic may support different ranges
+         --  on a given runtime. Require a forward, admissible UTC result.
+         Require (Last > Label_Text and then Normalize (Last) = Last, "minute end outside calendar range");
+         return Last;
+      end;
+   exception
+      when Constraint_Error | Time_Error => raise Error with "minute end outside calendar range";
+   end Minute_End;
+
    function Retry_Wait
      (Retry_After, Rate_Reset : String; Now : Time) return Duration
    is
