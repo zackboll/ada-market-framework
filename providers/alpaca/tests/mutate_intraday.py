@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 
 PROVIDER = "providers/alpaca/src/alpaca-"
 ADAPTER = "storage/alpaca/src/alpaca-storage_import.adb"
@@ -89,6 +90,15 @@ def test(root, args):
     return run(root, ["python3", "-B", *args] if args[0].endswith(".py") else ["./" + args[0]])
 
 
+def replace_source(path, data):
+    # GNAT dependency timestamps have one-second resolution. A restore and
+    # the next mutation of the same unit must not share a timestamp.
+    until = path.stat().st_mtime_ns // 1_000_000_000 + 1
+    while time.time() < until:
+        time.sleep(0.05)
+    path.write_bytes(data)
+
+
 def main():
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     with tempfile.TemporaryDirectory(prefix="amf-intraday-mutate-", dir="/tmp") as tmp:
@@ -120,14 +130,14 @@ def main():
                 ]:
                     assert modified.count(before) == 1
                     modified = modified.replace(before, after)
-            source.write_bytes(modified)
+            replace_source(source, modified)
             try:
                 build(root, project)
                 result = test(root, args)
                 assert result.returncode != 0 and message in result.stdout, (label, result.stdout)
                 print(f"{label}: compiled, rejected by {args[-1]}", flush=True)
             finally:
-                source.write_bytes(original)
+                replace_source(source, original)
                 build(root, project)
 
 
