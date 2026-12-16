@@ -18,7 +18,7 @@ procedure Minute_Replay_Probe is
    package C renames Market.Collection.Intraday;
    package B renames Market.Bars;
    package S renames Market.Storage;
-   use type S.Series, M.Release, B.Bar;
+   use type S.Series, M.Release, B.Bar, M.Batch;
    Mode : constant String := Argument (3);
    File : File_Type;
    function Line return String is (Get_Line (File));
@@ -215,9 +215,9 @@ begin
                       To_Duration (Iterated - Captured)'Image & To_Duration (Rewound - Iterated)'Image);
          else
             M.Advance (Other, Copy);
-            pragma Assert (M.Information (Retained) = M.Information (Copy));
+            pragma Assert (Retained = Copy);
             M.Advance (Run, Batch);
-            pragma Assert (M.Information (Batch) = M.Information (Copy));
+            pragma Assert (Batch = Copy);
             for I in Keys'Range loop
                pragma Assert (M.Key_At (Retained, I) = M.Key_At (Copy, I));
                pragma Assert (M.Available (Retained, I) = M.Available (Copy, I));

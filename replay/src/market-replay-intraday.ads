@@ -142,6 +142,11 @@ package Market.Replay.Intraday is
    type Session (<>) is limited private;
    --  Retainable value owning one release only; initially no slots or clock.
    type Batch is private;
+   --  Compare only the visible release, ordered keys, presence and exact bars.
+   --  @param Left First retained batch.
+   --  @param Right Second retained batch.
+   --  @return True for identical contents, including two default batches.
+   function "=" (Left, Right : Batch) return Boolean;
    --  Borrow an immutable snapshot.
    --  @param Input Admitted snapshot that must outlive the cursor.
    --  @return Independent cursor before its first release.

@@ -295,6 +295,11 @@ def workload(n):
 
 
 def ceilings(f):
+    # All spans count, not just the single one selected by the request.
+    doc = calendar([(START + i * MINUTE, 1) for i in range(16384)])
+    f.compare(doc, scope(START, START, START, 0), [key('A')], [])
+    f.load(doc, scope(START, START, START, 0), [key('A')], [], [1, 16383, 1, 1, 1, 1])
+    f.run('memory', 'LIMIT_EXCEEDED')
     for n, width in [(100001, 1), (100000, 11), (1, 33), (1, 32), (100000, 10)]:
         doc = workload(n)
         end = list(schedule(doc))[-1][2]

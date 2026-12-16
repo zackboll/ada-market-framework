@@ -344,4 +344,14 @@ package body Market.Replay.Intraday is
    function Key_At (Item : Batch; Slot : Positive) return Storage.Series is (Replay.Key_At (Item.Payload, Slot));
    function Available (Item : Batch; Slot : Positive) return Boolean is (Replay.Available (Item.Payload, Slot));
    function Observation (Item : Batch; Slot : Positive) return Bars.Bar is (Replay.Observation (Item.Payload, Slot));
+
+   --  Payload capacity beyond Count is scratch, not part of a release.
+   function "=" (Left, Right : Batch) return Boolean is
+      use type Bars.Bar;
+   begin
+      return Left.Info = Right.Info and then Series_Count (Left) = Series_Count (Right) and then
+        (for all I in 1 .. Series_Count (Left) =>
+           Key_At (Left, I) = Key_At (Right, I) and then Available (Left, I) = Available (Right, I) and then
+           (not Available (Left, I) or else Observation (Left, I) = Observation (Right, I)));
+   end "=";
 end Market.Replay.Intraday;
