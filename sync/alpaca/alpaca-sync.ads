@@ -9,7 +9,7 @@ package Alpaca.Sync is
    --  Incremental synchronization of daily or minute Alpaca bars into a
    --  `Market.Storage` database (`market-sync`, `market_sync.gpr`). `Load`
    --  reads a version 1 or 2 configuration and its session calendar; `Plan`
-   --  finds the missing sessions offline with `Market.Collection`; and
+   --  and `Plan_Minutes` find missing labels offline with `Market.Collection`;
    --  `Synchronize` collects each missing window with `Alpaca.Collector`,
    --  verifies and imports each archive with `Alpaca.Storage_Import`, and
    --  rechecks coverage. The formats, bounds and recovery steps are
@@ -117,7 +117,7 @@ package Alpaca.Sync is
    --  @return Ordered plan including deferred minutes and storage work.
    --  @exception Invalid_Configuration Unsupported database or settings.
    --  @exception Invalid_Input Invalid minute planner inputs.
-   --  @exception Limit_Exceeded Planned minutes, windows or minimum attempts exceed bounds.
+   --  @exception Limit_Exceeded Planned minutes, windows, minimum attempts or minimum spacing exceed bounds.
    function Plan_Minutes
      (DB : Storage.Database'Class; Config : Settings; Now_UTC : Planning.Timestamp;
       Checkpoint : access procedure := null) return Minutes.Minute_Plan;
@@ -136,11 +136,11 @@ package Alpaca.Sync is
 
    --  Overall outcome of `Synchronize`.
    type Disposition is (
-      --  Every eligible session of every target is stored.
+      --  Every eligible label of every target is stored.
       Complete,
       --  The plan had no window; nothing was collected.
       No_Work,
-      --  Every window was processed, but sessions are still missing
+      --  Every window was processed, but labels are still missing
       --  because the provider returned no bar for them.
       Incomplete,
       --  A failure stopped the synchronization; see `Failure`.
@@ -156,7 +156,7 @@ package Alpaca.Sync is
       --  window.
       Collection_Failed,
       --  An archive's request differs from the window's, or a bar is not
-      --  the label of one of the window's sessions; nothing was imported.
+      --  an eligible label in that window; nothing was imported.
       Unexpected_Observations,
       --  A published archive failed verification.
       Invalid_Archive,

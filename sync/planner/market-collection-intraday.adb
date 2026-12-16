@@ -120,6 +120,9 @@ package body Market.Collection.Intraday is
       Snapshot : constant Time := UTC (Now_UTC);
       Result : Minute_Plan;
       Scheduled : Natural := 0;
+      --  GNAT may represent the first moments of 2400 internally even
+      --  though no canonical Ada Calendar image can express that year.
+      Latest : constant Time := UTC ("2399-12-31T23:59:59Z");
 
       procedure Process (Detail : in out Series_Coverage; Span : Interval) is
          Start : constant Time := UTC (Span.Open_UTC);
@@ -156,6 +159,7 @@ package body Market.Collection.Intraday is
          if Checkpoint /= null then
             Checkpoint.all;
          end if;
+         Check (Final_Release <= Latest);
          Scheduled := Scheduled + Length;
          if Scheduled > Limits.Minute_Limit then
             raise Limit_Exceeded;

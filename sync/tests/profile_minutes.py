@@ -23,7 +23,7 @@ def workload(n, shape, symbols):
         invoke('market-storage','init','--db',db)
         series = [SYMBOL, 'SYNTHB', 'SYNTHC','SYNTHD'][:symbols]
         spans = [(BASE+timedelta(days=i//390), min(390,n//symbols-i)) for i in range(0,n//symbols,390)]
-        fixture(root, spans, series, max_query_rows=256)
+        fixture(root, spans, series, max_query_rows=256, min_request_interval_milliseconds=0)
         con = sqlite3.connect(db)
         sql = ('select timestamp from bars where provider=? and symbol=? and feed=? and adjustment=? and '
                'timeframe=? and currency=? and asof=? and timestamp between ? and ? order by timestamp limit ?')

@@ -53,7 +53,7 @@ def fixture(root, spans, symbols=(SYMBOL,), **caps):
     cfg.update(from_date=min(groups), through_date=max(groups), symbols=list(symbols),
                archive_directory=str(root/'runs'), session_calendar='cal')
     cfg['bounds'].update(dict(max_windows=10000, max_http_attempts=10000, max_planned_minutes=10000000,
-                              max_calendar_sessions=4096, max_calendar_intervals=4096) | caps)
+                              sync_timeout_seconds=3600, max_calendar_sessions=4096, max_calendar_intervals=4096) | caps)
     cal = dict(schema_version=2, calendar_id='oracle', timezone='America/New_York',
                from_date=min(groups), through_date=max(groups),
                sessions=[dict(date=k, intervals=v) for k, v in groups.items()])
@@ -197,6 +197,30 @@ class Minutes(unittest.TestCase):
         self.assertNotIn(str(self.root), out)
         return out
 
+    def test_bounds(self):
+        fixture(self.root, [(datetime.fromisoformat('2399-12-31T23:57:00Z'), 2)])
+        self.assertIn('invalid_configuration', self.cli(code=1))
+        fixture(self.root, [(BASE, 10)], max_minutes_per_window=5, sync_timeout_seconds=1,
+                min_request_interval_milliseconds=1000)
+        self.assertIn('planning_limit_exceeded', self.cli('sync', 1))
+        fixture(self.root, [(BASE, 10)], max_minutes_per_window=2, max_http_attempts=4)
+        self.assertIn('planning_limit_exceeded', self.cli('sync', 1))
+        fixture(self.root, [(BASE, 5), (BASE+7*MIN, 2)], max_calendar_intervals=1)
+        self.cli(code=1)
+        fixture(self.root, [(BASE, 5), (BASE+1440*MIN, 2)], max_calendar_sessions=1)
+        self.cli(code=1)
+        cfg, cal = fixture(self.root, [(BASE, 10)])
+        (self.root/'cal').write_text('{"schema_version":2,'+json.dumps(cal)[1:])
+        self.cli(code=1)
+        self.assertFalse((self.root/'runs').exists())
+
+    def test_midnight(self):
+        spans = [(datetime.fromisoformat('2024-02-29T23:55:00Z'),10)]
+        cfg,_ = fixture(self.root, spans, max_query_rows=1)
+        a = spans[0][0]
+        self.seed(row(stamp(a+offset)) for offset in [MIN,2*MIN+SEC,5*MIN,6*MIN])
+        self.compare(spans, cfg, a+12*MIN, 'midnight')
+
     def test_cli(self):
         before = self.db.read_bytes(), self.db.stat().st_mtime_ns
         out = self.cli()
@@ -326,6 +350,17 @@ class Minutes(unittest.TestCase):
             invoke('market-storage','import','--db',self.db,'--dataset',run)
         self.check('NO_WORK NONE 0 0 0 0 0 0 TRUE')
         self.assertEqual(self.con.execute('select count(*) from dataset_bars').fetchone(), (10,))
+
+    def test_identical_late_row(self):
+        with subprocess.Popen([BIN/'minute_probe','pause',self.db,self.path,label(12)], env=ENV,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
+            p.stdin.write(steps(transport(0,9,[0,9])))
+            p.stdin.flush()
+            self.assertEqual(p.stdout.readline(), 'transport\n')
+            self.seed([row(label(9),price=12340000000)])
+            out, _ = p.communicate('\n', timeout=15)
+            self.assertIn('INCOMPLETE NONE 1 1 0 1 1 8 TRUE 1', out)
+            self.assertEqual(self.con.execute('select count(*) from dataset_bars').fetchone(), (2,))
 
     def test_busy_conflict(self):
         self.con.execute('begin immediate')

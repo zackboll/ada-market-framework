@@ -28,7 +28,8 @@ package body Alpaca.Sync is
       Symbol : constant String := To_String (Key.Symbol);
    begin
       Require_Config (Key.Provider = Market.Bars.Alpaca and then Key.Feed = SIP and then Key.Adjustment = Raw
-                      and then Key.Timeframe = Requests.Timeframe_Image (Config.Profile) and then Key.Currency = "USD" and then Asof'Length = 10);
+                      and then Key.Timeframe = Requests.Timeframe_Image (Config.Profile)
+                      and then Key.Currency = "USD" and then Asof'Length = 10);
       Validate_Symbol (Symbol);
       Validate_Timestamp (Asof & "T00:00:00Z");
       Validate_Timestamp (First);
@@ -106,7 +107,12 @@ package body Alpaca.Sync is
       do
          --  Every nonempty window costs at least one attempt even when the
          --  response is empty. Pagination and retries spend the balance.
-         if Proposed.Windows.Last_Index > Config.Total_Attempts then
+         --  Even instantaneous replies cannot meet a deadline at or
+         --  before the earliest possible start of the final window.
+         if Proposed.Windows.Last_Index > Config.Total_Attempts or else
+           (Proposed.Windows.Last_Index > 1 and then
+            (Proposed.Windows.Last_Index - 1) * Config.Request_Bounds.Interval_MS >= Config.Total_Seconds * 1_000)
+         then
             raise Planning.Limit_Exceeded;
          end if;
       end return;
