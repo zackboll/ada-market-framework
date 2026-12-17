@@ -82,6 +82,8 @@ streaming, tick collection or intraday accounting. For offline completed-bar
 delivery use [minute replay](replay.md). Its snapshot copies exact selected
 rows, not the timestamp-only coverage scan. A scheduled but missing minute
 still advances the clock under `Allow_Missing`; a break never does.
+The [offline minute strategy interface](intraday-strategies.md) consumes those
+releases directly and stops at validated intentions, not fills.
 
 ## Incremental recovery
 

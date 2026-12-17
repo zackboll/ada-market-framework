@@ -74,7 +74,11 @@ validated evaluation decision batch synchronously in canonical key order. This
 is an API boundary, not isolation from arbitrary code. The separate synthetic
 example opts into indicators and uses one state per full replay key. A private
 project can link a pinned framework without publishing strategy code.
-See [strategies](strategies.md).
+The [daily interface](strategies.md) and [minute interface](intraday-strategies.md)
+share exact quantities, outcomes and private proposal types, not callbacks,
+clocks or decision encodings. `Market.Strategies.Intraday.Runner` consumes
+already admitted minute sessions; no SQLite connection crosses admission.
+Only daily decisions feed the backtest and downstream research components.
 
 ## Simulated daily execution
 
