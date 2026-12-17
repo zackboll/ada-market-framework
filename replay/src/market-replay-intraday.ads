@@ -65,6 +65,9 @@ package Market.Replay.Intraday is
    --  Validate the full clock before any read. Copy the source into Target
    --  atomically. On failure an empty target remains reusable. Source errors
    --  propagate; do not reenter admission or change inputs during the call.
+   --  For each selected interval, read from the later of Request.First and
+   --  its open through the earlier of Request.Last and one second before
+   --  its close, inclusive. Only scheduled whole minutes can supply bars.
    --  @param Target Empty destination, never overwritten after success.
    --  @param Request Ordered scheduled labels, lag, cutoff and gap policy.
    --  @param Calendar Validated v2 schedule; its intervals define the clock.
@@ -73,7 +76,8 @@ package Market.Replay.Intraday is
    --    in strictly increasing order for Key within inclusive First..Last.
    --    Supply the actual full key and bar, keep a stable view across calls,
    --    retain nothing and propagate visitor exceptions. First may be one
-   --    second past a page boundary. Short reads mean exhaustion.
+   --    second past a page boundary, even after the last scheduled minute
+   --    in an interval. Short reads mean exhaustion.
    --  @param Limits Caller ceilings, including page size.
    --  @exception Already_Admitted Target already owns a snapshot.
    --  @exception Invalid_Request Invalid keys, labels, calendar, cutoff or

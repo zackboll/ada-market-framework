@@ -17,6 +17,7 @@ import test_replay_sqlite as sql
 sql.PROBE = sql.PROBE.with_name('minute_replay_probe')
 sql.AUDIT = sql.AUDIT.with_name('minute_audit.so')
 MINUTE = dt.timedelta(minutes=1)
+SECOND = dt.timedelta(seconds=1)
 DAY = '2024-01-02'
 START = dt.datetime(2024, 1, 2, 14, 30, tzinfo=dt.timezone.utc)
 LIMITS = [32, 16384, 100000, 1000000, 1000000, 16384]
@@ -255,6 +256,117 @@ def transactions(f):
     print('one read-only snapshot, contention, mutation and cleanup passed', flush=True)
 
 
+def tail_sample(split):
+    k = key('A')
+    req = scope(START, START, START + 2 * MINUTE, 0, 'complete')
+    good = [sql.row(k, stamp(START + i * MINUTE), i) for i in range(3)]
+    spans = [(START, 2), (START + 2 * MINUTE, 1)] if split else [(START, 3)]
+    return calendar(spans), req, [k], good
+
+
+def selected_seconds(doc, req):
+    def seconds(first, stop):
+        return {first + i * SECOND for i in range((stop - first) // SECOND)}
+
+    authorized = set().union(*(seconds(dt.datetime.fromisoformat(span['open_utc']),
+                                       dt.datetime.fromisoformat(span['close_utc']))
+                               for day in doc['sessions'] for span in day['intervals']))
+    requested = seconds(dt.datetime.fromisoformat(req[0]), dt.datetime.fromisoformat(req[2]) + SECOND)
+    return authorized & requested
+
+
+def internal_interval_tail(f):
+    k = key('A')
+    failures = []
+
+    def check(name, doc, req, good, tail, outside=()):
+        selected = selected_seconds(doc, req)
+        # Include ignored rows alongside every case; none can fill a slot or
+        # mask rejection. The same-symbol decoy differs only by mapping date.
+        decoys = [(k, t) for t in outside] + [(key('A', '2024-01-01'), tail + SECOND)]
+        assert all(key_ != k or t not in selected for key_, t in decoys)
+        inputs = good + [sql.row(key_, stamp(t), 8) for key_, t in decoys]
+        assert all(dt.datetime.fromisoformat(row[7]) in selected for row in good)
+        expected = oracle(doc, req, [k], good)
+        assert [line.split()[3] for line in expected[3:]] == sorted(stamp(t) for t in selected if t.second == 0)
+        for size in (1, 2, 16384):
+            caps = LIMITS[:-1] + [size]
+            assert f.compare(doc, req, [k], inputs, caps) == expected
+            for offset in (1, 59):
+                t = tail + offset * SECOND
+                assert t in selected
+                f.load(doc, req, [k], inputs + [sql.row(k, stamp(t), 4)], caps)
+                for mode in ('memory', 'db'):
+                    # Run every backend and page size even if a case fails.
+                    p = sql.probe(f.db, f.path, mode)
+                    if not (p.returncode and 'MARKET.REPLAY.INVALID_OBSERVATION' in p.stderr and not p.stdout):
+                        failures.append((name, size, stamp(t), mode, p.returncode, p.stderr.strip()))
+        return expected
+
+    results = []
+    for flag, name in ((False, 'whole'), (True, 'adjacent')):
+        doc, req, _, good = tail_sample(flag)
+        results.append(check(name, doc, req, good, START + MINUTE, (START + 2 * MINUTE + SECOND,)))
+    whole, split = results
+    assert whole[0] != split[0] and whole[1:3] == split[1:3]
+    assert [line.split()[2] for line in whole[3:]] == ['1', '1', '1']
+    assert [line.split()[2] for line in split[3:]] == ['1', '1', '2']
+    assert [line.split()[3] for line in split[3:]] == [stamp(START + i * MINUTE) for i in range(3)]
+
+    doc, req, _, good = tail_sample(True)
+    req[-1] = 'allow-missing'
+    check('allow-full', doc, req, good, START + MINUTE)
+    check('allow-absent-tail-label', doc, req, good[:1] + good[2:], START + MINUTE)
+
+    night = START.replace(hour=23, minute=58)
+    for name, spans, first, last, tail, outside in (
+        ('one-minute', [(START, 1), (START + MINUTE, 2)], START, START + 2 * MINUTE, START, ()),
+        ('break', [(START - 3 * MINUTE, 1), (START - MINUTE, 3), (START + 4 * MINUTE, 3)],
+         START, START + 5 * MINUTE, START + MINUTE,
+         (START - 3 * MINUTE, START - SECOND, START + 2 * MINUTE, START + 3 * MINUTE + 59 * SECOND,
+          START + 5 * MINUTE + SECOND)),
+        ('overnight', [(night, 4), (night + 4 * MINUTE, 2)], night + MINUTE, night + 4 * MINUTE, night + 3 * MINUTE,
+         (night + 59 * SECOND, night + 4 * MINUTE + SECOND)),
+    ):
+        doc = calendar(spans)
+        req = scope(first, first, last, 0, 'complete')
+        labels = sorted(t for t in selected_seconds(doc, req) if t.second == 0)
+        good = [sql.row(k, stamp(label), i) for i, label in enumerate(labels)]
+        check(name, doc, req, good, tail, outside)
+    assert not failures, 'internal interval tail:\n' + '\n'.join(map(str, failures))
+    print('internal interval tails, adjacent opens, breaks and clipped second bounds passed', flush=True)
+
+
+def tail_paging(f):
+    env = dict(os.environ, LD_PRELOAD=str(sql.AUDIT), MINUTE_BENCHMARK='1')
+    for split, counts in ((False, (3, 2, 1)), (True, (4, 3, 2))):
+        doc, req, keys, rows = tail_sample(split)
+        for size, queries in zip((1, 2, 16384), counts):
+            f.load(doc, req, keys, rows, LIMITS[:-1] + [size])
+            p = sql.probe(f.db, f.path, 'bench', env=env)
+            assert p.returncode == 0 and p.stdout.split()[:2] == ['3', '3'], (p.stdout, p.stderr)
+            assert int(p.stderr) == queries, (split, size, p.stderr)
+
+    # The first query is exactly full; the next page rejects the last second
+    # of the interval. Audit close in-process before replaying the reused target.
+    doc, req, keys, rows = tail_sample(True)
+    bad = sql.row(keys[0], stamp(START + 2 * MINUTE - SECOND), 4)
+    f.load(doc, req, keys, rows + [bad], LIMITS[:-1] + [2])
+    before = f.db.read_bytes()
+    reused = ['reused', *oracle(doc, req, keys, rows)]
+    assert f.run('memory-reuse') == reused
+    with sql.audited(f.db, f.path, 'db-reuse', between=True) as (proc, events, gate):
+        sql.receive(events, b'H')
+        os.write(gate, b'G')
+        sql.receive(events, b'C')
+        assert sql.completed(proc).splitlines() == reused
+    assert f.db.read_bytes() == before
+    with closing(sqlite3.connect(f.db, timeout=0)) as db:
+        db.execute('BEGIN EXCLUSIVE')
+        db.rollback()
+    print('interval-tail query counts, late rejection cleanup and target reuse passed', flush=True)
+
+
 def generated(f):
     rng = random.Random(2002)
     for case in range(1000):
@@ -339,6 +451,8 @@ if __name__ == '__main__':
             benchmark(fixture)
         else:
             contract(fixture)
+            internal_interval_tail(fixture)
+            tail_paging(fixture)
             transactions(fixture)
             ceilings(fixture)
             generated(fixture)

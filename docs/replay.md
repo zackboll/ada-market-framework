@@ -56,12 +56,18 @@ Memory sources must return the first requested number of exact rows, or all
 remaining rows if fewer, for each inclusive key/range query. As with daily
 admission the source must be consistent and propagate visitor exceptions.
 SQLite uses one read-only transaction as described below. Both read each
-clipped authorized interval separately, not every intervening day. After a
-full page ending before the last label the next inclusive lower bound is the
-previous timestamp plus **one second**, not one minute. This excludes the
-last row without skipping off-grid timestamps. Out-of-range, off-grid,
-mis-keyed, unordered, duplicate or excess rows fail admission. No callback
-or database is needed for delivery, reset or finalization.
+selected half-open UTC interval separately. At one-second precision the
+initial inclusive query bounds are `max(First, interval open)` and
+`min(Last, interval close minus one second)`. The read therefore includes
+seconds after an internal interval's last scheduled minute, but never reads
+in a break, before `First`, or strictly after the inclusive `Last` label.
+Only scheduled whole minutes can produce releases. After a full page ending
+before the query upper bound, the next query starts at the last returned
+timestamp plus **one second**, even when all scheduled slots in that interval
+have been accounted for. A short page or a row at the query upper bound ends
+the scan. Out-of-range, off-grid, mis-keyed, unordered, duplicate or excess
+rows fail admission. No callback or database is needed for delivery, reset or
+finalization.
 
 `Bounds` can lower the maxima: 32 series, 16,384 intervals including outside
 scope, 100,000 releases, 1,000,000 logical slots, 1,000,000 admitted bars

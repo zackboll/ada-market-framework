@@ -209,8 +209,14 @@ package body Market.Replay.Intraday is
 
       procedure Capture (Slot, First, Last : Positive) is
          Key : Storage.Series renames Data.Keys (Slot);
+         Span : constant C.Interval := C.Interval_At (Calendar, Data.Clock (First).Interval_Index);
+         --  The first clock label is max (Request.First, Span.Open_UTC),
+         --  since both are whole minutes. The read also covers the seconds
+         --  after the final label of an internal interval, up to its close.
          Resume : Stamp := Data.Clock (First).Label;
-         Stop : constant Stamp := Data.Clock (Last).Label;
+         Stop : constant Stamp :=
+           (if Request.Last < Span.Close_UTC then Request.Last else Label_Of (UTC (Span.Close_UTC) - 1.0));
+         Last_Row : Stamp := Resume;
          Position : Positive := First;
          Seen : Natural;
          procedure Visit (Actual : Storage.Series; Item : Bars.Bar) is
@@ -235,17 +241,17 @@ package body Market.Replay.Intraday is
             Data.Slots (Position, Slot) := Data.Rows.Last_Index;
             Data.Present (Slot) := Data.Present (Slot) + 1;
             Seen := Seen + 1;
+            Last_Row := Label;
             Position := Position + 1;
          end Visit;
       begin
          loop
             Seen := 0;
             Read (Key, Resume, Stop, Limits.Page_Size, Visit'Access);
-            exit when Seen < Limits.Page_Size or else Position > Last;
-            --  Queries are inclusive down to seconds. Continue at :01, not
-            --  next minute: even off-grid rows between pages must be rejected.
-            Resume := Data.Clock (Position - 1).Label;
-            Resume (19) := '1';
+            exit when Seen < Limits.Page_Size or else Last_Row = Stop;
+            --  A full page advances strictly within the validated bounds.
+            --  Even with no slots left, the suffix may contain an invalid row.
+            Resume := Label_Of (UTC (Last_Row) + 1.0);
          end loop;
       end Capture;
    begin

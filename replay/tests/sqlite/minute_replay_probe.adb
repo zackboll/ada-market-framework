@@ -39,6 +39,7 @@ begin
       Input : aliased M.Snapshot;
       Started, Captured, Iterated, Rewound : Time;
       Calls : Natural := 0;
+      Grid_Only : Boolean := False;
       Cancelled : exception;
 
       procedure Read
@@ -55,7 +56,10 @@ begin
          for I in Keys'Range loop
             if Key = Keys (I) then
                for Row of Rows (I) loop
-                  if Mode = "unfiltered" or else (B.Timestamp (Row) >= First and then B.Timestamp (Row) <= Last) then
+                  if Mode = "unfiltered" or else
+                    (B.Timestamp (Row) >= First and then B.Timestamp (Row) <= Last and then
+                     (not Grid_Only or else B.Timestamp (Row) (18 .. 19) = "00"))
+                  then
                      Visit (Actual, Row);
                      if Mode = "cancel" then
                         raise Cancelled;
@@ -67,6 +71,14 @@ begin
             end if;
          end loop;
       end Read;
+
+      procedure Check_Empty is
+      begin
+         Put (M.Digest (Input));
+         raise Program_Error;
+      exception
+         when R.Not_Admitted => null;
+      end Check_Empty;
 
       procedure Print (Batch : M.Batch) is
          Info : constant M.Release := M.Information (Batch);
@@ -119,23 +131,30 @@ begin
       Close (File);
       Started := Clock;
       begin
-         if Mode in "db" | "pause" | "bench" then
+         if Mode in "db" | "pause" | "bench" | "db-reuse" then
             M.SQLite.Capture (Input, Argument (1), Request, Calendar, Keys, Limits);
          else
             M.Admit (Input, Request, Calendar, Keys, Read'Access, Limits);
+         end if;
+         if Mode in "db-reuse" | "memory-reuse" then
+            raise Program_Error with "expected late rejection";
          end if;
       exception
          when R.Invalid_Request =>
             pragma Assert (Calls = 0);
             raise;
          when Cancelled =>
-            begin
-               Put (M.Digest (Input));
-               raise Program_Error;
-            exception
-               when R.Not_Admitted => null;
-            end;
+            Check_Empty;
             M.SQLite.Capture (Input, Argument (1), Request, Calendar, Keys, Limits);
+            Put_Line ("reused");
+         when R.Invalid_Observation =>
+            if Mode not in "db-reuse" | "memory-reuse" then
+               raise;
+            end if;
+            Check_Empty;
+            --  Retry into the very same target with just the valid bars.
+            Grid_Only := True;
+            M.Admit (Input, Request, Calendar, Keys, Read'Access, Limits);
             Put_Line ("reused");
       end;
       Captured := Clock;

@@ -6,6 +6,8 @@ package Market.Replay.Intraday.SQLite is
 
    --  Serialize access to Target. Publish only after closing the connection;
    --  on failure an empty target stays reusable. No retries or writes.
+   --  As in Admit, read each interval separately in inclusive UTC seconds,
+   --  clipped to Request.First .. Request.Last and ending before the close.
    --  @param Target Empty snapshot to admit once.
    --  @param Path Existing database under Market.Storage.SQLite private file policy.
    --  @param Request Inclusive minute labels, lag, cutoff and missing policy.

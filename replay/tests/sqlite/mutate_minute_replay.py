@@ -8,7 +8,8 @@ import sys
 import tarfile
 import tempfile
 
-from test_minute_replay import Fixture, MINUTE, START, calendar, fixed, oracle, sql
+from test_minute_replay import (Fixture, LIMITS, MINUTE, SECOND, START, calendar,
+                                fixed, oracle, sql, stamp, tail_sample)
 
 CORE = 'replay/src/market-replay-intraday.adb'
 CLOCK = 'sync/planner/market-collection-intraday.adb'
@@ -33,10 +34,28 @@ FAULTS = {
     'cutoff': (CORE, 'if C.Release_At (Request.Last, Request.Lag) >', 'if Request.Last >'),
     'future': (CORE, INDEX, "Index : constant Natural := Data.Slots (Positive'Min (Seq + 1, Data.Length), Slot);"),
     'identity': (CORE, 'Field (C.Exact_Byte_Digest (Calendar));', 'Field ("");'),
+    'tail-upper-bound': (CORE, 'Stop : constant Stamp :=\n'
+                         '           (if Request.Last < Span.Close_UTC then Request.Last else Label_Of (UTC (Span.Close_UTC) - 1.0));',
+                         'Stop : constant Stamp := Data.Clock (Last).Label;'),
+    'tail-page-stop': (CORE, 'or else Last_Row = Stop;', 'or else Position > Last;'),
 }
 
 
 def check(f, name):
+    if name in ('tail-upper-bound', 'tail-page-stop'):
+        doc, req, keys, rows = tail_sample(True)
+        bad = sql.row(keys[0], stamp(START + MINUTE + SECOND), 4)
+        # A short page isolates clipping; exactly two valid rows fill the
+        # first page and isolate stopping when scheduled slots run out.
+        size = 16384 if name == 'tail-upper-bound' else 2
+        f.load(doc, req, keys, rows + [bad], LIMITS[:-1] + [size])
+        outcomes = [sql.probe(f.db, f.path, mode) for mode in ('memory', 'db')]
+        if all(p.returncode != 0 and 'MARKET.REPLAY.INVALID_OBSERVATION' in p.stderr and not p.stdout
+               for p in outcomes):
+            return
+        expected = oracle(doc, req, keys, rows)
+        assert all(p.returncode == 0 and p.stdout.splitlines() == expected for p in outcomes), outcomes
+        raise AssertionError(name)
     doc, req, keys, rows = fixed()
     if name in ('inclusive-close', 'cutoff'):
         if name == 'inclusive-close':
