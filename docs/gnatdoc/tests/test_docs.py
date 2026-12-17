@@ -1314,6 +1314,7 @@ class ScopeTests(unittest.TestCase):
         measured = {r["unit"] for r in data["units"]
                     if r["publication"] == "measured" and not r["private_unit"]}
         self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
+                                    "Market.Replay.Intraday", "Market.Replay.Intraday.SQLite",
                                     "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
                                     "Market.Backtest.Money", "Market.Backtest.Costs",
                                     "Market.Backtest.Performance", "Market.Backtest.Portfolios",

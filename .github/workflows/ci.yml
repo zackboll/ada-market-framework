@@ -75,6 +75,7 @@ jobs:
           alr -n exec -- make test-indicators
           alr -n exec -- make test-replay
           alr -n exec -- make test-replay-sqlite
+          alr -n exec -- make test-replay-minute
           alr -n exec -- make test-strategies
           alr -n exec -- make test-backtest
           alr -n exec -- make test-portfolio

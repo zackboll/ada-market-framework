@@ -22,8 +22,9 @@ This repository currently provides:
 - A loader for small datasets that preserves input ordering.
 - A provider-independent Ada library for streaming SMA, EMA, Wilder RSI,
   MACD, Bollinger Bands, and Wilder ATR.
-- Deterministic daily replay and a provider-independent Ada strategy interface
-  for validated, long-only target-position intentions.
+- Deterministic offline daily and minute replay, and a provider-independent
+  Ada strategy interface for validated, long-only target-position intentions
+  on the daily clock.
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)
@@ -126,6 +127,7 @@ alr exec -- make test
 alr exec -- make test-indicators
 alr exec -- make test-replay
 alr exec -- make test-replay-sqlite
+alr exec -- make test-replay-minute
 alr exec -- make test-strategies
 alr exec -- make test-backtest
 alr exec -- make test-portfolio
@@ -242,7 +244,7 @@ the tests need no provider credentials, SQLite, Node.js, or browser. See the
 [indicator guide](docs/indicators.md) for an Ada example, formulas, stream rules,
 precision, and benchmark results.
 
-## Replay completed daily bars offline
+## Replay completed daily or minute bars offline
 
 [`Market.Replay`](docs/replay.md) admits one immutable historical snapshot and
 advances a simulated clock through complete same-time release batches. Choose
@@ -257,6 +259,12 @@ make test-replay                      # Ada only; no SQLite or network
 alr exec -- make test-replay-sqlite     # Invented data in private temporary DBs
 alr exec -- make benchmark-replay
 ```
+
+For completed `1Min` bars, use [`Market.Replay.Intraday`](docs/replay.md#completed-minute-bars)
+with an explicit v2 schedule, or `Market.Replay.Intraday.SQLite` for read-only
+capture. Run `alr exec -- make test-replay-minute` to exercise both sources
+and the [standalone Ada example](docs/example-minute-replay.md). The minute
+clock is separate: the strategy runner, backtests and research still use daily bars.
 
 ## Implement an Ada strategy against offline replay
 
@@ -399,9 +407,10 @@ statistics by default; `--csv` explicitly emits normalized prices and volume.
 Daily v1 and minute v2 archives can coexist in the same SQLite v1 database
 without migration. Select `--timeframe 1Day` or `--timeframe 1Min` explicitly.
 See the [intraday guide](docs/intraday-market-data.md) for the minute request,
-completed-interval semantics, and an offline Ada retrieval example. The installed
-market-data service, synchronization terminal, replay, historical charts and research
-remain daily-only.
+completed-interval semantics, and an offline Ada retrieval example. The separate
+[minute replay API](docs/replay.md#completed-minute-bars) plays completed bars
+offline. The installed market-data service, synchronization terminal, historical
+charts, strategy runner, backtests and research remain daily-only.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
 For authorized data from a compatible installed local service, use

@@ -57,6 +57,29 @@ test-replay:
 	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/replay_tests.gpr
 	./build/bin/test_replay
 
+.PHONY: build-replay-minute test-replay-minute benchmark-replay-minute mutate-replay-minute
+build-replay-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr minute_replay_probe.adb
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/replay_sqlite_tests/minute_audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+.PHONY: test-external-replay-minute
+test-external-replay-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp replay/tests/external_minute.gpr examples/ada/example_minute_replay.adb "$$scratch/"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute.gpr"; \
+	"$$scratch/bin/example_minute_replay" > "$$scratch/result"; \
+	diff -u examples/ada/expected/example_minute_replay.txt "$$scratch/result"
+
+test-replay-minute: build-replay-minute test-external-replay-minute
+	$(PYTHON) -B replay/tests/sqlite/test_minute_replay.py
+
+benchmark-replay-minute: build-replay-minute
+	$(PYTHON) -B replay/tests/sqlite/test_minute_replay.py --benchmark
+
+mutate-replay-minute:
+	$(PYTHON) -B replay/tests/sqlite/mutate_minute_replay.py
+
 test-replay-sqlite:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr

@@ -3,12 +3,20 @@
 with Ada.Exceptions;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
+with Market.Collection.Intraday;
 with Market.Indicators.SMA;
 with Market.Indicators.EMA;
 with Market.Indicators.RSI;
 with Replay_Test_Data; use Replay_Test_Data;
 
 procedure Test_Replay is
+   package Minutes renames Market.Collection.Intraday;
+   January_July : constant Minutes.Schedule := Minutes.Create
+     ("example", "America/New_York", "2024-01-01", "2024-07-31", Minutes.Interval_Lists.Empty_Vector);
+   pragma Assert (Minutes.Covers (January_July, "2024-02-29", "2024-02-29"));
+   pragma Assert (not Minutes.Covers (January_July, "2024-02-30", "2024-02-30"), "impossible February 30");
+   pragma Assert (not Minutes.Covers (January_July, "2024-02-29", "2024-03-XX"));
+   pragma Assert (not Minutes.Covers (January_July, "2024-03-01", "2024-02-29"));
    package I renames Market.Indicators;
    use type I.Sample;
    use type R.Release, R.Phase, S.Series;

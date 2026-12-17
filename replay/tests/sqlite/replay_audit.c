@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <sqlite3.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
@@ -56,7 +57,10 @@ int sqlite3_close_v2(sqlite3 *db)
     int rc = real(db);
     check(rc == SQLITE_OK);
     reader = NULL;
-    notify('C');
+    if (getenv("MINUTE_BENCHMARK"))
+        fprintf(stderr, "%d\n", queries);
+    else
+        notify('C');
     return rc;
 }
 

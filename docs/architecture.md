@@ -55,6 +55,9 @@ not link analysis. See [terminal semantics](https://github.com/zackboll/ada-mark
 `Market.Collection` calendar type. It admits ordered source rows against the
 exact supplied calendar and delivers immutable-snapshot release batches on a
 simulated clock. Indicator integration is a consumer, not a core dependency.
+`Market.Replay.Intraday` in the same project traverses v2 intervals rather
+than coverage gaps. It shares the collection release calculation, not the
+daily clock or digest. Neither replay API mixes timeframes.
 `market_replay_sqlite.gpr` alone adds the concrete SQLite backend and captures
 all selected series in a scoped read-only transaction. The optional existing
 calendar decoder attaches the exact-byte digest; the replay core does not

@@ -361,6 +361,9 @@ package Market.Replay is
    function Observation (Item : Batch; Slot : Positive) return Bars.Bar;
 
 private
+   --  Encode validated Key for lexical comparison by the seven wire fields.
+   function Sort_Key (Key : Storage.Series) return String;
+
    --  Index into `Snapshot_Data.Observations` by scheduled session and
    --  series slot; 0 where the series has no bar for that session.
    type Slot_Map is array (Positive range <>, Positive range <>) of Natural;
