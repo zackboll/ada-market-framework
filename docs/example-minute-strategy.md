@@ -25,7 +25,6 @@ with Market.Storage;
 with Market.Strategies.Intraday.Runner;
 
 procedure Example_Minute_Strategy is
-   use type Market.Replay.Phase, Market.Indicators.Value, Market.Strategies.Run_Outcome;
    Day : constant String := "2024-01-02";
    function Stamp (Minute : Positive) return Market.Collection.Timestamp is
      (Day & "T14:" & Minute'Image (2 .. 3) & ":00Z");
@@ -82,6 +81,7 @@ procedure Example_Minute_Strategy is
    overriding procedure On_Release
      (Self : in out Rule; Batch : Market.Replay.Intraday.Batch;
       Decisions : in out Market.Strategies.Intraday.Decision_Set) is
+      use Market.Indicators, Market.Replay;
    begin
       Self.Calls := Self.Calls + 1;
       for I in Self.Means'Range loop
@@ -112,6 +112,7 @@ procedure Example_Minute_Strategy is
    end On_Release;
 
    overriding procedure Finish (Self : in out Rule; Outcome : Market.Strategies.Run_Outcome) is
+      use Market.Strategies;
    begin
       Self.Finishes := Self.Finishes + 1;
       pragma Assert (Outcome = Market.Strategies.Completed);
