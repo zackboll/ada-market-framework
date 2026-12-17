@@ -178,14 +178,15 @@ procedure Test_Minute_Strategies is
       end Consume;
       procedure Stale is
          Probe : Rule;
+         Rejected : Boolean := False;
       begin
          begin
             R.Run (Probe, A, 1.0, Consume'Access);
          exception
-            when R.Session_Not_Fresh => null;
+            when R.Session_Not_Fresh => Rejected := True;
             when others => Check (False, "stale");
          end;
-         Check (Probe.Starts = 0 and Probe.Finishes = 0, "stale");
+         Check (Rejected and Probe.Starts = 0 and Probe.Finishes = 0, "stale");
       end Stale;
       procedure Repeat_Run (Self : in out Rule; Session : in out M.Session) is
       begin

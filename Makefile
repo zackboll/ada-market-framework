@@ -105,6 +105,20 @@ test-strategies-minute-core:
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/minute_tests/shift_clock.so strategies/tests/shift_clock.c -ldl
 	LD_PRELOAD=$(CURDIR)/build/obj/minute_tests/shift_clock.so ./build/bin/test_minute_strategies "$$(date -u +%Y)"
 
+.PHONY: build-strategies-minute test-strategies-minute benchmark-strategies-minute
+build-strategies-minute: build-strategies
+
+test-strategies-minute: test-strategies-minute-core test-external-strategies-minute
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/minute_probe.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B strategies/tests/test_minute_strategies.py
+
+benchmark-strategies-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/minute_probe.gpr --subdirs=minute-opt -cargs:Ada -O2
+	$(PYTHON) -B strategies/tests/test_minute_strategies.py --benchmark
+
 mutate-strategies-minute:
 	$(PYTHON) -B strategies/tests/mutate_minute_strategies.py
 
