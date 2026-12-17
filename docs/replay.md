@@ -48,6 +48,9 @@ for an SMA that skips absent slots. Pass a fresh or explicitly reset session
 to the separate [minute strategy runner](intraday-strategies.md) to validate
 targets. Its callback sees only the current batch, not the snapshot or cursor.
 It preserves this clock without applying the delay again.
+For [minute fills](intraday-backtest.md), give the simulator the admitted
+snapshot instead. Its opening cursor uses these same labels, never a second
+calendar. An opening exactly at availability is too early for that decision.
 
 The owner can inspect `Totals` or `By_Series` for releases, expected slots,
 present and missing counts, `Key_At` and `Digest`. Give consumers only a

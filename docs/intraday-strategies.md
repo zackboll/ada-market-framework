@@ -3,7 +3,9 @@
 Use `Market.Strategies.Intraday` for one-minute decisions. Its `Strategy`,
 `Decision_Set`, replay inputs and `Runner.Decision_Batch` are distinct from
 those of the [daily interface](strategies.md). No daily bar is synthesized.
-The built-in reference strategies, backtests, simulated account feedback,
+The [minute backtest](intraday-backtest.md) runs the same strategy once and
+consumes validated targets at modeled availability. It never returns simulated
+holdings to the callback. The built-in reference strategies, account feedback,
 portfolio accounting, optimization, walk-forward validation and research
 interfaces are still daily-only. A target is not a trade or even evidence of
 a holding. This runner has no broker, order, valuation or execution model.
@@ -106,7 +108,7 @@ Empty batches end immediately after `1:0`. The example's first empty batch is
 Its [four-batch trace](https://github.com/zackboll/ada-market-framework/blob/main/strategies/tests/minute_decisions.golden)
 is 708 bytes, SHA-256 `9259c5c3e24136b64cc07c68aa1aa4c1a46052274d9a2ca56325feef3cf7ad42`.
 This identifies decisions, not `market-replay-minute-v1` inputs, strategy
-code or configuration, or future financial execution. Record those separately.
+code or configuration, or simulated execution. Record those separately.
 Daily `market-decisions-v1` is unchanged.
 
 Run `alr -n exec -- make test-strategies-minute` for the generated comparison

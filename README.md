@@ -24,6 +24,9 @@ This repository currently provides:
   MACD, Bollinger Bands, and Wilder ATR.
 - Deterministic offline daily and minute replay, with separate provider-independent
   Ada strategy interfaces for validated, long-only target-position intentions.
+- An offline [minute backtest](docs/intraday-backtest.md) with strict-after
+  opening fills, preserved missing slots and an independently checked trace.
+  Try `make demo-backtest-minute` or `alr -n exec -- make test-backtest-minute`.
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)
@@ -268,7 +271,9 @@ clock has a [distinct strategy runner](docs/intraday-strategies.md) in
 `market_strategies.gpr`. Implement `Market.Strategies.Intraday.Strategy` and
 pass a fresh minute session to `Market.Strategies.Intraday.Runner.Run`.
 See the [compiled two-series example](docs/example-minute-strategy.md) or
-run `make test-external-strategies-minute`. Backtests and research are daily-only.
+run `make test-external-strategies-minute`. To simulate fills, pass the snapshot and
+strategy to `Market.Backtest.Intraday.Run` instead. See the [compiled execution
+example](docs/example-minute-backtest.md). Research remains daily-only.
 
 ## Implement an Ada strategy against offline replay
 
@@ -414,7 +419,7 @@ See the [intraday guide](docs/intraday-market-data.md) for the minute request,
 completed-interval semantics, and an offline Ada retrieval example. The separate
 [minute replay API](docs/replay.md#completed-minute-bars) plays completed bars
 offline. The installed market-data service, synchronization terminal, historical
-charts, reference strategies, backtests and research remain daily-only.
+charts, reference strategies, portfolio accounting and research remain daily-only.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
 For authorized data from a compatible installed local service, use
