@@ -187,6 +187,39 @@ benchmark-strategies:
 build-backtest:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_backtest.gpr
 
+.PHONY: build-backtest-minute test-backtest-minute-core test-backtest-minute test-external-backtest-minute
+.PHONY: demo-backtest-minute benchmark-backtest-minute mutate-backtest-minute
+build-backtest-minute: build-backtest
+
+test-backtest-minute-core:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/execution_tests.gpr
+	./build/bin/test_minute_backtest
+
+test-external-backtest-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp backtest/tests/external_backtest_minute.gpr examples/ada/example_minute_backtest.adb "$$scratch/"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_backtest_minute.gpr"; \
+	"$$scratch/bin/example_minute_backtest" > "$$scratch/result"; \
+	diff -u examples/ada/expected/example_minute_backtest.txt "$$scratch/result"
+
+test-backtest-minute: test-backtest-minute-core test-external-backtest-minute
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/execution_probe.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/execution_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B backtest/tests/minute_oracle.py
+
+demo-backtest-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_minute_backtest.adb
+	./build/bin/example_minute_backtest
+
+benchmark-backtest-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/execution_probe.gpr --subdirs=execution-opt -cargs:Ada -O2
+	$(PYTHON) -B backtest/tests/minute_oracle.py --benchmark
+
+mutate-backtest-minute:
+	$(PYTHON) -B backtest/tests/mutate_minute_backtest.py
+
 test-backtest:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_backtest.adb
 	./build/bin/test_backtest
