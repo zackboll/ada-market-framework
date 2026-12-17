@@ -1,0 +1,285 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Offline core and mutation assertions. No arguments or storage adapters.
+--  See docs/intraday-backtest.md. Exit zero on success; failures propagate.
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Text_IO;
+with Market.Backtest.Intraday;
+with Market.Strategies.Intraday;
+with Market.Collection.Intraday;
+with Market.Bars;
+with Market.Storage;
+with Market.Replay.Intraday;
+
+procedure Test_Minute_Backtest is
+   package X renames Market.Backtest.Intraday;
+   package B renames Market.Bars;
+   package S renames Market.Strategies;
+   package I renames S.Intraday;
+   package M renames Market.Replay.Intraday;
+   package C renames Market.Collection.Intraday;
+   use type S.Quantity, S.Run_Outcome, Market.Backtest.Opening_Disposition, B.Price, X.Execution_Model;
+   Day : constant String := "2024-01-02";
+   function Stamp (N : Positive) return Market.Collection.Timestamp is
+     (Day & "T14:" & N'Image (2 .. 3) & ":00Z");
+   function Key (Name : String) return Market.Storage.Series is
+     (B.Synthetic, To_Unbounded_String (Name), B.Synthetic_Feed, B.Raw,
+      To_Unbounded_String ("1Min"), To_Unbounded_String ("USD"), To_Unbounded_String (Day));
+   procedure Check (OK : Boolean; Label : String) is
+   begin
+      if not OK then
+         raise Program_Error with "check:" & Label;
+      end if;
+   end Check;
+   procedure Read
+     (Key : Market.Storage.Series; First, Last : Market.Collection.Timestamp; Limit : Positive;
+      Visit : not null access procedure (Actual : Market.Storage.Series; Item : B.Bar)) is
+      Sent : Natural := 0;
+   begin
+      for N in 30 .. 41 loop
+         if Stamp (N) >= First and then Stamp (N) <= Last and then N not in 30 | 36 | 37 then
+            Visit (Key, B.Create (To_String (Key.Symbol), Stamp (N), B.Price (N), 80.0, 1.0,
+                                  79.0, 0.0, B.Synthetic, B.Synthetic_Feed, Key.Adjustment));
+            Sent := Sent + 1;
+            exit when Sent = Limit;
+         end if;
+      end loop;
+   end Read;
+   procedure Admit (Input : in out M.Snapshot; Keys : Market.Replay.Series_List;
+                    Policy : Market.Replay.Missing_Policy := Market.Replay.Allow_Missing) is
+      Spans : C.Interval_Lists.Vector;
+   begin
+      Spans.Append (C.Interval'(Day, Stamp (30), Stamp (36)));
+      Spans.Append (C.Interval'(Day, Stamp (36), Stamp (42)));
+      M.Admit (Input, (Stamp (30), Stamp (31), Stamp (41), 60, Stamp (43), Policy),
+               C.Create ("core", "UTC", Day, Day, Spans), Keys, Read'Access);
+   end Admit;
+
+   Original, Cleanup : exception;
+   type Mode is (Normal, Bad_Start, Bad_Callback, Both, Bad_Finish, Warm, Missing, Bad_Slot,
+                 Wrong_Key, Negative, Excess, Duplicate, Caught);
+   type Rule is limited new I.Strategy with record
+      Action : Mode := Normal;
+      Starts, Calls, Finishes : Natural := 0;
+      Outcome : S.Run_Outcome := S.Failed;
+   end record;
+   overriding procedure Start (Self : in out Rule);
+   overriding procedure On_Release (Self : in out Rule; Batch : M.Batch; Decisions : in out I.Decision_Set);
+   overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome);
+   overriding procedure Start (Self : in out Rule) is
+   begin
+      Self.Starts := Self.Starts + 1;
+      if Self.Action = Bad_Start then
+         raise Original;
+      end if;
+   end Start;
+   overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome) is
+   begin
+      Self.Finishes := Self.Finishes + 1;
+      Self.Outcome := Outcome;
+      if Self.Action in Both | Bad_Finish then
+         raise Cleanup;
+      end if;
+   end Finish;
+   overriding procedure On_Release (Self : in out Rule; Batch : M.Batch; Decisions : in out I.Decision_Set) is
+      N : constant Positive := M.Information (Batch).Sequence;
+      procedure Add (J : Positive; Q : S.Quantity) is
+      begin
+         I.Set_Target (Decisions, J, M.Key_At (Batch, J), Q);
+      end Add;
+   begin
+      Self.Calls := Self.Calls + 1;
+      if N = 1 and Self.Action = Warm then
+         Add (1, 0.0);
+      elsif N = 7 and Self.Action = Missing then
+         Add (1, 0.0);
+      elsif N = 2 then
+         case Self.Action is
+            when Bad_Callback | Both => raise Original;
+            when Bad_Slot => I.Set_Target (Decisions, 0, Key ("A"), 1.0);
+            when Wrong_Key => I.Set_Target (Decisions, 1, Key ("B"), 1.0);
+            when Negative => Add (1, -0.00000001);
+            when Excess => Add (1, 5.00000001);
+            when Duplicate => Add (1, 1.0); Add (1, 1.0);
+            when Caught =>
+               begin
+                  Add (1, -1.0);
+               exception
+                  when S.Invalid_Decision => null;
+               end;
+            when others => Add (2, 3.0); Add (1, 1.00000001);
+         end case;
+      elsif N = 3 then
+         Add (1, 2.0);
+      elsif N = 4 then
+         Add (2, 3.0);
+         Add (1, 0.0);
+      elsif N = 12 then
+         Add (2, 0.0);
+      end if;
+   end On_Release;
+
+   procedure Reject (Keys : Market.Replay.Series_List) is
+      Input : aliased M.Snapshot;
+      Self : Rule;
+   begin
+      if Keys'Length > 0 then
+         Admit (Input, Keys);
+      end if;
+      declare
+         Item : constant X.Result := X.Run (Input'Access, Self, 5.0, X.Next_Eligible_Minute_Open);
+      begin
+         raise Program_Error with X.Replay_Digest (Item);
+      end;
+   exception
+      when Market.Replay.Not_Admitted => Check (Keys'Length = 0 and Self.Starts = 0, "unadmitted");
+      when Market.Backtest.Invalid_Configuration => Check (Keys'Length > 0 and Self.Starts = 0, "admission");
+   end Reject;
+
+   Input : aliased M.Snapshot;
+   procedure Failure (Action : Mode) is
+      Self : Rule;
+   begin
+      Self.Action := Action;
+      begin
+         declare
+            Item : constant X.Result := X.Run (Input'Access, Self, 5.0, X.Next_Eligible_Minute_Open);
+         begin
+            raise Program_Error with X.Replay_Digest (Item);
+         end;
+      exception
+         when S.Invalid_Decision => Check (Action >= Warm, "invalid");
+         when Original => Check (Action in Bad_Start .. Both, "original");
+         when Cleanup => Check (Action = Bad_Finish, "cleanup");
+      end;
+      Check (Self.Starts = 1 and Self.Finishes = 1 and Self.Outcome =
+             (if Action = Bad_Finish then S.Completed else S.Failed), "lifecycle");
+      Check (Self.Calls = (case Action is when Bad_Start => 0, when Warm => 1, when Missing => 7,
+                            when Bad_Finish => 12, when others => 2), "stop");
+   end Failure;
+
+   function Detached return X.Result is
+      Local : aliased M.Snapshot;
+      Self : Rule;
+   begin
+      Admit (Local, [Key ("B"), Key ("A")]);
+      return X.Run (Local'Access, Self, 5.0, X.Next_Eligible_Minute_Open);
+   end Detached;
+
+   function Trace (Item : X.Result) return Unbounded_String is
+      Bytes : Unbounded_String;
+      procedure Write (Chunk : String) is
+      begin
+         Append (Bytes, Chunk);
+      end Write;
+   begin
+      X.Write_Trace (Item, Write'Access);
+      return Bytes;
+   end Trace;
+   procedure Verify (Item : X.Result) is
+      function E (Index : Positive) return X.Opening_Event is (X.Event_At (Item, Index));
+      Calls : Natural := 0;
+      procedure Fail (Bytes : String) is
+      begin
+         Calls := Calls + 1;
+         if Calls = 3 then
+            raise Original;
+         end if;
+      end Fail;
+      Bytes : constant Unbounded_String := Trace (Item);
+   begin
+      Check (X.Model_Of (Item) = X.Next_Eligible_Minute_Open and X.Replay_Digest (Item) = M.Digest (Input), "model");
+      Check (X.Release_Count (Item, Market.Replay.Warm_Up) = 1 and X.Instrument_Count (Item) = 2, "geometry");
+      Check (E (1).Disposition = Market.Backtest.Missing_Opening and not E (1).Pending.Present, "warm");
+      Check (E (3).Minute_Sequence = 5 and E (3).Opens_At = Stamp (34), "strict");
+      Check (E (3).Slot = 1 and E (4).Slot = 2, "order");
+      Check (E (3).Price = 34.0, "price");
+      Check (E (3).After = 1.00000001 and E (5).After = 2.0, "replacement");
+      Check (E (3).Quantity = 1.00000001 and E (5).Quantity = 0.99999999, "quantity");
+      Check (E (3).Origin.Label = Stamp (31) and E (3).Origin.Available_At = Stamp (33), "origin");
+      Check (E (6).Disposition = Market.Backtest.Missing_Opening, "missing");
+      Check (E (6).Pending.Present and then E (6).Pending.Target = 0.0, "zero");
+      Check (E (8).Disposition = Market.Backtest.Missing_Opening, "second-gap");
+      Check (E (8).Pending.Present and then E (8).Pending.Origin.Sequence = 4, "carry");
+      Check (X.Event_Count (Item) = 10, "redundant");
+      Check (E (10).Before = 2.0 and E (10).After = 0.0, "boundary");
+      Check (not X.Decision_At (Item, 5, 1).Present, "omission");
+      Check (X.Position_At (Item, 2).Final = 3.0, "eof");
+      Check (X.Position_At (Item, 1).Desired.Present and not X.Unfulfilled (X.Position_At (Item, 1)).Present, "flat");
+      Check (Index (Bytes, "11:34.00000000") > 0, "wire-price");
+      Check (Count (Bytes, "2:1220:" & Stamp (41) & "20:" & Stamp (43) & "10:0.00000000") = 2, "wire-pending");
+      Check (Index (Bytes, "7:opening1:4") < Index (Bytes, "7:release1:2"), "tie");
+      begin
+         X.Write_Trace (Item, Fail'Access);
+         raise Program_Error;
+      exception
+         when Original => Check (Calls = 3 and Trace (Item) = Bytes, "sink");
+      end;
+      for J in 1 .. 5 loop
+         begin
+            case J is
+               when 1 => Calls := X.Minute_At (Item, 13).Sequence;
+               when 2 => Calls := E (11).Slot;
+               when 3 => Calls := X.Position_At (Item, 3).Desired.Origin.Sequence;
+               when 4 => Calls := X.Decision_At (Item, 13, 1).Origin.Sequence;
+               when others => Calls := X.Decision_At (Item, 2, 3).Origin.Sequence;
+            end case;
+            raise Program_Error;
+         exception
+            when Constraint_Error => null;
+         end;
+      end loop;
+   end Verify;
+   A : Market.Storage.Series := Key ("A");
+begin
+   Reject ([]);
+   A.Currency := To_Unbounded_String ("CAD");
+   Reject ([A]);
+   A := Key ("A");
+   A.Adjustment := B.Split;
+   Reject ([A]);
+   A := Key ("A");
+   A.Asof := To_Unbounded_String ("2024-01-01");
+   Reject ([A, Key ("A")]);
+   begin
+      Admit (Input, [A], Market.Replay.Require_Complete);
+      raise Program_Error;
+   exception
+      when Market.Replay.Incomplete_Coverage => null;
+   end;
+   Admit (Input, [Key ("A"), Key ("B")]);
+   for Action in Bad_Start .. Caught loop
+      Failure (Action);
+   end loop;
+   declare
+      Saved : constant X.Result := Detached;
+   begin
+      Verify (Saved);
+      declare
+         task type Worker is
+            entry Join (OK : out Boolean);
+         end Worker;
+         task body Worker is
+            Self : Rule;
+            Same : Boolean := False;
+         begin
+            begin
+               Same := Trace (X.Run (Input'Access, Self, 5.0, X.Next_Eligible_Minute_Open)) = Trace (Saved);
+            exception
+               when others => Same := False;
+            end;
+            accept Join (OK : out Boolean) do
+               OK := Same;
+            end Join;
+         end Worker;
+         Workers : array (1 .. 4) of Worker;
+         OK, All_OK : Boolean := True;
+      begin
+         for W of Workers loop
+            W.Join (OK);
+            All_OK := All_OK and OK;
+         end loop;
+         Check (All_OK, "concurrent");
+      end;
+   end;
+   Ada.Text_IO.Put_Line ("minute execution: chronology, lifecycle, ownership and concurrency passed");
+end Test_Minute_Backtest;
