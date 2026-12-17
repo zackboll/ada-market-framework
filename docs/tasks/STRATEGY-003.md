@@ -162,3 +162,18 @@ highlighted examples; the minute strategy block contains 11 API links to
 published declarations. The strategy packages themselves remain measured,
 not rendered. Publication adoption changed authored inputs and the guide
 hash only; native evidence and the coverage baseline did not change.
+
+## R1 — Debian clock-test prerequisites
+
+Both Debian jobs at `1bbef96` passed the normal Ada lifecycle test, then
+failed at `Makefile:105` with `cc: No such file or directory` (error 127).
+A fresh `debian:13-slim` container reproduced the failure: GNAT installed
+`gcc-14` but not the `cc` command used by Make. The Debian job now installs
+`gcc` and `libc6-dev` explicitly, still with `--no-install-recommends`.
+
+A second clean container passed the full Debian workflow. `/usr/bin/cc`
+14.2.0 built the shared library with `-Werror`; `LD_PRELOAD` advanced the
+clock by exactly 400,000,000 seconds. Both normal and shifted Ada runs and
+the external minute consumer passed. Local system GNAT also passed the daily
+clock tests and all 20 examples. Pinned Alire passed `test-strategies-minute`
+and `test-replay-minute` with all three SHA-256 identities above unchanged.

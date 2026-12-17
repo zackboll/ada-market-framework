@@ -21,7 +21,7 @@ jobs:
       - name: Install Debian toolchain
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git gnat gprbuild make python3
+          apt-get install -y --no-install-recommends ca-certificates gcc git gnat gprbuild libc6-dev make python3
       - name: Check out public framework
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
