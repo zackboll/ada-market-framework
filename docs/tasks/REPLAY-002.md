@@ -117,3 +117,91 @@ releases, 33 keys and 11 × 100,000 slots rather than publishing prefixes.
 Only synthetic offline evidence was used. This does not qualify a provider,
 an actual vintage or a live publication clock. No schema, installed service,
 trading, strategy, accounting or validation engine changes.
+
+## R1 — Internal interval tails
+
+The fetched PR #66 head was the reviewed
+`69e93ee91f1301b5dbb7310ad4f49ce30462cb09`; fetched `main` was still
+`d0bfa84cedb26b3c2ce7b87e59b230deebd20779`. Before changing Ada, the new
+regression ran against a compiled system-GNAT build of that head, with only
+the Python test changed. The normal suite reported 36 unexpected admissions
+per backend. In separate memory and SQLite probe runs, the three valid
+January 2 minute bars plus either `14:31:01Z` or `14:31:59Z` gave these
+results at **each** of page sizes 1, 2 and 16,384:
+
+| Schedule | Reviewed memory | Reviewed SQLite | Corrected memory | Corrected SQLite |
+| --- | --- | --- | --- | --- |
+| `[14:30,14:33)` | `Invalid_Observation` | `Invalid_Observation` | `Invalid_Observation` | `Invalid_Observation` |
+| `[14:30,14:32)`, `[14:32,14:33)` | Admitted | Admitted | `Invalid_Observation` | `Invalid_Observation` |
+
+The schedule still supplies only whole-minute release labels. For each key
+and interval, admission validates the inclusive range from the later of
+`Request.First` and the interval open to the earlier of `Request.Last` and
+one second before close. A full page does not establish exhaustion unless
+its last row reaches that upper bound. Otherwise the next read starts one
+second after that row. Every successful full page consumes at least one
+scheduled slot, so the scan strictly advances; after the last slot the next
+read is empty or rejects the first additional row. The SQLite snapshot and
+publication rules are unchanged.
+
+The second-level oracle intersects the request with the union of the
+half-open UTC intervals. In addition to the table, the regression covers
+`Allow_Missing` with and without the interval's last bar, a one-minute
+internal interval, an actual break and an overnight span. Decoys before the
+first selected label, in the break, after the inclusive final label and on an
+unselected mapping date have no effect. The adjacent open appears once;
+the valid whole and split schedules keep ordinals `1,1,1` and `1,1,2` and
+different digests. The golden digest above is unchanged. The late-rejection
+test audits transaction and statement cleanup in the capture process and
+reuses the same empty target after failure from each backend.
+
+SQLite query counts for the three clean January 2 bars (one key):
+
+| Page size | Whole, before → after | Split, before → after |
+| --- | --- | --- |
+| 1 | 3 → 3 | 3 → 4 |
+| 2 | 2 → 2 | 2 → 3 |
+| 16,384 | 1 → 1 | 2 → 2 |
+
+The additional read is an indexed suffix check for the final 59 seconds
+of the internal interval when its final label fills the page. A short page
+already covers that suffix; when the replay ends at the returned label,
+that label is the upper bound and no extra read is needed. There are no reads
+across breaks or fallback per-minute queries.
+
+Clean builds with system GNAT 14.2.0 and repository-pinned Alire 2.1.1
+(`gnat_native=14.2.1`, `gprbuild=25.0.1`) used separate private Sparrow
+1.0.0 source/configuration copies and no shared objects. Both passed:
+
+```text
+test-replay-minute test-external-replay-minute test-replay test-replay-sqlite
+test-intraday test-intraday-sync test-storage test-examples test test-sync
+test-indicators test-strategies test-strategy-clock test-backtest test-portfolio
+test-validation test-examples-storage test-reference-strategies test-backtest-cli
+```
+
+The compiled mutation suite detected all 14 faults with both clean controls
+passing. `tail-upper-bound` restored the last whole-minute label as the
+read bound and was detected on a short page (capacity 16,384).
+`tail-page-stop` kept the corrected bound but stopped after the last slot;
+it was detected with an exactly full two-row first page. In both targeted
+mutants the invalid replay matched the clean-bar output on **both**
+backends instead of raising `Invalid_Observation`. No compile failure,
+unrelated mismatch or runtime crash counted as detection.
+
+`benchmark-replay-minute` admitted all ten workloads on both toolchains;
+all query counts matched the reviewed benchmark. The 390-minute internal
+intervals at page size 256 end on short pages, and the last selected label
+clips the final interval. At one million present bars, capture and iteration
+remain separate measurements; elapsed timings under concurrent validation are
+not suitable for a performance comparison. This is synthetic, local evidence,
+not a provider, vintage, service, or performance qualification.
+
+`test-docs` (113 tests), `docs-guard`, `docs-check`, `docs-inventory`
+(133 specifications and 219 bodies), `docs-coverage` (zero gaps), and
+`docs-browser` (Chromium) passed. README and the two minute API comments
+clarify scope; the published replay guide documents the exact second bounds.
+Source-pin adoption refreshed only `docs/replay.md` in the authored manifest
+and its manifest hash. No new publication input, source/native pin, toolchain
+pin, or coverage-baseline change was needed for R1. Hosted checks and
+independent re-review are tracked separately on PR #66.
