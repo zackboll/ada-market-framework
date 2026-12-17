@@ -44,7 +44,10 @@ own identities. No breaks, weekends, offsets or market hours are inferred:
 only supplied half-open UTC intervals produce events. `Require_Complete`
 rejects any absent slot; `Allow_Missing` keeps every release, even when no
 key is present. See the [compiled minute example](example-minute-replay.md)
-for an SMA that skips absent slots.
+for an SMA that skips absent slots. Pass a fresh or explicitly reset session
+to the separate [minute strategy runner](intraday-strategies.md) to validate
+targets. Its callback sees only the current batch, not the snapshot or cursor.
+It preserves this clock without applying the delay again.
 
 The owner can inspect `Totals` or `By_Series` for releases, expected slots,
 present and missing counts, `Key_At` and `Digest`. Give consumers only a

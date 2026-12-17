@@ -21,13 +21,14 @@ jobs:
       - name: Install Debian toolchain
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git gnat gprbuild make python3
+          apt-get install -y --no-install-recommends ca-certificates gcc git gnat gprbuild libc6-dev make python3
       - name: Check out public framework
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
       - name: Build and run offline checks
         run: |
+          make test-strategies-minute-core test-external-strategies-minute
           make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
           make test-validation-statistics test-external-validation-statistics
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
@@ -77,6 +78,7 @@ jobs:
           alr -n exec -- make test-replay-sqlite
           alr -n exec -- make test-replay-minute
           alr -n exec -- make test-strategies
+          alr -n exec -- make test-strategies-minute
           alr -n exec -- make test-backtest
           alr -n exec -- make test-portfolio
           alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization test-external-optimization

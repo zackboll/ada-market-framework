@@ -14,6 +14,7 @@ project Api_Examples is
    for Source_Dirs use (".");
    for Source_Files use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb", "example_minute_replay.adb",
+       "example_minute_strategy.adb",
        "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb",
        "example_portfolio_allocation.adb", "example_optimization_fixed.adb", "example_optimization_account.adb",
        "example_optimization_analysis.adb", "example_validation.adb", "validation_data.ads", "validation_data.adb",
@@ -23,6 +24,7 @@ project Api_Examples is
        "optimization_data.ads", "optimization_data.adb", "optimization_allocation.ads", "optimization_allocation.adb");
    for Main use
      ("example_bar.adb", "example_dataset.adb", "example_indicators.adb", "example_minute_replay.adb",
+       "example_minute_strategy.adb",
        "example_replay.adb", "example_strategy.adb", "example_account_feedback.adb",
        "example_portfolio_allocation.adb", "example_optimization_fixed.adb", "example_optimization_account.adb",
        "example_optimization_analysis.adb", "example_validation.adb", "example_sensitivity.adb", "example_continuous.adb",

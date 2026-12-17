@@ -22,9 +22,8 @@ This repository currently provides:
 - A loader for small datasets that preserves input ordering.
 - A provider-independent Ada library for streaming SMA, EMA, Wilder RSI,
   MACD, Bollinger Bands, and Wilder ATR.
-- Deterministic offline daily and minute replay, and a provider-independent
-  Ada strategy interface for validated, long-only target-position intentions
-  on the daily clock.
+- Deterministic offline daily and minute replay, with separate provider-independent
+  Ada strategy interfaces for validated, long-only target-position intentions.
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)
@@ -128,6 +127,7 @@ alr exec -- make test-indicators
 alr exec -- make test-replay
 alr exec -- make test-replay-sqlite
 alr exec -- make test-replay-minute
+alr exec -- make test-strategies-minute
 alr exec -- make test-strategies
 alr exec -- make test-backtest
 alr exec -- make test-portfolio
@@ -264,7 +264,11 @@ For completed `1Min` bars, use [`Market.Replay.Intraday`](docs/replay.md#complet
 with an explicit v2 schedule, or `Market.Replay.Intraday.SQLite` for read-only
 capture. Run `alr exec -- make test-replay-minute` to exercise both sources
 and the [standalone Ada example](docs/example-minute-replay.md). The minute
-clock is separate: the strategy runner, backtests and research still use daily bars.
+clock has a [distinct strategy runner](docs/intraday-strategies.md) in
+`market_strategies.gpr`. Implement `Market.Strategies.Intraday.Strategy` and
+pass a fresh minute session to `Market.Strategies.Intraday.Runner.Run`.
+See the [compiled two-series example](docs/example-minute-strategy.md) or
+run `make test-external-strategies-minute`. Backtests and research are daily-only.
 
 ## Implement an Ada strategy against offline replay
 
@@ -410,7 +414,7 @@ See the [intraday guide](docs/intraday-market-data.md) for the minute request,
 completed-interval semantics, and an offline Ada retrieval example. The separate
 [minute replay API](docs/replay.md#completed-minute-bars) plays completed bars
 offline. The installed market-data service, synchronization terminal, historical
-charts, strategy runner, backtests and research remain daily-only.
+charts, reference strategies, backtests and research remain daily-only.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
 For authorized data from a compatible installed local service, use

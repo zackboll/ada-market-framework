@@ -38,7 +38,7 @@
      "evidence": "docs/replay.md: import `market_replay.gpr` for Market.Replay and Market.Replay.Intraday as standalone Ada libraries; README.md; alire.toml project-files.",
      "limitation": "GNATdoc 26.0.0 also documents the imported market_collection and market_storage_interface projects, so publication carries the Market.Storage abstract/null-subprogram rejection of enhancer 0.1.9 (probe recorded in docs/gnatdoc-campaign-progress.md)."},
     {"gpr": "gpr/market_strategies.gpr", "source_dirs": ["strategies/src"], "support": "library", "publication": "measured",
-     "evidence": "docs/strategies.md: public interface and runner for independently built strategy projects; alire.toml project-files.",
+     "evidence": "docs/strategies.md and docs/intraday-strategies.md: public daily and minute interfaces and runners for independently built strategy projects; alire.toml project-files.",
      "limitation": "The strategy interface uses abstract procedures and imports the measured replay closure, which includes Market.Storage. Enhancer 0.1.9 does not accept GNATdoc 26.0.0's abstract subprogram output."},
     {"gpr": "gpr/market_backtest.gpr", "source_dirs": ["backtest/src"], "support": "library", "publication": "measured",
      "evidence": "docs/backtest.md, docs/portfolio-accounting.md and docs/benchmark-analytics.md: Ada execution, accounting, allocation, passive benchmarks and relative equity analysis; alire.toml project-files.",

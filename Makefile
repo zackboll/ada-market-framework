@@ -91,6 +91,37 @@ benchmark-replay:
 	$(GPRBUILD) -p -j$(JOBS) -P replay/tests/sqlite/replay_sqlite_tests.gpr --subdirs=replay-opt -cargs:Ada -O2
 	python3 -B replay/tests/sqlite/test_replay_sqlite.py --benchmark
 
+.PHONY: test-external-strategies-minute mutate-strategies-minute test-strategies-minute-core
+test-external-strategies-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp strategies/tests/external_strategy_minute.gpr examples/ada/example_minute_strategy.adb "$$scratch/"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_strategy_minute.gpr"; \
+	"$$scratch/bin/example_minute_strategy" > "$$scratch/result"; \
+	diff -u examples/ada/expected/example_minute_strategy.txt "$$scratch/result"
+
+test-strategies-minute-core:
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/minute_tests.gpr
+	./build/bin/test_minute_strategies
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/minute_tests/shift_clock.so strategies/tests/shift_clock.c -ldl
+	LD_PRELOAD=$(CURDIR)/build/obj/minute_tests/shift_clock.so ./build/bin/test_minute_strategies "$$(date -u +%Y)"
+
+.PHONY: build-strategies-minute test-strategies-minute benchmark-strategies-minute
+build-strategies-minute: build-strategies
+
+test-strategies-minute: test-strategies-minute-core test-external-strategies-minute
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/minute_probe.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B strategies/tests/test_minute_strategies.py
+
+benchmark-strategies-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/minute_probe.gpr --subdirs=minute-opt -cargs:Ada -O2
+	$(PYTHON) -B strategies/tests/test_minute_strategies.py --benchmark
+
+mutate-strategies-minute:
+	$(PYTHON) -B strategies/tests/mutate_minute_strategies.py
+
 build-strategies:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_strategies.gpr
 

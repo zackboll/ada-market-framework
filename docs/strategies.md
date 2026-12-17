@@ -1,5 +1,9 @@
 # Provider-independent Ada strategy interfaces
 
+For completed one-minute bars use [intraday strategies](intraday-strategies.md)
+and the [compiled minute example](example-minute-strategy.md). The rest of
+this guide describes daily strategies and their optional daily account hooks.
+
 Use `Market.Strategies` to implement a concrete strategy and
 `Market.Strategies.Runner` to run it against an admitted `Market.Replay.Session`.
 The reusable GPR imports replay, the storage *interface*, the session calendar

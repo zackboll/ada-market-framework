@@ -64,6 +64,10 @@ exceptions. Its public children are [`SMA`](api:Market.Indicators.SMA),
   There is no value clamping. Allocation for a rolling window can raise
   `Storage_Error` during initialization, not during updates.
 
+The [minute strategy example](example-minute-strategy.md) keeps one SMA per
+full replay key, updates only present bars, and preserves the windows across
+warm-up and gaps. Its two-sample period counts observations, not elapsed minutes.
+
 ### Ada replay example
 
 ```ada
