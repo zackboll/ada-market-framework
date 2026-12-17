@@ -193,7 +193,7 @@ procedure Test_Minute_Backtest is
       Check (E (3).Minute_Sequence = 5 and E (3).Opens_At = Stamp (34), "strict");
       Check (E (3).Slot = 1 and E (4).Slot = 2, "order");
       Check (E (3).Price = 34.0, "price");
-      Check (E (3).After = 1.00000001 and E (5).After = 2.0, "replacement");
+      Check (E (3).After = 1.00000001 and then E (5).After = 2.0, "replacement");
       Check (E (3).Quantity = 1.00000001 and E (5).Quantity = 0.99999999, "quantity");
       Check (E (3).Origin.Label = Stamp (31) and E (3).Origin.Available_At = Stamp (33), "origin");
       Check (E (6).Disposition = Market.Backtest.Missing_Opening, "missing");

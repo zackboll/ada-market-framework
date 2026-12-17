@@ -23,7 +23,7 @@ procedure Minute_Execution_Probe is
    package C renames Market.Collection.Intraday;
    package X renames Market.Backtest.Intraday;
    package K renames Market.Storage;
-   use type Market.Replay.Phase, S.Run_Outcome, K.Series, S.Quantity, Market.Backtest.Opening_Disposition, M.Release;
+   use type S.Run_Outcome, K.Series, S.Quantity, Market.Backtest.Opening_Disposition;
    Mode : constant String := Argument (3);
    File : File_Type;
    function Line return String is (Get_Line (File));
@@ -141,6 +141,7 @@ procedure Minute_Execution_Probe is
          Encoding := Clock;
          X.Write_Trace (Item, Write'Access);
          if Benchmark then
+            pragma Assert (X.Event_Count (Item) = M.Totals (Input).Missing or else Count > 0);
             declare
                Serialization : constant Duration := To_Duration (Clock - Encoding);
             begin

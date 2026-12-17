@@ -19,9 +19,10 @@ FAULTS = [
                           ('(Info, Opened);', '(Info, Positive\'Max (1, Opened));'), (GUARD, 'False')]),
     ('ignore-delay', 'strict', [(CLOCK, 'Opened <= Released + 1'), (GUARD, 'False')]),
     ('double-delay', 'strict', [(CLOCK, 'Opened <= Released + 3')]),
-    ('premature-replacement', 'replacement', [("Data.Decisions (Released, Slot) := Intent.Target;",
-        "Data.Decisions (Released, Slot) := Intent.Target; if Released = 2 and Slot = 1 then "
-        "Data.Decisions (Released, Slot) := 2.0; end if;")]),
+    # Delay only the opening tied with the second A proposal until after
+    # that proposal is accepted. The fill must still use the first target.
+    ('premature-replacement', 'replacement', [(CLOCK, CLOCK + ' and then not (Released = 2 and Opened = 4)'),
+                                               (GUARD, 'False')]),
     ('tie-evidence', 'tie', [('(Info, Opened);', '(Info, (if Released = 2 then Opened - 1 else Opened));')]),
     ('close', 'price', [('Bars.Open_Price', 'Bars.Close_Price')]),
     ('stale-close', 'missing', [('else 0.0),\n                           Before',
@@ -57,7 +58,8 @@ def trial(head, fault=None, injection=None):
             # Exercise failures after Start in the execution and publication
             # paths without adding switches to either production package.
             edits = [(injection, 'if Released = 4 then raise Execution_Failure; end if; ' + injection),
-                     (TEST, '   for Action in Bad_Start .. Caught loop', '''   declare
+                     (TEST, '   for Action in Bad_Start .. Caught loop', '''   if M.Totals (Input).Releases > 0 then
+   declare
       Self : Rule;
    begin
       declare
@@ -71,6 +73,7 @@ def trial(head, fault=None, injection=None):
          Ada.Text_IO.Put_Line ("injection passed");
          return;
    end;
+   end if;
    for Action in Bad_Start .. Caught loop''')]
         for edit in edits:
             path = root / (edit[0] if len(edit) == 3 else BODY)

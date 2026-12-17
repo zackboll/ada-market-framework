@@ -154,7 +154,8 @@ def hand(f):
     _, cb, ds, es = compare(f, spans, req, keys, changed, script)
     assert cb[:-3] == callbacks[:-3] and ds == decisions and es[:-1] == events[:-1]
     assert es[-1][-3] == '111.00000000'
-    assert compare(f, spans, req, keys, rows, {**script, (10, 1): 0})[3] == events
+    _, _, later, unchanged = compare(f, spans, req, keys, rows, {**script, (10, 1): 0})
+    assert unchanged == events and later[:-1] == decisions[:-1] and later[-1] != decisions[-1]
     assert compare(f, spans, req, keys, rows+[bar(a, START+10*MIN, UNIT)], script, 10*UNIT)[0] == trace
 
 
@@ -168,6 +169,15 @@ def temporal(f):
         assert [e[0] for e in events] == ([earliest]*2 if earliest else [])
     compare(f, [(START, 1)], replay.scope(START, START, START, 0), [a], [], {})
     compare(f, [(START, 1)], replay.scope(START, START, START, 0), [a], dense[:1], {(1, 1): MAX})
+    # Clipped leap eve, cross-midnight carry, early Friday close, Monday.
+    eve = START.replace(month=2, day=28, hour=23, minute=56)
+    friday = START.replace(month=3, day=1)
+    spans = [(eve, 6), (friday, 3), (friday+3*DAY, 4)]
+    labels = [t for _, _, t in replay.schedule(replay.calendar(spans))]
+    rows = [bar(a, t, UNIT+1) for t in labels if t not in (labels[4], labels[5])]
+    req = replay.scope(labels[1], labels[1], labels[-2], 0)
+    es = compare(f, spans, req, [a], rows, {(2, 1): 1, (7, 1): 0})[3]
+    assert [(e[0], e[3]) for e in es] == [(4, 2), (5, 2), (6, 2), (9, 7)]
     # At 5 the liquidation is pending. At 6 it has been cancelled.
     # A new target equal to the holding cancels the sale before 6.
     rows = [dense[i] for i in [0, 1, 2, 3, 6, 7, 8]]
