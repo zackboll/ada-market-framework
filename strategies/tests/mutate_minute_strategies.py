@@ -27,7 +27,8 @@ FAULTS = [
     (RUN, 'Field (Batch.Info.Label);', '', 'label'),
     (RUN, 'Field (Batch.Info.Available_At);', '', 'availability'),
     (RUN, 'when others => null; --  Preserve the original failure.', 'when others => raise;', 'DOUBLE_ERROR'),
-    (RUN, HOOK, 'if Info.Sequence = 2 and Info.Stage = Replay.Evaluation then Start (Self); end if; ' + HOOK, 'reset'),
+    (RUN, HOOK, 'if not Evaluating and Info.Stage = Replay.Evaluation then Start (Self); '
+     'Evaluating := True; end if; ' + HOOK, 'reset'),
     (RUN, 'Replay.Intraday.Current (Session).Occurred', 'False', 'stale'),
 ]
 
@@ -49,6 +50,9 @@ def trial(root, fault=None):
         if fault:
             name, before, after, check = fault
             replace(src / name, before, after)
+            if check == 'reset':
+                replace(src / RUN, 'Batch : aliased Replay.Intraday.Batch;',
+                        'Batch : aliased Replay.Intraday.Batch; Evaluating : Boolean := False;')
             if check == 'order':
                 spec = src / 'market-strategies-intraday.ads'
                 replace(spec, '   type Decision_Set (Input',

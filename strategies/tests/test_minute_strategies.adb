@@ -153,7 +153,9 @@ procedure Test_Minute_Strategies is
          Published := Published + 1;
          Check (Seq = Published + 1, "empty");
          Append (Trace, R.Canonical_Image (Batch));
-         if Seq = 3 then
+         if Seq = 2 and Choice = Missing then
+            Check (False, "MISSING");
+         elsif Seq = 3 then
             if Choice = Consumer_Error then
                raise Original;
             elsif Choice = Full then
