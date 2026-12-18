@@ -7,6 +7,7 @@ import hashlib
 import os
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,19 @@ UNIT, MAX = ideal.UNIT, ideal.MAX
 sql.PROBE = ROOT / 'build/bin/minute_portfolio_probe'
 sql.AUDIT = ROOT / 'build/obj/portfolio_minute_probe/audit.so'
 GOLDEN = Path(__file__).with_name('minute_portfolio.golden')
+
+
+def check_settings_ownership():
+    # A by-copy compiler can hide a read through the caller's formal. Audit
+    # all of Run, including callbacks declared before the admission copy.
+    body = (ROOT / 'backtest/src/market-backtest-intraday-portfolios.adb').read_text().lower()
+    run = body.split('function run', 1)[1].split('end run;', 1)[0]
+    code = ' '.join(re.sub(r'--.*', '', run).split())
+    for allowed in ('settings : configuration', 'check_configuration (input.all, settings);',
+                    'data.settings := settings;'):
+        assert code.count(allowed) == 1, allowed
+        code = code.replace(allowed, '')
+    assert not re.search(r'\bsettings\b', code.replace('data.settings', '')), 'caller settings read in Run'
 
 
 def dec(x):
@@ -376,6 +390,7 @@ def benchmark(f):
 
 
 if __name__ == '__main__':
+    check_settings_ownership()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix='portfolio-minute-') as directory:
         fixture = replay.Fixture(Path(directory))

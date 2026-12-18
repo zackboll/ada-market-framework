@@ -176,10 +176,13 @@ package Market.Backtest.Intraday.Portfolios is
 
    --  Validate and reserve storage before Start. Run the minute runner once,
    --  settling openings through each availability before applying closes.
+   --  Each run owns a copy of the admitted inputs before Start. Even when
+   --  Settings is a component of Self, callback changes to that component
+   --  cannot change this run's limits, costs, balances or profit calculation.
    --  Callback exceptions propagate; failed cleanup cannot mask a failure.
    --  @param Input Borrowed immutable snapshot; concurrent runs may share it.
    --  @param Self Exclusive strategy instance for this call.
-   --  @param Settings Inputs as for Check_Configuration.
+   --  @param Settings Inputs as for Check_Configuration, copied anew on each call.
    --  @return Complete detached ledger only after successful Finish.
    --  @exception Not_Admitted Snapshot is empty.
    --  @exception Invalid_Configuration Admission fails as in Check_Configuration.

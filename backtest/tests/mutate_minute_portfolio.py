@@ -11,6 +11,12 @@ import portfolio_minute_oracle as oracle
 BODY = 'intraday-portfolios'
 TRACE = 'trace mismatch'
 LEDGER = 'unbalanced_ledger'
+PROFIT = 'Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;'
+CEILING = 'Intent.Target > Data.Settings.Ceiling'
+SETTINGS_FAULTS = {
+    'caller-capital': (PROFIT, 'FINAL_CAPITAL failed: PROGRAM_ERROR: profit vs initial equity'),
+    'caller-ceiling': (CEILING, 'FIRST_CEILING failed: MARKET.BACKTEST.EXECUTION_FAILURE: unexpected_minute_target'),
+}
 FAULTS = [
     ('equal', TRACE, [('Label <= Info.Available_At', 'Label < Info.Available_At'),
                       ('Pending.Origin.Available_At >= Info.Label', 'False')]),
@@ -64,6 +70,16 @@ def trial(head, name='clean', expected=None, edits=(), inject=None):
             source = path.read_text()
             assert source.count(old) == 1, (name, old)
             path.write_text(source.replace(old, new))
+        if name == 'clean' or name in SETTINGS_FAULTS:
+            subprocess.run(['gprbuild', '-q', '-p', '-j8', '-P', 'backtest/tests/portfolio_minute_tests.gpr',
+                            'test_minute_settings.adb'], cwd=dest, check=True)
+            result = subprocess.run([dest / 'build/bin/test_minute_settings'], cwd=dest, timeout=30,
+                                    capture_output=True, text=True)
+            if name != 'clean':
+                assert result.returncode != 0 and expected in result.stdout.splitlines(), (name, result)
+                print(name, expected, flush=True)
+                return
+            result.check_returncode()
         if inject:
             # Exercise the last valuation and the last publication separately.
             # Require failed cleanup, even if cleanup itself raises.
@@ -115,7 +131,9 @@ if __name__ == '__main__':
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     trial(commit)
     trial(commit, inject='Value_Release (Data, Batch);')
-    trial(commit, inject='Stats.Net_Profit := Stats.Final.Equity - Settings.Starting_Capital;')
+    trial(commit, inject=PROFIT)
+    for name, (owned, failure) in SETTINGS_FAULTS.items():
+        trial(commit, name, failure, [(owned, owned.replace('Data.Settings', 'Settings'))])
     for fault in FAULTS:
         trial(commit, *fault)
     trial(commit)

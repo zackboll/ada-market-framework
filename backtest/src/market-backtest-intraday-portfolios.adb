@@ -305,7 +305,7 @@ package body Market.Backtest.Intraday.Portfolios is
                      while Slot <= Width and then Data.Holdings (Slot).Key /= Intent.Key loop
                         Slot := Slot + 1;
                      end loop;
-                     if Slot > Width or else Intent.Target > Settings.Ceiling then
+                     if Slot > Width or else Intent.Target > Data.Settings.Ceiling then
                         raise Execution_Failure with "unexpected_minute_target";
                      end if;
                      Data.Cells (Released, Slot).Target := Intent.Target;
@@ -332,20 +332,22 @@ package body Market.Backtest.Intraday.Portfolios is
                         Stats.Unresolved := Stats.Unresolved + 1;
                      end if;
                   end loop;
-                  Stats.Net_Profit := Stats.Final.Equity - Settings.Starting_Capital;
+                  Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;
                end if;
             end Accept_Batch;
             Driver : Bridge;
          begin
+            --  Settings may be a component of Self. From here on, use only
+            --  the admitted copy, even in callbacks nested above this point.
             Data.Settings := Settings;
             Data.Digest := M.Digest (Input.all);
             Stats.Coverage := Total;
-            Stats.Final := Initial (Settings.Starting_Capital);
+            Stats.Final := Initial (Data.Settings.Starting_Capital);
             for Slot in Data.Holdings'Range loop
                Data.Holdings (Slot) := (M.Key_At (Input.all, Slot), 0.0, 0, 0, 0, 0,
                                         (Present => False), (Present => False));
             end loop;
-            R.Run (Driver, Releases, Settings.Ceiling, Accept_Batch'Access);
+            R.Run (Driver, Releases, Data.Settings.Ceiling, Accept_Batch'Access);
          end;
       end return;
    end Run;
