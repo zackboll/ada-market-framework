@@ -20,7 +20,6 @@ package body Market.Backtest.Intraday.Portfolios is
       Origin : Natural := 0;
    end record;
    type Grid is array (Positive range <>, Positive range <>) of Cell;
-   type Positions is array (Positive range <>) of Position;
    type Step is record
       Timing : Minute_Timing;
       Through : Positive;
@@ -231,9 +230,59 @@ package body Market.Backtest.Intraday.Portfolios is
       Stats.Stale_Flat := Stats.Stale_Flat + Point.Flat;
    end Value_Release;
 
-   function Run
+   function Information (Snapshot : Account_Snapshot) return Minute_Timing is (Snapshot.Info);
+   function Settings_Of (Snapshot : Account_Snapshot) return Configuration is (Snapshot.Config);
+   function Starting_Capital (Snapshot : Account_Snapshot) return Money.Amount is
+     (Snapshot.Config.Starting_Capital);
+   function Target_Ceiling (Snapshot : Account_Snapshot) return Strategies.Target_Quantity is
+     (Snapshot.Config.Ceiling);
+   function Balances_Of (Snapshot : Account_Snapshot) return Balances is (Snapshot.Ledger);
+   function Instrument_Count (Snapshot : Account_Snapshot) return Positive is (Snapshot.Keys);
+   function Position_At (Snapshot : Account_Snapshot; Slot : Positive) return Position is
+     (Snapshot.Holdings (Slot));
+
+   function Mark_At (Snapshot : Account_Snapshot; Slot : Positive) return Closing_Mark is
+      View : Mark_View renames Snapshot.Marks (Slot);
+      Key : Storage.Series renames Snapshot.Holdings (Slot).Key;
+   begin
+      return (if View.Price = 0.0 then (False, Key)
+              else (True, Key, View.Price, View.Origin, View.Origin.Sequence /= Snapshot.Info.Sequence));
+   end Mark_At;
+
+   overriding procedure On_Release
+     (Self : in out Account_Strategy; Batch : M.Batch; Decisions : in out S.Decision_Set) is
+   begin
+      raise Account_Feedback_Required with "portfolio_account_feedback_required";
+   end On_Release;
+
+   --  Only the account branch enters this scope. Copy one row, expanding
+   --  provenance while the result is live; no opening cursor or result alias
+   --  crosses the callback boundary, even in a caller-retained value.
+   procedure Dispatch
+     (Self : in out Account_Strategy'Class; Batch : M.Batch; Decisions : in out S.Decision_Set;
+      Data : Result_Data)
+   is
+      Info : constant Minute_Timing := M.Information (Batch);
+      Account : Account_Snapshot (Data.Keys);
+   begin
+      Account.Info := Info;
+      Account.Config := Data.Settings;
+      Account.Ledger := Data.Stats.Final;
+      Account.Holdings := Data.Holdings;
+      for Slot in Account.Marks'Range loop
+         declare
+            C : Cell renames Data.Cells (Info.Sequence, Slot);
+         begin
+            Account.Marks (Slot) :=
+              (C.Close, (if C.Origin = 0 then Info else Data.Times (C.Origin).Timing));
+         end;
+      end loop;
+      On_Account_Release (Self, Batch, Account, Decisions);
+   end Dispatch;
+
+   function Execute
      (Input : not null access constant M.Snapshot;
-      Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result
+      Self : in out S.Strategy'Class; Settings : Configuration; Feedback : Boolean) return Result
    is
       Width : constant Positive := M.Series_Count (Input.all);
       Total : constant M.Coverage := M.Totals (Input.all);
@@ -285,7 +334,11 @@ package body Market.Backtest.Intraday.Portfolios is
                Data.Times (Released).Timing := Info;
                Data.Times (Released).Through := Opened;
                Value_Release (Data, Batch);
-               S.On_Release (Self, Batch, Decisions);
+               if Feedback then
+                  Dispatch (Account_Strategy'Class (Self), Batch, Decisions, Data);
+               else
+                  S.On_Release (Self, Batch, Decisions);
+               end if;
             end On_Release;
 
             procedure Accept_Batch (Batch : R.Decision_Batch) is
@@ -350,7 +403,17 @@ package body Market.Backtest.Intraday.Portfolios is
             R.Run (Driver, Releases, Data.Settings.Ceiling, Accept_Batch'Access);
          end;
       end return;
-   end Run;
+   end Execute;
+
+   function Run
+     (Input : not null access constant M.Snapshot;
+      Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result is
+     (Execute (Input, Self, Settings, Feedback => False));
+
+   function Run_With_Account
+     (Input : not null access constant M.Snapshot;
+      Self : in out Account_Strategy'Class; Settings : Configuration) return Result is
+     (Execute (Input, Self, Settings, Feedback => True));
 
    function Replay_Digest (Item : Result) return String is (Item.Data.Digest);
    function Settings_Of (Item : Result) return Configuration is (Item.Data.Settings);
