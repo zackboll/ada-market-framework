@@ -3,6 +3,8 @@
 For `1Min` use the [intraday portfolio](intraday-portfolio.md). It shares
 exact money, basis and cost rules, but uses replay availability rather than
 a daily opening schedule and does not compute daily performance metrics.
+The [minute account callback](intraday-account-feedback.md) uses the same
+sizing helpers with a separate release type and explicit mark provenance.
 
 [Continuous-capital validation](validation-continuous.md) uses this same
 settlement, cost and valuation engine. It replaces strategies without resetting

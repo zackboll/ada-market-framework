@@ -29,7 +29,8 @@ This repository currently provides:
   Try `make demo-backtest-minute` or `alr -n exec -- make test-backtest-minute`.
 - A [cash-constrained minute portfolio](docs/intraday-portfolio.md) with
   transaction costs, acquisition basis, delayed marks and reconciled equity.
-  Run `make demo-portfolio-minute` for a two-symbol example.
+  Try `make demo-portfolio-minute` for fixed shares or `make demo-account-minute`
+  for [dynamic sizing from settled balances](docs/intraday-account-feedback.md).
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)
@@ -279,7 +280,11 @@ run `make test-external-strategies-minute`. To simulate fills, pass the snapshot
 strategy to `Market.Backtest.Intraday.Run` instead. See the [compiled execution
 example](docs/example-minute-backtest.md). For cash settlement use
 `Market.Backtest.Intraday.Portfolios.Run` instead, as in the [compiled
-portfolio example](docs/example-minute-portfolio.md). The research CLI and
+portfolio example](docs/example-minute-portfolio.md). To inspect the account
+before each decision, implement `Account_Strategy` and use `Run_With_Account`
+as in the [compiled sizing example](docs/example-minute-account-feedback.md).
+Run `make test-external-account-minute` to build it outside the framework.
+The research CLI and
 terminal remain daily-only.
 
 ## Implement an Ada strategy against offline replay
