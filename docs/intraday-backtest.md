@@ -5,6 +5,9 @@ strategy could reach each requested long position in full at a later
 historical open, which shares would change hands, when and at what price?
 It uses [minute replay](replay.md) and the existing [strategy
 runner](intraday-strategies.md), not the [daily schedule](backtest.md).
+For cash constraints, fees and valuations use the [minute portfolio](intraday-portfolio.md)
+instead. It keeps this clock but settles sales before purchases and retries
+unaffordable changes against actual holdings.
 
 ## Use from a private Ada application
 

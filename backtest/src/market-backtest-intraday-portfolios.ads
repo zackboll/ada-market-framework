@@ -1,0 +1,307 @@
+--  SPDX-License-Identifier: Apache-2.0
+
+with Market.Backtest.Costs;
+with Market.Backtest.Money;
+with Market.Backtest.Portfolios;
+
+package Market.Backtest.Intraday.Portfolios is
+   --  Offline, long-only minute settlement in a single USD account. Prices,
+   --  shares and dollar amounts have eight decimal places. Sequence and slot
+   --  references use the admitted schedule and canonical series order, from
+   --  one. Results own all evidence and support concurrent read-only access
+   --  while alive. No account information enters strategy callbacks.
+
+   --  Supported full-fill execution contracts.
+   type Execution_Model is (
+      --  Missing slots, then sales, then purchases, each in slot order, at
+      --  openings strictly later than the accepted release's availability.
+      Cash_Constrained_Next_Eligible_Minute_Open);
+
+   --  Explicit run inputs; no annualization or assumed trading calendar.
+   type Configuration is record
+      --  Initial USD ticks, one through Backtest.Portfolios.Max_Starting_Capital.
+      Starting_Capital : Money.Amount;
+      --  Inclusive target in shares per instrument, possibly zero.
+      Ceiling : Strategies.Target_Quantity;
+      --  Fixed USD ticks plus basis points on rounded executed notional.
+      Commission : Costs.Commission;
+      --  Adverse execution adjustment in basis points, 0 through 9999.
+      Slippage : Costs.Slippage_Rate;
+      --  Settlement rule used for every opening.
+      Model : Execution_Model;
+   end record;
+
+   --  Exact USD ledger; slippage is embedded in the executed notionals.
+   subtype Balances is Backtest.Portfolios.Balances;
+
+   --  Outcome of one recorded opening slot.
+   type Disposition is (
+      --  No observation, even if no target is outstanding.
+      Missing_Opening,
+      --  Full signed cash flow would overdraw the account; retry later.
+      Insufficient_Cash,
+      --  Full difference from actual holdings settled.
+      Filled);
+
+   --  One opening transition. Resolve Sequence with Minute_At and Slot with
+   --  Position_At. Missing openings have no proposal; Direction is immaterial
+   --  and quantity, prices and proposed costs are zero in that case.
+   type Opening_Event is record
+      --  Scheduled opening sequence, not the most recent release.
+      Sequence : Positive;
+      --  Canonical instrument index.
+      Slot : Positive;
+      --  Whether any settlement occurred and why.
+      Outcome : Disposition;
+      --  Outstanding decision immediately before this slot, if any.
+      Pending : Pending_Target;
+      --  Side of a proposed trade.
+      Direction : Side;
+      --  Absolute proposed shares, without affordability scaling.
+      Quantity : Strategies.Target_Quantity;
+      --  Shares going into this event.
+      Before : Strategies.Target_Quantity;
+      --  Shares retained after settlement or deferral.
+      After : Strategies.Target_Quantity;
+      --  Unadjusted opening USD per share.
+      Open_Price : Bars.Price;
+      --  Proposed price rounded up on buys and down on sells.
+      Execution_Price : Bars.Price;
+      --  Proposed adjusted notional rounded to nearest, ties even.
+      Notional : Money.Amount;
+      --  Proposed commission; only Filled charges it.
+      Commission : Money.Amount;
+      --  Absolute proposed difference of rounded notionals, charged only in a fill price.
+      Slippage : Money.Amount;
+      --  Cash immediately before this event, after any earlier slots.
+      Cash_Before : Money.Amount;
+      --  Cash immediately after this event.
+      Cash_After : Money.Amount;
+      --  This instrument's acquisition cost before the event.
+      Basis_Before : Money.Amount;
+      --  Remaining acquisition cost, including buy fees.
+      Basis_After : Money.Amount;
+      --  Weighted-average cost removed by this sale; zero otherwise.
+      Released_Basis : Money.Amount;
+      --  Incremental net realized gain or loss on this event.
+      Realized : Money.Amount;
+   end record;
+
+   --  Latest completed close, including original UTC label and availability.
+   --  @field Present False until the first present observation is released.
+   type Closing_Mark (Present : Boolean := False) is record
+      --  Complete identity, including when no close is available.
+      Key : Storage.Series;
+      case Present is
+         when True =>
+            --  Exact USD closing price.
+            Price : Bars.Price;
+            --  Original release, never a later carry-forward time.
+            Origin : Minute_Timing;
+            --  True when the current release lacks this observation.
+            Stale : Boolean;
+         when False => null;
+      end case;
+   end record;
+
+   --  Final economic state; EOF neither fills nor liquidates.
+   type Position is record
+      --  Complete canonical series identity.
+      Key : Storage.Series;
+      --  Settled shares.
+      Shares : Strategies.Target_Quantity;
+      --  Remaining acquisition cost, zero when flat.
+      Basis : Money.Amount;
+      --  Cumulative realized gain or loss on this instrument.
+      Realized : Money.Amount;
+      --  Rounded final marked notional.
+      Market_Value : Money.Amount;
+      --  Market value less remaining basis.
+      Unrealized : Money.Amount;
+      --  Last validated target, even if satisfied.
+      Desired : Target_Intent;
+      --  Desired target only when different from Shares.
+      Unresolved : Pending_Target;
+   end record;
+
+   --  Reconciled pre-decision state for one evaluation release.
+   type Valuation is record
+      --  Scheduled minute and valuation instant (Available_At).
+      Timing : Minute_Timing;
+      --  Cumulative settlement and current marked balances.
+      Account : Balances;
+      --  Carried closes on nonempty positions.
+      Stale_Held : Natural;
+      --  Carried closes on flat instruments, excluding absent marks.
+      Stale_Flat : Natural;
+   end record;
+
+   --  Aggregate counts and final balances, including unresolved intentions.
+   type Statistics is record
+      --  Observations and scheduled slots across both phases.
+      Coverage : Replay.Intraday.Coverage;
+      --  Accepted targets including repetitions and explicit zeros.
+      Intentions : Natural := 0;
+      --  Settled purchases.
+      Buys : Natural := 0;
+      --  Settled sales.
+      Sells : Natural := 0;
+      --  Unaffordable proposals on either side, counting retries.
+      Cash_Deferrals : Natural := 0;
+      --  Absent scheduled slots including warm-up.
+      Missing_Openings : Natural := 0;
+      --  Instruments whose final desired and actual shares differ.
+      Unresolved : Natural := 0;
+      --  Sum of held stale counts across valuation points.
+      Stale_Held : Natural := 0;
+      --  Sum of flat stale counts across valuation points.
+      Stale_Flat : Natural := 0;
+      --  Last reconciled evaluation balances.
+      Final : Balances;
+      --  Ending equity less initial cash.
+      Net_Profit : Money.Amount := 0;
+   end record;
+
+   --  Reject incompatible inputs without running a strategy.
+   --  @param Input Admitted raw USD 1Min snapshot with distinct symbols.
+   --  @param Settings Explicit model, shares, capital and costs.
+   --  @exception Not_Admitted Replay snapshot is empty.
+   --  @exception Invalid_Configuration Unsupported series, capital, workload or model.
+   --  @exception Invalid_Commission Fixed commission outside Costs limits.
+   procedure Check_Configuration (Input : Replay.Intraday.Snapshot; Settings : Configuration);
+
+   --  Immutable heap-owned evidence released at finalization. No borrowed
+   --  strategy, data source or snapshot survives Run. Space is linear in slots.
+   type Result (<>) is limited private;
+
+   --  Validate and reserve storage before Start. Run the minute runner once,
+   --  settling openings through each availability before applying closes.
+   --  Each run owns a copy of the admitted inputs before Start. Even when
+   --  Settings is a component of Self, callback changes to that component
+   --  cannot change this run's limits, costs, balances or profit calculation.
+   --  Callback exceptions propagate; failed cleanup cannot mask a failure.
+   --  @param Input Borrowed immutable snapshot; concurrent runs may share it.
+   --  @param Self Exclusive strategy instance for this call.
+   --  @param Settings Inputs as for Check_Configuration, copied anew on each call.
+   --  @return Complete detached ledger only after successful Finish.
+   --  @exception Not_Admitted Snapshot is empty.
+   --  @exception Invalid_Configuration Admission fails as in Check_Configuration.
+   --  @exception Invalid_Commission Fixed fee outside Costs limits.
+   --  @exception Invalid_Decision Runner rejects a proposal, even if caught.
+   --  @exception Invalid_Execution_Price Adjusted proposal is off the positive grid.
+   --  @exception Execution_Failure Clock, mark or ledger invariant violated.
+   --  @exception Constraint_Error Checked arithmetic exceeds its range.
+   function Run
+     (Input : not null access constant Replay.Intraday.Snapshot;
+      Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result;
+
+   --  Identify the admitted data and clock independently of strategy settings.
+   --  @param Item Completed simulation.
+   --  @return Original 64-character replay SHA-256 in lowercase hexadecimal.
+   function Replay_Digest (Item : Result) return String;
+
+   --  Recover the financial inputs, not strategy-specific parameters.
+   --  @param Item Completed simulation.
+   --  @return Exact validated run configuration.
+   function Settings_Of (Item : Result) return Configuration;
+
+   --  Read the ledger before the first opening.
+   --  @param Item Completed simulation.
+   --  @return Initial cash and equity with all other balances zero.
+   function Initial_Balances (Item : Result) return Balances;
+
+   --  Bound iteration over positions, marks and decisions.
+   --  @param Item Completed simulation.
+   --  @return Number of canonical slots per scheduled minute.
+   function Instrument_Count (Item : Result) return Positive;
+
+   --  Count releases independently of accepted decisions.
+   --  @param Item Completed simulation.
+   --  @param Stage Replay phase to count.
+   --  @return Scheduled releases of the requested phase, including all-missing minutes.
+   function Release_Count (Item : Result; Stage : Replay.Phase) return Natural;
+
+   --  Resolve an opening, decision or mark reference.
+   --  @param Item Completed simulation.
+   --  @param Sequence One-based scheduled sequence including warm-up.
+   --  @return Original day, interval, label, UTC availability and phase.
+   --  @exception Constraint_Error Index outside the recorded range.
+   function Minute_At (Item : Result; Sequence : Positive) return Minute_Timing;
+
+   --  Inspect submission rather than the carried desired position.
+   --  @param Item Completed simulation.
+   --  @param Sequence One-based scheduled sequence including warm-up.
+   --  @param Slot One-based canonical series index.
+   --  @return Accepted target at this release; absent on omission or warm-up.
+   --  @exception Constraint_Error Index outside the recorded range.
+   function Decision_At (Item : Result; Sequence, Slot : Positive) return Target_Intent;
+
+   --  Bound iteration over the opening journal.
+   --  @param Item Completed simulation.
+   --  @return Total missing, filled and deferred opening records.
+   function Event_Count (Item : Result) return Natural;
+
+   --  Read a missing disposition or full transaction proposal and settlement.
+   --  @param Item Completed simulation.
+   --  @param Index One-based event index.
+   --  @return Transition in actual settlement order.
+   --  @exception Constraint_Error Index outside the recorded range.
+   function Event_At (Item : Result; Index : Positive) return Opening_Event;
+
+   --  Bound iteration over the equity curve.
+   --  @param Item Completed simulation.
+   --  @return Number of evaluation points, excluding warm-up.
+   function Valuation_Count (Item : Result) return Natural;
+
+   --  Inspect balances before this release reaches the strategy.
+   --  @param Item Completed simulation.
+   --  @param Point One-based valuation index excluding warm-up.
+   --  @return Reconciled point at the indexed evaluation availability.
+   --  @exception Constraint_Error Index outside the recorded range.
+   function Valuation_At (Item : Result; Point : Positive) return Valuation;
+
+   --  Inspect the close known at release time, not the last processed open.
+   --  @param Item Completed simulation.
+   --  @param Sequence One-based scheduled sequence including warm-up.
+   --  @param Slot One-based canonical series index.
+   --  @return Latest released mark or explicit absence, including during warm-up.
+   --  @exception Constraint_Error Index outside the recorded range.
+   function Mark_At (Item : Result; Sequence, Slot : Positive) return Closing_Mark;
+
+   --  Read actual holdings without assuming a closing trade.
+   --  @param Item Completed simulation.
+   --  @param Slot One-based canonical series index.
+   --  @return Final position with identity and outstanding intent.
+   --  @exception Constraint_Error Index outside the recorded range.
+   function Position_At (Item : Result; Slot : Positive) return Position;
+
+   --  Inspect final reconciled state and activity totals.
+   --  @param Item Completed simulation.
+   --  @return Final profit, balances and aggregate counts.
+   function Summary (Item : Result) return Statistics;
+
+   --  Measure reserved inline payload, including unused event capacity.
+   --  @param Item Completed simulation.
+   --  @return Size of the owned record in bytes, excluding allocator and string payloads.
+   function Retained_Bytes (Item : Result) return Long_Long_Integer;
+
+   --  Stream market-portfolio-minute-v1 length-prefixed ASCII without a newline.
+   --  @param Item Completed run; remains reusable after sink failure.
+   --  @param Write Synchronous borrowed sink. Exceptions propagate after a possible prefix.
+   procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String));
+
+private
+   --  Variable-size payload defined in the body.
+   type Result_Data;
+   --  Sole ownership during construction and after success.
+   type Result_Pointer is access Result_Data;
+
+   --  @field Data The run's data, or null.
+   type Result is limited new Ada.Finalization.Limited_Controlled with record
+      Data : Result_Pointer;
+   end record;
+
+   --  Frees the run's data.
+   --  @param Item Result being finalized.
+   overriding procedure Finalize (Item : in out Result);
+end Market.Backtest.Intraday.Portfolios;

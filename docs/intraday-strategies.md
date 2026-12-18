@@ -5,8 +5,9 @@ Use `Market.Strategies.Intraday` for one-minute decisions. Its `Strategy`,
 those of the [daily interface](strategies.md). No daily bar is synthesized.
 The [minute backtest](intraday-backtest.md) runs the same strategy once and
 consumes validated targets at modeled availability. It never returns simulated
-holdings to the callback. The built-in reference strategies, account feedback,
-portfolio accounting, optimization, walk-forward validation and research
+holdings to the callback. The [minute portfolio](intraday-portfolio.md)
+uses the same interface even when settlement is deferred for lack of cash.
+The built-in reference strategies, account feedback, optimization, walk-forward validation and research
 interfaces are still daily-only. A target is not a trade or even evidence of
 a holding. This runner has no broker, order, valuation or execution model.
 

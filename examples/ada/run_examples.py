@@ -38,6 +38,7 @@ EXAMPLES = {
         "example_minute_replay": [],
         "example_minute_strategy": [],
         "example_minute_backtest": [],
+        "example_minute_portfolio": [],
         "example_strategy": [],
         "example_account_feedback": [],
         "example_portfolio_allocation": [],

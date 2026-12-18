@@ -1,5 +1,9 @@
 # Cash-constrained daily portfolio backtest
 
+For `1Min` use the [intraday portfolio](intraday-portfolio.md). It shares
+exact money, basis and cost rules, but uses replay availability rather than
+a daily opening schedule and does not compute daily performance metrics.
+
 [Continuous-capital validation](validation-continuous.md) uses this same
 settlement, cost and valuation engine. It replaces strategies without resetting
 cash or basis and keeps a separately versioned execution trace. These standalone

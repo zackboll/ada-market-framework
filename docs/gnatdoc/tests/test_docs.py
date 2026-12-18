@@ -1316,7 +1316,7 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
                                     "Market.Replay.Intraday", "Market.Replay.Intraday.SQLite",
                                     "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
-                                    "Market.Backtest.Intraday",
+                                    "Market.Backtest.Intraday", "Market.Backtest.Intraday.Portfolios",
                                     "Market.Strategies.Intraday", "Market.Strategies.Intraday.Runner",
                                     "Market.Backtest.Money", "Market.Backtest.Costs",
                                     "Market.Backtest.Performance", "Market.Backtest.Portfolios",
