@@ -6,8 +6,8 @@ project External_Account_Minute is
    for Source_Dirs use (".");
    for Object_Dir use "obj";
    for Exec_Dir use "bin";
-   for Main use ("example_minute_account_feedback.adb");
+   for Main use ("example_minute_account_feedback.adb", "test_cash_deferral.adb");
    package Compiler is
-      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato", "-gnatf");
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-O0");
    end Compiler;
 end External_Account_Minute;

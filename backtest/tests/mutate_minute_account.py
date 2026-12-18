@@ -12,12 +12,12 @@ BODY = 'backtest/src/market-backtest-intraday-portfolios.adb'
 PROBE = 'backtest/tests/minute_portfolio_probe.adb'
 CORE = 'backtest/tests/test_minute_settings-feedback.adb'
 STRATEGY = 'strategies/src/market-strategies-intraday.adb'
-CALL = 'Notify (Batch, Decisions, Data);'
+CALL = 'Notify (Batch, Decisions, Deferred, Data);'
 HOLD = 'Account.Holdings := Data.Holdings;'
 RELEASE = 'On_Account_Release (Self, Batch, Account, Decisions);'
 SETTLE = '--  Ties precede publication; replay already included lag.'
 VALUE = 'Value_Release (Data, Batch);'
-DISPATCH = "Dispatch (Self, Batch, Decisions, Data);"
+DISPATCH = "Dispatch (Self, Batch, Decisions, Deferred, Data);"
 MISMATCH = 'trace mismatch'
 
 
@@ -32,7 +32,7 @@ def early(anchor, seq):
 
 def reread(field):
     return [(BODY, DISPATCH, 'declare Bad : Configuration := Data.Settings; begin Bad.'+field+
-             ' := Settings.'+field+'; Dispatch (Self, Batch, Decisions, Data, Bad); end;'),
+             ' := Settings.'+field+'; Dispatch (Self, Batch, Decisions, Deferred, Data, Bad); end;'),
             (BODY, 'Data : Result_Data)\n   is\n      Info', 'Data : Result_Data; Bad : Configuration)\n   is\n      Info'),
             (BODY, 'Account.Config := Data.Settings;', 'Account.Config := Bad;')]
 

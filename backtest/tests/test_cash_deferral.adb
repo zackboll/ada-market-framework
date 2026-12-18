@@ -10,7 +10,6 @@ with Market.Bars;
 with Market.Collection.Intraday;
 with Market.Backtest.Intraday.Portfolios;
 with Market.Backtest.Money;
-with Market.Backtest.Costs;
 with Market.Backtest.Sizing;
 with Market.Replay.Intraday;
 with Market.Storage;
@@ -90,7 +89,18 @@ procedure Test_Cash_Deferral is
       B : constant X.Position := X.Position_At (Account, 2);
       Competing : constant Boolean := Current in Worked | Worked_Missing;
    begin
+      pragma Assert (not X.Cash_Deferred (Account, 1));
       case M.Information (Batch).Sequence is
+         when 1 =>
+            pragma Assert (not X.Cash_Deferred (Account, 2));
+            begin
+               if X.Cash_Deferred (Account, 3) then
+                  raise Program_Error;
+               end if;
+               raise Program_Error with "accepted nonexistent slot";
+            exception
+               when Constraint_Error => null;
+            end;
          when 2 =>
             I.Set_Target (Decisions, 2, B.Key, Market.Backtest.Sizing.Percent_Of_Equity
                           (Funds.Equity, 6_000, X.Mark_At (Account, 2).Price));
@@ -106,10 +116,12 @@ procedure Test_Cash_Deferral is
             pragma Assert (B.Desired = B.Unresolved and B.Unresolved.Target = 3.0
                            and B.Unresolved.Origin.Sequence = 2 and X.Mark_At (Account, 2).Price = 21.0);
             Saved.Append (Account);
-            if Competing then
+            pragma Assert (X.Cash_Deferred (Account, 2) = (Current in Refused | Worked));
+            if Competing and X.Cash_Deferred (Account, 2) then
                I.Set_Target (Decisions, 2, B.Key, Market.Backtest.Sizing.Cash_Budget
                              (Funds.Cash, X.Mark_At (Account, 2).Price, X.Settings_Of (Account).Commission,
                               X.Target_Ceiling (Account)));
+               pragma Assert (X.Cash_Deferred (Account, 2));
             end if;
          when others => null;
       end case;
@@ -153,6 +165,12 @@ procedure Test_Cash_Deferral is
             end;
          end loop;
          pragma Assert (Attempts = (if Current = Break_Time then 0 else 1));
+         pragma Assert (X.Decision_At (Result, 3, 2).Present = (Current = Worked));
+         if Current = Worked then
+            pragma Assert (X.Decision_At (Result, 3, 2).Target = 1.80952380);
+         elsif Current = Worked_Missing then
+            pragma Assert (X.Position_At (Result, 2).Unresolved.Origin.Sequence = 2);
+         end if;
       end;
    end Exercise;
 begin
@@ -160,7 +178,10 @@ begin
       Current := Mode;
       Exercise;
    end loop;
-   pragma Assert (Saved (1) = Saved (2) and Saved (2) = Saved (3));
-   pragma Assert (Saved (4) = Saved (5));
-   Ada.Text_IO.Put_Line ("P2 reproduced: identical snapshots despite refusal, missing opening or break; worked pair equal");
+   pragma Assert (Saved (1) /= Saved (2) and Saved (2) = Saved (3));
+   pragma Assert (Saved (4) /= Saved (5));
+   for J in 1 .. Saved.Last_Index loop
+      pragma Assert (X.Cash_Deferred (Saved (J), 2) = (J in 1 | 4));
+   end loop;
+   Ada.Text_IO.Put_Line ("cash refusal distinguished from missing opening and break; only refused B resized");
 end Test_Cash_Deferral;

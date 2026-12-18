@@ -103,7 +103,10 @@ procedure Example_Minute_Account_Feedback is
             Request (2, Market.Backtest.Sizing.Percent_Of_Equity (Funds.Equity, 6_000, Close (2)));
             Request (1, Market.Backtest.Sizing.Fixed_Notional (Market.Backtest.Money.Parse ("66"), Close (1)));
          when 3 =>
-            if B.Unresolved.Present and then B.Unresolved.Target > B.Shares and then B.Shares = 0.0 then
+            --  A missing opening alone is not a cash refusal.
+            if Market.Backtest.Intraday.Portfolios.Cash_Deferred (Account, 2)
+              and then B.Unresolved.Target > B.Shares and then B.Shares = 0.0
+            then
                declare
                   Reference : constant Market.Bars.Price := Market.Backtest.Costs.Execution_Price
                     (Close (2), Market.Backtest.Buy, Config.Slippage);

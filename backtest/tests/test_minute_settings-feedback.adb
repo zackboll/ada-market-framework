@@ -54,6 +54,7 @@ procedure Feedback is
       begin
          I.Set_Target (Decisions, Slot, M.Key_At (Batch, Slot), Shares);
          Check (Account = Saved, "proposal changed snapshot");
+         Check (X.Cash_Deferred (Account, 2) = (N in 3 | 4), "proposal changed cash refusal");
          Check (X.Balances_Of (Account) = Funds, "proposal changed cash");
          Check (X.Position_At (Account, 1) = A and X.Position_At (Account, 2) = B,
                 "proposal changed holdings");
@@ -73,6 +74,8 @@ procedure Feedback is
       Check (MA.Origin.Sequence = (if N = 3 then 2 else N)
              and MB.Origin.Sequence = (if N = 8 then 7 else N), "mark provenance");
       Check (B.Unresolved.Present = (N in 3 | 4 | 6), "pending intent");
+      Check (not X.Cash_Deferred (Account, 1), "wrong refusal slot");
+      Check (X.Cash_Deferred (Account, 2) = (N in 3 | 4), "cash refusal");
       Check (B.Desired.Present = (N > 2) and then
              (N <= 2 or else B.Desired.Target = (if N < 6 then 3.0 else 0.0)), "explicit zero");
       if Self.Mode = Callback then

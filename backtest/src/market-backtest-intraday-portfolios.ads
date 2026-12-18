@@ -166,6 +166,18 @@ package Market.Backtest.Intraday.Portfolios is
    --  @exception Constraint_Error Slot exceeds Instrument_Count.
    function Position_At (Snapshot : Account_Snapshot; Slot : Positive) return Position;
 
+   --  Distinguish an actual cash refusal from an unattempted target. A buy
+   --  or sale can be refused. Omissions and missing openings preserve the
+   --  evidence; a fill or any newly accepted target (even the same quantity
+   --  or a cancellation) clears it. Current proposals have no effect.
+   --  @param Snapshot Owned pre-decision account after processed openings.
+   --  @param Slot One-based canonical series index.
+   --  @return True iff the currently unresolved origin in Slot has already
+   --  received at least one Insufficient_Cash outcome. False in warm-up,
+   --  without a pending target or when no such refusal has occurred.
+   --  @exception Constraint_Error Slot exceeds Instrument_Count.
+   function Cash_Deferred (Snapshot : Account_Snapshot; Slot : Positive) return Boolean;
+
    --  Inspect released prices only, including on flat positions.
    --  @param Snapshot Pre-decision account.
    --  @param Slot One-based canonical series index.
@@ -402,17 +414,22 @@ private
    --  One entry per selected series, including gaps.
    type Mark_Views is array (Positive range <>) of Mark_View;
 
+   --  One cash-refusal flag per canonical slot, scoped to its pending origin.
+   type Deferral_Flags is array (Positive range <>) of Boolean;
+
    --  @field Keys Width of this release.
    --  @field Info Completed minute timing.
    --  @field Config Admitted financial inputs.
    --  @field Ledger Balances after completed marks.
    --  @field Holdings Settled positions and earlier intentions.
+   --  @field Deferred Processed cash refusals for those unresolved intentions.
    --  @field Marks Completed price history reduced to the last close per slot.
    type Account_Snapshot (Keys : Positive) is record
       Info : Minute_Timing;
       Config : Configuration;
       Ledger : Balances;
       Holdings : Positions (1 .. Keys);
+      Deferred : Deferral_Flags (1 .. Keys);
       Marks : Mark_Views (1 .. Keys);
    end record;
 

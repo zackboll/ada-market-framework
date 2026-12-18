@@ -230,10 +230,13 @@ test-account-minute-core:
 
 test-external-account-minute:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
-	cp backtest/tests/external_account_minute.gpr examples/ada/example_minute_account_feedback.adb "$$scratch/"; \
+	cp backtest/tests/external_account_minute.gpr backtest/tests/test_cash_deferral.adb examples/ada/example_minute_account_feedback.adb "$$scratch/"; \
 	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_account_minute.gpr"; \
 	"$$scratch/bin/example_minute_account_feedback" > "$$scratch/result"; \
-	diff -u examples/ada/expected/example_minute_account_feedback.txt "$$scratch/result"
+	diff -u examples/ada/expected/example_minute_account_feedback.txt "$$scratch/result"; \
+	"$$scratch/bin/test_cash_deferral"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_account_minute.gpr" --subdirs=account-opt test_cash_deferral.adb -cargs:Ada -O2 -gnata -gnato; \
+	"$$scratch/bin/account-opt/test_cash_deferral"
 
 test-account-minute: test-account-minute-core test-external-account-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
