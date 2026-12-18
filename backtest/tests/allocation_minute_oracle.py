@@ -321,7 +321,9 @@ def generated(f):
                 counts[k] += yes
     print('seed 5005, 2000 scenarios per backend; multi-pending stale refused held combined', *counts)
     print('callback', evidence.hexdigest(), 'financial', financial.hexdigest())
-    assert all(counts)
+    assert counts == [4520, 11884, 3314, 14040, 277]
+    assert evidence.hexdigest() == '199a7b16f7a408c320acf35c2569821665b170907b90e542c48df5389b8e5277'
+    assert financial.hexdigest() == '4402f52ab868b85bb96b9eba14f4e7135f1c3794dcb1193d4d0334aa3e26d74c'
 
 
 if __name__ == '__main__':

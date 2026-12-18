@@ -26,9 +26,9 @@ FAULTS = [
     ('ignore-pending', CORE, 'if Keep and then Risk.Pending_Buy', 'if False and then Risk.Pending_Buy'),
     ('count-twice', CORE, 'if Keep and then Risk.Pending_Buy', 'if Risk.Pending_Buy'),
     ('sell-credit', CORE, 'Publish (Row, Work (Slot).Target);',
-     'T.Cash := T.Cash + Risk.Held_Exposure; Publish (Row, Work (Slot).Target);'),
-    ('insertion', CORE, 'Rank => Item.Rank, Target => Item.Target',
-     'Rank => (if Item.Slot = Requests (Requests\'First).Slot then 0 else 1), Target => Item.Target', 'permutation'),
+     'Projection.Purchase_Cost := Projection.Purchase_Cost - Risk.Held_Exposure; Publish (Row, Work (Slot).Target);'),
+    ('insertion', CORE, 'Rank => Item.Rank, Target => Item.Target);',
+     'Rank => Index, Target => Item.Target); end;', 'permutation'),
     ('ties', CORE, 'Work (Slot).Rank < Work (Best).Rank', 'Work (Slot).Rank <= Work (Best).Rank'),
     ('absent', CORE, 'Keep := Row.Reasons (Warm_Up) or else Row.Reasons (Missing_Observation);',
      'Keep := Row.Reasons (Warm_Up);', 'published absent slot'),
@@ -64,6 +64,11 @@ def trial(fault=None):
             path = dest/f'backtest/src/market-backtest-{unit}.adb'
             source = path.read_text()
             assert source.count(old) == 1, name
+            if name == 'insertion':
+                assert source.count('for Item of Requests loop') == 1
+                assert source.count('Rank => Item.Rank') == 1
+                source = source.replace('for Item of Requests loop',
+                                        'for Index in Requests\'Range loop declare Item : Request renames Requests (Index); begin')
             path.write_text(source.replace(old, new))
         subprocess.run(['gprbuild', '-q', '-p', '-j5', '-P', 'backtest/tests/portfolio_minute_probe.gpr'],
                        cwd=dest, check=True)
