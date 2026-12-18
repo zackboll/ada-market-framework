@@ -220,6 +220,43 @@ benchmark-backtest-minute:
 mutate-backtest-minute:
 	$(PYTHON) -B backtest/tests/mutate_minute_backtest.py
 
+.PHONY: test-performance-minute-core test-performance-minute test-external-performance-minute
+.PHONY: demo-performance-minute benchmark-performance-minute mutate-performance-minute
+
+test-performance-minute-core:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr test_performance_minute.adb
+	./build/bin/test_performance_minute
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr --subdirs=performance-minute-opt test_performance_minute.adb -cargs:Ada -O2 -gnata -gnato
+	./build/bin/performance-minute-opt/test_performance_minute
+	$(PYTHON) -B backtest/tests/performance_minute_oracle.py --numerical
+
+test-external-performance-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp backtest/tests/external_performance_minute.gpr examples/ada/example_minute_performance.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_performance_minute.gpr" --subdirs=performance-minute-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/performance-minute-O$$opt/example_minute_performance" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_performance.txt "$$scratch/result"; \
+	done
+
+test-performance-minute: test-performance-minute-core test-external-performance-minute
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B backtest/tests/performance_minute_oracle.py
+
+demo-performance-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_minute_performance.adb
+	./build/bin/example_minute_performance
+
+benchmark-performance-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr --subdirs=performance-minute-opt -cargs:Ada -O2 -gnata -gnato
+	$(PYTHON) -B backtest/tests/benchmark_performance_minute.py
+
+mutate-performance-minute:
+	$(PYTHON) -B backtest/tests/mutate_performance_minute.py
+
 .PHONY: test-allocation-minute-core test-allocation-minute test-external-allocation-minute
 .PHONY: demo-allocation-minute benchmark-allocation-minute mutate-allocation-minute
 

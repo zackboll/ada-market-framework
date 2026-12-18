@@ -1,5 +1,10 @@
 # Portfolio return and risk metrics
 
+For minute portfolios, use [intraday performance](intraday-performance.md).
+It applies the same annualization conventions to trading-day endpoints only.
+The daily analyzer still requires strictly increasing dates and at most
+4096 observations; never substitute artificial dates for minute releases.
+
 For completed paired equity curves and executable passive simulations, see
 [benchmark-relative analytics](benchmark-analytics.md). Relative wealth
 drawdown is separate from the absolute metrics described here.
@@ -37,6 +42,16 @@ architectures; differences below floating resolution need not produce
 nonzero dispersion. Approximate ratios are not serialized into the canonical
 financial trace. The synthetic oracle checks them with absolute or relative
 tolerance `2e-12`.
+
+The daily and [intraday](intraday-performance.md) analyzers share ACT/365
+arithmetic. For small gains and losses the logarithm uses the exact tick
+change divided by starting ticks rather than first rounding a wealth ratio
+near one. Each of `log(1+x)` and `exp(x)-1` independently uses a degree-seven
+series when its argument has magnitude at most 0.001. This improves daily
+CAGR near zero without changing date admission or annualization. For example,
+a 100-tick gain on 10000000000 ticks over 365 days gives `1e-8`. Daily
+Sharpe still uses the ordinary online floating mean; it can differ from the
+higher precision intraday session calculation when returns nearly cancel.
 
 With `Allow_Missing` the metrics **include retained marks**. Nonzero
 `Stale_Valuations` labels the entire report accordingly. Retained marks can

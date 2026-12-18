@@ -11,6 +11,8 @@ with Market.Collection.Intraday.Calendars;
 with Market.Fixtures;
 with Market.Backtest.Intraday.Portfolios;
 with Market.Backtest.Money;
+with Market.Backtest.Intraday.Performance;
+with Market.Backtest.Performance;
 with Market.Backtest.Intraday.Allocation;
 with Market.Backtest.Costs;
 with Market.Backtest.Sizing;
@@ -53,7 +55,9 @@ procedure Minute_Portfolio_Probe is
    Inline : Natural := 0;
    Digest : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
    Profiling : constant Boolean := Mode in "assess" | "plan" | "mixed" | "keep";
-   Benchmark : constant Boolean := Profiling or Mode in "bench" | "feedback" | "dynamic" | "retain";
+   Measuring : constant Boolean := Mode in "summary" | "detail" | "boundary";
+   Analytics : Boolean := False;
+   Benchmark : constant Boolean := Measuring or Profiling or Mode in "bench" | "feedback" | "dynamic" | "retain";
    type Policy is (Plain, Parity, Resize, Worked, Allocation);
    Method : Policy := (if Profiling then Allocation elsif Mode = "dynamic" then Resize elsif Mode in "feedback" | "retain" then Parity else Plain);
    package Copies is new Ada.Containers.Indefinite_Vectors (Positive, X.Account_Snapshot, X."=");
@@ -267,6 +271,8 @@ procedure Minute_Portfolio_Probe is
       end loop;
    end Peak_KiB;
 
+   procedure Performance (Item : X.Result) is separate;
+
    procedure Execute (Input : aliased M.Snapshot) is
       Agent : Observer;
       Sim : Rule renames Agent.State;
@@ -284,7 +290,7 @@ procedure Minute_Portfolio_Probe is
       type Positive_List is array (Positive range <>) of Positive;
       Ideal : Duration := 0.0;
    begin
-      if Benchmark then
+      if Benchmark and not Measuring then
          Started := Clock;
          declare
             Other : Rule;
@@ -318,6 +324,12 @@ procedure Minute_Portfolio_Probe is
                   pragma Assert (X.Event_At (Item, (N - 1) * X.Instrument_Count (Item) + 1).Sequence = N);
                end if;
             end loop;
+         end if;
+         if Measuring or Analytics then
+            Performance (Item);
+            if Measuring then
+               return;
+            end if;
          end if;
          Encoding := Clock;
          X.Write_Trace (Item, Write'Access);
@@ -448,6 +460,7 @@ begin
             end loop;
          end if;
       end if;
+      Analytics := not End_Of_File (File) and then Line = "performance";
       Close (File);
       Started := Clock;
       if Mode = "memory" then

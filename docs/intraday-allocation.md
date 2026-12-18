@@ -6,6 +6,9 @@ planner. It reads the completed [minute account](intraday-account-feedback.md)
 and suggests absolute targets. It does not stage instructions or earmark funds.
 Run `make demo-allocation-minute` for the [compiled example](example-minute-allocation.md).
 
+Measure [intraday performance](intraday-performance.md) from the completed
+portfolio result, not from projected exposure or estimated costs.
+
 ## Use the callback boundary
 
 Import `market_backtest.gpr` and derive from `Market.Backtest.Intraday.Portfolios.Account_Strategy`.

@@ -71,7 +71,9 @@ package Market.Backtest.Performance is
       Sharpe : Metric;
       --  ACT/365 growth from first to last evaluation dates; unavailable if
       --  duration is zero or the annualized ratio would overflow. Zero final
-      --  equity, or a ratio too small to represent, gives -1.0.
+      --  equity, or a ratio too small to represent, gives -1.0. Small
+      --  gains and losses use the tick difference and near-zero series
+      --  to avoid subtracting nearly equal floating-point values.
       CAGR : Metric;
       --  Count of periods with no return because prior equity was zero.
       Undefined_Returns : Natural;
