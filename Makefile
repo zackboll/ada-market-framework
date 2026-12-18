@@ -220,6 +220,45 @@ benchmark-backtest-minute:
 mutate-backtest-minute:
 	$(PYTHON) -B backtest/tests/mutate_minute_backtest.py
 
+.PHONY: test-account-minute-core test-external-account-minute test-account-minute
+.PHONY: benchmark-account-minute demo-account-minute mutate-account-minute
+test-account-minute-core:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr test_minute_settings.adb
+	./build/bin/test_minute_settings --account
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr --subdirs=account-opt test_minute_settings.adb -cargs:Ada -O2 -gnata -gnato
+	./build/bin/account-opt/test_minute_settings --account
+
+test-external-account-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp backtest/tests/external_account_minute.gpr backtest/tests/test_cash_deferral.adb examples/ada/example_minute_account_feedback.adb "$$scratch/"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_account_minute.gpr"; \
+	"$$scratch/bin/example_minute_account_feedback" > "$$scratch/result"; \
+	diff -u examples/ada/expected/example_minute_account_feedback.txt "$$scratch/result"; \
+	"$$scratch/bin/test_cash_deferral"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_account_minute.gpr" --subdirs=account-opt test_cash_deferral.adb -cargs:Ada -O2 -gnata -gnato; \
+	"$$scratch/bin/account-opt/test_cash_deferral"
+
+test-account-minute: test-account-minute-core test-external-account-minute
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py --account
+
+demo-account-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_minute_account_feedback.adb
+	./build/bin/example_minute_account_feedback
+
+benchmark-account-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr --subdirs=portfolio-opt -cargs:Ada -O2
+	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py --benchmark-account
+
+mutate-account-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	mkdir -p build/obj/portfolio_minute_probe
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B backtest/tests/mutate_minute_account.py
+
 .PHONY: build-portfolio-minute test-portfolio-minute-core test-portfolio-minute test-external-portfolio-minute
 .PHONY: demo-portfolio-minute benchmark-portfolio-minute mutate-portfolio-minute
 build-portfolio-minute: build-backtest

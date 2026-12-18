@@ -1,7 +1,8 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 --  Check per-run settings ownership with the docs/intraday-portfolio.md
---  synthetic example. No arguments; exit nonzero on any discrepancy.
+--  synthetic example. Use --account for the account suite; nonzero on error.
+with Ada.Command_Line;
 with Ada.Exceptions;
 with GNAT.SHA256;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
@@ -226,6 +227,8 @@ procedure Test_Minute_Settings is
          & " equity=" & Money.Image (Stats.Final.Equity) & " profit=" & Money.Image (Stats.Net_Profit));
    end Report;
 
+   procedure Feedback is separate;
+
    procedure Verify is
       Reference : constant X.Result := Simulate (Control, Standard_Inputs);
       Failed : Boolean := False;
@@ -292,6 +295,9 @@ begin
    Spans.Append (Market.Collection.Intraday.Interval'(Day, Stamp (30), Stamp (40)));
    M.Admit (Input, (Stamp (30), Stamp (31), Stamp (39), 60, Stamp (41), Market.Replay.Allow_Missing),
             Market.Collection.Intraday.Create ("demo", "UTC", Day, Day, Spans), [Key ("B"), Key ("A")], Read'Access);
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "--account" then
+      Feedback;
+   end if;
    Verify;
    Ada.Text_IO.Put_Line ("minute portfolio: admitted settings and concurrent isolation passed");
 end Test_Minute_Settings;

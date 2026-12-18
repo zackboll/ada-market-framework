@@ -20,7 +20,6 @@ package body Market.Backtest.Intraday.Portfolios is
       Origin : Natural := 0;
    end record;
    type Grid is array (Positive range <>, Positive range <>) of Cell;
-   type Positions is array (Positive range <>) of Position;
    type Step is record
       Timing : Minute_Timing;
       Through : Positive;
@@ -124,7 +123,7 @@ package body Market.Backtest.Intraday.Portfolios is
       E.Basis_After := P.Basis;
    end Settle;
 
-   procedure Reconcile (Data : in out Result_Data; Batch : M.Batch) is
+   procedure Reconcile (Data : in out Result_Data; Batch : M.Batch; Deferred : in out Deferral_Flags) is
       Info : constant Minute_Timing := M.Information (Batch);
       Stats : Statistics renames Data.Stats;
       type Pass_Kind is (Gap, Sale, Purchase);
@@ -145,6 +144,9 @@ package body Market.Backtest.Intraday.Portfolios is
          else
             E.Open := Bars.Open_Price (M.Observation (Batch, Slot));
             Settle (E, P, Data.Settings, Stats);
+            --  Only an actual attempt can set this flag. A fill ends the
+            --  outstanding intent; a gap above leaves prior refusals intact.
+            Deferred (Slot) := E.Outcome = Insufficient_Cash;
          end if;
       end Record_Event;
    begin
@@ -231,9 +233,65 @@ package body Market.Backtest.Intraday.Portfolios is
       Stats.Stale_Flat := Stats.Stale_Flat + Point.Flat;
    end Value_Release;
 
-   function Run
+   function Information (Snapshot : Account_Snapshot) return Minute_Timing is (Snapshot.Info);
+   function Settings_Of (Snapshot : Account_Snapshot) return Configuration is (Snapshot.Config);
+   function Starting_Capital (Snapshot : Account_Snapshot) return Money.Amount is
+     (Snapshot.Config.Starting_Capital);
+   function Target_Ceiling (Snapshot : Account_Snapshot) return Strategies.Target_Quantity is
+     (Snapshot.Config.Ceiling);
+   function Balances_Of (Snapshot : Account_Snapshot) return Balances is (Snapshot.Ledger);
+   function Instrument_Count (Snapshot : Account_Snapshot) return Positive is (Snapshot.Keys);
+   function Position_At (Snapshot : Account_Snapshot; Slot : Positive) return Position is
+     (Snapshot.Holdings (Slot));
+   function Cash_Deferred (Snapshot : Account_Snapshot; Slot : Positive) return Boolean is
+     (Snapshot.Deferred (Slot));
+
+   function Mark_At (Snapshot : Account_Snapshot; Slot : Positive) return Closing_Mark is
+      View : Mark_View renames Snapshot.Marks (Slot);
+      Key : Storage.Series renames Snapshot.Holdings (Slot).Key;
+   begin
+      return (if View.Price = 0.0 then (False, Key)
+              else (True, Key, View.Price, View.Origin, View.Origin.Sequence /= Snapshot.Info.Sequence));
+   end Mark_At;
+
+   overriding procedure On_Release
+     (Self : in out Account_Strategy; Batch : M.Batch; Decisions : in out S.Decision_Set) is
+   begin
+      raise Account_Feedback_Required with "portfolio_account_feedback_required";
+   end On_Release;
+
+   --  Only the account branch enters this scope. Copy one row, expanding
+   --  provenance while the result is live; no opening cursor or result alias
+   --  crosses the callback boundary, even in a caller-retained value.
+   procedure Dispatch
+     (Self : in out Account_Strategy'Class; Batch : M.Batch; Decisions : in out S.Decision_Set;
+      Deferred : Deferral_Flags; Data : Result_Data)
+   is
+      Info : constant Minute_Timing := M.Information (Batch);
+      Account : Account_Snapshot (Data.Keys);
+   begin
+      Account.Info := Info;
+      Account.Config := Data.Settings;
+      Account.Ledger := Data.Stats.Final;
+      Account.Holdings := Data.Holdings;
+      Account.Deferred := Deferred;
+      for Slot in Account.Marks'Range loop
+         declare
+            C : Cell renames Data.Cells (Info.Sequence, Slot);
+         begin
+            Account.Marks (Slot) :=
+              (C.Close, (if C.Origin = 0 then Info else Data.Times (C.Origin).Timing));
+         end;
+      end loop;
+      On_Account_Release (Self, Batch, Account, Decisions);
+   end Dispatch;
+
+   function Execute
      (Input : not null access constant M.Snapshot;
-      Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result
+      Self : in out S.Strategy'Class; Settings : Configuration;
+      Notify : access procedure (Batch : M.Batch; Decisions : in out S.Decision_Set;
+                                 Deferred : Deferral_Flags; Data : Result_Data))
+      return Result
    is
       Width : constant Positive := M.Series_Count (Input.all);
       Total : constant M.Coverage := M.Totals (Input.all);
@@ -250,6 +308,8 @@ package body Market.Backtest.Intraday.Portfolios is
             Openings : M.Session := M.Initialize (Input);
             Next : M.Batch;
             Opened, Released : Natural := 0;
+            --  Run-local only: never retain another column in the journal.
+            Deferred : Deferral_Flags (1 .. Width) := [others => False];
 
             type Bridge is limited new S.Strategy with null record;
             overriding procedure Start (Driver : in out Bridge);
@@ -272,7 +332,7 @@ package body Market.Backtest.Intraday.Portfolios is
             begin
                --  Ties precede publication; replay already included lag.
                while Opened < Minutes and then M.Information (Next).Label <= Info.Available_At loop
-                  Reconcile (Data, Next);
+                  Reconcile (Data, Next, Deferred);
                   Opened := Opened + 1;
                   if Opened < Minutes then
                      M.Advance (Openings, Next);
@@ -285,7 +345,11 @@ package body Market.Backtest.Intraday.Portfolios is
                Data.Times (Released).Timing := Info;
                Data.Times (Released).Through := Opened;
                Value_Release (Data, Batch);
-               S.On_Release (Self, Batch, Decisions);
+               if Notify /= null then
+                  Notify (Batch, Decisions, Deferred, Data);
+               else
+                  S.On_Release (Self, Batch, Decisions);
+               end if;
             end On_Release;
 
             procedure Accept_Batch (Batch : R.Decision_Batch) is
@@ -313,6 +377,9 @@ package body Market.Backtest.Intraday.Portfolios is
                      declare
                         P : Position renames Data.Holdings (Slot);
                      begin
+                        --  Acceptance starts a new origin, even for an
+                        --  identical quantity. Omitted slots never enter here.
+                        Deferred (Slot) := False;
                         P.Desired := (True, Origin, Intent.Target);
                         P.Unresolved := (if Intent.Target /= P.Shares then P.Desired else (Present => False));
                      end;
@@ -350,7 +417,26 @@ package body Market.Backtest.Intraday.Portfolios is
             R.Run (Driver, Releases, Data.Settings.Ceiling, Accept_Batch'Access);
          end;
       end return;
-   end Run;
+   end Execute;
+
+   function Run
+     (Input : not null access constant M.Snapshot;
+      Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result is
+     (Execute (Input, Self, Settings, Notify => null));
+
+   function Run_With_Account
+     (Input : not null access constant M.Snapshot;
+      Self : in out Account_Strategy'Class; Settings : Configuration) return Result is
+      --  Capture the original account view instead of downcasting the
+      --  minute interface (which can be a secondary dispatch table).
+      procedure Notify (Batch : M.Batch; Decisions : in out S.Decision_Set;
+                        Deferred : Deferral_Flags; Data : Result_Data) is
+      begin
+         Dispatch (Self, Batch, Decisions, Deferred, Data);
+      end Notify;
+   begin
+      return Execute (Input, Self, Settings, Notify'Access);
+   end Run_With_Account;
 
    function Replay_Digest (Item : Result) return String is (Item.Data.Digest);
    function Settings_Of (Item : Result) return Configuration is (Item.Data.Settings);

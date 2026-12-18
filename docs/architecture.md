@@ -78,7 +78,7 @@ The [daily interface](strategies.md) and [minute interface](intraday-strategies.
 share exact quantities, outcomes and private proposal types, not callbacks,
 clocks or decision encodings. `Market.Strategies.Intraday.Runner` consumes
 already admitted minute sessions; no SQLite connection crosses admission.
-Only daily execution feeds portfolio accounting and downstream research.
+Both clocks support portfolio accounting; downstream research remains daily.
 
 ## Simulated minute execution
 
@@ -93,8 +93,10 @@ schedule, indicator library or provider connection.
 The [minute portfolio](intraday-portfolio.md) is a separate execution engine
 in the same library. It settles against actual shares and USD cash with
 `Market.Backtest.Money` and `Market.Backtest.Costs`, then values at released
-closes before dispatch. It does not replay idealized fills or expose account
-state to the strategy. Its journal and trace have their own contract.
+closes before dispatch. `Run_With_Account` supplies an [owned pre-decision
+account](intraday-account-feedback.md) at that boundary; `Run` skips the copy.
+Both use the minute runner's proposal validation and one financial journal.
+Neither replays idealized fills or gives the strategy an opening cursor.
 
 ## Simulated daily execution
 

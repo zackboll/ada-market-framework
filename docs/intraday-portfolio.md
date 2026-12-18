@@ -4,6 +4,8 @@
 [idealized minute execution](intraday-backtest.md): which whole target changes
 can one cash account actually fund? An unaffordable purchase leaves shares
 unchanged, so the next trade cannot be computed from idealized fills.
+Use [account feedback](intraday-account-feedback.md) to size subsequent
+targets from the resulting balances rather than inferring them from requests.
 
 ## Run and inspect
 
@@ -32,6 +34,8 @@ with `make test-external-portfolio-minute`. Neither requires SQLite.
    Pass a distinct mutable instance to each concurrent run, not a strategy
    already run to obtain idealized fills. The runner calls `Start` once,
    `On_Release` once per scheduled batch on success, then `Finish` once.
+   `Run_With_Account` substitutes `On_Account_Release` after valuation, with
+   the same admission, decision validation, settlement and trace contract.
    A rejected proposal poisons its release even if the callback catches the
    error. A run failure, including during settlement or EOF checks, triggers
    failed cleanup without masking the original error. A failing completed
@@ -85,7 +89,9 @@ slippage; the execution price already includes it.
 - If either cash flow would overdraw cash, record `Insufficient_Cash` with
   proposed costs but no charges or change to cash, holdings, basis or profit.
   This includes sales with negative net proceeds. Retry at later present opens
-  until replaced or satisfied. No partial fills or borrowing.
+  until replaced or satisfied. No partial fills or borrowing. In an
+  [account callback](intraday-account-feedback.md), `Cash_Deferred` identifies
+  a refusal for the still-pending origin, not a missing opening or a new target.
 
 ## Causal valuation
 
@@ -103,7 +109,7 @@ cash plus market value against initial capital plus realized and unrealized
 profit, and cash against capital plus sale notionals less purchase notionals
 and charged fees. Arithmetic is checked, not saturated. EOF adds no trades,
 marks or points. There is no interest, external cash flow, shorting, leverage,
-liquidity model, corporate action adjustment, portfolio feedback, annualization,
+liquidity model, corporate action adjustment, portfolio-wide allocation, annualization,
 optimization, exchange connection or live order path.
 
 ## Worked example

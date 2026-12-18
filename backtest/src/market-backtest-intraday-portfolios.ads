@@ -9,7 +9,7 @@ package Market.Backtest.Intraday.Portfolios is
    --  shares and dollar amounts have eight decimal places. Sequence and slot
    --  references use the admitted schedule and canonical series order, from
    --  one. Results own all evidence and support concurrent read-only access
-   --  while alive. No account information enters strategy callbacks.
+   --  while alive. Only Run_With_Account supplies pre-decision state.
 
    --  Supported full-fill execution contracts.
    type Execution_Model is (
@@ -104,7 +104,7 @@ package Market.Backtest.Intraday.Portfolios is
       end case;
    end record;
 
-   --  Final economic state; EOF neither fills nor liquidates.
+   --  Settled economic state at a release or EOF; EOF neither fills nor liquidates.
    type Position is record
       --  Complete canonical series identity.
       Key : Storage.Series;
@@ -114,7 +114,7 @@ package Market.Backtest.Intraday.Portfolios is
       Basis : Money.Amount;
       --  Cumulative realized gain or loss on this instrument.
       Realized : Money.Amount;
-      --  Rounded final marked notional.
+      --  Rounded notional at the latest released close, zero when flat.
       Market_Value : Money.Amount;
       --  Market value less remaining basis.
       Unrealized : Money.Amount;
@@ -123,6 +123,92 @@ package Market.Backtest.Intraday.Portfolios is
       --  Desired target only when different from Shares.
       Unresolved : Pending_Target;
    end record;
+
+   --  Owned, copyable state after settlement and closing marks but before
+   --  this release's proposals. No replay or ledger references. Retained
+   --  copies cost the caller storage proportional to the instrument count.
+   type Account_Snapshot (<>) is private;
+
+   --  Identify the completed minute, not the last opening processed.
+   --  @param Snapshot Pre-decision account.
+   --  @return Sequence, trading day, interval, UTC label and availability, and phase.
+   function Information (Snapshot : Account_Snapshot) return Minute_Timing;
+
+   --  Recover the admitted model, costs and limits.
+   --  @param Snapshot Pre-decision account.
+   --  @return Run inputs captured before Start.
+   function Settings_Of (Snapshot : Account_Snapshot) return Configuration;
+
+   --  Inspect the original funding.
+   --  @param Snapshot Pre-decision account.
+   --  @return Initial USD ticks, not current cash.
+   function Starting_Capital (Snapshot : Account_Snapshot) return Money.Amount;
+
+   --  Bound an absolute target, including shares already held.
+   --  @param Snapshot Pre-decision account.
+   --  @return Inclusive per-instrument ceiling in shares.
+   function Target_Ceiling (Snapshot : Account_Snapshot) return Strategies.Target_Quantity;
+
+   --  Read settled cash and marked balances without reservations for targets.
+   --  @param Snapshot Pre-decision account.
+   --  @return Exact USD ledger, initially funded but otherwise zero during warm-up.
+   function Balances_Of (Snapshot : Account_Snapshot) return Balances;
+
+   --  Bound iteration in the batch's canonical order.
+   --  @param Snapshot Pre-decision account.
+   --  @return Number of selected series, including missing observations.
+   function Instrument_Count (Snapshot : Account_Snapshot) return Positive;
+
+   --  Inspect actual shares separately from prior intentions.
+   --  @param Snapshot Pre-decision account.
+   --  @param Slot One-based canonical series index.
+   --  @return Owned position including satisfied and pending target evidence.
+   --  @exception Constraint_Error Slot exceeds Instrument_Count.
+   function Position_At (Snapshot : Account_Snapshot; Slot : Positive) return Position;
+
+   --  Distinguish an actual cash refusal from an unattempted target. A buy
+   --  or sale can be refused. Omissions and missing openings preserve the
+   --  evidence; a fill or any newly accepted target (even the same quantity
+   --  or a cancellation) clears it. Current proposals have no effect.
+   --  @param Snapshot Owned pre-decision account after processed openings.
+   --  @param Slot One-based canonical series index.
+   --  @return True iff the currently unresolved origin in Slot has already
+   --  received at least one Insufficient_Cash outcome. False in warm-up,
+   --  without a pending target or when no such refusal has occurred.
+   --  @exception Constraint_Error Slot exceeds Instrument_Count.
+   function Cash_Deferred (Snapshot : Account_Snapshot; Slot : Positive) return Boolean;
+
+   --  Inspect released prices only, including on flat positions.
+   --  @param Snapshot Pre-decision account.
+   --  @param Slot One-based canonical series index.
+   --  @return Original completed close and provenance or explicit absence.
+   --  @exception Constraint_Error Slot exceeds Instrument_Count.
+   function Mark_At (Snapshot : Account_Snapshot; Slot : Positive) return Closing_Mark;
+
+   --  Implement Start, On_Account_Release and Finish. Do not reenter or
+   --  concurrently share an instance. Separate instances may share replay.
+   type Account_Strategy is abstract limited new Strategies.Intraday.Strategy with private;
+
+   --  A plain runner reached the inherited callback without an account.
+   Account_Feedback_Required : exception;
+
+   --  Reject accidental use without Run_With_Account.
+   --  @param Self Account-dependent strategy; unchanged.
+   --  @param Batch Ignored completed release.
+   --  @param Decisions Unmodified proposal set.
+   --  @exception Account_Feedback_Required Always raised by this implementation.
+   overriding procedure On_Release
+     (Self : in out Account_Strategy; Batch : Replay.Intraday.Batch;
+      Decisions : in out Strategies.Intraday.Decision_Set);
+
+   --  Called once per release including warm-up and all-missing minutes.
+   --  @param Self Exclusive instance between Start and Finish.
+   --  @param Batch Original completed release borrowed for this call.
+   --  @param Account Immutable state through availability, unaffected by Set_Target.
+   --  @param Decisions Callback-local proposals; only present evaluation slots qualify.
+   procedure On_Account_Release
+     (Self : in out Account_Strategy; Batch : Replay.Intraday.Batch;
+      Account : Account_Snapshot; Decisions : in out Strategies.Intraday.Decision_Set) is abstract;
 
    --  Reconciled pre-decision state for one evaluation release.
    type Valuation is record
@@ -194,6 +280,25 @@ package Market.Backtest.Intraday.Portfolios is
    function Run
      (Input : not null access constant Replay.Intraday.Snapshot;
       Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result;
+
+   --  As Run, dispatching On_Account_Release after all openings through
+   --  availability and valuation at completed closes. New targets can only
+   --  settle strictly later. No snapshot history is kept. Callback failures
+   --  propagate even if failed cleanup raises; Finish is never retried.
+   --  @param Input Borrowed immutable replay, shareable across runs.
+   --  @param Self Exclusive account-aware strategy for this call.
+   --  @param Settings Copied before Start even if a mutable component of Self.
+   --  @return Detached financial ledger after successful Finish.
+   --  @exception Not_Admitted Snapshot is empty.
+   --  @exception Invalid_Configuration Admission fails as in Check_Configuration.
+   --  @exception Invalid_Commission Fixed fee outside Costs limits.
+   --  @exception Invalid_Decision Runner rejects a proposal, even if caught.
+   --  @exception Invalid_Execution_Price Adjusted proposal is off the positive grid.
+   --  @exception Execution_Failure Clock, mark or ledger invariant violated.
+   --  @exception Constraint_Error Checked arithmetic exceeds its range.
+   function Run_With_Account
+     (Input : not null access constant Replay.Intraday.Snapshot;
+      Self : in out Account_Strategy'Class; Settings : Configuration) return Result;
 
    --  Identify the admitted data and clock independently of strategy settings.
    --  @param Item Completed simulation.
@@ -291,6 +396,43 @@ package Market.Backtest.Intraday.Portfolios is
    procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String));
 
 private
+   --  The derived strategy owns all mutable rule state.
+   type Account_Strategy is abstract limited new Strategies.Intraday.Strategy with null record;
+
+   --  Owned canonical holdings, shared representation with the engine.
+   type Positions is array (Positive range <>) of Position;
+
+   --  Copy provenance rather than indexes into a result. Zero price means
+   --  absence; identity lives only in the corresponding position.
+   --  @field Price Released close or zero.
+   --  @field Origin Original timing, ignored when absent.
+   type Mark_View is record
+      Price : Bars.Price;
+      Origin : Minute_Timing;
+   end record;
+
+   --  One entry per selected series, including gaps.
+   type Mark_Views is array (Positive range <>) of Mark_View;
+
+   --  One cash-refusal flag per canonical slot, scoped to its pending origin.
+   type Deferral_Flags is array (Positive range <>) of Boolean;
+
+   --  @field Keys Width of this release.
+   --  @field Info Completed minute timing.
+   --  @field Config Admitted financial inputs.
+   --  @field Ledger Balances after completed marks.
+   --  @field Holdings Settled positions and earlier intentions.
+   --  @field Deferred Processed cash refusals for those unresolved intentions.
+   --  @field Marks Completed price history reduced to the last close per slot.
+   type Account_Snapshot (Keys : Positive) is record
+      Info : Minute_Timing;
+      Config : Configuration;
+      Ledger : Balances;
+      Holdings : Positions (1 .. Keys);
+      Deferred : Deferral_Flags (1 .. Keys);
+      Marks : Mark_Views (1 .. Keys);
+   end record;
+
    --  Variable-size payload defined in the body.
    type Result_Data;
    --  Sole ownership during construction and after success.
