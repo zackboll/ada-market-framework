@@ -220,6 +220,45 @@ benchmark-backtest-minute:
 mutate-backtest-minute:
 	$(PYTHON) -B backtest/tests/mutate_minute_backtest.py
 
+.PHONY: test-allocation-minute-core test-allocation-minute test-external-allocation-minute
+.PHONY: demo-allocation-minute benchmark-allocation-minute mutate-allocation-minute
+
+test-allocation-minute-core:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_allocation_minute.adb
+	./build/bin/test_allocation_minute
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr --subdirs=allocation-minute-opt test_allocation_minute.adb -cargs:Ada -O2 -gnata -gnato
+	./build/bin/allocation-minute-opt/test_allocation_minute
+
+test-external-allocation-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp backtest/tests/external_allocation_minute.gpr examples/ada/example_minute_allocation.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_allocation_minute.gpr" --subdirs=allocation-minute-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/allocation-minute-O$$opt/example_minute_allocation" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_allocation.txt "$$scratch/result"; \
+	done
+
+test-allocation-minute: test-allocation-minute-core test-external-allocation-minute
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B backtest/tests/allocation_minute_oracle.py
+
+demo-allocation-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_minute_allocation.adb
+	./build/bin/example_minute_allocation
+
+benchmark-allocation-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr --subdirs=allocation-minute-opt -cargs:Ada -O2 -gnata -gnato
+	$(PYTHON) -B backtest/tests/benchmark_allocation_minute.py
+
+mutate-allocation-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	mkdir -p build/obj/portfolio_minute_probe
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B backtest/tests/mutate_allocation_minute.py
+
 .PHONY: test-account-minute-core test-external-account-minute test-account-minute
 .PHONY: benchmark-account-minute demo-account-minute mutate-account-minute
 test-account-minute-core:
