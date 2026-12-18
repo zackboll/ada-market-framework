@@ -51,6 +51,26 @@ FAULTS = [
                end if;'''),
 ]
 
+# These failures must be exact reason-only differences on otherwise equal
+# allocation rows. The original gate bypasses both mark-based checks.
+GATE = 'if not Row.Reasons (Missing_Valuation) and then Projection.Cost_Known and then Price > 0.0 then'
+START = 'if Risk.Quality /= Unmarked then'
+BOOK = 'Aggregate_Target < Desired;'
+POSITION = 'Individual_Target < Desired;'
+FAULTS.extend([
+    ('cost-gate', CORE, START, GATE + ' ' + START,
+     "A reasons missing=['AGGREGATE_LIMIT', 'INDIVIDUAL_LIMIT'] extra=[]"),
+    ('hide-individual', CORE, POSITION, 'Price > 0.0 and then ' + POSITION,
+     "A reasons missing=['INDIVIDUAL_LIMIT'] extra=[]"),
+    ('hide-aggregate', CORE, BOOK, 'Projection.Cost_Known and then ' + BOOK,
+     "B reasons missing=['AGGREGATE_LIMIT'] extra=[]"),
+    ('hide-pressure', CORE, 'if Has_Pending and then Retained.Exposure',
+     'if Price > 0.0 and then Has_Pending and then Retained.Exposure',
+     "D reasons missing=['PENDING_COMMITMENTS'] extra=[]"),
+    ('false-individual', CORE, POSITION, 'not Projection.Cost_Known or else ' + POSITION,
+     "C reasons missing=[] extra=['INDIVIDUAL_LIMIT']"),
+])
+
 
 def trial(fault=None):
     with tempfile.TemporaryDirectory(prefix='allocation-fault-') as tmp:
@@ -64,6 +84,9 @@ def trial(fault=None):
             path = dest/f'backtest/src/market-backtest-{unit}.adb'
             source = path.read_text()
             assert source.count(old) == 1, name
+            if name == 'cost-gate':
+                assert source.count(GATE) == 1
+                source = source.replace(GATE, 'end if; ' + GATE)
             if name == 'insertion':
                 assert source.count('for Item of Requests loop') == 1
                 assert source.count('Rank => Item.Rank') == 1
@@ -80,6 +103,8 @@ def trial(fault=None):
         if fault:
             expected = diagnostic[0] if diagnostic else 'trace mismatch'
             assert p.returncode and expected in p.stderr, (name, p.stderr[-650:])
+            if ' reasons missing=' in expected:
+                assert p.returncode == 1 and p.stderr.splitlines()[-1] == 'AssertionError: ' + expected
             print(name, p.stderr.splitlines()[-1][:220], flush=True)
         else:
             assert p.returncode == 0, p.stderr
