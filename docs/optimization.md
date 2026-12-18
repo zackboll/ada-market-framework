@@ -1,5 +1,8 @@
 # Typed offline strategy experiments
 
+For a 1Min snapshot use [intraday optimization](intraday-optimization.md).
+The schedule, parallelism and identities below are for daily experiments.
+
 For training-only selection followed by a fresh held-out simulation, use the
 [chronological validation library](validation.md). It reuses the same sweep,
 bounded worker pool and portfolio engine. `Candidate_Count` and `Check_Capacity`

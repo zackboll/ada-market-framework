@@ -116,7 +116,8 @@ profit, and cash against capital plus sale notionals less purchase notionals
 and charged fees. Arithmetic is checked, not saturated. EOF adds no trades,
 marks or points. There is no interest, external cash flow, shorting, leverage,
 liquidity model, corporate action adjustment, portfolio-wide allocation, annualization,
-optimization, exchange connection or live order path.
+exchange connection or live order path in the ledger. For repeated simulations
+use [intraday optimization](intraday-optimization.md).
 
 ## Worked example
 

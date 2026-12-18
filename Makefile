@@ -866,3 +866,44 @@ demo-validation-overfitting:
 
 benchmark-validation-overfitting: test-validation-overfitting
 	$(PYTHON) -B validation/tests/profile_overfitting.py
+
+.PHONY: test-optimization-minute-core test-external-optimization-minute test-optimization-minute
+.PHONY: demo-optimization-minute benchmark-optimization-minute mutate-optimization-minute optimization-minute-probe
+
+optimization-minute-probe:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B optimization/tests/optimization_minute_oracle.py prepare
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_probe.gpr --subdirs=opt-minute-O2 -cargs:Ada -O2
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/optimization_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-optimization-minute: optimization-minute-probe test-optimization-minute-core test-external-optimization-minute
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_probe.gpr --subdirs=opt-minute-O0 -cargs:Ada -O0
+	$(PYTHON) -B optimization/tests/optimization_minute_oracle.py opt-minute-O0
+	$(PYTHON) -B optimization/tests/optimization_minute_oracle.py opt-minute-O2
+
+benchmark-optimization-minute: optimization-minute-probe
+	$(PYTHON) -B optimization/tests/benchmark_optimization_minute.py
+
+mutate-optimization-minute:
+	$(PYTHON) -B optimization/tests/mutate_optimization_minute.py
+
+demo-optimization-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_minute_optimization.adb
+	./build/bin/example_minute_optimization
+
+test-external-optimization-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp optimization/tests/external_optimization_minute.gpr examples/ada/example_minute_optimization.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_optimization_minute.gpr" --subdirs=optimization-minute-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/optimization-minute-O$$opt/example_minute_optimization" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_optimization.txt "$$scratch/result"; \
+	done
+
+test-optimization-minute-core:
+	@set -eu; for opt in 0 2; do \
+	  dir=minute-sweep-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  $(PYTHON) -B optimization/tests/check_minute_ids.py ./build/bin/$$dir/test_optimization_minute; \
+	  ./build/bin/$$dir/test_sweep_allocation; \
+	done
