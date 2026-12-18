@@ -54,6 +54,9 @@ procedure Feedback is
       begin
          I.Set_Target (Decisions, Slot, M.Key_At (Batch, Slot), Shares);
          Check (Account = Saved, "proposal changed snapshot");
+         Check (X.Balances_Of (Account) = Funds, "proposal changed cash");
+         Check (X.Position_At (Account, 1) = A and X.Position_At (Account, 2) = B,
+                "proposal changed holdings");
       end Request;
    begin
       Self.Calls := Self.Calls + 1;

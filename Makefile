@@ -252,6 +252,8 @@ benchmark-account-minute:
 
 mutate-account-minute:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	mkdir -p build/obj/portfolio_minute_probe
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
 	$(PYTHON) -B backtest/tests/mutate_minute_account.py
 
 .PHONY: build-portfolio-minute test-portfolio-minute-core test-portfolio-minute test-external-portfolio-minute
