@@ -2,7 +2,7 @@ with "../../gpr/market_backtest.gpr";
 
 project Portfolio_Minute_Tests is
    for Source_Dirs use (".");
-   for Source_Files use ("test_benchmarks_minute.adb", "test_performance_minute.adb", "test_minute_portfolio.adb", "test_minute_settings.adb",
+   for Source_Files use ("test_benchmarks_minute-ownership.adb", "test_benchmarks_minute.adb", "test_performance_minute.adb", "test_minute_portfolio.adb", "test_minute_settings.adb",
                          "test_minute_settings-feedback.adb");
    for Object_Dir use "../../build/obj/portfolio_minute_tests";
    for Exec_Dir use "../../build/bin";

@@ -42,6 +42,8 @@ procedure Test_Benchmarks_Minute is
    Limits : constant B.Budget := (6, 6, (5, 3, 8));
 
    --  Numerical oracle input: one pair per distinct trading date.
+   procedure Ownership is separate;
+
    procedure Stream is
       use Ada.Text_IO;
       type View_List is array (Positive range <>) of R.View;
@@ -408,6 +410,10 @@ procedure Test_Benchmarks_Minute is
       end loop;
    end Portfolio;
 begin
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "--ownership" then
+      Ownership;
+      return;
+   end if;
    if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "--stream" then
       Stream;
       return;

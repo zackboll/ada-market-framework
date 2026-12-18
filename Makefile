@@ -266,6 +266,7 @@ test-benchmarks-minute-core:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr --subdirs=benchmarks-minute-opt test_benchmarks_minute.adb -cargs:Ada -O2 -gnata -gnato
 	./build/bin/benchmarks-minute-opt/test_benchmarks_minute
 	$(PYTHON) -B backtest/tests/benchmarks_minute_oracle.py --numerical
+	$(PYTHON) -B backtest/tests/ownership_minute.py
 
 test-external-benchmarks-minute:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
