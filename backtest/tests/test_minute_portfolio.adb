@@ -240,6 +240,30 @@ procedure Test_Minute_Portfolio is
          end;
       end loop;
    end Verify;
+   --  Compare actual engines with separate strategies. Sort implicitly by
+   --  matching the unique minute/slot pair rather than journal ordinal.
+   procedure Parity (Financial : X.Result) is
+      package Ideal renames Market.Backtest.Intraday;
+      use type Market.Backtest.Opening_Disposition, Market.Backtest.Side;
+      Other : Rule;
+      Plain : constant Ideal.Result := Ideal.Run
+        (Input'Access, Other, Settings.Ceiling, Ideal.Next_Eligible_Minute_Open);
+   begin
+      Check (Ideal.Event_Count (Plain) = X.Event_Count (Financial), "parity-count");
+      for J in 1 .. X.Event_Count (Financial) loop
+         declare
+            E : constant X.Opening_Event := X.Event_At (Financial, J);
+            function Matches (F : Ideal.Opening_Event) return Boolean is
+              (F.Minute_Sequence = E.Sequence and then F.Slot = E.Slot and then
+                 (if F.Disposition = Market.Backtest.Missing_Opening then E.Outcome = X.Missing_Opening
+                  else E.Outcome = X.Filled and then E.After = F.After and then E.Before = F.Before
+                    and then E.Execution_Price = F.Price and then E.Quantity = F.Quantity
+                    and then E.Direction = F.Direction and then E.Pending.Origin.Sequence = F.Origin.Sequence));
+         begin
+            Check ((for some K in 1 .. Ideal.Event_Count (Plain) => Matches (Ideal.Event_At (Plain, K))), "parity");
+         end;
+      end loop;
+   end Parity;
    A : Market.Storage.Series := Key ("A");
 begin
    Reject ([]);
@@ -269,6 +293,7 @@ begin
       Saved : constant X.Result := Detached;
    begin
       Verify (Saved);
+      Parity (Saved);
       declare
          task type Worker is
             entry Join (OK : out Boolean);

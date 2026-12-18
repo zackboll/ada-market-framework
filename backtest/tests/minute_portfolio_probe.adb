@@ -122,6 +122,7 @@ procedure Minute_Portfolio_Probe is
             Put (Chunk);
          end if;
       end Write;
+      type Positive_List is array (Positive range <>) of Positive;
       Ideal : Duration := 0.0;
    begin
       if Benchmark then
@@ -146,6 +147,14 @@ procedure Minute_Portfolio_Probe is
          for N in 1 .. Sim.Calls loop
             pragma Assert (X.Minute_At (Item, N).Sequence = N);
          end loop;
+         if Sim.Calls = 100_000 then
+            for N of Positive_List'[65_535, 65_536, 100_000] loop
+               pragma Assert (X.Valuation_At (Item, N).Timing.Sequence = N);
+               if Stats.Coverage.Present = 0 then
+                  pragma Assert (X.Event_At (Item, (N - 1) * X.Instrument_Count (Item) + 1).Sequence = N);
+               end if;
+            end loop;
+         end if;
          Encoding := Clock;
          X.Write_Trace (Item, Write'Access);
          if Benchmark then

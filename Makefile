@@ -251,6 +251,9 @@ benchmark-portfolio-minute:
 	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py --benchmark
 
 mutate-portfolio-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	mkdir -p build/obj/portfolio_minute_probe
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
 	$(PYTHON) -B backtest/tests/mutate_minute_portfolio.py
 
 test-backtest:

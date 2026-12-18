@@ -256,6 +256,8 @@ def hand(f):
     assert end[-5:-3] == ['3.09900000', '2.10000000']
     # Exact funding, one tick short, later slot sells to finance earlier slot.
     pair = [[UNIT]*8]*2
+    # Repeating a deferred target must not mistakenly satisfy it.
+    simple(pair, {(1,1): UNIT, (2,1): UNIT}, capital=UNIT-1)
     simple(pair, {(1,2): UNIT, (2,2): 0, (2,1): UNIT}, capital=UNIT)
     simple(pair, {(1,1): UNIT, (1,2): UNIT, (2,2): UNIT-1, (4,2): 0}, capital=UNIT)
     simple(pair, {(1,1): UNIT, (3,1): 0}, capital=UNIT-1)
