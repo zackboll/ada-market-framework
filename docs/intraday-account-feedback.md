@@ -6,6 +6,8 @@ The next decision sees six A, no B, $39 cash and an outstanding request for
 three B. `Cash_Deferred (Account, 2)` tells the strategy that settlement
 actually refused that request. A missing opening alone would not justify
 the same conclusion.
+For simultaneous buys, use [intraday allocation](intraday-allocation.md)
+instead of spending the same cash independently on every instrument.
 
 ## Connect a private Ada strategy
 

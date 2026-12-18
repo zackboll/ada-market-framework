@@ -31,6 +31,9 @@ This repository currently provides:
   transaction costs, acquisition basis, delayed marks and reconciled equity.
   Try `make demo-portfolio-minute` for fixed shares or `make demo-account-minute`
   for [dynamic sizing from settled balances](docs/intraday-account-feedback.md).
+- [Intraday capital allocation](docs/intraday-allocation.md) ranks competing
+  purchases against held exposure, retained commitments and a cash reserve.
+  Run `make demo-allocation-minute` for the [compiled example](docs/example-minute-allocation.md).
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)

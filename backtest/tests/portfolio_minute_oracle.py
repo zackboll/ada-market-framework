@@ -98,7 +98,8 @@ def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, po
     shares, basis, gains, values = [dict.fromkeys(slots, 0) for _ in range(4)]
     purchases = sales = fees = slippage = stale_held = stale_flat = 0
     curve, records, retained = [], [], []
-    if policy in ('worked', 'resize'):
+    planner = callable(policy)
+    if planner or policy in ('worked', 'resize'):
         assert not script
         script = {}
 
@@ -229,6 +230,12 @@ def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, po
                     assert not shares[j]
             if policy != 'plain':
                 retained.extend(snapshot(i))
+            if planner:
+                marks = {j: max((n for n, slot in data if slot == j and n <= i), default=0) for j in slots}
+                last = {j: script.get((origin(j, instant), j)) for j in slots}
+                retained.extend(policy(i, meta[i], cash, shares, values, basis, last, marks,
+                                       {j: data[m, j][3] if m else 0 for j, m in marks.items()},
+                                       {j: refused(i, j) for j in slots}, script, ceiling, fixed, rate, slip))
             if stage == 'EVALUATION':
                 decide(i)
                 stale_held += held
@@ -258,8 +265,9 @@ def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, po
     trace = wire(header)+''.join(map(wire, records))+wire(final)
     if retained:
         width = len(keys)+1
+        factor = 2 if planner else 1
         callbacks = [line for n in range(0, len(callbacks), width)
-                     for line in callbacks[n:n+width]+retained[n:n+width]]
+                     for line in callbacks[n:n+width]+retained[n*factor:(n+width)*factor]]
         evidence.extend(retained)
     return trace, callbacks, evidence, events, records, curve, final
 
@@ -274,13 +282,15 @@ def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixe
         for i in range(1, n+1):
             for j in range(1, len(keys)+1):
                 print(dec(script[i, j]) if (i, j) in script else '-1.0', file=out)
-        if policy != 'plain':
+        if callable(policy):
+            policy.write(out, n, len(keys))
+        elif policy != 'plain':
             print(policy, file=out)
     if failure:
         f.run('memory', failure)
         f.run('capture', failure)
         return
-    result = oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, policy)
+    result = oracle(doc, req, keys, rows, {} if callable(policy) else script, ceiling, capital, fixed, rate, slip, policy)
     trace, callbacks, evidence, events = result[:4]
     expected = ['admitted', *callbacks, trace, hashlib.sha256(trace.encode('ascii')).hexdigest(), *evidence]
     actual = [('memory', f.run('memory'))]
@@ -292,6 +302,12 @@ def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixe
     for backend, output in actual:
         for line, (a, b) in enumerate(zip(output, expected, strict=True)):
             if a != b:
+                if getattr(policy, 'diagnostic', None) and b.startswith('R '):
+                    got, want = a.split(), b.split()
+                    if got[:24] == want[:24]:
+                        missing = sorted(set(want[24:])-set(got[24:]))
+                        extra = sorted(set(got[24:])-set(want[24:]))
+                        raise AssertionError(f'{policy.diagnostic} reasons missing={missing} extra={extra}')
                 pos = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
                 raise AssertionError(('trace mismatch', backend, req[0], line, pos, a[pos:pos+50], b[pos:pos+50]))
     if policy in ('plain', 'parity') and capital == 10**35 and fixed == rate == slip == 0:

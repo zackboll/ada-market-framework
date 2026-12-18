@@ -188,6 +188,10 @@ dynamic rules to the versioned research interfaces.
 
 ### Portfolio-wide assessment and allocation
 
+For minute strategies use [intraday allocation](intraday-allocation.md).
+It shares the financial rules below but preserves minute timing and refusal
+evidence and takes its cost policy from the admitted account.
+
 `Market.Backtest.Allocation` is an opt-in planner, not a second execution
 model. `Assess` reads one `Account_Snapshot`; `Plan` also takes the matching
 completed `Replay.Batch` and the whole set of desired replacements. It
@@ -249,6 +253,17 @@ share and cash constraints can each reject the desired increase independently.
 Consult `Before` and `Projected` to distinguish actual breaches, prior targets,
 and retained or newly approved commitments. The planner may leave a pre-existing
 or retained breach; it does not force trades or promise to clear breaches.
+
+A completed close can establish `Individual_Limit` even if slippage makes
+an estimated purchase price unrepresentable. With known projected exposure,
+`Aggregate_Limit` also includes retained purchases and earlier approvals.
+For example, a $100 request at the aggregate cap fits alone but not with
+a retained $1 purchase. In that case `Pending_Commitments` can accompany
+both `Aggregate_Limit` and `Unusable_Execution_Price`. Unknown purchase
+cost blocks spending, not these exposure checks. It does not by itself
+establish `Purchase_Budget` or `Cash_Reserve_Limit`. If a required mark is
+absent, `Missing_Valuation` prevents an unsupported aggregate comparison;
+a separately marked request still gets its individual check.
 
 Run `make demo-portfolio-allocation` for the [compiled synthetic example](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_portfolio_allocation.adb).
 Allocation priority does not alter the engine's canonical fill order. A later

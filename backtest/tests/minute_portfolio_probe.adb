@@ -11,6 +11,7 @@ with Market.Collection.Intraday.Calendars;
 with Market.Fixtures;
 with Market.Backtest.Intraday.Portfolios;
 with Market.Backtest.Money;
+with Market.Backtest.Intraday.Allocation;
 with Market.Backtest.Costs;
 with Market.Backtest.Sizing;
 with GNAT.SHA256;
@@ -41,9 +42,20 @@ procedure Minute_Portfolio_Probe is
       B.Image (Key.Adjustment) & " " & To_String (Key.Timeframe) & " " & To_String (Key.Currency) &
       " " & To_String (Key.Asof));
 
-   Benchmark : constant Boolean := Mode in "bench" | "feedback" | "dynamic" | "retain";
-   type Policy is (Plain, Parity, Resize, Worked);
-   Method : Policy := (if Mode = "dynamic" then Resize elsif Mode in "feedback" | "retain" then Parity else Plain);
+   package A renames Market.Backtest.Intraday.Allocation;
+   package Risk_Copies is new Ada.Containers.Indefinite_Vectors (Positive, A.Assessment, A."=");
+   package Plan_Copies is new Ada.Containers.Indefinite_Vectors (Positive, A.Allocation_Plan, A."=");
+   Risks : Risk_Copies.Vector;
+   Plans : Plan_Copies.Vector;
+   Limits : A.Configuration := (10_000, 10_000, 0, 2.0);
+   Ranks : array (1 .. 64, 1 .. Market.Replay.Max_Series) of Natural;
+   Construction : Time_Span := Time_Span_Zero;
+   Inline : Natural := 0;
+   Digest : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
+   Profiling : constant Boolean := Mode in "assess" | "plan" | "mixed" | "keep";
+   Benchmark : constant Boolean := Profiling or Mode in "bench" | "feedback" | "dynamic" | "retain";
+   type Policy is (Plain, Parity, Resize, Worked, Allocation);
+   Method : Policy := (if Profiling then Allocation elsif Mode = "dynamic" then Resize elsif Mode in "feedback" | "retain" then Parity else Plain);
    package Copies is new Ada.Containers.Indefinite_Vectors (Positive, X.Account_Snapshot, X."=");
    Saved : Copies.Vector;
    Ceiling : S.Target_Quantity;
@@ -134,6 +146,9 @@ procedure Minute_Portfolio_Probe is
       end loop;
    end Evidence;
 
+   procedure Allocation_Evidence (Account : X.Account_Snapshot; Risk : A.Assessment; Plan : A.Allocation_Plan) is separate;
+   procedure Recommend (Batch : M.Batch; Account : X.Account_Snapshot; Decisions : in out I.Decision_Set) is separate;
+
    type Observer is new X.Account_Strategy with record
       State : Rule;
    end record;
@@ -175,7 +190,18 @@ procedure Minute_Portfolio_Probe is
       if not Benchmark or Mode = "retain" then
          Saved.Append (Account);
       end if;
-      if Method = Parity then
+      if Method = Allocation then
+         if Mode = "assess" then
+            On_Release (Self.State, Batch, Decisions);
+         else
+            Observe (Self.State, Batch);
+         end if;
+         if not Benchmark then
+            Evidence (Account);
+         end if;
+         Recommend (Batch, Account, Decisions);
+         return;
+      elsif Method = Parity then
          On_Release (Self.State, Batch, Decisions);
       else
          Observe (Self.State, Batch);
@@ -299,6 +325,9 @@ procedure Minute_Portfolio_Probe is
             declare
                Serialization : constant Duration := To_Duration (Clock - Encoding);
             begin
+               if Profiling then
+                  Put (To_Duration (Construction)'Image & Inline'Image & Plans.Last_Index'Image & " " & GNAT.SHA256.Digest (Digest));
+               end if;
                Put_Line (Ideal'Image & Elapsed'Image & Serialization'Image &
                          X.Event_Count (Item)'Image & X.Valuation_Count (Item)'Image &
                          Natural'Image (Stats.Buys + Stats.Sells) & Stats.Cash_Deferrals'Image &
@@ -407,6 +436,17 @@ begin
       end if;
       if not End_Of_File (File) then
          Method := Policy'Value (Line);
+         if Method = Allocation then
+            Minute_Portfolio_Probe.Limits.Individual := Number;
+            Minute_Portfolio_Probe.Limits.Aggregate := Number;
+            Minute_Portfolio_Probe.Limits.Cash_Reserve := Number;
+            Minute_Portfolio_Probe.Limits.Ceiling := S.Quantity'Value (Line);
+            for N in 1 .. Number loop
+               for J in Keys'Range loop
+                  Ranks (N, J) := Number;
+               end loop;
+            end loop;
+         end if;
       end if;
       Close (File);
       Started := Clock;
@@ -427,8 +467,11 @@ begin
       Execute (Input);
    end;
    if not Benchmark then
-      for Account of Saved loop
-         Evidence (Account);
+      for J in 1 .. Saved.Last_Index loop
+         Evidence (Saved (J));
+         if Method = Allocation then
+            Allocation_Evidence (Saved (J), Risks (J), Plans (J));
+         end if;
       end loop;
    end if;
 end Minute_Portfolio_Probe;

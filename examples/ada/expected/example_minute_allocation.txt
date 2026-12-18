@@ -1,0 +1,32 @@
+RANKED
+A 2.54545454 REDUCED estimate 28.99999994
+Reserve constrains this request
+B 3.00000000 ACCEPTED estimate 61.00000000
+Projected exposure 87.99999994
+Cash 12.54545460 equity 103.54545454
+Final cash 12.54545460 equity 111.63636362
+EQUAL
+A 5.45454545 REDUCED estimate 60.99999995
+B 1.40000000 REDUCED estimate 29.00000000
+Reserve constrains this request
+Projected exposure 87.99999995
+Cash 15.45454550 equity 104.85454545
+Final cash 15.45454550 equity 117.16363635
+REFUSED
+A 2.54545454 REDUCED estimate 28.99999994
+Reserve constrains this request
+B 3.00000000 ACCEPTED estimate 61.00000000
+Projected exposure 87.99999994
+Cash 73.54545460 equity 101.54545454
+Pending B 64.00000000 refused TRUE
+B 2.00000000 ACCEPTED estimate 43.00000000
+Projected exposure 69.99999994
+Final cash 32.54545460 equity 109.63636362
+MISSING
+A 2.54545454 REDUCED estimate 28.99999994
+Reserve constrains this request
+B 3.00000000 ACCEPTED estimate 61.00000000
+Projected exposure 87.99999994
+Cash 73.54545460 equity 101.54545454
+Pending B 64.00000000 refused FALSE
+Final cash 12.54545460 equity 111.63636362

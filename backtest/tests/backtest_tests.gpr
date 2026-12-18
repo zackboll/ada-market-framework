@@ -3,13 +3,14 @@ with "../../gpr/market_backtest.gpr";
 project Backtest_Tests is
    for Languages use ("Ada");
    for Source_Dirs use (".", "../../replay/tests");
-   for Source_Files use ("test_backtest.adb", "benchmark_backtest.adb", "test_portfolio.adb",
+   for Source_Files use ("test_allocation_minute.adb", "market-backtest-intraday-portfolios-allocation_checks.ads",
+                         "market-backtest-intraday-portfolios-allocation_checks.adb", "test_backtest.adb", "benchmark_backtest.adb", "test_portfolio.adb",
                           "test_account_feedback.adb", "test_allocation.adb", "benchmark_allocation.adb",
                          "market-backtest-portfolios-test_checks.ads", "market-backtest-portfolios-test_checks.adb",
                          "replay_test_data.ads", "replay_test_data.adb");
    for Object_Dir use "../../build/obj/backtest_tests";
    for Exec_Dir use "../../build/bin";
-   for Main use ("test_backtest.adb", "benchmark_backtest.adb", "test_portfolio.adb", "test_account_feedback.adb",
+   for Main use ("test_allocation_minute.adb", "test_backtest.adb", "benchmark_backtest.adb", "test_portfolio.adb", "test_account_feedback.adb",
                  "test_allocation.adb", "benchmark_allocation.adb");
 
    package Compiler is

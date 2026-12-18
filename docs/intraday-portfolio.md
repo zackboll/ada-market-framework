@@ -6,6 +6,9 @@ can one cash account actually fund? An unaffordable purchase leaves shares
 unchanged, so the next trade cannot be computed from idealized fills.
 Use [account feedback](intraday-account-feedback.md) to size subsequent
 targets from the resulting balances rather than inferring them from requests.
+The [minute allocation example](example-minute-allocation.md) applies shared
+limits before publication. Estimates do not change opening priority or
+reserve cash in this engine.
 
 ## Run and inspect
 

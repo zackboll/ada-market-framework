@@ -207,6 +207,9 @@ package Market.Backtest.Allocation is
 
    --  Reasons can coexist. Limit flags identify constraints that reject the
    --  desired increase in isolation, not just the tightest constraint.
+   --  A completed mark suffices for the individual test; the aggregate
+   --  test also needs known projected exposure. Neither requires a usable
+   --  execution price or known purchase cost. Cash reasons require both.
    type Reason is (
       --  The requested target can be published without reduction.
       Fully_Accepted,
