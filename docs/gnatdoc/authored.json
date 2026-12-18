@@ -84,7 +84,7 @@
   "renderer_exceptions": [],
   "inputs": {
     "docs/architecture.md": "6ec38c147a635c523e3084e143bbb86eb56007398751873591a337d6d554bea2",
-    "docs/backtest-performance.md": "c5bc6d1c93806a268fd57f59061492cd3eb961d67d456066920203cb80a6a6a6",
+    "docs/backtest-performance.md": "2c8561b8edba0196c24b8878ef1c38cd553163dc7fb1a5c3c5069d1dab3bef0b",
     "docs/backtest.md": "628d2332a09538a414d8b5d11ef6d38d3cf6f44add8c7901e642d85f9fc804b1",
     "docs/benchmark-analytics.md": "5a108b95ea03f67dd04eb02616b49e7413cb57001daa4053ce249f3d3d826274",
     "docs/continuous-cost-sensitivity.md": "705216cead6b6e4a0847eb3648e7553ebaca3a59083f5e387a8f9d3f1e400e82",
@@ -127,7 +127,7 @@
     "docs/intraday-allocation.md": "d3ffcd44f64ef053b10920f645e3a45b12ee1f766d5f995f3aad16a3635bc5e6",
     "docs/intraday-backtest.md": "13203c2ed5a7682fdb3aeff2a7673a793797a73769b27ade1898fec2f32a2b30",
     "docs/intraday-market-data.md": "91e15dd4aa24027c03437754f28fe5feea6ed140bf6a0110f921e3c3b9dd37cc",
-    "docs/intraday-performance.md": "d04996c28bfac324dad171b7a6f1b7bf2fd006cf07525ef1d69e1e8cf13dadf1",
+    "docs/intraday-performance.md": "9e16fcbcf67647587e9137918e22fd35eeb3ef8f8c4759c660376c78e74aae3c",
     "docs/intraday-portfolio.md": "16bd6ea2642176fd2e7a26dea63949b7a04ac2990cc0dc0ec744886f123b595e",
     "docs/intraday-strategies.md": "f5ca3ab7ba558ee7cfa183e39b817e7ef6c66eb49797257c9cf41f1cb8a7e696",
     "docs/market-regimes.md": "a3f6925686718213290b8ccde154c55364eb5cba25ca76d266cbecb2c0f46018",

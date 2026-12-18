@@ -85,12 +85,28 @@ path has `Has_Loss` false. Only the final summary reports `Recovered` and
 the first subsequent valuation reaching or exceeding the winning peak.
 That knowledge is retrospective, not part of any earlier point.
 
-`Long_Long_Float` derivatives are approximate. A compensated sum and
-centered recurrence reduce cancellation. Close returns use an exact
-numerator difference for dispersion, but rounding and elementary functions
-can still affect low digits, particularly near zero mean. Use exact equity
-and timestamps for identity, not floating equality across platforms.
-Analytics are outside `market-portfolio-minute-v1`.
+## Numerical accuracy
+
+Adding displayed period returns, even with compensated addition, can lose
+the sign of a tiny mean. For example, +10%, +20% and -30% cancel exactly.
+A subsequent move from B ticks to B+1 and
+back has a **positive** return sum of `1 / (B * (B+1))`, even though total
+return on that round trip is zero.
+
+Both views therefore accumulate each signed change divided by prior equity
+from integer ticks, truncating toward zero at 108 fractional decimal places.
+They sum the columns exactly before floating conversion. The truncation
+contribution to mean error is below `1e-108`, independent of history length.
+This is not an exact rational sum: cancellation of repeating fractions can
+leave a last-place residue, and still smaller genuine residuals may disappear.
+There is no tolerance-based zeroing. Sharpe uses this mean and the centered
+sample deviation, with close returns differenced before conversion.
+
+As in [daily growth](backtest-performance.md), ACT/365 uses separate
+near-zero series for the logarithm and exponential difference. Final
+`Long_Long_Float` conversions, dispersion and elementary functions remain
+approximate. Use exact equity and timestamps for identity, not floating
+equality across platforms. Analytics are outside `market-portfolio-minute-v1`.
 
 ## Two examples
 
