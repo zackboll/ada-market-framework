@@ -192,3 +192,167 @@ dense 411.175/397.097, 31250 by 32 dense 429.045/447.604. The large relative
 outlier did not repeat. Some medians still rose by up to 9%; the comparison
 includes changed probe dispatch as well as the engine and concurrent machine
 load. No timing threshold or universal speed claim follows from these samples.
+
+## R1 — distinguish a processed cash refusal from an unattempted intent
+
+Reviewed HEAD `65e723bc884052a6e5449f9bbd6ae6d7f2b6ebba` on the original
+main recorded above. The baseline account and fixed suites passed, including
+the original aggregate checks. Commit `a3318c9` adds the external reproducer
+alone against the unchanged library. To repeat the before test in that
+checkout, copy `backtest/tests/test_cash_deferral.adb` and
+`backtest/tests/external_account_minute.gpr` to a scratch directory, set
+`GPR_PROJECT_PATH` to the checkout's `gpr` directory, build the named main
+`test_cash_deferral.adb` with that project and run `bin/test_cash_deferral`.
+Use separate build directories with `-cargs:Ada -gnata -gnato` and `-O0`
+or `-O2`. Both Debian GNAT 14.2.0 and the pinned Alire toolchain reproduced
+the P2 at both levels. The relevant tools are the Alire releases
+`gnat_native=14.2.1` and `gprbuild=25.0.1`, not their upstream banner strings.
+
+At 14:34 the callback saw label 14:32, B close $21, zero B and desired and
+unresolved three B from 14:31 in all five independent admissions. The
+external consumer checked completed B events only through 14:34, not EOF
+statistics. Before R1 the first three entire snapshots compared equal;
+the last two also compared equal. The table shows the corrected result.
+
+| Scenario | Cash / equity | Journal prefix for B | Cash_Deferred (B) |
+| --- | --- | --- | --- |
+| B only, $50 open | $100 / $100 | $151 refused | True |
+| B only, missing | $100 / $100 | Missing_Opening | False |
+| B only, break | $100 / $100 | No event | False |
+| Six A filled, B at $20 | $39 / $105 | $61 refused | True |
+| Six A filled, B missing | $39 / $105 | Missing_Opening | False |
+
+The missing and break snapshots still compare equal. Only the refused
+worked purchase is resized at 14:34, to 1.80952380 shares. The missing case
+keeps the original three-share intent. See the [API guide](../intraday-account-feedback.md).
+
+### Invariant and evidence
+
+`d446dc3` tracks one Boolean per slot local to Execute, initialized false.
+Reconcile takes the actual outcome after Settle on either side; missing
+openings and omissions do not write it. A fill clears the flag. Accept_Batch
+clears it for each explicit new origin, including repetitions and cancellations.
+No speculative changes, journal scan, historical account storage, added result
+fields or extra plain-path snapshot. Dispatch copies the flags by value.
+
+`801c8c6` extends the independent integer/Fraction oracle. For each current
+unresolved origin it searches its own chronological opening prefix for a
+refusal with matching slot and decision sequence. It compares each live
+and retained H row with this expectation. Opening perturbations cross the
+affordability boundary without changing the high, low, close or volume;
+snapshots and accepted decisions agree strictly before processing. Directed
+cases include a gap after refusal, overnight retry, missing first attempt,
+replacement and identical resubmission, cancellation, EOF and a sale with
+$1 proceeds, $2 commission and zero cash, later filled at $3.
+
+Seed 4004 per backend: 2000 cases, 29887 releases, 37690 decisions, 59362
+events (42240 missing, 12038 refusals including 102 sales, 5084 fills).
+Of 91089 slot observations, 9552 report true. There are 800 sizing cases,
+798 with nonzero sizing, and 300 additional paired ordinary runs. Both
+backends agreed; zero discrepancies. Seed 3003 retained its original 2000
+fixed cases and counts. The financial hashes above, including all three
+worked fixtures and both portfolio aggregates, remain unchanged.
+
+Only the test-only callback format changes: each H row appends one Boolean
+after the mark. The generated callback SHA-256 changes from the original
+`f7d02d42de5d6087ba68bb94bae81d515bb81b76386403cc56e9a21ee35a5531` to
+`c17828e5b1ce18d5e0c662d06b3a2a6555f8edbd0735aaa140ba23bd9fbc564b`.
+The test also strips the new field and requires the original digest.
+The worked callback file changes from
+`fee41313a50ae24c52d8eb756d25ef459b775f6fd3245af47f74e1a267cb3569` to
+`5acedcab85b96cf3f54fe67669e48bd5f5c08abfba292df717c8569837b56b70`.
+Only B on release 3 is true. No production encoding changes.
+
+### Qualification
+
+`make test-account-minute-core test-external-account-minute` ran the
+aliasing, ownership, concurrent instances, lifecycle and P2 controls in
+checked builds at both optimization levels. The complete account and fixed
+targets include these controls and the audited memory/SQLite comparisons.
+Use isolated source trees and separate Sparrow object directories per
+compiler. The mutation targets require a checkout with committed sources.
+
+Separate clean system and pinned builds passed the following targets:
+
+```text
+test-account-minute-core test-external-account-minute test-account-minute
+test-portfolio-minute-core test-external-portfolio-minute test-portfolio-minute
+test-replay test-replay-sqlite test-replay-minute test-strategies
+test-strategy-clock test-strategies-minute test-reference-strategies
+test-backtest test-backtest-minute test-portfolio test-backtest-cli
+test-external-research test-examples test-examples-storage
+```
+
+The replay, strategy and backtest minute targets include their external
+consumers. External research selects its own pinned Alire environment.
+All 23 ordinary and three storage examples matched expected output twice.
+The daily 5009-byte trace and ideal minute control matched. Both compilers
+also passed the full account oracle with `-O2 -gnata -gnato` in addition
+to the normal checked `-O0` probe. An initial optional optimized run used
+the old probe source in a regression export; the oracle rejected the missing
+H field. A fresh export with the R1 probe passed without changing any checks.
+
+Pinned `mutate-account-minute` passed 30/30 at `801c8c6`, including all 20
+previous faults and the construction failure injection. The new always-false,
+missing-as-refused and sticky-fill mutants failed the cash-refusal assertion;
+wrong-slot and live-proposal mutants failed their corresponding slot and
+post-proposal checks. Pending-as-refused, forgotten gap, sticky replacement,
+sticky repetition and later-refusal leakage failed independent H comparisons,
+the last only on retained evidence. `mutate-portfolio-minute` detected all
+21 compiled faults and preserved both late injections. Both campaigns ran
+clean controls before and after. Build errors do not count.
+
+`make test-docs docs-guard`, `make docs-check docs-inventory`,
+`alr -n exec -- make docs-coverage` and `make docs-browser` passed with the
+pinned GNATdoc: 113 tests, 137 specs, 236 bodies, zero measured and zero
+accepted gaps. Chromium verified the new state table, timeline and example.
+The authored pin covers changes to the account guide and its compiled
+example (guide and source), plus the intraday portfolio guide. No new
+publication inputs or changes to native/source pins.
+
+### R1 benchmark comparison
+
+Fresh `benchmark-account-minute` runs, same machine and pinned setup as
+above. Each pair is reviewed `65e723b` / R1 `801c8c6`. D is dense, S is
+stride 20. Fixed, parity, dynamic and parity snapshot construction are ms;
+RSS is peak KiB in the same three execution modes. The final column is
+reserved financial result bytes, identical on both revisions and for all
+modes. Compared every row: execution/event counts, trace lengths, full
+SHA-256 and retained payload all agree across revisions, including the
+four caller-retention controls. The nine original fixed/dynamic SHA-256
+pairs printed above therefore identify both revisions. Each mode ran twice
+normally and once instrumented; times show the first ordinary sample and
+construction from the separate instrumented process, not a speed gate.
+
+| Minutes × slots | Fixed | Parity | Dynamic | Copy | Fixed RSS | Parity RSS | Dynamic RSS | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 390 × 1 D | 0.275/0.427 | 0.290/0.506 | 0.518/0.369 | 0.025/0.029 | 5328/5344 | 5316/5296 | 5260/5264 | 184768 |
+| 1950 × 1 D | 1.173/1.257 | 1.429/1.633 | 1.699/4.994 | 0.177/0.149 | 6660/6712 | 6692/6672 | 6424/6564 | 921088 |
+| 9750 × 1 D | 8.114/7.441 | 6.897/7.209 | 9.779/8.618 | 0.615/0.685 | 14592/14600 | 14616/14636 | 14304/14180 | 4602688 |
+| 100000 × 1 D | 59.085/65.827 | 66.696/69.452 | 87.893/189.140 | 7.275/12.304 | 76116/75980 | 75140/75292 | 67572/68396 | 47200688 |
+| 100000 × 1 S | 24.870/26.190 | 35.587/39.133 | 31.623/38.273 | 7.035/8.697 | 60120/60076 | 60004/60064 | 59972/59132 | 47200688 |
+| 100000 × 10 D | 476.108/488.402 | 572.739/653.723 | 692.343/796.279 | 45.692/44.667 | 363716/364172 | 364572/364104 | 282248/282596 | 241603280 |
+| 100000 × 10 S | 114.481/126.972 | 168.509/164.975 | 183.980/201.482 | 45.361/45.073 | 259888/261312 | 261212/261500 | 255068/253588 | 241603280 |
+| 31250 × 32 D | 450.635/500.160 | 555.428/557.810 | 1090.687/648.460 | 44.150/41.546 | 339204/339180 | 337884/338336 | 258228/258644 | 224009616 |
+| 31250 × 32 S | 113.565/145.204 | 167.667/170.946 | 172.026/172.620 | 47.229/42.854 | 238124/238308 | 238684/239264 | 232092/232380 | 224009616 |
+
+Retaining 100000 one-slot snapshots in the caller gave peak RSS of
+145772/146968 KiB versus 75140/75292 without retention. That history is
+optional, not an engine allocation. The extra execution state is one
+Boolean per instrument, at most 32, plus a copy in the current account
+snapshot. Lookup is constant time and constructing a snapshot remains
+linear in width, independent of the release number and journal length.
+
+Some first samples overlapped other builds. For execution modes differing
+by more than 12%, four additional pairs alternated the two binaries on a
+single database per geometry. Median ms (reviewed/R1): 390 dense fixed
+0.505/0.555, parity 0.553/0.561 and dynamic 0.685/0.839; 1950 dense parity
+3.322/3.444 and dynamic 3.825/3.275. For 100000 × 1 dynamic, dense was
+175.048/148.930 and sparse 37.848/43.318. For 100000 × 10 dense, parity
+was 1048.662/1067.626 and dynamic 1481.843/1313.162. For 31250 × 32,
+dense dynamic was 795.837/806.830 and sparse fixed 206.768/206.583.
+The largest apparent slowdowns did not repeat. Sparse single-key dynamic
+was still 14% slower on these medians, and the shortest dynamic case 22%
+slower (0.154 ms). Each callback still copies a flag even for a missing
+slot. These host-sensitive samples do not isolate its cost or establish a
+uniform speed change. All paired identities matched.
