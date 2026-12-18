@@ -3,6 +3,7 @@
 --  Exit zero on success; any failed control propagates with its name.
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
+with Ada.Command_Line;
 with Market.Bars;
 with Market.Backtest.Money;
 with Market.Backtest.Performance;
@@ -46,6 +47,72 @@ procedure Test_Performance_Minute is
       end loop;
       return P.Analyze (Initial, Items, 366);
    end Path;
+
+   --  Standalone test stream: one observation per trading date. Unlike the
+   --  portfolio probe, no price, strategy or SQLite constraints apply here.
+   procedure Stream is
+      use Ada.Text_IO;
+      function Image (V : D.Metric) return String is
+        (if V.Available then " " & V.Value'Image else " -");
+   begin
+      while not End_Of_File loop
+         declare
+            Initial : constant Amount := Amount'Value (Get_Line);
+            N : constant Positive := Positive'Value (Get_Line);
+            Items : P.Observations (1 .. N);
+            Days : D.Observations (1 .. N);
+         begin
+            for J in Items'Range loop
+               declare
+                  Date : constant Market.Collection.Date := Get_Line;
+                  Equity : constant Amount := Amount'Value (Get_Line);
+               begin
+                  Items (J) := ((True, J, Date, 1, Date & "T14:30:00Z", Date & "T14:31:00Z",
+                                 Market.Replay.Evaluation), Equity, 0, 0);
+                  Days (J) := (Date, Items (J).Timing.Available_At, Equity, False);
+               end;
+            end loop;
+            declare
+               Report : constant P.Report := P.Analyze (Initial, Items, 250);
+               S : constant P.Summary := P.Summary_Of (Report);
+               Other : constant D.Summary := D.Analyze (Initial, Items (1).Timing.Label, Days, 250);
+            begin
+               Put_Line (Image (S.Releases.Mean) & Image (S.Releases.Deviation) & Image (S.Releases.Sharpe)
+                         & Image (S.Sessions.Mean) & Image (S.Sessions.Deviation) & Image (S.Sessions.Sharpe)
+                         & Image (S.Annualized_Sharpe) & Image (S.CAGR) & Image (Other.CAGR));
+            end;
+         end;
+      end loop;
+   end Stream;
+
+   procedure Cancellation is
+      M : constant Amount := 10 ** 34;
+      H : constant Amount := 10 ** 10;
+      B : constant Amount := 92_400_000_000;
+      procedure Require (Label : String; Cash : Amount; Steps : Values; Expected : D.Ratio) is
+         Data : constant P.Report := Path (Cash, Steps);
+         S : constant P.Statistics := P.Summary_Of (Data).Releases;
+      begin
+         Check (S.Mean.Available and then S.Sharpe.Available and then Close (S.Mean.Value, Expected)
+                and then Close (S.Sharpe.Value, Expected / S.Deviation.Value), Label);
+      end Require;
+      function Annual (Ticks : Amount; Last : Market.Collection.Date) return D.Ratio is
+         Data : constant D.Summary := D.Analyze
+           (H, T (30), [(Day, T (31), H, False), (Last, Last & "T14:31:00Z", H + Ticks, False)], 250);
+      begin
+         return Data.CAGR.Value;
+      end Annual;
+   begin
+      Require ("exact zero", H, [H, H, 11 * H / 10, 132 * H / 100, B / 10], 0.0);
+      Require ("residual", 10 * H, [10 * H, 10 * H, 11 * H, 132 * H / 10, B, B + 1, B],
+               1.0 / 7.0 / D.Ratio (B) / D.Ratio (B + 1));
+      Require ("round trip", H, [H, H, H + 1, H], 1.0 / 400000000040000000000.0);
+      Require ("opposing", H, [H, H, 15 * H / 10 + 1, 75 * H / 100 - 1], 1.0 / 600000000040000000000.0);
+      Require ("large residual", M, [M + 1, M], 5.0E-69);
+      Require ("negative", H, [H + 1, H - 1], (1.0 / D.Ratio (H) - 2.0 / D.Ratio (H + 1)) / 2.0);
+      Check (Close (Annual (100, "2025-01-01"), 1.0E-8), "growth cutoff");
+      Check (Close (Annual (5, "2024-01-12"), 1.825000016196875E-8), "short growth");
+   end Cancellation;
 
    procedure Numerics is
       Large : constant Amount := 10 ** 34;
@@ -190,8 +257,13 @@ procedure Test_Performance_Minute is
       end loop;
    end Ownership;
 begin
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "--stream" then
+      Stream;
+      return;
+   end if;
    Numerics;
    Sessions;
    Ownership;
+   Cancellation;
    Ada.Text_IO.Put_Line ("minute performance core passed");
 end Test_Performance_Minute;

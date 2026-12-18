@@ -14,8 +14,14 @@ def run(f):
         doc = replay.workload(n)
         times = [t for _, _, t in replay.schedule(doc)]
         keys = [replay.key('S'+str(i)) for i in range(10)]
-        for stride in (1, 20):
-            rows = (bar(k, t, UNIT+1, UNIT+(i % 15)) for k in keys for i, t in enumerate(times[::stride]))
+        for stride in (1, 20, 'cancel'):
+            if stride == 'cancel':
+                # Slot 3 buys two shares and retains them. All opens and other
+                # marks are flat, so equity alternates by two ticks after fill.
+                rows = (bar(k, t, UNIT, UNIT + (i % 2 if k == keys[2] else 0))
+                        for k in keys for i, t in enumerate(times))
+            else:
+                rows = (bar(k, t, UNIT+1, UNIT+(i % 15)) for k in keys for i, t in enumerate(times[::stride]))
             f.load(doc, replay.scope(START, START, times[-1], 120), keys, rows, memory=False)
             with f.path.open('a') as out:
                 print('2.0', '7.75', '0', 0, 0, 0, 0, sep='\n', file=out)

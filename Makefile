@@ -228,6 +228,7 @@ test-performance-minute-core:
 	./build/bin/test_performance_minute
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr --subdirs=performance-minute-opt test_performance_minute.adb -cargs:Ada -O2 -gnata -gnato
 	./build/bin/performance-minute-opt/test_performance_minute
+	$(PYTHON) -B backtest/tests/performance_minute_oracle.py --numerical
 
 test-external-performance-minute:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \

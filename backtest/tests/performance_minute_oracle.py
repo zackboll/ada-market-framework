@@ -8,13 +8,14 @@ from itertools import groupby
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 
 import portfolio_minute_oracle as ledger
 from allocation_minute_oracle import Planner
 from portfolio_minute_oracle import START, MIN, DAY, UNIT, bar, replay
 
-getcontext().prec = 90
+getcontext().prec = 120
 counts = Counter()
 
 
@@ -182,6 +183,110 @@ def generated(f):
     print('seed 6006, 1002 generated + 15 controls per backend; combined', dict(counts), flush=True)
 
 
+H = 100*UNIT
+B = 924*UNIT
+M = 10**34
+REGRESSIONS = [
+    ('A', 10*H, [10*H, 10*H, 11*H, 132*H//10, B, B+1, B]),
+    ('B', H, [H, H, 11*H//10, 132*H//100, B//10]),
+    ('C', H, [H, H, H+1, H]),
+    ('D', H, [H, H, 15*H//10+1, 75*H//100-1]),
+    ('E', M, [M+1, M]),
+]
+
+
+def cancellation_portfolios(f):
+    key = replay.key('A')
+    for name, cash, path in REGRESSIONS[:4]:
+        rows = [bar(key, START+i*MIN, cash, v) for i, v in enumerate(path)]
+        req = replay.scope(START, START, START+(len(path)-1)*MIN, 0)
+        _, result = compare(f, [(START, len(path))], req, [key], rows,
+                            {(1, 1): UNIT}, UNIT, cash, 0, 0, 0)
+        assert [v for _, v in result[5]] == path
+        assert len(result[3]) == 1 and result[3][0][:2] == (3, 'FILLED')
+        assert result[3][0][7] == ledger.dec(cash)
+        print('ledger', name, 'passed memory and SQLite')
+
+
+def numerical_cases():
+    for name, cash, path in REGRESSIONS:
+        yield name, cash, path, 1
+    for days in (1, 3, 10, 30, 365, 1095):
+        # Straddle both old and new log and exp cutoffs independently.
+        ticks = {1, 5, 99, 100, 101, 103}
+        for cutoff in (Decimal('1e-8'), Decimal('1e-3')):
+            for sign in (-1, 1):
+                x = sign*cutoff
+                for center in (x, (x*days/365).exp()-1):
+                    ticks.update(abs(int(H*center)+offset) for offset in range(-1, 3))
+        for change in sorted(ticks | {-v for v in ticks}):
+            yield f'growth:{change}:{days}', H, [H, H+change], days
+    rng = random.Random(60061)
+    for j in range(1200):
+        cash = rng.randint(1, 8)*10**rng.randint(5, 35)
+        step = rng.randint(1, 17)*rng.choice([-1, 1])
+        path = [cash]*(j % 11)
+        if j % 4 == 0:
+            # The exact zero-sum decimal moves may come before a tiny residual.
+            shifts = [110, 120, 70]
+            rng.shuffle(shifts)
+            value = cash
+            for factor in shifts:
+                assert value*factor % 100 == 0
+                value = value*factor//100
+                path.append(value)
+            if j % 12:
+                path.extend([value+step, value])
+        elif j % 4 == 1:
+            path.extend([cash+step, cash]*(1+j % 23))
+        elif j % 4 == 2:
+            # Opposing half-scale returns leave a squared one-tick residual.
+            path.extend([3*cash//2+step, 3*cash//4-step])
+        else:
+            # A negative residual: opposite returns minus a final tick.
+            path.extend([cash//2, 3*cash//4-1])
+        yield f'generated:{j}', cash, path, 1
+    yield 'constant', 10, [20, 40, 80], 1
+    yield 'flat', M, [M]*10, 1
+    yield 'mixed', 1, [10**37-1, M, 1, M, M-1], 365
+
+
+def numerical(binary):
+    cases = list(numerical_cases())
+    data = []
+    for name, cash, path, stride in cases:
+        data.extend([str(cash), str(len(path))])
+        for j, value in enumerate(path):
+            data.extend([(START+j*stride*DAY).date().isoformat(), str(value)])
+    output = subprocess.check_output([binary, '--stream'], input='\n'.join(data)+'\n', text=True, timeout=90)
+    failures = []
+    zeros = 0
+    for (name, cash, path, stride), line in zip(cases, output.splitlines(), strict=True):
+        returns = [Fraction(b-a, a) for a, b in zip([cash]+path, path)]
+        mean = sum(returns)/len(path)
+        zeros += mean == 0
+        deviation = decimal(sum((r-mean)**2 for r in returns)/(len(path)-1)).sqrt()
+        sharpe = decimal(mean)/deviation if deviation else None
+        annual = sharpe*Decimal(250).sqrt() if deviation else None
+        growth = (Decimal(path[-1])/cash)**(Decimal(365)/((len(path)-1)*stride))-1
+        want = [decimal(mean), deviation, sharpe]*2+[annual, growth, growth]
+        actual = line.split()
+        if name in ('A', 'B', 'C', 'D', 'E', 'growth:100:365', 'growth:5:10'):
+            print(name, 'mean, sigma, Sharpe, annual Sharpe, CAGR:', *actual[:3], *actual[6:8])
+        for column, (got, expected_value) in enumerate(zip(actual, want, strict=True)):
+            if expected_value is None:
+                ok = got == '-'
+            elif expected_value == 0:
+                ok = got != '-' and Decimal(got) == 0
+            else:
+                ok = got != '-' and abs(Decimal(got)/expected_value-1) <= Decimal('2e-12')
+            if not ok:
+                failures.append((name, column, got, expected_value))
+    print(binary, len(cases), 'typed paths;', zeros, 'exact zero means;', len(cases)*9,
+          'fields;', len(failures), 'discrepancies', flush=True)
+    assert not failures, failures[:3]
+
+
 def boundary(f):
     # A single admission hits all three limits, with no observed bars.
     spans = [(START+i*DAY, 25 if i < 1696 else 24) for i in range(4096)]
@@ -196,8 +301,14 @@ def boundary(f):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--numerical']:
+        for directory in ('', 'performance-minute-opt'):
+            numerical(ledger.ROOT/'build/bin'/directory/'test_performance_minute')
+        sys.exit(0)
     with tempfile.TemporaryDirectory() as directory:
         fixture = replay.Fixture(Path(directory))
         fixtures(fixture)
         generated(fixture)
+        cancellation_portfolios(fixture)
+        print('including cancellation portfolios:', dict(counts))
         boundary(fixture)
