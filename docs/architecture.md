@@ -97,6 +97,10 @@ closes before dispatch. `Run_With_Account` supplies an [owned pre-decision
 account](intraday-account-feedback.md) at that boundary; `Run` skips the copy.
 Both use the minute runner's proposal validation and one financial journal.
 Neither replays idealized fills or gives the strategy an opening cursor.
+The [minute allocator](intraday-allocation.md) validates that callback pair
+and keeps minute and refusal evidence. Both allocation adapters use the
+private `Market.Backtest.Planning` calculation on scalar positions. Neither
+adapts replay calendars or publishes decisions on behalf of a strategy.
 
 ## Simulated daily execution
 

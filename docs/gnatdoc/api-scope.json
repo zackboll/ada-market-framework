@@ -41,7 +41,7 @@
      "evidence": "docs/strategies.md and docs/intraday-strategies.md: public daily and minute interfaces and runners for independently built strategy projects; alire.toml project-files.",
      "limitation": "The strategy interface uses abstract procedures and imports the measured replay closure, which includes Market.Storage. Enhancer 0.1.9 does not accept GNATdoc 26.0.0's abstract subprogram output."},
     {"gpr": "gpr/market_backtest.gpr", "source_dirs": ["backtest/src"], "support": "library", "publication": "measured",
-     "evidence": "docs/backtest.md, docs/intraday-backtest.md, docs/intraday-portfolio.md, docs/intraday-account-feedback.md, docs/portfolio-accounting.md and docs/benchmark-analytics.md: Ada execution, accounting, sizing, allocation, passive benchmarks and relative equity analysis; alire.toml project-files.",
+     "evidence": "docs/backtest.md, docs/intraday-backtest.md, docs/intraday-portfolio.md, docs/intraday-account-feedback.md, docs/intraday-allocation.md, docs/portfolio-accounting.md and docs/benchmark-analytics.md: Ada execution, accounting, sizing, allocation, passive benchmarks and relative equity analysis; alire.toml project-files.",
      "limitation": "GNATdoc documents the transitive strategy and storage interface projects, whose abstract subprogram output the pinned enhancer rejects (DOC-004 U1)."},
     {"gpr": "gpr/market_optimization.gpr", "source_dirs": ["optimization/src"], "support": "library", "publication": "measured",
      "evidence": "docs/optimization.md and docs/optimization-analysis.md: typed parameter grids, completed experiments, bounded sweep equity capture and descriptive summary analysis; also exposed in alire.toml.",

@@ -188,6 +188,10 @@ dynamic rules to the versioned research interfaces.
 
 ### Portfolio-wide assessment and allocation
 
+For minute strategies use [intraday allocation](intraday-allocation.md).
+It shares the financial rules below but preserves minute timing and refusal
+evidence and takes its cost policy from the admitted account.
+
 `Market.Backtest.Allocation` is an opt-in planner, not a second execution
 model. `Assess` reads one `Account_Snapshot`; `Plan` also takes the matching
 completed `Replay.Batch` and the whole set of desired replacements. It
