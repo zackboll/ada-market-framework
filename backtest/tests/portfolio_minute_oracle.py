@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Independent chronological ledger. All numeric inputs are integer ticks."""
+from fractions import Fraction
+from math import ceil, floor
+import datetime as dt
+import hashlib
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+
+import minute_oracle as ideal
+
+replay, sql = ideal.replay, ideal.sql
+ROOT, START, MIN, DAY = ideal.ROOT, ideal.START, ideal.MIN, ideal.DAY
+UNIT, MAX = ideal.UNIT, ideal.MAX
+sql.PROBE = ROOT / 'build/bin/minute_portfolio_probe'
+sql.AUDIT = ROOT / 'build/obj/portfolio_minute_probe/audit.so'
+GOLDEN = Path(__file__).with_name('minute_portfolio.golden')
+
+
+def dec(x):
+    return ('-' if x < 0 else '') + ideal.decimal(abs(x))
+
+
+def bar(k, t, price, close=None):
+    close = close if close is not None else price
+    return (*k, replay.stamp(t), price, max(price, close), min(price, close), close, UNIT)
+
+
+def wire(fields):
+    return ''.join(f'{len(v)}:{v}' for v in map(str, fields))
+
+
+def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip):
+    keys = sorted(keys)
+    slots = range(1, len(keys)+1)
+    times = [x for x in replay.schedule(doc) if req[0] <= replay.stamp(x[2]) <= req[2]]
+    index = {r[:8]: r[8:] for r in rows}
+    data, meta, releases = {}, {}, {}
+    clock, callbacks, evidence, events = [], [], [], []
+    for i, (ordinal, day, t) in enumerate(times, 1):
+        available = releases[i] = t + dt.timedelta(seconds=60+req[3])
+        label = replay.stamp(t)
+        stage = 'WARM_UP' if label < req[1] else 'EVALUATION'
+        meta[i] = f'{i} {day} {ordinal} {label} {replay.stamp(available)} {stage}'
+        callbacks.append('C '+meta[i])
+        clock.extend([(available, 'release', i), (t, 'opening', i)])
+        for j, k in enumerate(keys, 1):
+            r = index.get((*k, label))
+            if r:
+                data[i, j] = r
+            callbacks.append('K '+' '.join(k)+' '+(sql.bar_csv((*k, label, *r)) if r else '-'))
+    header = ['market-portfolio-minute-v1', replay.oracle(doc, req, keys, rows)[0],
+              'CASH_CONSTRAINED_NEXT_ELIGIBLE_MINUTE_OPEN', 'weighted-average-usd-v1',
+              dec(capital), dec(ceiling), dec(fixed), rate, slip, len(keys),
+              *(v for k in keys for v in k), len(times)]
+    cash = capital
+    shares, basis, gains, values = [dict.fromkeys(slots, 0) for _ in range(4)]
+    purchases = sales = fees = slippage = stale_held = stale_flat = 0
+    curve, records = [], []
+
+    def origin(j, when=None):
+        return max((i for i, slot in script if slot == j and (when is None or releases[i] < when)), default=0)
+
+    def intent(i, j):
+        return [i, dec(script[i, j])] if i else [0]
+
+    def product(p, q):
+        return round(Fraction(p*q, UNIT))
+
+    def account():
+        mv, cost = sum(values.values()), sum(basis.values())
+        assert cash >= 0 and cash == capital+sales-purchases-fees
+        assert cash+mv == capital+sum(gains.values())+mv-cost
+        return list(map(dec, [cash, cost, sum(gains.values()), mv-cost, mv, cash+mv,
+                              fees, slippage, purchases, sales]))
+
+    for instant, kind, i in sorted(clock):
+        record = [kind, i]
+        records.append(record)
+        if kind == 'opening':
+            ordinal, day, _ = times[i-1]
+            record += [day, ordinal, replay.stamp(instant)]
+            proposals = []
+            for j in slots:
+                n = origin(j, instant)
+                delta = script[n, j]-shares[j] if n else 0
+                if (i, j) not in data or delta:
+                    proposals.append((0 if (i, j) not in data else (1 if delta < 0 else 2), j, n if delta else 0, delta))
+            for priority, j, n, delta in sorted(proposals):
+                before, funds, cost = shares[j], cash, basis[j]
+                released = profit = 0
+                outcome, proposal = 'MISSING_OPENING', []
+                if priority:
+                    raw = data[i, j][0]
+                    buy = delta > 0
+                    price = (ceil if buy else floor)(raw*(1+Fraction(slip if buy else -slip, 10000)))
+                    assert 0 < price <= MAX
+                    q = abs(delta)
+                    value = product(price, q)
+                    fee = fixed+round(Fraction(rate*value, 10000))
+                    drag = abs(value-product(raw, q))
+                    new_cash = cash-product(price, delta)-fee
+                    fill = new_cash >= 0
+                    outcome = 'FILLED' if fill else 'INSUFFICIENT_CASH'
+                    proposal = ['BUY' if buy else 'SELL', *map(dec, [q, raw, price, value, fee, drag,
+                                                                      fee*fill, drag*fill])]
+                    if fill:
+                        cash = new_cash
+                        fees += fee
+                        slippage += drag
+                        shares[j] += delta
+                        if buy:
+                            purchases += value
+                            basis[j] += value+fee
+                        else:
+                            sales += value
+                            released = round(Fraction(cost*q, before))
+                            basis[j] -= released
+                            profit = value-fee-released
+                            gains[j] += profit
+                        assert shares[j] or not basis[j]
+                event = [outcome, j, *intent(n, j), *proposal,
+                         *map(dec, [before, shares[j], funds, cash, cost, basis[j], released, profit])]
+                record.extend(event)
+                events.append((i, *event))
+        else:
+            stage = meta[i].split()[-1]
+            record += [replay.stamp(instant), stage]
+            evidence.append('M '+meta[i])
+            held = flat = 0
+            for j in slots:
+                if (i, j) in script:
+                    evidence.append(f'D {i} {j} {dec(script[i, j])}')
+                n = max((m for m, slot in data if slot == j and releases[m] <= instant), default=0)
+                record.append(n)
+                if n:
+                    close = data[n, j][3]
+                    record += [dec(close), 'fresh' if n == i else 'stale']
+                    evidence.append(f'P {j} {meta[n]} {dec(close)} {str(n != i).upper()}')
+                    held += n != i and shares[j] > 0
+                    flat += n != i and shares[j] == 0
+                    values[j] = product(close, shares[j])
+                else:
+                    assert not shares[j]
+            if stage == 'EVALUATION':
+                stale_held += held
+                stale_flat += flat
+                record += account()+[held, flat]+[dec(script[i, j]) if (i, j) in script else '' for j in slots]
+                curve.append((i, cash+sum(values.values())))
+    evidence.extend(f'V {i} {dec(v)}' for i, v in curve)
+    final = ['final']
+    unresolved = 0
+    for j in slots:
+        n = origin(j)
+        pending = n if n and script[n, j] != shares[j] else 0
+        unresolved += bool(pending)
+        final += [*map(dec, [shares[j], basis[j], gains[j], values[j], values[j]-basis[j]]),
+                  *intent(n, j), *intent(pending, j)]
+    counts = [len(times)-len(curve), len(curve), len(keys)*len(times), len(data), len(script),
+              *(sum(e[1] == 'FILLED' and e[5] == side for e in events) for side in ('BUY', 'SELL')),
+              *(sum(e[1] == x for e in events) for x in ('INSUFFICIENT_CASH', 'MISSING_OPENING')),
+              len(events), unresolved, stale_held, stale_flat]
+    final += counts+account()+[dec(curve[-1][1]-capital)]
+    trace = wire(header)+''.join(map(wire, records))+wire(final)
+    return trace, callbacks, evidence, events, records, curve, final
+
+
+def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixed=0, rate=0, slip=0,
+            forward=False, page=8, failure=None):
+    doc = replay.calendar(spans)
+    f.load(doc, req, keys, rows, replay.LIMITS[:-1] + [page])
+    n = sum(req[0] <= replay.stamp(t) <= req[2] for _, _, t in replay.schedule(doc))
+    with f.path.open('a') as out:
+        print(dec(ceiling), dec(capital), dec(fixed), rate, slip, int(forward), 0, n, sep='\n', file=out)
+        for i in range(1, n+1):
+            for j in range(1, len(keys)+1):
+                print(dec(script[i, j]) if (i, j) in script else '-1.0', file=out)
+    if failure:
+        f.run('memory', failure)
+        f.run('capture', failure)
+        return
+    result = oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip)
+    trace, callbacks, evidence, events = result[:4]
+    expected = ['admitted', *callbacks, trace, hashlib.sha256(trace.encode('ascii')).hexdigest(), *evidence]
+    actual = [('memory', f.run('memory'))]
+    with sql.audited(f.db, f.path, 'db', shifted_clock=True) as (proc, changes, _):
+        sql.receive(changes, b'C')
+        proc.stdin.write('run\n')
+        proc.stdin.flush()
+        actual.append(('sqlite', sql.completed(proc).splitlines()))
+    for backend, output in actual:
+        for line, (a, b) in enumerate(zip(output, expected, strict=True)):
+            if a != b:
+                pos = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+                raise AssertionError(('trace mismatch', backend, req[0], line, pos, a[pos:pos+50], b[pos:pos+50]))
+    if capital == 10**35 and fixed == rate == slip == 0:
+        # Same economics, not necessarily the same ordering within one opening.
+        old = ideal.oracle(doc, req, keys, rows, script, ceiling)[-1]
+        assert sorted((e[0], e[2], e[3], e[-2], e[-1]) if e[1] == 'fill' else (e[0], e[2], e[3])
+                      for e in old) == sorted((e[0], e[2], e[3], e[-8], e[-7]) if e[1] == 'FILLED'
+                                              else (e[0], e[2], e[3]) for e in events)
+    return result
+
+
+def worked():
+    a, b = replay.key('A'), replay.key('B')
+    rows = [bar(k, START+i*MIN, o*UNIT, c*UNIT) for k, opens, closes in
+            [(a, [10,10,0,10,10,12,12,13,13,13], [10,11,0,12,13,12,12,13,13,13]),
+             (b, [20,20,20,20,20,20,20,0,22,22], [20,20,21,21,22,19,18,0,22,22])]
+            for i, (o, c) in enumerate(zip(opens, closes)) if o]
+    return ([(START, 10)], replay.scope(START, START+MIN, START+9*MIN, 60), [b, a], rows,
+            {(2, 1): 6*UNIT, (2, 2): 3*UNIT, (4, 1): 2*UNIT, (5, 2): 0, (10, 1): 0},
+            10*UNIT, 100*UNIT, UNIT, 0, 0)
+
+
+def hand(f):
+    args = worked()
+    trace, _, _, events, records, curve, final = compare(f, *args)
+    raw = trace.encode('ascii')
+    print('golden', len(raw), hashlib.sha256(raw).hexdigest(), flush=True)
+    assert hashlib.sha256(raw).hexdigest() == '85fc351754ed5f321398688fd28fbeeba7faa199097878b30c1ade35205d049e'
+    assert raw == GOLDEN.read_bytes()
+    assert [v for _, v in curve] == [x*UNIT for x in [100,105,111,117,106,114,116,116,116]]
+    assert [e[-5] for e in events] == [dec(x*UNIT) for x in [100,39,39,39,86,25,25,90]]
+    assert events[4][-2] == '40.66666667' and events[-1][-2] == '61.00000000'
+    assert final[-24:-11] == [1,9,20,18,5,2,2,2,2,8,1,1,1]
+    assert final[-11:] == ['90.00000000','20.33333333','10.33333333','5.66666667','26.00000000',
+                           '116.00000000','4.00000000','0.00000000','120.00000000','114.00000000','16.00000000']
+    assert compare(f, *args, forward=True)[0] == trace
+    # Perturb each unreleased bar separately. Includes fills occurring before
+    # their own closes. Compare verified record bytes, not the global digest.
+    for index, r in enumerate(args[3]):
+        changed = args[3].copy()
+        changed[index] = (*r[:9], r[9]+2, r[10]-1, r[11]+1, r[12]+3)
+        other = compare(f, *args[:3], changed, *args[4:])
+        seq = 1+int((dt.datetime.fromisoformat(r[7])-START)/MIN)
+        cut = next(i for i, row in enumerate(records) if row[:2] == ['release', seq])
+        assert records[:cut] == other[4][:cut] and trace != other[0]
+    a, b = replay.key('A'), replay.key('B')
+
+    def simple(prices, targets, **kw):
+        n = len(prices[0])
+        keys = [a, b][:len(prices)]
+        rows = [bar(k, START+i*MIN, p) for k, ps in zip(keys, prices) for i, p in enumerate(ps) if p]
+        return compare(f, [(START, n)], replay.scope(START, START, START+(n-1)*MIN, 0), keys, rows, targets, **kw)
+
+    _, _, _, trades, _, _, end = simple([[UNIT, UNIT, 100*UNIT, 110*UNIT]], {(1,1): UNIT, (2,1): 0},
+                                        capital=200*UNIT, fixed=UNIT//2, rate=100, slip=100)
+    assert trades[0][8:11] == ('101.00000000','101.00000000','1.51000000') and trades[0][-5] == '97.49000000'
+    assert trades[1][8:11] == ('108.90000000','108.90000000','1.58900000')
+    assert end[-11] == end[-6] == '204.80100000' and end[-9] == '4.80100000'
+    assert end[-5:-3] == ['3.09900000', '2.10000000']
+    # Exact funding, one tick short, later slot sells to finance earlier slot.
+    pair = [[UNIT]*8]*2
+    simple(pair, {(1,2): UNIT, (2,2): 0, (2,1): UNIT}, capital=UNIT)
+    simple(pair, {(1,1): UNIT, (1,2): UNIT, (2,2): UNIT-1, (4,2): 0}, capital=UNIT)
+    simple(pair, {(1,1): UNIT, (3,1): 0}, capital=UNIT-1)
+    simple([[1]*6], {(1,1): 1, (2,1): 0}, fixed=10, capital=10)
+    simple([[1,1,1,3,5,7,9,11]], {(i,1): i*UNIT//2 for i in range(1,7)}, fixed=1)
+    simple([[UNIT+1]*12], {(i,1): q for i,q in enumerate([1,UNIT,UNIT+9,UNIT+3,UNIT,11,7,2,1,0],1)},
+           fixed=13, rate=5000, slip=1)
+    simple([[UNIT]*5], {(1,1): MAX, (2,1): 0}, fixed=10**28, rate=10000, slip=9999)
+    simple([[MAX]*6], {(1,1): MAX, (2,1): 0})
+    simple([[UNIT]*4], {(1,1): 0}, ceiling=0)
+    simple([[MAX]*4], {(1,1): MAX}, capital=1, slip=1, failure='INVALID_EXECUTION_PRICE')
+    simple([[1]*4], {(1,1): UNIT, (2,1): 0}, slip=1, failure='INVALID_EXECUTION_PRICE')
+    # Several releases in a break, then an absent opening and all-missing release.
+    spans = [(START,3), (START+90*MIN,4)]
+    compare(f, spans, replay.scope(START,START,START+93*MIN,120), [a],
+            [bar(a,t,UNIT) for _,_,t in replay.schedule(replay.calendar(spans)) if t != START+90*MIN],
+            {(1,1): 1, (2,1): 0, (3,1): 2})
+
+
+def generated(f):
+    rng = random.Random(3003)
+    aggregate = hashlib.sha256()
+    counts = [0]*4
+    for case in range(2000):
+        start = START + case*DAY
+        size = rng.randint(3, 9)
+        spans = [(start, size), (start+(size+(0 if case%3 else 63))*MIN, 5),
+                 (start.replace(hour=23, minute=59), 4), (start+3*DAY, 4)]
+        labels = [t+i*MIN for t, n in spans for i in range(n)]
+        lo = rng.randrange(size)
+        hi = len(labels)-rng.randint(1, 4)
+        warm = rng.choice([0, 1, rng.randrange(hi-lo+1)])
+        lag = rng.choice([0, 1, 59, 60, 61, 119, 120, 14200, 604800])
+        req = replay.scope(labels[lo], labels[lo+warm], labels[hi], lag)
+        keys = [replay.key(chr(65+i), f'2024-01-0{i+1}') for i in range(rng.randint(1, 5))]
+        rows, script = [], {}
+        for slot, k in enumerate(keys, 1):
+            for i, t in enumerate(labels):
+                if rng.randrange(100) < [0, 12, 65, 90, 100][case % 5]:
+                    rows.append(bar(k, t, rng.randrange(10000, 200*UNIT), rng.randrange(1, 100*UNIT)))
+                    if lo+warm <= i <= hi and rng.randrange(4):
+                        script[i-lo+1, slot] = rng.choice([0, 0, 1, UNIT, MAX, rng.randrange(MAX)])
+        rng.shuffle(keys)
+        costs = {} if case%4 == 0 else dict(
+            capital=rng.choice([1, UNIT, 100*UNIT, 1000*UNIT, 10**35]),
+            fixed=rng.choice([0, 1, UNIT//2, 10**28]), rate=rng.choice([0, 1, 5000, 10000]),
+            slip=rng.choice([0, 1, 100, 9999]))
+        trace, _, _, events, *_ = compare(f, spans, req, keys, rows, script, page=rng.choice([1, 4, 16]), **costs)
+        aggregate.update(trace.encode('ascii'))
+        counts[0] += hi-lo+1
+        counts[1] += len(script)
+        counts[2] += len(events)
+        counts[3] += sum(e[1] == 'FILLED' for e in events)
+    assert aggregate.hexdigest() == 'b7d8af6f1efa144bf962d59fb978a034e5004ec5c2b3b62831c7e4b884fdcd44'
+    print('2000 per backend: releases targets events fills', *counts, 'aggregate', aggregate.hexdigest())
+
+
+def boundaries(f):
+    for n, width in [(100001, 1), (100000, 11), (1, 33), (31250, 32), (100000, 10)]:
+        doc = replay.workload(n)
+        end = list(replay.schedule(doc))[-1][2]
+        f.load(doc, replay.scope(START, START, end, 0), [replay.key('S'+str(i)) for i in range(width)], [])
+        with f.path.open('a') as out:
+            print('2.0\n1.0\n0.0\n0\n0\n0\n0', file=out)
+        p = subprocess.run([sql.PROBE, f.db, f.path, 'bench'], capture_output=True, text=True, timeout=180)
+        if width > 32 or n > 100000 or width*n > 1000000:
+            assert p.returncode and 'LIMIT_EXCEEDED' in p.stderr, p.stderr
+        else:
+            assert p.returncode == 0 and int(p.stdout.split()[4]) == n*width and int(p.stdout.split()[5]) == n, p.stderr
+    print('exact and oversized geometries passed')
+
+
+def benchmark(f):
+    # Instrument the valuation call only in a temporary copy. Compare its
+    # digest against two ordinary runs; never import clocks in the library.
+    import shutil
+    probe = ROOT / 'build/bin/portfolio-opt/minute_portfolio_probe'
+    with tempfile.TemporaryDirectory(prefix='minute-profile-') as tmp:
+        dest = Path(tmp)
+        for folder in ('gpr', 'src', 'backtest', 'storage/interface', 'storage/sqlite/src', 'replay/src',
+                       'replay/sqlite', 'strategies/src', 'sync/calendar', 'filesystem', 'sync/planner'):
+            if (ROOT / folder).exists():
+                shutil.copytree(ROOT / folder, dest / folder)
+        body = dest / 'backtest/src/market-backtest-intraday-portfolios.adb'
+        body.write_text('with Ada.Real_Time; use Ada.Real_Time;\nwith Ada.Text_IO;\n'+body.read_text().replace(
+            '         declare\n            Data : Result_Data',
+            '         declare\n            Elapsed : Time_Span := Time_Span_Zero;\n            Data : Result_Data').replace(
+            'Value_Release (Data, Batch);', 'declare T : constant Time := Clock; begin Value_Release (Data, Batch); '
+            'Elapsed := Elapsed + (Clock - T); end;').replace(
+            "Accept_Batch'Access);", "Accept_Batch'Access); Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "
+            "To_Duration (Elapsed)'Image);"))
+        subprocess.run(['gprbuild', '-q', '-p', '-j8', '-P', 'backtest/tests/portfolio_minute_probe.gpr',
+                        '--subdirs=portfolio-profile', '-cargs:Ada', '-O2'], cwd=dest, check=True)
+        timed = dest / 'build/bin/portfolio-profile/minute_portfolio_probe'
+        print('N K stride capture ideal full encode events valuations fills deferrals bytes KiB retained hash value')
+        for n, width in [(390,1), (1950,1), (9750,1), (100000,1), (100000,10), (31250,32)]:
+            doc = replay.workload(n)
+            labels = [t for _, _, t in replay.schedule(doc)]
+            keys = [replay.key('S'+str(i)) for i in range(width)]
+            for stride in ([1, 20] if n >= 31250 else [1]):
+                rows = (bar(k, t, UNIT+1) for k in keys for t in labels[::stride])
+                req = replay.scope(START, START, labels[-1], 604800 if stride > 1 else 120)
+                f.load(doc, req, keys, rows, memory=False)
+                with f.path.open('a') as out:
+                    print('2.0', '1.75', '0', 0, 0, 0, 0, sep='\n', file=out)
+                first = None
+                for binary in (probe, probe, timed):
+                    run = subprocess.run([binary, f.db, f.path, 'bench'], text=True, timeout=480,
+                                         capture_output=True, check=True)
+                    stats = run.stdout.split()
+                    if first is None:
+                        first = stats
+                    assert stats[-1] == first[-1] and int(stats[5]) == n
+                    assert int(stats[6]) > 0 and int(stats[7]) > 0
+                print(n, width, stride, *first, float(run.stderr), flush=True)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(prefix='portfolio-minute-') as directory:
+        fixture = replay.Fixture(Path(directory))
+        if sys.argv[1:] == ['--benchmark']:
+            benchmark(fixture)
+        else:
+            hand(fixture)
+            generated(fixture)
+            boundaries(fixture)

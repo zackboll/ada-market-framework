@@ -220,6 +220,39 @@ benchmark-backtest-minute:
 mutate-backtest-minute:
 	$(PYTHON) -B backtest/tests/mutate_minute_backtest.py
 
+.PHONY: build-portfolio-minute test-portfolio-minute-core test-portfolio-minute test-external-portfolio-minute
+.PHONY: demo-portfolio-minute benchmark-portfolio-minute mutate-portfolio-minute
+build-portfolio-minute: build-backtest
+
+test-portfolio-minute-core:
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr
+	./build/bin/test_minute_portfolio
+
+test-external-portfolio-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp backtest/tests/external_portfolio_minute.gpr examples/ada/example_minute_portfolio.adb "$$scratch/"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_portfolio_minute.gpr"; \
+	"$$scratch/bin/example_minute_portfolio" > "$$scratch/result"; \
+	diff -u examples/ada/expected/example_minute_portfolio.txt "$$scratch/result"
+
+test-portfolio-minute: test-portfolio-minute-core test-external-portfolio-minute
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py
+
+demo-portfolio-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_minute_portfolio.adb
+	./build/bin/example_minute_portfolio
+
+benchmark-portfolio-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr --subdirs=portfolio-opt -cargs:Ada -O2
+	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py --benchmark
+
+mutate-portfolio-minute:
+	$(PYTHON) -B backtest/tests/mutate_minute_portfolio.py
+
 test-backtest:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/backtest_tests.gpr test_backtest.adb
 	./build/bin/test_backtest
