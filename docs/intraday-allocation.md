@@ -18,7 +18,7 @@ admitted commissions and adverse slippage. The smaller share ceiling wins.
    `Information` preserves the sequence, trading day, interval ordinal, UTC
    minute label, modeled availability and phase. Earlier instructions may
    already have settled through that availability, including a tied opening.
-   Only released [closing prices](api:Market.Bars.Close_Price) value holdings.
+   Only released closes from [`Market.Bars.Close_Price`](api:Market.Bars.Close_Price) value holdings.
 2. `Plan (Account, Batch, Limits, Requests)` validates the same metadata,
    width and complete canonical keys. Each current mark must have the same
    origin and close as the present observation. A missing observation requires
@@ -60,7 +60,7 @@ budget. A zero budget or exhausted exposure headroom permits no increase,
 even if one more share tick would leave a rounded value unchanged.
 
 For a positive delta only, `Costs.Execution_Price` rounds adverse buy slippage
-up on the [price grid](api:Market.Bars.Price). Round adjusted notional to
+up on the [`Market.Bars.Price`](api:Market.Bars.Price) grid. Round adjusted notional to
 nearest, ties even, then add one fixed fee and the proportional fee rounded
 the same way. `Sizing.Cash_Budget` finds the greatest affordable delta within
 the share and exposure limits. There is no estimated fee on a zero increase.

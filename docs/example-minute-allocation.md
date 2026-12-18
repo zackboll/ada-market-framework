@@ -2,7 +2,7 @@
 
 Run `make demo-allocation-minute` or `make test-external-allocation-minute`.
 The four [ranked allocation runs](intraday-allocation.md) use synthetic
-[minute bars](api:Market.Bars.Bar). Only a real refusal justifies the
+[`Market.Bars.Bar`](api:Market.Bars.Bar) values. Only a real refusal justifies the
 example's two-share replacement; the planner never submits it automatically.
 
 ```ada
