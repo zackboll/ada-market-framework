@@ -167,3 +167,106 @@ tests, 137 specifications and 232 bodies classified, 56 guides and zero
 measured or accepted gaps. Chromium followed example links, checked syntax
 highlighting and verified the rendered nine-row equity table. Source and
 native pins are unchanged; only the authored publication contract changed.
+
+## R1 — Isolate the admitted configuration
+
+Independent review found a P1 aliasing defect in
+`2e20f0f863f172ec3e94703b2c7273d30d4f2098`. A strategy may pass a component
+of itself as the configuration. A later read through the formal could see
+changes made by a callback, even though the result already owned a copy.
+The extra target check could reject a runner-approved proposal, and EOF
+could report profit inconsistent with both the ledger and the trace inputs.
+
+### Reproduction and correction
+
+The test-only commit `0df35d0` adds `test_minute_settings.adb` to the core
+target without changing the reviewed library. In a separate checkout of that
+commit, run the following at the repository root, first directly with system
+GNAT and then under the pinned Alire environment described above. Repeat on
+`a694368` or later for the correction. Use a fresh build directory for each
+revision and optimization level. Both levels retain assertions and overflow
+checks. The test reports both failures before exiting nonzero on the old code.
+
+```sh
+for opt in 0 2; do
+    gprbuild -p -P backtest/tests/portfolio_minute_tests.gpr test_minute_settings.adb \
+        --subdirs="settings-O$opt" -cargs:Ada "-O$opt"
+    "build/bin/settings-O$opt/test_minute_settings"
+done
+```
+
+The test uses the public two-symbol example's bars and decisions. Each new
+strategy passes `Instance.Config` directly to `Run`. After submitting the
+last liquidation, one strategy sets its capital to $200. Another sets its
+ceiling to zero immediately after requesting B = 3 and A = 6 at sequence 2.
+The test checks the strategy component itself to establish that each write
+occurred. The control always returned $100 initial cash, $116 equity and
+$16 profit. In the failing capital case initial cash and `Settings_Of` both
+still reported $100, and equity was $116.
+
+| Environment | Optimization | Reviewed capital case: profit | Reviewed ceiling case | Corrected: both cases |
+| --- | --- | --- | --- | --- |
+| System GNAT 14.2.0 | -O0 | -$84 | unexpected_minute_target | $116 equity, $16 profit |
+| System GNAT 14.2.0 | -O2 | -$84 | unexpected_minute_target | $116 equity, $16 profit |
+| Alire gnat_native 14.2.1 | -O0 | -$84 | unexpected_minute_target | $116 equity, $16 profit |
+| Alire gnat_native 14.2.1 | -O2 | -$84 | unexpected_minute_target | $116 equity, $16 profit |
+
+The exception was `Market.Backtest.Execution_Failure`. The correction uses
+`Data.Settings` for initial balances, the runner ceiling, acceptance and EOF
+profit. Settlement and valuation already used owned inputs. Only preflight
+and the copy read the caller's formal. The portfolio oracle also checks this
+source invariant across nested callbacks so a compiler that copies the record
+cannot hide a reintroduced read. The source check rejected the reviewed body.
+
+Further controls change multiple fields in `Start`, fixed commission during
+warm-up, and proportional commission, slippage or several fields during
+intermediate evaluation. Against the control, each checks settings, initial
+balances, every decision, mark, event, valuation, final position (including
+basis), summary, trace bytes and SHA-256. Each reconciles admitted capital
+with initial cash and net profit with both the equity change and the sum of
+realized and unrealized profit. A later run admitting $200, six shares maximum,
+$0.50 fixed and 100 bp each for commission and slippage bought six A at $10.10
+with $1.106 commission and $138.294 remaining. Concurrent strategies on the
+same snapshot matched their distinct sequential controls.
+
+### R1 qualification
+
+The pinned `mutate-portfolio-minute` run on `a694368` detected 21/21 compiled
+faults. Both clean controls and both late-failure injections passed, including
+EOF with the corrected expression. All 19 original controls still fired.
+Restoring the caller's capital read triggered `FINAL_CAPITAL failed:
+PROGRAM_ERROR: profit vs initial equity`; restoring the ceiling read triggered
+`FIRST_CEILING failed: MARKET.BACKTEST.EXECUTION_FAILURE:
+unexpected_minute_target`. Each required a successful build, nonzero test exit
+and its own diagnostic. The static ownership check was not counted as a kill.
+
+The R1 oracle matched the same 2000 cases per backend on both toolchains,
+including 30187 releases, 29971 targets, 55926 events and 5621 fills per
+backend. The aggregate remains
+`b7d8af6f1efa144bf962d59fb978a034e5004ec5c2b3b62831c7e4b884fdcd44`.
+`market-portfolio-minute-v1` remains 5358 bytes, SHA-256
+`85fc351754ed5f321398688fd28fbeeba7faa199097878b30c1ade35205d049e`.
+The idealized minute control remains 2362 bytes, SHA-256
+`cd1233c0474ac4b9e1e315850f3e59655c0e744fd7b5c4d918ed490bc4f567c9`.
+No golden files or serialization rules changed.
+
+All nine pinned `benchmark-portfolio-minute` workloads above repeated with
+matching trace hashes, trace lengths, event/valuation/fill/deferral counts
+and retained record sizes against the original measurements. The dense
+100000 by 10 row took 472.766 ms for financial execution and peaked at
+364808 KiB; dense 31250 by 32 took 507.399 ms and peaked at 339104 KiB.
+These are samples, not performance gates.
+
+`test-docs docs-guard`, `docs-check docs-inventory`, pinned `docs-coverage`
+and `docs-browser` passed: 113 tests, 137 specifications, 233 bodies, 56
+guides and zero measured or accepted gaps. The public Run contract and
+[guide](../intraday-portfolio.md) describe per-call admission. Only that
+guide changed in the authored evidence; native and source pins are unchanged.
+
+Both separate clean builds (system and pinned) passed `test-portfolio-minute-core`,
+`test-external-portfolio-minute`, `test-portfolio-minute`, `test-backtest-minute`,
+`test-portfolio` (including the unchanged 5009-byte daily trace), `test-backtest`,
+`test-strategies-minute`, `test-replay-minute`, `test-examples` and
+`test-examples-storage` on `a694368`. The two new single-read mutants were
+also rebuilt separately with system GNAT at both -O0 and -O2. Each produced
+its dedicated diagnostic at both optimization levels.

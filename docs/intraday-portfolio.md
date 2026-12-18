@@ -23,6 +23,12 @@ with `make test-external-portfolio-minute`. Neither requires SQLite.
    9999 basis points), and `Cash_Constrained_Next_Eligible_Minute_Open`.
 3. `Check_Configuration` can preflight the inputs. `Run` checks them and
    reserves the result before starting the [minute strategy](intraday-strategies.md).
+   Each call copies the admitted configuration before `Start`. You may pass
+   a configuration stored on the strategy itself. Callbacks may change that
+   state and use it to choose future targets, but they cannot retroactively
+   change this run's starting capital, ceiling, commissions or slippage.
+   `Settings_Of` returns the admitted values. A subsequent `Run` validates
+   and uses the values supplied to that call.
    Pass a distinct mutable instance to each concurrent run, not a strategy
    already run to obtain idealized fills. The runner calls `Start` once,
    `On_Release` once per scheduled batch on success, then `Finish` once.
