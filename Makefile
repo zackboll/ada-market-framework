@@ -227,6 +227,7 @@ build-portfolio-minute: build-backtest
 test-portfolio-minute-core:
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_tests.gpr
 	./build/bin/test_minute_portfolio
+	./build/bin/test_minute_settings
 
 test-external-portfolio-minute:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
