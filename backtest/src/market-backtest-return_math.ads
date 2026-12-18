@@ -19,7 +19,8 @@ private package Market.Backtest.Return_Math is
    --  @return Whether A/B strictly exceeds C/D, without rounding.
    function Greater (A, B, C, D : Money.Amount) return Boolean;
 
-   --  Annualize the observed wealth ratio independently of sample frequency.
+   --  Annualize independently of sample frequency. Evaluate log(1+x)
+   --  and exp(x)-1 by degree-seven series for |x| <= 0.001 separately.
    --  @param Initial Positive starting ticks.
    --  @param Final Nonnegative ending ticks.
    --  @param Days Calendar days between first and last observed dates.

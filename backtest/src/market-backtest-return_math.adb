@@ -54,6 +54,30 @@ package body Market.Backtest.Return_Math is
       end loop;
    end Greater;
 
+   --  Evaluate log(1+x) and exp(x)-1 without first rounding away x or
+   --  subtracting one. At |x| <= 0.001, degree seven gives relative tails
+   --  below 1.3E-22 and 2.5E-26 respectively. Outside, cancellation in
+   --  the direct formulas costs at most about three decimal digits.
+   Cutoff : constant Ratio := 1.0E-3;
+
+   function Small_Log (X : Ratio) return Ratio is
+      Factor : Ratio := 0.0;
+   begin
+      for K in reverse 1 .. 7 loop
+         Factor := 1.0 / Ratio (K) - X * Factor;
+      end loop;
+      return X * Factor;
+   end Small_Log;
+
+   function Small_Exp (X : Ratio) return Ratio is
+      Factor : Ratio := 1.0;
+   begin
+      for K in reverse 2 .. 7 loop
+         Factor := 1.0 + X * Factor / Ratio (K);
+      end loop;
+      return X * Factor;
+   end Small_Exp;
+
    function Growth (Initial, Final : Money.Amount; Days : Natural) return Metric is
       Change : constant Ratio := Ratio (Final - Initial) / Ratio (Initial);
       Exponent : Ratio;
@@ -67,14 +91,14 @@ package body Market.Backtest.Return_Math is
       --  difference on a large capital base. Else log the positive ratio
       --  directly (Change can round to -1 even when Final is positive).
       Exponent := 365.0 / Ratio (Days) *
-        (if abs Change < 1.0E-8 then Change * (1.0 - Change * (0.5 - Change / 3.0))
+        (if abs Change <= Cutoff then Small_Log (Change)
          else Math.Log (Ratio (Final) / Ratio (Initial)));
       if Exponent >= Math.Log (Ratio'Last) then
          return (Available => False);
       elsif Exponent <= Math.Log (Ratio'Model_Small) then
          return (True, -1.0);
-      elsif abs Exponent < 1.0E-8 then
-         return (True, Exponent * (1.0 + Exponent * (0.5 + Exponent / 6.0)));
+      elsif abs Exponent <= Cutoff then
+         return (True, Small_Exp (Exponent));
       else
          return (True, Math.Exp (Exponent) - 1.0);
       end if;

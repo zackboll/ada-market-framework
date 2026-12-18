@@ -104,7 +104,10 @@ package Market.Backtest.Intraday.Performance is
       Net_Profit : Money.Amount;
       --  Net profit divided by starting capital.
       Total_Return : Ratio;
-      --  Arithmetic period mean.
+      --  Arithmetic period mean from signed tick ratios truncated toward
+      --  zero at 108 fractional decimal places before exact summation.
+      --  Mean truncation error is below 1E-108 before floating conversion;
+      --  no relative guarantee for arbitrarily small residuals.
       Mean : Metric;
       --  Sample standard deviation, requiring two periods.
       Deviation : Metric;
@@ -138,7 +141,8 @@ package Market.Backtest.Intraday.Performance is
       Annualized_Volatility : Metric;
       --  Session Sharpe times square root of frequency when defined.
       Annualized_Sharpe : Metric;
-      --  ACT/365 from first to last observed trading date. Unavailable
+      --  ACT/365 from first to last observed trading date. Uses the same
+      --  near-zero log and exponential series as daily performance. Unavailable
       --  for one date or overflow; zero ending wealth gives -1 with duration.
       CAGR : Metric;
    end record;

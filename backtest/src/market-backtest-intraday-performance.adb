@@ -29,10 +29,65 @@ package body Market.Backtest.Intraday.Performance is
    function Session_At (Item : Report; Index : Positive) return Point is
      (if Index <= Item.Data.Totals.Sessions.Count then Item.Data.Sessions (Index) else raise Constraint_Error);
 
+   --  Decimal long division from ticks, never from a rounded Period_Return.
+   --  Index zero holds units; positive indexes hold 12 decimal places each.
+   --  Four integral columns cover 37 digits. Delay all carries until Finish:
+   --  even 100000 same-sign contributions per column sum to less than 10**17.
+   subtype Wide is Money.Amount'Base;
+   Places : constant := 12;
+   Radix : constant := 10 ** Places;
+   type Return_Sum is array (Integer range -3 .. 9) of Long_Long_Integer;
+
+   procedure Add_Return (Total : in out Return_Sum; Change, Prior : Wide) is
+      Whole : Wide := Change / Prior;
+      Rest : Wide := Change rem Prior;
+      Part : Wide;
+   begin
+      for I in reverse Total'First .. 0 loop
+         exit when Whole = 0;
+         Total (I) := Total (I) + Long_Long_Integer (Whole rem Radix);
+         Whole := Whole / Radix;
+      end loop;
+      for I in 1 .. Total'Last loop
+         exit when Rest = 0;
+         if Prior <= Wide'Last / Radix then
+            Rest := Rest * Radix;
+            Part := Rest / Prior;
+            Rest := Rest rem Prior;
+         else
+            --  A single decimal shift always fits signed 128 bits, even
+            --  for the largest 37-digit prior. Keep rem's dividend sign.
+            Part := 0;
+            for J in 1 .. Places loop
+               Rest := Rest * 10;
+               Part := Part * 10 + Rest / Prior;
+               Rest := Rest rem Prior;
+            end loop;
+         end if;
+         Total (I) := Total (I) + Long_Long_Integer (Part);
+      end loop;
+   end Add_Return;
+
+   function Mean_Return (Total : Return_Sum; N : Positive) return Ratio is
+      package Big renames Ada.Numerics.Big_Numbers.Big_Integers;
+      package Exact is new Big.Signed_Conversions (Long_Long_Integer);
+      use type Big.Big_Integer;
+      Scale : constant Big.Valid_Big_Integer := Exact.To_Big_Integer (Radix);
+      Sum : Big.Valid_Big_Integer := 0;
+   begin
+      --  Cancel the signed columns exactly before the only conversion.
+      --  Sum is bounded by 10**(37 + 5 + 108); no historical denominator.
+      for Part of Total loop
+         Sum := Sum * Scale + Exact.To_Big_Integer (Part);
+      end loop;
+      return Ratio'Value (Big.To_String (Sum)) / (10.0 ** (Places * Total'Last)) / Ratio (N);
+   end Mean_Return;
+
    type Accumulator is record
       Peak : Location;
       Previous, First_Base, First_Change : Money.Amount;
-      Total, Correction, Center, M2 : Ratio := 0.0;
+      Total : Return_Sum := [others => 0];
+      Center, M2 : Ratio := 0.0;
    end record;
 
    --  Center on the first return. Near it, subtract the exact fractions
@@ -56,7 +111,7 @@ package body Market.Backtest.Intraday.Performance is
 
    procedure Accumulate (State : in out Accumulator; Stats : in out Statistics; Row : Point) is
       N : constant Positive := Stats.Defined + 1;
-      X, Sum, Difference : Ratio;
+      X, Difference : Ratio;
    begin
       if not Row.Period_Return.Available then
          Stats.Undefined := Stats.Undefined + 1;
@@ -67,14 +122,9 @@ package body Market.Backtest.Intraday.Performance is
          State.First_Base := State.Previous;
          State.First_Change := Row.Change;
       end if;
-      --  Neumaier compensated total for the mean, and shifted Welford
-      --  recurrence for dispersion. Never subtract two raw second moments.
-      X := Row.Period_Return.Value;
-      Sum := State.Total + X;
-      State.Correction := State.Correction +
-        (if abs State.Total >= abs X then (State.Total - Sum) + X else (X - Sum) + State.Total);
-      State.Total := Sum;
-      X := Offset (Row.Change, State.Previous, State.First_Change, State.First_Base, X);
+      Add_Return (State.Total, Row.Change, State.Previous);
+      --  Shifted Welford recurrence, independent of the mean accumulator.
+      X := Offset (Row.Change, State.Previous, State.First_Change, State.First_Base, Row.Period_Return.Value);
       Difference := X - State.Center;
       State.Center := State.Center + Difference / Ratio (N);
       State.M2 := State.M2 + Difference * (X - State.Center);
@@ -86,7 +136,7 @@ package body Market.Backtest.Intraday.Performance is
       Stats.Net_Profit := State.Previous - Initial;
       Stats.Total_Return := Daily.Period_Return (Initial, State.Previous).Value;
       if Stats.Undefined = 0 then
-         Stats.Mean := (True, (State.Total + State.Correction) / Ratio (N));
+         Stats.Mean := (True, Mean_Return (State.Total, N));
          if N >= 2 then
             Stats.Deviation := (True, Math.Sqrt (State.M2 / Ratio (N - 1)));
             if Stats.Deviation.Value > 0.0 then
