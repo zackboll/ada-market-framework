@@ -33,6 +33,14 @@ def check_settings_ownership():
         assert code.count(allowed) == 1, allowed
         code = code.replace(allowed, '')
     assert not re.search(r'\bsettings\b', code.replace('data.settings', '')), 'caller settings read in Execute'
+    # The bound Notify closure is outside Execute. Only the forwarding call
+    # may reference its caller's Settings; in particular Notify must not.
+    wrapper = body.split('function run_with_account', 1)[1].split('end run_with_account;', 1)[0]
+    code = ' '.join(re.sub(r'--.*', '', wrapper).split())
+    for allowed in ('settings : configuration', "return execute (input, self, settings, notify'access);"):
+        assert code.count(allowed) == 1, allowed
+        code = code.replace(allowed, '')
+    assert not re.search(r'\bsettings\b', code), 'caller settings read in Notify'
 
 
 def dec(x):
@@ -458,8 +466,12 @@ def generated(f, feedback=False):
             if case % 5 >= 3:
                 policy, script = 'resize', {}
                 costs.update(capital=rng.randint(10, 1000)*UNIT, fixed=rng.randint(0, 2*UNIT), ceiling=100*UNIT)
+        page = rng.choice([1, 4, 16])
         trace, callbacks, evidence, events, *_ = compare(f, spans, req, keys, rows, script,
-                                                       page=rng.choice([1, 4, 16]), policy=policy, **costs)
+                                                       page=page, policy=policy, **costs)
+        if policy == 'parity' and case % 20 in (0, 1, 2):
+            plain = compare(f, spans, req, keys, rows, script, page=page, **costs)
+            assert plain[0] == trace and plain[2] == evidence[:len(plain[2])]
         observations.update(('\n'.join(callbacks)+'\n').encode('ascii'))
         decisions = [s for s in evidence if s.startswith('D ')]
         if policy == 'resize' and any(not s.endswith(' 0.00000000') for s in decisions):
