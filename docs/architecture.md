@@ -108,6 +108,13 @@ One scan advances independent release and session statistics. The daily
 and minute analyzers share exact drawdown ordering and ACT/365 arithmetic,
 not clock admission or history storage. Neither writes ratios into the ledger.
 
+[Intraday benchmarks](intraday-benchmarks.md) preflight the passive clock
+against that completed ledger and dispatch one private passive rule through
+`Market.Backtest.Intraday.Portfolios.Run`. Both exact ledger streams feed
+new evidence hashes without altering either financial writer. The independent
+`Market.Backtest.Intraday.Performance.Relative` child owns two absolute reports
+plus paired derivatives. It needs no replay cursor or SQLite connection.
+
 ## Simulated daily execution
 
 `market_backtest.gpr` builds `Market.Backtest` over replay and the strategy

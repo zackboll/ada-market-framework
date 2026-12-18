@@ -34,6 +34,7 @@ jobs:
           make test-account-minute-core test-external-account-minute
           make test-allocation-minute-core test-external-allocation-minute
           make test-performance-minute-core test-external-performance-minute
+          make test-benchmarks-minute-core test-external-benchmarks-minute
           make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
           make test-validation-statistics test-external-validation-statistics
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
@@ -42,7 +43,7 @@ jobs:
 
   alire:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out public framework
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -89,6 +90,7 @@ jobs:
           alr -n exec -- make test-account-minute
           alr -n exec -- make test-allocation-minute
           alr -n exec -- make test-performance-minute
+          alr -n exec -- make test-benchmarks-minute
           alr -n exec -- make test-backtest
           alr -n exec -- make test-portfolio
           alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization test-external-optimization

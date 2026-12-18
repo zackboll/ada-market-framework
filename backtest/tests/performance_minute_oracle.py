@@ -156,7 +156,7 @@ def fixtures(f):
     print('A and B, fixed/account/allocator parity and future perturbations passed', flush=True)
 
 
-def generated(f):
+def generated(f, check=compare):
     rng = random.Random(6006)
     for case in range(1002):
         start = START+case*DAY
@@ -177,8 +177,10 @@ def generated(f):
                     targets[i, j] = rng.choice([0, UNIT, 3*UNIT, rng.randint(1, 10*UNIT)])
         policy = ('plain', 'resize', Planner(targets, {k: rng.randrange(4) for k in targets},
                                              (7000, 9000, 500, 10*UNIT)))[case % 3]
-        compare(f, spans, req, keys, rows, targets, 10*UNIT, rng.randint(30, 200)*UNIT,
+        check(f, spans, req, keys, rows, targets, 10*UNIT, rng.randint(30, 200)*UNIT,
                 rng.choice([0, 1, UNIT, 2*UNIT]), rng.randrange(500), rng.randrange(100), policy)
+    if check is not compare:
+        return
     assert counts['cases'] == 2034 and min(counts[k] for k in ('held', 'partial', 'deferred')) > 0
     print('seed 6006, 1002 generated + 15 controls per backend; combined', dict(counts), flush=True)
 

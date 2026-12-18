@@ -11,7 +11,8 @@ with Market.Collection.Intraday.Calendars;
 with Market.Fixtures;
 with Market.Backtest.Intraday.Portfolios;
 with Market.Backtest.Money;
-with Market.Backtest.Intraday.Performance;
+with Market.Backtest.Intraday.Performance.Relative;
+with Market.Backtest.Intraday.Benchmarks;
 with Market.Backtest.Performance;
 with Market.Backtest.Intraday.Allocation;
 with Market.Backtest.Costs;
@@ -56,8 +57,13 @@ procedure Minute_Portfolio_Probe is
    Digest : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
    Profiling : constant Boolean := Mode in "assess" | "plan" | "mixed" | "keep";
    Measuring : constant Boolean := Mode in "summary" | "detail" | "boundary";
+   package Passive renames Market.Backtest.Intraday.Benchmarks;
+   Comparing : Boolean := Mode = "relative";
+   Choice : Passive.Kind := Passive.Fixed_Shares;
+   Size : S.Target_Quantity := 1.0;
+   Allocation_Bps : Natural := 10_000;
    Analytics : Boolean := False;
-   Benchmark : constant Boolean := Measuring or Profiling or Mode in "bench" | "feedback" | "dynamic" | "retain";
+   Benchmark : constant Boolean := Comparing or Measuring or Profiling or Mode in "bench" | "feedback" | "dynamic" | "retain";
    type Policy is (Plain, Parity, Resize, Worked, Allocation);
    Method : Policy := (if Profiling then Allocation elsif Mode = "dynamic" then Resize elsif Mode in "feedback" | "retain" then Parity else Plain);
    package Copies is new Ada.Containers.Indefinite_Vectors (Positive, X.Account_Snapshot, X."=");
@@ -271,6 +277,7 @@ procedure Minute_Portfolio_Probe is
       end loop;
    end Peak_KiB;
 
+   procedure Benchmarks (Item : X.Result; Input : aliased M.Snapshot) is separate;
    procedure Performance (Item : X.Result) is separate;
 
    procedure Execute (Input : aliased M.Snapshot) is
@@ -290,7 +297,7 @@ procedure Minute_Portfolio_Probe is
       type Positive_List is array (Positive range <>) of Positive;
       Ideal : Duration := 0.0;
    begin
-      if Benchmark and not Measuring then
+      if Benchmark and not Measuring and not Comparing then
          Started := Clock;
          declare
             Other : Rule;
@@ -324,6 +331,13 @@ procedure Minute_Portfolio_Probe is
                   pragma Assert (X.Event_At (Item, (N - 1) * X.Instrument_Count (Item) + 1).Sequence = N);
                end if;
             end loop;
+         end if;
+         if Comparing then
+            Benchmarks (Item, Input);
+            pragma Assert (Sim.Starts = 1 and Sim.Finishes = 1 and Sim.Calls = M.Totals (Input).Releases);
+            if Benchmark then
+               return;
+            end if;
          end if;
          if Measuring or Analytics then
             Performance (Item);
@@ -460,7 +474,19 @@ begin
             end loop;
          end if;
       end if;
-      Analytics := not End_Of_File (File) and then Line = "performance";
+      if not End_Of_File (File) then
+         declare
+            Extra : constant String := Line;
+         begin
+            Analytics := Extra = "performance";
+            if Extra = "compare" then
+               Comparing := True;
+               Choice := Passive.Kind'Value (Line);
+               Size := S.Target_Quantity'Value (Line);
+               Allocation_Bps := Number;
+            end if;
+         end;
+      end if;
       Close (File);
       Started := Clock;
       if Mode = "memory" then

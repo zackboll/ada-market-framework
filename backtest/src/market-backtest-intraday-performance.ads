@@ -210,4 +210,20 @@ private
    --  Release reserved rows.
    --  @param Item Report at end of lifetime.
    overriding procedure Finalize (Item : in out Report);
+
+   --  Populate a fresh report once. Item owns storage even if scanning fails.
+   --  @param Item Empty, initialized owner; never reuse after failure.
+   --  @param Source Completed ledger borrowed for the scan.
+   --  @param Sessions_Per_Year Annualization frequency for session statistics.
+   procedure Populate
+     (Item : in out Report; Source : Portfolios.Result; Sessions_Per_Year : Frequency);
+
+   --  Populate a fresh report once. Item owns storage even if scanning fails.
+   --  @param Item Empty, initialized owner; never reuse after failure.
+   --  @param Initial Positive starting equity in monetary ticks.
+   --  @param Items Borrowed evaluations, validated during the scan.
+   --  @param Sessions_Per_Year Annualization frequency for session statistics.
+   --  @exception Invalid_Series Invalid funding, length or evaluation as in Analyze.
+   procedure Populate
+     (Item : in out Report; Initial : Money.Amount; Items : Observations; Sessions_Per_Year : Frequency);
 end Market.Backtest.Intraday.Performance;

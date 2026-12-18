@@ -42,6 +42,7 @@ EXAMPLES = {
         "example_minute_account_feedback": [],
         "example_minute_allocation": [],
         "example_minute_performance": [],
+        "example_minute_benchmarks": [],
         "example_strategy": [],
         "example_account_feedback": [],
         "example_portfolio_allocation": [],
