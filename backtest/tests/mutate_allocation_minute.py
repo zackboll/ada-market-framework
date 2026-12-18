@@ -98,7 +98,12 @@ def trial(fault=None):
         # Read-only test tools; each worker has its own SQLite fixture and probe.
         for tool in ('bin/market-storage', 'obj/portfolio_minute_probe/audit.so'):
             (dest/'build'/tool).symlink_to(Path.cwd()/'build'/tool)
-        p = subprocess.run(['python3', '-B', 'backtest/tests/allocation_minute_oracle.py', '--controls'],
+        args = ['python3', '-B', 'backtest/tests/allocation_minute_oracle.py', '--controls']
+        if fault and diagnostic and ' reasons missing=' in diagnostic[0]:
+            # Earlier cancellation controls can also expose the missing flags.
+            # Demand the named boundary fixture, not that incidental mismatch.
+            args.append('--diagnostics-only')
+        p = subprocess.run(args,
                            cwd=dest, text=True, capture_output=True, timeout=60)
         if fault:
             expected = diagnostic[0] if diagnostic else 'trace mismatch'

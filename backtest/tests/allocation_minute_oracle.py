@@ -404,7 +404,8 @@ if __name__ == '__main__':
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as directory:
         fixture = replay.Fixture(Path(directory))
-        controls(fixture)
+        if '--diagnostics-only' not in sys.argv:
+            controls(fixture)
         diagnostics(fixture)
         if '--controls' not in sys.argv:
             adversarial(fixture)
