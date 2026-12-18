@@ -39,30 +39,71 @@ FAULTS = [
 ]
 
 
-def run():
+# Multiple substitutions for a single fault still build as one isolated variant.
+MEAN = 'Mean_Return (State.Total, N)'
+R1 = [
+    ('rounded returns', 'exact zero', 'intraday-performance', [
+        ('Total : Return_Sum := [others => 0];', 'Total, Correction : Ratio := 0.0;'),
+        ('X, Difference : Ratio;', 'X, Sum, Difference : Ratio;'),
+        ('Add_Return (State.Total, Row.Change, State.Previous);', '''X := Row.Period_Return.Value;
+      Sum := State.Total + X;
+      State.Correction := State.Correction +
+        (if abs State.Total >= abs X then (State.Total - Sum) + X else (X - Sum) + State.Total);
+      State.Total := Sum;'''),
+        (MEAN, '(State.Total + State.Correction) / Ratio (N)')]),
+    ('lost low columns', 'large residual', 'intraday-performance', [
+        ("for I in 1 .. Total'Last loop", 'for I in 1 .. 4 loop')]),
+    ('forced zero', 'large residual', 'intraday-performance', [
+        (MEAN, f'(if abs {MEAN} < 1.0E-50 then 0.0 else {MEAN})')]),
+    ('lost sign', 'negative', 'intraday-performance', [
+        (MEAN, f'(if abs {MEAN} < 1.0E-8 then abs {MEAN} else {MEAN})')]),
+    ('reviewed CAGR', 'growth cutoff', 'return_math', [
+        ('abs Change <= Cutoff then Small_Log (Change)',
+         'abs Change < 1.0E-8 then Change * (1.0 - Change * (0.5 - Change / 3.0))'),
+        ('abs Exponent <= Cutoff then\n         return (True, Small_Exp (Exponent));',
+         'abs Exponent < 1.0E-8 then\n         return (True, Exponent * (1.0 + Exponent * (0.5 + Exponent / 6.0)));')]),
+]
+
+
+def variant(name, diagnostic, unit, edits):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for folder in ('gpr', 'src', 'backtest', 'storage/interface', 'replay/src', 'strategies/src',
                        'sync/planner', 'filesystem'):
             shutil.copytree(folder, root/folder)
-        body = root/'backtest/src/market-backtest-intraday-performance.adb'
+        body = root/f'backtest/src/market-backtest-{unit}.adb'
         source = body.read_text()
-        for name, old, new in [('clean', '', ''), *FAULTS, ('clean', '', '')]:
-            if old and source.count(old) != 1:
-                raise ValueError(name)
-            body.write_text(source.replace(old, new) if old else source)
-            # Force the changed body to compile even on coarse timestamp filesystems.
-            (root/'build/obj/backtest'/body.with_suffix('.o').name).unlink(missing_ok=True)
-            subprocess.run(['gprbuild', '-p', '-q', '-j8', '-P', 'backtest/tests/portfolio_minute_tests.gpr',
-                            'test_performance_minute.adb'], cwd=root, check=True, timeout=180)
-            p = subprocess.run([root/'build/bin/test_performance_minute'], text=True, capture_output=True, timeout=30)
-            if old:
-                if p.returncode <= 0 or p.stderr.strip() != 'raised PROGRAM_ERROR : performance:'+name:
-                    raise RuntimeError(name, p.returncode, p.stdout, p.stderr)
-            else:
-                p.check_returncode()
-                assert p.stdout.strip() == 'minute performance core passed'
-            print(name, 'detected' if old else 'passed', flush=True)
+        for old, new in edits:
+            if source.count(old) != 1:
+                raise ValueError(name, old)
+            source = source.replace(old, new)
+        body.write_text(source)
+        subprocess.run(['gprbuild', '-p', '-q', '-j8', '-P', 'backtest/tests/portfolio_minute_tests.gpr',
+                        'test_performance_minute.adb'], cwd=root, check=True, timeout=180)
+        p = subprocess.run([root/'build/bin/test_performance_minute'], text=True, capture_output=True, timeout=30)
+        if edits:
+            if p.returncode <= 0 or p.stderr.strip() != 'raised PROGRAM_ERROR : performance:'+diagnostic:
+                raise RuntimeError(name, p.returncode, p.stdout, p.stderr)
+        else:
+            p.check_returncode()
+            assert p.stdout.strip() == 'minute performance core passed'
+        print(name, 'detected: '+diagnostic if edits else 'passed', flush=True)
+
+
+def run():
+    clean = ('clean', '', 'intraday-performance', [])
+    variant(*clean)
+    for name, old, new in FAULTS:
+        edits = [(old, new)]
+        if name == 'zero':
+            # Simulate treating an undefined period as zero throughout, not
+            # a divide-by-zero exception in the new tick accumulator.
+            edits.append(('Add_Return (State.Total, Row.Change, State.Previous);',
+                          'if State.Previous /= 0 then Add_Return (State.Total, Row.Change, State.Previous); end if;'))
+        variant(name, name, 'intraday-performance', edits)
+    for fault in R1:
+        variant(*fault)
+    variant(*clean)
 
 
 if __name__ == '__main__':
