@@ -1330,6 +1330,7 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Reference.Dual_SMA", "Market.Reference.RSI",
                                     "Market.Storage.SQLite", "Market.Replay.SQLite",
                                     "Market.Optimization", "Market.Optimization.Sweeps",
+                                    "Market.Optimization.Intraday_Sweeps",
                                     "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
                                     "Market.Validation", "Market.Validation.Analysis",
                                     "Market.Validation.Walk_Forward", "Market.Validation.Windows",

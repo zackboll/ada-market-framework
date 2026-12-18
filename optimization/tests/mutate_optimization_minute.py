@@ -10,6 +10,7 @@ FIXED = 'build/bin/test_optimization_minute'
 ACCOUNT = 'build/bin/test_sweep_allocation'
 IDS = ['python3', '-B', 'optimization/tests/check_minute_ids.py', FIXED]
 CASES = [
+    ('raw candidates', 'Size > Limits.Candidates or else ', '', 'PROGRAM_ERROR : raw candidate budget'),
     ('Cartesian', 'At_Ordinal (Shape, Ordinal)', 'At_Ordinal (Shape, Count (Shape) + 1 - Ordinal)', 'Cartesian'),
     ('discount exclusions', 'Size > Limits.Slot_Releases / Cost', 'Size > Limits.Slot_Releases / Cost + 1', 'raw workload'),
     ('discount warmup', 'Cost : constant Positive := Total.Expected;',

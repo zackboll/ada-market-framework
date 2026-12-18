@@ -156,7 +156,8 @@ procedure Test_Optimization_Minute is
    end Finish;
 
    function Run (Work : Natural := 42; Cells : Natural := 35; Capture : Boolean := True;
-                 Values : Sizes := [-2 => 3, -1 => 6, 0 => 10]) return Sweep.Experiment is
+                 Values : Sizes := [-2 => 3, -1 => 6, 0 => 10];
+                 Candidates : Natural := 6) return Sweep.Experiment is
       Spans : Market.Collection.Intraday.Interval_Lists.Vector;
       Input : aliased Market.Replay.Intraday.Snapshot;
 
@@ -213,13 +214,13 @@ procedure Test_Optimization_Minute is
       end if;
       return Sweep.Run_Fixed
         (Values, (To_Unbounded_String ("once"), To_Unbounded_String ("1"), To_Unbounded_String ("omit-3-2")),
-         (6, Work), Input'Access, Original, 250, Create'Access, not Capture, (Capture, Cells));
+         (Candidates, Work), Input'Access, Original, 250, Create'Access, not Capture, (Capture, Cells));
    end Run;
 
-   procedure Reject (Work, Cells : Natural; Reason : String) is
+   procedure Reject (Work, Cells : Natural; Reason : String; Candidates : Natural := 6) is
    begin
       declare
-         E : constant Sweep.Experiment := Run (Work, Cells);
+         E : constant Sweep.Experiment := Run (Work, Cells, Candidates => Candidates);
       begin
          raise Program_Error with Reason;
       end;
@@ -320,6 +321,8 @@ begin
    end if;
    Check;
    Test := Normal;
+   Reject (42, 35, "raw candidate budget", Candidates => 5);
+   pragma Assert (Built = 0 and Factories = 0, "candidate preflight");
    Reject (41, 35, "raw workload");
    Reject (42, 34, "capture budget");
    Reject (42, 1_000_001, "capture ceiling");

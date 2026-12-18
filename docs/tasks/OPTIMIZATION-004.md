@@ -95,3 +95,37 @@ storage still scale with history. The fixed comparison needs six points per
 side; large callers should use heap-backed buffers, not history-sized local
 arrays. No parallel minute executor, ranking, walk-forward, service or UI
 integration is included. Selection on these paths cannot validate a strategy.
+
+## R1 — independent review of `971653b`
+
+1. Both hosted documentation jobs and a clean checkout failed the exact
+   measured-package comparison. The original local check preceded staging:
+   inventory uses `git ls-files`, so it missed the untracked minute spec.
+   Added `Market.Optimization.Intraday_Sweeps` to the expected set only.
+   With 145 tracked specs, all 113 tests, guard, reproducible regeneration,
+   inventory and Chromium source and guide checks passed. GNATdoc 26.0.0
+   (20260415) measured 103 packages with zero gaps and zero accepted gaps.
+2. Neither invalid starting capital nor the seeded cases exercised a loss
+   to zero. With $2, $1 bars and $1 fixed fees, buying one share at opening
+   3 and selling at 5 gives USD 2, 1, 1, 0, 0, 0. Both clocks show a $2
+   loss and 100% drawdown. Defined/undefined returns are 4/2 for releases
+   and 1/1 for sessions. Mean, deviation, Sharpe and annualized risk metrics
+   are unavailable; cumulative return and ACT/365 CAGR remain defined at
+   −100%. The direct run, captured sweep and independent oracles agree.
+   After 1002 generated cases, 15 initial controls and four cancellation
+   paths, this adds one case per backend (1022 each). Combined per build:
+   2044 cases, 34382 releases, 6066 sessions and 1301620 fields.
+3. Work and capture limits alone could not detect ignoring the raw row
+   limit. At exactly 42 slots and 35 cells, Case A now rejects a budget of
+   five for six rows despite one exclusion. `Limit_Exceeded` precedes both
+   Build and factory calls (zero each). Removing only that comparison in a
+   disposable copy compiled and triggered `PROGRAM_ERROR : raw candidate budget`.
+   All 13 mutations were detected between clean controls; extraction and
+   partial capture each passed 1000 bounded failure iterations.
+
+Separate system GNAT and pinned Alire builds passed checked O0/O2 core and
+external tests, with memory and SQLite probes under Alire. The demo and all
+27 examples passed. Case A identities and Case B equities above are unchanged.
+Only tests and this record changed; no production, golden or publication
+evidence changes were needed. Repeat qualification on committed checkouts so
+the tracked inventory matches CI.
