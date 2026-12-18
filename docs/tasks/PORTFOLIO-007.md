@@ -172,3 +172,111 @@ entries and trace fields. The all-missing maximum (100000 releases,
 in the optimized pinned process. The standard portfolio and replay suites
 also reject 100001 releases, 100000 by 11 and width 33; paired admission
 rejects 4097 days and even Natural'Last counts before addition.
+
+## R1 — Exception-safe paired report construction
+
+Independent review of `bd2ea8abc5d053807e1f2f5de1fdca479e1ad156` found
+that the relative result aggregate could strand its first completed report
+when the second initializer raised. The original short rejection test
+checked the exception but not storage reclamation. Regression-only commit
+`d1f0fa6acbd9fc640ed9755761e376f964cb754f` reproduces this on unchanged
+production code.
+
+Both Analyze overloads now default-initialize the whole limited return
+object before populating either report. Private Populate procedures also
+serve the standalone absolute constructors. Each allocation goes directly
+into a live controlled component. Stack unwinding releases the acquired
+rows without a handler, ownership transfer or copy. The existing validation,
+scan, admission, clocks, final calculations and financial encoders are
+unchanged. The public signatures, storage layout and published guides are
+unchanged; the Ada comments clarify the ownership guarantee.
+
+### Reproduction and cleanup
+
+`make test-benchmarks-minute-core` runs the Linux probe separately for each
+mode at checked O0 and O2. Each input contains 1000 consecutive evaluations
+on 2024-02-29 starting at 00:00 UTC, sequence 1 through 1000, availability
+one minute later, zero stale counts, 10000000000 ticks throughout, frequency
+250 and limits (1000, 1, 1001). Only the last equity on the designated side
+changes to −1. Each call has its own scope. Invalid inputs must raise
+`Invalid_Series` with `invalid evaluation`; valid reuse checks 1000 ties and
+ending benchmark equity. Only probe children receive RLIMIT_AS of 96000 KiB.
+
+Valid and invalid-strategy controls passed 250 calls and reuse before and
+after. The table shows completed invalid-benchmark calls before heap
+exhaustion, then VmRSS in KiB after calls 5 and 150. Before-fix RSS used a
+separate uncapped child to reach 150; corrected RSS is from the capped
+400-call run. All corrected builds passed both 250 and 400 plus reuse.
+
+| GNAT | Before failure after | Before RSS | Corrected RSS |
+| --- | ---: | ---: | ---: |
+| System 14.2.0 O0 | 128 | 10980 → 106340 | 7036 → 7036 |
+| System 14.2.0 O2 | 129 | 10528 → 105892 | 6620 → 6624 |
+| Alire 14.2.1 O0 | 135 | 7944 → 103304 | 4124 → 4124 |
+| Alire 14.2.1 O2 | 136 | 7736 → 103096 | 4008 → 4008 |
+
+`make mutate-benchmarks-minute` instruments disposable copies only. It
+matches each row allocation by kind and address with a completed free
+before each call boundary. Twenty attempts per case plus valid reuse covered
+success, late rejection on either side, early benchmark rejection, strategy
+warm-up phase, excessive combined stale counts, and a test-only exception
+inside Complete after both reports and the derivative array exist. The
+marker is a valid stale-flat observation. First-side rejection owned one
+allocation, second-side rejection two, and completion failure or success
+three. No unmatched or duplicate frees occurred on either compiler.
+The ordinary suite also checks source finalization and concurrent readers.
+
+### Resource repeat
+
+Repeated the 18 synthetic workloads with the hardware and timing definitions
+above (pinned checked O2). Selected ten-key results below. Construction
+includes ledger alignment and both absolute analyses, not relative metrics
+or identity generation. Values are observations, not pass thresholds.
+
+| Evaluations | Data | Construction seconds | Retained bytes | Peak KiB |
+| ---: | --- | ---: | ---: | ---: |
+| 390 | dense | 0.000305 | 556704 | 7912 |
+| 390 | sparse | 0.000272 | 556704 | 7612 |
+| 9750 | dense | 0.007953 | 9937632 | 54712 |
+| 9750 | sparse | 0.006707 | 9937632 | 62392 |
+| 100000 | dense | 0.052664 | 76376480 | 432508 |
+| 100000 | sparse | 0.035414 | 76376480 | 561812 |
+| 100000 | all missing, 4096 days | 0.027065 | 76622176 | 564248 |
+
+The maximum case has 1000000 slots. Storage agrees exactly with the
+reviewed results. VmRSS and process peak include runtime and allocator
+effects; they are not allocation counts. The bounded controls require Linux
+and the heap-exhaustion mutant expects the tested GNAT runtime diagnostic.
+The address audit covers the three owning row allocations, not all runtime
+allocations. Fault injection and tracing are absent from production.
+
+### Regression qualification
+
+Both `make mutate-benchmarks-minute` and its pinned Alire repeat passed
+14/14 compiled mutations between clean controls. Restoring the reviewed
+aggregates in both overloads retained successful first-side rejection but
+exhausted the heap after 128 and 135 second-side rejections respectively.
+Only a non-signal failure with the expected heap diagnostic after successful
+iterations counts; unrelated failures and compile errors fail the campaign.
+
+`test-benchmarks-minute` passed on both toolchains, including external
+clients. Per checked binary: 1619 typed paths, 49594 fields, no discrepancies.
+Per executable oracle: 1012 comparisons per backend, 1445708 fields across
+memory and SQLite, no discrepancies, also with the pinned optimized probe.
+`test-performance-minute` retained 1487 typed paths and 13383 fields per
+optimization level and 1301006 execution fields including cancellation.
+The daily trace, five tracked golden files, and separately recomputed
+seed 50051 digest match the compatibility controls above.
+
+System and pinned `test-portfolio` passed. Pinned `test-replay-minute`,
+`test-portfolio-minute`, `test-account-minute`, `test-allocation-minute`,
+their external consumers, `test-examples` (26) and `test-examples-storage`
+(3) passed. Allocation included 13500 enumerated pairs and 2000 generated
+scenarios per backend. A concurrent Alire launch initially failed before
+building allocation; its separate rerun passed.
+
+After documenting the private helper parameters, `make test-docs docs-guard`,
+`make docs-check docs-inventory`, `alr -n exec -- make docs-coverage` and
+`make docs-browser` passed: 113 tests, 144 specifications, 254 bodies,
+102 measured package descriptions, zero measured and accepted gaps,
+byte-identical regeneration and 64 guides. R1 changes no publication pins.

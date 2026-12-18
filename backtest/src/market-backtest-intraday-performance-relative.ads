@@ -110,6 +110,8 @@ package Market.Backtest.Intraday.Performance.Relative is
    end record;
 
    --  Limited immutable owner. Read concurrently until finalization.
+   --  Both reports and derivatives are finalized on construction failure;
+   --  no partially populated result escapes either Analyze overload.
    type Result (<>) is limited private;
 
    --  Optional elapsed seconds for completed portfolio analysis.
@@ -199,7 +201,8 @@ private
    end record;
    --  Dispose of Item's derivatives.
    overriding procedure Finalize (Item : in out Owner);
-   --  Built in place; no duplicated absolute paths.
+   --  Default-initialize all owners before populating either report.
+   --  A raising aggregate initializer can strand its completed sibling.
    type Result is limited record
       --  Active and passive reports respectively.
       Left, Right : Report;

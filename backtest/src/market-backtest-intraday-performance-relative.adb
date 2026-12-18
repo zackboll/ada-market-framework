@@ -269,8 +269,9 @@ package body Market.Backtest.Intraday.Performance.Relative is
          end if;
       end loop;
       Admit (N, Days, Limits);
-      return Item : Result := (Performance.Analyze (Strategy_Initial, Strategy, Strategy_Rate),
-                               Performance.Analyze (Benchmark_Initial, Benchmark, Benchmark_Rate), others => <>) do
+      return Item : Result do
+         Populate (Item.Left, Strategy_Initial, Strategy, Strategy_Rate);
+         Populate (Item.Right, Benchmark_Initial, Benchmark, Benchmark_Rate);
          Complete (Item, Clock, null);
       end return;
    end Analyze;
@@ -304,8 +305,9 @@ package body Market.Backtest.Intraday.Performance.Relative is
          end;
       end loop;
       Admit (N, Days, Limits);
-      return Item : Result := (Performance.Analyze (Strategy, Strategy_Rate),
-                               Performance.Analyze (Benchmark, Benchmark_Rate), others => <>) do
+      return Item : Result do
+         Populate (Item.Left, Strategy, Strategy_Rate);
+         Populate (Item.Right, Benchmark, Benchmark_Rate);
          Complete (Item, Started, Profile);
       end return;
    end Analyze;

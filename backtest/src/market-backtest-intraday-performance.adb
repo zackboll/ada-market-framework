@@ -266,16 +266,25 @@ package body Market.Backtest.Intraday.Performance is
       end return;
    end Summarize;
 
-   function Analyze (Source : Portfolios.Result; Sessions_Per_Year : Frequency) return Report is
+   procedure Populate
+     (Item : in out Report; Source : Portfolios.Result; Sessions_Per_Year : Frequency)
+   is
       N : constant Positive := Portfolios.Valuation_Count (Source);
    begin
+      Item.Data := new Storage (N, Positive'Min (N, Replay.Max_Sessions));
+      Read_Portfolio (Source, Sessions_Per_Year, Item.Data, Item.Data.Totals);
+   end Populate;
+
+   function Analyze (Source : Portfolios.Result; Sessions_Per_Year : Frequency) return Report is
+   begin
       return Item : Report do
-         Item.Data := new Storage (N, Positive'Min (N, Replay.Max_Sessions));
-         Read_Portfolio (Source, Sessions_Per_Year, Item.Data, Item.Data.Totals);
+         Populate (Item, Source, Sessions_Per_Year);
       end return;
    end Analyze;
 
-   function Analyze (Initial : Money.Amount; Items : Observations; Sessions_Per_Year : Frequency) return Report is
+   procedure Populate
+     (Item : in out Report; Initial : Money.Amount; Items : Observations; Sessions_Per_Year : Frequency)
+   is
       function Get (Index : Positive) return Observation is
          J : constant Positive := Items'First + (Index - 1);
          V : Observation renames Items (J);
@@ -308,10 +317,15 @@ package body Market.Backtest.Intraday.Performance is
       if Initial <= 0 or else Items'Length not in 1 .. Replay.Intraday.Max_Releases then
          raise Daily.Invalid_Series with "invalid capital or length";
       end if;
+      Item.Data := new Storage (Items'Length, Positive'Min (Items'Length, Replay.Max_Sessions));
+      Scan (Initial, Items'Length, String'(1 .. 64 => ' '), Sessions_Per_Year,
+            Get'Access, Item.Data, Item.Data.Totals);
+   end Populate;
+
+   function Analyze (Initial : Money.Amount; Items : Observations; Sessions_Per_Year : Frequency) return Report is
+   begin
       return Item : Report do
-         Item.Data := new Storage (Items'Length, Positive'Min (Items'Length, Replay.Max_Sessions));
-         Scan (Initial, Items'Length, String'(1 .. 64 => ' '), Sessions_Per_Year,
-               Get'Access, Item.Data, Item.Data.Totals);
+         Populate (Item, Initial, Items, Sessions_Per_Year);
       end return;
    end Analyze;
 end Market.Backtest.Intraday.Performance;

@@ -26,7 +26,8 @@ procedure Ownership is
       end;
    exception
       when E : Market.Backtest.Performance.Invalid_Series =>
-         Check (not Valid and then Ada.Exceptions.Exception_Message (E) = "invalid evaluation", "diagnostic");
+         Check (not Valid and then Ada.Exceptions.Exception_Message (E) =
+                  (if Mode = "completion" then "injected completion" else "invalid evaluation"), "diagnostic");
    end Attempt;
 begin
    for I in A'Range loop
@@ -37,6 +38,16 @@ begin
       A (1000).Equity := -1;
    elsif Mode = "benchmark" then
       D (1000).Equity := -1;
+   elsif Mode = "early" then
+      D (1).Equity := -1;
+   elsif Mode = "phase" then
+      A (1).Timing.Stage := Market.Replay.Warm_Up;
+   elsif Mode = "stale" then
+      D (1000).Stale_Held := Market.Replay.Max_Series;
+      D (1000).Stale_Flat := 1;
+   elsif Mode = "completion" then
+      --  Valid marker recognized only in the isolated fault-injection build.
+      D (1000).Stale_Flat := 1;
    else
       Check (Mode = "valid", "mode");
    end if;
@@ -62,6 +73,7 @@ begin
          end;
       end if;
    end loop;
+   A (1).Timing.Stage := Market.Replay.Evaluation;
    A (1000).Equity := Capital;
    D := A;
    Attempt (True);

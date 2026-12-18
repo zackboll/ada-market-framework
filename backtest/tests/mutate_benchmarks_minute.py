@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import tempfile
 
+from ownership_minute import probe
+
 B = 'benchmarks'
 R = 'performance-relative'
 P = 'portfolios'
@@ -60,6 +62,72 @@ FAULTS = [
 ]
 
 
+# Recreate the reviewed construction, leaving admission and Complete unchanged.
+AGGREGATE = ('unsafe aggregate', 'leak', R, [
+    ('''return Item : Result do
+         Populate (Item.Left, Strategy_Initial, Strategy, Strategy_Rate);
+         Populate (Item.Right, Benchmark_Initial, Benchmark, Benchmark_Rate);''',
+     '''return Item : Result := (Performance.Analyze (Strategy_Initial, Strategy, Strategy_Rate),
+                               Performance.Analyze (Benchmark_Initial, Benchmark, Benchmark_Rate), others => <>) do'''),
+    ('''return Item : Result do
+         Populate (Item.Left, Strategy, Strategy_Rate);
+         Populate (Item.Right, Benchmark, Benchmark_Rate);''',
+     '''return Item : Result := (Performance.Analyze (Strategy, Strategy_Rate),
+                               Performance.Analyze (Benchmark, Benchmark_Rate), others => <>) do''')])
+
+
+def instrument(root):
+    # Trace acquisitions and actual frees by address in a disposable build.
+    for unit, tag in [('performance', 'report'), (R, 'details')]:
+        path = root/f'backtest/src/market-backtest-intraday-{unit}.adb'
+        source = 'with Ada.Text_IO;\nwith System;\n' + path.read_text()
+        target = 'Item.Data' if tag == 'report' else 'Item.Extra.Data'
+        lines = []
+        for line in source.splitlines():
+            if 'Free (Item.Data);' in line:
+                lines.append(f'''      if Item.Data /= null then
+         declare
+            Addr : constant System.Address := Item.Data.all'Address;
+         begin
+            Free (Item.Data);
+            Ada.Text_IO.Put_Line ("- {tag} " & Addr'Image);
+         end;
+      end if;''')
+            else:
+                lines.append(line)
+            if target + ' := new ' in line:
+                lines.append(f'''      Ada.Text_IO.Put_Line ("+ {tag} " & {target}.all'Address'Image);''')
+            if 'Built := Clock;' in line and tag == 'details':
+                lines.append('''      if T.Benchmark.Stale_Flat = 1 then
+         raise Backtest.Performance.Invalid_Series with "injected completion";
+      end if;''')
+        path.write_text('\n'.join(lines)+'\n')
+
+
+def audit(binary):
+    for mode, reports in [('valid', 2), ('strategy', 1), ('benchmark', 2), ('early', 2),
+                          ('phase', 1), ('stale', 2), ('completion', 2)]:
+        live, acquired = set(), []
+        for line in probe(binary, mode, 20):
+            if line.startswith(('+ ', '- ')):
+                op, tag, addr = line.split()
+                if op == '+':
+                    assert (tag, addr) not in live
+                    live.add((tag, addr))
+                    acquired.append(tag)
+                else:
+                    live.remove((tag, addr))
+            elif line.startswith('completed ') or line == 'reuse passed':
+                valid = line == 'reuse passed' or mode == 'valid'
+                expected = ['report'] * (2 if valid else reports)
+                if valid or mode == 'completion':
+                    expected.append('details')
+                assert acquired == expected and not live, (mode, line, acquired, live)
+                acquired.clear()
+        assert not live and not acquired
+    print('per-call allocation and release audit passed', flush=True)
+
+
 def variant(fault):
     name, diagnostic, unit, edits = fault
     with tempfile.TemporaryDirectory() as tmp:
@@ -74,8 +142,20 @@ def variant(fault):
                 raise ValueError(name, old)
             source = source.replace(old, new)
         body.write_text(source)
+        if diagnostic == "audit":
+            instrument(root)
         subprocess.run(['gprbuild', '-p', '-q', '-j5', '-P', 'backtest/tests/portfolio_minute_tests.gpr',
                         'test_benchmarks_minute.adb'], cwd=root, check=True, timeout=180)
+        binary = root/'build/bin/test_benchmarks_minute'
+        if diagnostic == 'audit':
+            audit(binary)
+            return
+        if diagnostic == 'leak' or not edits:
+            probe(binary, 'strategy', 250)
+            probe(binary, 'benchmark', 400, mutant=bool(edits))
+            if edits:
+                print('unsafe aggregate detected: heap exhausted', flush=True)
+                return
         p = subprocess.run([root/'build/bin/test_benchmarks_minute'], text=True, capture_output=True, timeout=30)
         if edits:
             if p.returncode <= 0 or p.stderr.strip() != 'raised PROGRAM_ERROR : benchmark:'+diagnostic:
@@ -89,6 +169,8 @@ def variant(fault):
 if __name__ == '__main__':
     clean = ('clean', '', B, [])
     variant(clean)
+    variant(("audit", "audit", R, []))
+    variant(AGGREGATE)
     with ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(variant, FAULTS))
     variant(clean)

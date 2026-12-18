@@ -41,9 +41,10 @@ procedure Test_Benchmarks_Minute is
    function Close (X, Y : P.Ratio) return Boolean is (abs (X - Y) <= 2.0E-12 * abs Y);
    Limits : constant B.Budget := (6, 6, (5, 3, 8));
 
-   --  Numerical oracle input: one pair per distinct trading date.
+   --  --ownership MODE CALLS: bounded-memory and rejection controls.
    procedure Ownership is separate;
 
+   --  Numerical oracle input: one pair per distinct trading date.
    procedure Stream is
       use Ada.Text_IO;
       type View_List is array (Positive range <>) of R.View;
