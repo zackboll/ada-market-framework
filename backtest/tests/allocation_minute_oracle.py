@@ -250,6 +250,17 @@ def controls(f):
     # Refused, then an unusable close: publish held zero to cancel.
     plan, _ = run([[(UNIT,)], [(UNIT, MAX)], [(20*UNIT,)], [None]], {(1, 1): UNIT, (2, 1): 2*UNIT}, slip=1)
     assert plan.decisions[2, 1] == 0
+    # Appreciation takes four shares above 50% of marked equity. Refuse
+    # another share, then honor explicit liquidation while still in breach.
+    plan, _ = run([[(UNIT,)], [(UNIT, 5*UNIT)], [(UNIT, 5*UNIT)], [(UNIT,)]],
+                  {(1, 1): 4*UNIT, (2, 1): 5*UNIT, (3, 1): 0}, limits=(5000, 10000, 0, MAX))
+    assert (2, 1) not in plan.decisions and plan.decisions[3, 1] == 0
+    assert 'EXISTING_BREACH' in plan.history[1][-1][1]
+    # No free purchases even when notional rounds down to zero. A missing
+    # opening across a calendar pause must not create a refusal either.
+    plan, _ = run([[(1,)]], {(1, 1): 1}, fixed=0, limits=(10000, 10000, 10000, MAX))
+    assert not plan.decisions
+    flags([1, 1, 0, 5], {1: 1}, 'FFFF', spans=[(START, 2), (START+70*MIN, 2)])
     pair = [[(UNIT,), (UNIT,)]]*4
     run(pair, {(1, 1): UNIT, (2, 1): 0, (2, 2): MAX}, keys=(a, b), capital=2*UNIT)
     run(pair, {(1, 1): MAX, (1, 2): MAX}, keys=(a, b), limits=(5000, 6000, 0, 4*UNIT),

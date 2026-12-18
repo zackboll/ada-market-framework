@@ -3,7 +3,7 @@ with Market.Backtest.Intraday.Allocation;
 package body Market.Backtest.Intraday.Portfolios.Allocation_Checks is
    procedure Check (Account : Account_Snapshot; Batch : Replay.Intraday.Batch) is
       package A renames Intraday.Allocation;
-      use type Money.Amount, Bars.Price;
+      use type Money.Amount, Bars.Price, Strategies.Quantity;
       Copy : Account_Snapshot := Account;
       Limits : constant A.Configuration := (10_000, 10_000, 0, 10.0);
       procedure Reject is
@@ -32,6 +32,30 @@ package body Market.Backtest.Intraday.Portfolios.Allocation_Checks is
             when A.Invalid_Request => null;
          end;
       end loop;
+      --  A retained fractional holding is now above both the tighter
+      --  share ceiling and exposure cap. A sale still cannot fund B.
+      Copy := Account;
+      Copy.Holdings (1).Shares := 1.5;
+      Copy.Holdings (1).Basis := Money.Parse ("10");
+      Copy.Holdings (1).Market_Value := Money.Notional (Copy.Marks (1).Price, 1.5);
+      Copy.Ledger.Market_Value := Copy.Holdings (1).Market_Value;
+      Copy.Ledger.Cash := Money.Parse ("2");
+      Copy.Ledger.Equity := Copy.Ledger.Cash + Copy.Ledger.Market_Value;
+      Copy.Holdings (1).Unresolved := (True, (1, Copy.Info.Label, Copy.Info.Available_At), 0.0);
+      Copy.Holdings (1).Desired := Copy.Holdings (1).Unresolved;
+      declare
+         Plan : constant A.Allocation_Plan := A.Plan
+           (Copy, Batch, (5_000, 5_000, 0, 1.0), [(2, Copy.Holdings (2).Key, 1.0, 0)]);
+         First : constant A.Allocation_Row := A.Allocation_At (Plan, 1);
+         Second : constant A.Allocation_Row := A.Allocation_At (Plan, 2);
+      begin
+         pragma Assert (First.Original.Pending_Sell = 1.5 and First.Original.Share_Breach
+                        and First.Original.Individual_Breach and First.Reasons (A.Existing_Breach));
+         pragma Assert (A.Projected (Plan).Exposure = Copy.Ledger.Market_Value
+                        and A.Projected (Plan).Uses_Stale_Marks and A.Projected (Plan).Aggregate_Breach);
+         pragma Assert (not Second.Publish.Present and Second.Reasons (A.Aggregate_Limit)
+                        and Second.Reasons (A.Purchase_Budget) and Second.Reasons (A.Stale_Valuation));
+      end;
       for Holding in Boolean loop
          Copy := Account;
          Copy.Marks (1).Price := 0.0;
