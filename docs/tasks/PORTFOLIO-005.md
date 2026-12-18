@@ -235,3 +235,122 @@ tables, the example and its bar link. Reviewed the rendered inputs and used
 authorized: the two allocation guides and the compiled example. Changed:
 architecture, landing page, account feedback, minute portfolio and daily
 portfolio guides. No source-view or native pin changes.
+
+## PORTFOLIO-005-R1 — Exposure reasons without purchase estimates
+
+The reviewed `3977d9847c25069b44fe5ed6eb7b8b7147301298` (integration tree
+`e000a680fbe0a48d6a787bb4f20557c385f07615`) required a usable adjusted price
+and a known book cost before testing either cap. The Python reference did
+too. The same gate existed in daily `Allocate` at `425ff04` before extraction.
+R1 intentionally adds reasons to both APIs, not trades. `Exposure_Target`
+still compares the whole position rounded upward and rejects increases at
+exhausted headroom. Individual needs only its own mark; aggregate needs the
+valued projected book. A retained purchase can consume aggregate capacity
+without a usable price for the requested buy. Missing valuation still blocks
+spending and any unsupported aggregate comparison. No unavailable price is
+used to assert a budget or reserve failure.
+
+### Reproduction and independent comparison
+
+Built probes in two clean reviewed checkouts before changing production.
+Overlay only the tests from `09702ff`, build as for `test-allocation-minute`
+and call `diagnostics(fixture, name)` separately for each case in the
+allocation oracle. The ledger runs memory and audited SQLite before comparison.
+Both builds failed the following one-bp controls identically; zero slippage
+passed. The added daily `High_Price` assertion also failed (line 271).
+Ten one-minute labels, lag 600 s, $1 opens, $100 cash, ceiling ten, no fees
+or reserve. No opening can settle these instructions. U = unusable execution
+price, I = individual, G = aggregate, P = pending commitments. All listed
+increases remain blocked with zero new expenditure.
+
+| One bp; L = maximum close | Caps (%) | Reviewed | R1 |
+| --- | --- | --- | --- |
+| A: one share at L | 60/90 | U | U I G |
+| B: retained one at L; six at $11 | 60/90 | U P | U P I G |
+| C: retained one at L; one at $11 | 100/100 | U P | U P G |
+| D: retained one at $1; one tick at L | 100/100 | U | U G P |
+| D without retention | 100/100 | U | U |
+
+B/C retain known exposure and unknown cost. D retains $1 exposure and
+$1.00010000 known cost. The tick alone rounds upward to exactly $100.
+Additional controls cover individual only, share ceiling overlap, stale A,
+unmarked holdings and buys, cancellation and explicit replacement.
+
+`adversarial` uses seed 50051, 240 scenarios × ten releases × three slots
+per backend, with 1/10/500/9999 bp adverse slippage. Prices include the last
+representable close, its neighbor, and both sides of the adjusted-price
+boundary. The oracle values every full hypothetical target book with exact
+fractions independently of affordability. To count baseline differences,
+compare every emitted line with the reference, tallying only R rows whose
+first 24 fields match and whose reason set is a strict subset; require all
+other output identical. Per backend: 1,572 differing rows, emitted twice
+(live and retained): 1,041 I+G, 277 G, 138 I+G+P, 79 I and 37 G+P missing.
+R1: zero differences. Concatenated financial trace SHA-256 before and after:
+`e7d86ad59551783296627844c6443df9fa8721c3acff8177ea3800bda6a4f359`.
+The committed comparator rejects any difference. This is a new synthetic
+corpus, not a reproduction of the reviewer's private random sequence.
+
+### Paired performance and publication checks
+
+Used the `benchmark-allocation-minute` workload generator and `plan` mode,
+Debian checked `-O2` probes, same synthetic database in reviewed/R1/R1/reviewed
+order. Construction and simulation in seconds; peak RSS in KiB. Measurements
+include concurrent builds and are not thresholds.
+
+| Minutes × slots | Revision | Construction | Simulation | Peak RSS | Payload bytes |
+| --- | --- | --- | --- | ---: | ---: |
+| 100000 × 10 sparse | reviewed | 1.110 / 1.158 | 2.094 / 2.170 | 256388 | 241603280 |
+| 100000 × 10 sparse | R1 | 0.999 / 1.106 | 1.894 / 2.083 | 257408 | 241603280 |
+| 31250 × 32 dense | reviewed | 1.222 / 1.215 | 2.544 / 2.604 | 215784 | 224009616 |
+| 31250 × 32 dense | R1 | 1.360 / 1.223 | 2.811 / 2.574 | 216000 | 224009616 |
+
+Financial and allocation hashes, object sizes and retained payload matched
+for each pair. The slower first wide sample was not repeated; RSS varied by
+under 0.5%. No consistent material regression in these samples. Unusable
+price paths now do bounded additional exposure work; no separate latency
+claim for those paths.
+
+Reviewed both rendered guide updates. `make docs-source-pin-adopt` changed
+only the authored entries for `docs/intraday-allocation.md` and
+`docs/portfolio-accounting.md` and their manifest digest. Native and source
+pins unchanged. GNATdoc 26: `make test-docs docs-guard`, `make docs-check
+docs-inventory`, `alr -n exec -- make docs-coverage` and `make docs-browser`
+passed (113 tests, 7,471 links, 60 guides, zero measured or accepted gaps).
+
+### R1 regression and mutation results
+
+Separate fresh Debian GNAT 14.2.0 and pinned Alire GNAT 14.2.1 / GPRbuild
+25.0.1 roots passed the following Make targets (prefix `alr -n exec --`
+for pinned). Production and normal oracle from `fdd81cc`; subsequent test
+changes add only mutation routing and assertions.
+
+```text
+test-allocation-minute-core test-external-allocation-minute test-allocation-minute
+test-portfolio test-portfolio-minute test-account-minute
+test-external-portfolio-minute test-external-account-minute
+test-replay test-replay-sqlite test-replay-minute test-strategies
+test-strategy-clock test-strategies-minute test-backtest test-backtest-minute
+```
+
+Both checked `-O0` and `-O2` daily allocation, minute core, external consumer
+and complete allocation oracle passed (optimized probe procedure above).
+Per backend: 13,500 grid pairs, 2,000 seed-5005 scenarios, all four golden
+fixtures, live/retained comparisons, reversed requests and the R1 controls.
+No changes to existing expected hashes. Verified the 5,009-byte daily trace,
+all seven minute identities above, and seed-5005 financial and callback hashes
+on both compilers. No changes to settlement, serialization or public signatures.
+
+`alr -n exec -- make mutate-allocation-minute` at `14d383e`: 29/29 isolated
+builds compiled and failed at runtime, with clean controls before and after.
+The initial campaign rejected an incidental cancellation trace mismatch;
+the five new mutants now run the named fixtures separately and require the
+exact assertion text and matching non-reason fields. No compile failure,
+timeout, unrelated exception or generic trace mismatch counts for these five.
+
+| Compiled fault | Required reason-only difference |
+| --- | --- |
+| Restore original cost gate | A missing I and G |
+| Require usable own price for I | A missing I |
+| Require known retained cost for G | B missing G |
+| Require usable own price for retained exposure pressure | D missing P |
+| Treat unknown retained cost as individual pressure | C extra I |
