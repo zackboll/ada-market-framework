@@ -1,5 +1,10 @@
 # Portfolio return and risk metrics
 
+For minute portfolios, use [intraday performance](intraday-performance.md).
+It applies the same annualization conventions to trading-day endpoints only.
+The daily analyzer still requires strictly increasing dates and at most
+4096 observations; never substitute artificial dates for minute releases.
+
 For completed paired equity curves and executable passive simulations, see
 [benchmark-relative analytics](benchmark-analytics.md). Relative wealth
 drawdown is separate from the absolute metrics described here.

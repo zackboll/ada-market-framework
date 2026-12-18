@@ -102,6 +102,12 @@ and keeps minute and refusal evidence. Both allocation adapters use the
 private `Market.Backtest.Planning` calculation on scalar positions. Neither
 adapts replay calendars or publishes decisions on behalf of a strategy.
 
+[Intraday performance](intraday-performance.md) consumes only the completed
+portfolio's initial balances, replay identity and evaluation valuations.
+One scan advances independent release and session statistics. The daily
+and minute analyzers share exact drawdown ordering and ACT/365 arithmetic,
+not clock admission or history storage. Neither writes ratios into the ledger.
+
 ## Simulated daily execution
 
 `market_backtest.gpr` builds `Market.Backtest` over replay and the strategy

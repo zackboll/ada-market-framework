@@ -170,22 +170,26 @@ package Market.Backtest.Intraday.Performance is
    --  for invalid inputs; no report is returned.
    function Analyze (Initial : Money.Amount; Items : Observations; Sessions_Per_Year : Frequency) return Report;
 
+   --  Read the fixed-size results without traversing the retained history.
    --  @param Item Live report.
    --  @return Copy of both sets of metrics.
    function Summary_Of (Item : Report) return Summary;
 
+   --  Look up a scheduled evaluation in constant time.
    --  @param Item Live report.
    --  @param Index One-based evaluation number, not replay sequence.
    --  @return Copy of the release point.
    --  @exception Constraint_Error Index exceeds Releases.Count.
    function Release_At (Item : Report; Index : Positive) return Point;
 
+   --  Look up a represented trading day in constant time.
    --  @param Item Live report.
    --  @param Index One-based represented trading day number.
    --  @return Copy of the group endpoint.
    --  @exception Constraint_Error Index exceeds Sessions.Count.
    function Session_At (Item : Report; Index : Positive) return Point;
 
+   --  Measure the storage owned by this report.
    --  @param Item Live report.
    --  @return Inline and reserved row bytes excluding allocator overhead.
    function Retained_Bytes (Item : Report) return Long_Long_Integer;

@@ -34,6 +34,9 @@ This repository currently provides:
 - [Intraday capital allocation](docs/intraday-allocation.md) ranks competing
   purchases against held exposure, retained commitments and a cash reserve.
   Run `make demo-allocation-minute` for the [compiled example](docs/example-minute-allocation.md).
+- [Intraday performance](docs/intraday-performance.md) measures returns and
+  drawdowns at every evaluation and at each observed trading-day endpoint.
+  Run `make demo-performance-minute` for the [split-session example](docs/example-minute-performance.md).
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)

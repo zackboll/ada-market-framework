@@ -145,6 +145,10 @@ Purchases total $120, sales $114 and fees $4. Two A shares remain worth $26,
 basis $20.33333333, with one unresolved liquidation. Realized $10.33333333
 plus unrealized $5.66666667 gives $16 net profit. Only one stale mark was held.
 
+[Intraday performance](intraday-performance.md) analyzes these nine evaluations
+without replaying the decisions. The $11 decline from $117 is invisible in
+the single-session return of 16%.
+
 ## Financial identity
 
 `Write_Trace` sends consecutive ASCII fields to a synchronous sink. Each

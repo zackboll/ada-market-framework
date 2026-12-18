@@ -9,6 +9,9 @@ the same conclusion.
 For simultaneous buys, use [intraday allocation](intraday-allocation.md)
 instead of spending the same cash independently on every instrument.
 
+After `Run_With_Account`, pass the completed result to [intraday performance](intraday-performance.md).
+It measures the actual equity path including deferrals, not the proposed purchases.
+
 ## Connect a private Ada strategy
 
 1. Pin the framework revision, add its `gpr` directory to `GPR_PROJECT_PATH`
