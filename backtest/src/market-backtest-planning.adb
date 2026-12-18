@@ -222,18 +222,34 @@ package body Market.Backtest.Planning is
             Increase : constant Shares := Desired - H;
             Approved : Shares := H;
             Price : constant Bars.Price := Buy_Price (Risk.Price, Settings);
+            --  An eligible replacement has already released its old buy.
+            --  Value full targets at the close, never at the adjusted buy price.
+            Individual_Target, Aggregate_Target : Shares := H;
+            Others_Value : Money.Amount := 0;
          begin
             Row.Reasons (Missing_Valuation) := not Projection.Exposure_Known or else Risk.Quality = Unmarked;
             Row.Reasons (Unusable_Execution_Price) := Pending_Missing_Price or else
               (Risk.Quality /= Unmarked and then Price = 0.0);
             Row.Reasons (Pending_Commitments) := Pending_Missing_Mark or else Pending_Missing_Price;
             Row.Reasons (Share_Ceiling) := Desired > T.Effective_Ceiling;
+            if Risk.Quality /= Unmarked then
+               Individual_Target := Exposure_Target (Risk.Price, H, Desired, T.Individual_Cap);
+               Row.Reasons (Individual_Limit) := Individual_Target < Desired;
+            end if;
+            if not Row.Reasons (Missing_Valuation) then
+               Others_Value := Projection.Exposure - Risk.Held_Exposure;
+               declare
+                  Aggregate_Cap : constant Money.Amount := Money.Amount'Max (0, T.Aggregate_Cap - Others_Value);
+               begin
+                  Aggregate_Target := Exposure_Target (Risk.Price, H, Desired, Aggregate_Cap);
+               end;
+               Row.Reasons (Aggregate_Limit) := Aggregate_Target < Desired;
+               if Has_Pending and then Retained.Exposure > T.Held_Exposure and then Row.Reasons (Aggregate_Limit) then
+                  Row.Reasons (Pending_Commitments) := True;
+               end if;
+            end if;
             if not Row.Reasons (Missing_Valuation) and then Projection.Cost_Known and then Price > 0.0 then
                declare
-                  Others_Value : constant Money.Amount := Projection.Exposure - Risk.Held_Exposure;
-                  Aggregate_Cap : constant Money.Amount := Money.Amount'Max (0, T.Aggregate_Cap - Others_Value);
-                  Individual_Target : constant Shares := Exposure_Target (Risk.Price, H, Desired, T.Individual_Cap);
-                  Aggregate_Target : constant Shares := Exposure_Target (Risk.Price, H, Desired, Aggregate_Cap);
                   Raw_Budget : constant Money.Amount := Money.Amount'Max (0, T.Cash - Projection.Purchase_Cost);
                   Budget : constant Money.Amount := Money.Amount'Max (0, Raw_Budget - T.Required_Reserve);
                   Wanted_Cost : constant Money.Amount := Buy_Cost (Price, Increase, Settings);
@@ -243,8 +259,6 @@ package body Market.Backtest.Planning is
                     (if Limit = 0.0 then 0.0
                      else Sizing.Cash_Budget (Budget, Price, Settings.Commission, Limit));
                begin
-                  Row.Reasons (Individual_Limit) := Individual_Target < Desired;
-                  Row.Reasons (Aggregate_Limit) := Aggregate_Target < Desired;
                   Row.Reasons (Purchase_Budget) := Raw_Budget = 0 or else Wanted_Cost > Raw_Budget;
                   --  Report reserve pressure even when the gross budget also
                   --  rejects the full request, if reserving cash reduces its
@@ -254,10 +268,11 @@ package body Market.Backtest.Planning is
                        Sizing.Cash_Budget (Budget, Price, Settings.Commission, Increase) <
                        Sizing.Cash_Budget (Raw_Budget, Price, Settings.Commission, Increase);
                   end if;
-                  Row.Reasons (Pending_Commitments) := Has_Pending and then
-                    ((Retained.Exposure > T.Held_Exposure and then Row.Reasons (Aggregate_Limit)) or else
-                     (Retained.Purchase_Cost > 0 and then
-                      (Row.Reasons (Purchase_Budget) or else Row.Reasons (Cash_Reserve_Limit))));
+                  if Has_Pending and then Retained.Purchase_Cost > 0 and then
+                    (Row.Reasons (Purchase_Budget) or else Row.Reasons (Cash_Reserve_Limit))
+                  then
+                     Row.Reasons (Pending_Commitments) := True;
+                  end if;
                   Approved := H + Affordable;
                   if Affordable > 0.0 then
                      Row.Estimated_Cost := Buy_Cost (Price, Affordable, Settings);

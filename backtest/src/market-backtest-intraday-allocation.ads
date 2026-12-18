@@ -142,6 +142,9 @@ package Market.Backtest.Intraday.Allocation is
    Blocked : constant Disposition := Backtest.Allocation.Blocked;
 
    --  Independent explanations; several may apply at once.
+   --  A completed mark suffices for the individual test; the aggregate
+   --  test also needs known projected exposure. Neither requires a usable
+   --  execution price or known purchase cost. Cash reasons require both.
    subtype Reason is Backtest.Allocation.Reason;
    --  The requested target can be published without reduction.
    Fully_Accepted : constant Reason := Backtest.Allocation.Fully_Accepted;
