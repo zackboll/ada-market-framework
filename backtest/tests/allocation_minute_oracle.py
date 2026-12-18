@@ -101,15 +101,19 @@ class Planner:
                     f.add('SHARE_CEILING')
                 if not retained[3]:
                     f.add('PENDING_COMMITMENTS')
+                # Value the entire candidate book at completed marks. No
+                # execution price enters either of these comparisons.
+                value, spend, known = total(final)[:3]
+                here = exposure(j, base)
+                if here >= ic or exposure(j, want[j]) > ic:
+                    f.add('INDIVIDUAL_LIMIT')
+                if known and (value >= ac or total(final | {j: want[j]})[0] > ac):
+                    f.add('AGGREGATE_LIMIT')
+                    if retained[0] > held[0]:
+                        f.add('PENDING_COMMITMENTS')
                 if price[j] > MAX or not retained[3]:
                     f.add('UNUSABLE_EXECUTION_PRICE')
                 else:
-                    value, spend = total(final)[:2]
-                    here = exposure(j, base)
-                    if here >= ic or exposure(j, want[j]) > ic:
-                        f.add('INDIVIDUAL_LIMIT')
-                    if value >= ac or total(final | {j: want[j]})[0] > ac:
-                        f.add('AGGREGATE_LIMIT')
                     allowance = min(ic, ac-value+here)*UNIT//close[j]
                     if here >= ic or value >= ac:
                         allowance = base
@@ -122,8 +126,7 @@ class Planner:
                         f.add('PURCHASE_BUDGET')
                     if net < raw:
                         f.add('CASH_RESERVE_LIMIT')
-                    if ((retained[0] > held[0] and 'AGGREGATE_LIMIT' in f) or
-                            (retained[1] and net < want[j]-base)):
+                    if retained[1] and net < want[j]-base:
                         f.add('PENDING_COMMITMENTS')
                     q = max(base, min(base+net, cap, allowance))
                 if q == base and old[j] in (None, base):
@@ -218,6 +221,66 @@ def grid(f):
             assert tuple(plan.decisions.get((n, j), 0) for j in (1, 2)) == pair
             count += 1
     print('enumerated', count, 'pairs per backend')
+
+
+def diagnostics(f, case=None):
+    # All ten openings precede the first release. Only A can be retained.
+    keys = list(map(replay.key, 'AB'))
+    for name, prior, left, right, qty, ic, ac, expected in [
+            ('A', False, MAX, UNIT, UNIT, 6000, 9000, 'IA'),
+            ('B', True, MAX, 11*UNIT, 6*UNIT, 6000, 9000, 'IAP'),
+            ('C', True, MAX, 11*UNIT, UNIT, 10000, 10000, 'AP'),
+            ('D', True, UNIT, MAX, 1, 10000, 10000, 'AP'),
+            ('alone', False, UNIT, MAX, 1, 10000, 10000, ''),
+            ('individual', False, UNIT, MAX, 1, 9999, 10000, 'I'),
+            ('ceiling', False, UNIT, MAX, 11*UNIT, 10000, 10000, 'IAS'),
+            ('stale', True, None, MAX, 1, 10000, 10000, 'APT')]:
+        if case and name != case:
+            continue
+        j = 1 if name == 'A' else 2
+        requests = {(2, j): qty}
+        if prior:
+            requests[1, 1] = UNIT
+        rows = [bar(k, START+t*MIN, UNIT, p) for t in range(10)
+                for k, p in zip(keys, (left, right) if t == 1 else (UNIT, UNIT)) if p]
+        for slip in (0, 1):
+            plan = Planner(requests, {}, (ic, ac, 0, 10*UNIT))
+            plan.diagnostic = name
+            ledger.compare(f, [(START, 10)], replay.scope(START, START, START+9*MIN, 600),
+                           keys, rows, requests, 10*UNIT, 100*UNIT, slip=slip, policy=plan)
+            if prior:
+                assert plan.decisions[1, 1] == UNIT
+            if slip:
+                projected, lines = plan.history[1][3:]
+                assert projected[2] and projected[3] == (name not in ('B', 'C'))
+                assert projected[0] == (left or UNIT if prior else 0)
+                assert projected[1] == (100010000 if name in ('D', 'stale') else 0)
+                fields = lines[j].split()
+                assert fields[20:24] == ['BLOCKED', '-', '-', '0']
+                flags = dict(I='INDIVIDUAL_LIMIT', A='AGGREGATE_LIMIT', P='PENDING_COMMITMENTS',
+                             S='SHARE_CEILING', T='STALE_VALUATION')
+                assert set(fields[24:]) == {'UNUSABLE_EXECUTION_PRICE', *(flags[x] for x in expected)}
+    print('independent exposure diagnostics passed', case or 'all')
+
+
+def adversarial(f):
+    rng = random.Random(50051)
+    keys = list(map(replay.key, 'ABC'))
+    for n in range(240):
+        slip = (1, 10, 500, 9999)[n % 4]
+        edge = MAX*10000//(10000+slip)
+        rows, ranks, requests = [], {}, {(1, 1): UNIT}
+        for i in range(1, 11):
+            for j, k in enumerate(keys, 1):
+                price = UNIT if i == 1 else rng.choice([MAX, MAX-1, edge, edge+1, UNIT, 99*UNIT, 100*UNIT])
+                rows.append(bar(k, START+(i-1)*MIN, UNIT, price))
+                if i > 1 and rng.randrange(3):
+                    requests[i, j] = rng.choice([0, 1, 1, 2, UNIT, 11*UNIT])
+                    ranks[i, j] = rng.randrange(2)
+        limits = (rng.choice([6000, 10000]), rng.choice([9000, 10000]), 0, 10*UNIT)
+        ledger.compare(f, [(START, 10)], replay.scope(START, START, START+9*MIN, 600), keys, rows,
+                       requests, 10*UNIT, 100*UNIT, slip=slip, policy=Planner(requests, ranks, limits))
+    print('seed 50051: 240 boundary scenarios per backend')
 
 
 def controls(f):
@@ -342,6 +405,8 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         fixture = replay.Fixture(Path(directory))
         controls(fixture)
+        diagnostics(fixture)
         if '--controls' not in sys.argv:
+            adversarial(fixture)
             grid(fixture)
             generated(fixture)

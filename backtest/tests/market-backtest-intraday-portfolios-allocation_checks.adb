@@ -73,6 +73,13 @@ package body Market.Backtest.Intraday.Portfolios.Allocation_Checks is
             pragma Assert (not T.Outstanding.Exposure_Known and T.Committed_Headroom = 0);
             pragma Assert (T.Held_Exposure_Known /= Holding and A.Projected (Plan).Cost_Known = Holding);
             pragma Assert (not R.Publish.Present and R.Reasons (A.Missing_Valuation));
+            pragma Assert (not R.Reasons (A.Aggregate_Limit) and not R.Reasons (A.Unusable_Execution_Price));
+            declare
+               Tight : constant A.Configuration := (0, 10_000, 0, 10.0);
+               Test : constant A.Allocation_Plan := A.Plan (Copy, Batch, Tight, [(2, Copy.Holdings (2).Key, 1.0, 0)]);
+            begin
+               pragma Assert (A.Allocation_At (Test, 2).Reasons (A.Individual_Limit));
+            end;
          end;
       end loop;
    end Check;

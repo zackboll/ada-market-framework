@@ -270,6 +270,8 @@ procedure Test_Allocation is
                   begin
                      pragma Assert (not A.Projected (Plan).Cost_Known and then A.Projected (Plan).Exposure_Known and then
                                     A.Allocation_At (Plan, 2).Reasons (A.Unusable_Execution_Price) and then
+                                    A.Allocation_At (Plan, 2).Reasons (A.Aggregate_Limit) and then
+                                    not A.Allocation_At (Plan, 2).Reasons (A.Individual_Limit) and then
                                     A.Allocation_At (Plan, 2).Reasons (A.Pending_Commitments) and then
                                     not A.Allocation_At (Plan, 2).Publish.Present);
                   end;

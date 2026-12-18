@@ -302,6 +302,12 @@ def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixe
     for backend, output in actual:
         for line, (a, b) in enumerate(zip(output, expected, strict=True)):
             if a != b:
+                if getattr(policy, 'diagnostic', None) and b.startswith('R '):
+                    got, want = a.split(), b.split()
+                    if got[:24] == want[:24]:
+                        missing = sorted(set(want[24:])-set(got[24:]))
+                        extra = sorted(set(got[24:])-set(want[24:]))
+                        raise AssertionError(f'{policy.diagnostic} reasons missing={missing} extra={extra}')
                 pos = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
                 raise AssertionError(('trace mismatch', backend, req[0], line, pos, a[pos:pos+50], b[pos:pos+50]))
     if policy in ('plain', 'parity') and capital == 10**35 and fixed == rate == slip == 0:
