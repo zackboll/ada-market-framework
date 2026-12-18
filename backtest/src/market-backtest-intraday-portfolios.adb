@@ -282,7 +282,9 @@ package body Market.Backtest.Intraday.Portfolios is
 
    function Execute
      (Input : not null access constant M.Snapshot;
-      Self : in out S.Strategy'Class; Settings : Configuration; Feedback : Boolean) return Result
+      Self : in out S.Strategy'Class; Settings : Configuration;
+      Notify : access procedure (Batch : M.Batch; Decisions : in out S.Decision_Set; Data : Result_Data))
+      return Result
    is
       Width : constant Positive := M.Series_Count (Input.all);
       Total : constant M.Coverage := M.Totals (Input.all);
@@ -334,8 +336,8 @@ package body Market.Backtest.Intraday.Portfolios is
                Data.Times (Released).Timing := Info;
                Data.Times (Released).Through := Opened;
                Value_Release (Data, Batch);
-               if Feedback then
-                  Dispatch (Account_Strategy'Class (Self), Batch, Decisions, Data);
+               if Notify /= null then
+                  Notify (Batch, Decisions, Data);
                else
                   S.On_Release (Self, Batch, Decisions);
                end if;
@@ -408,12 +410,20 @@ package body Market.Backtest.Intraday.Portfolios is
    function Run
      (Input : not null access constant M.Snapshot;
       Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result is
-     (Execute (Input, Self, Settings, Feedback => False));
+     (Execute (Input, Self, Settings, Notify => null));
 
    function Run_With_Account
      (Input : not null access constant M.Snapshot;
       Self : in out Account_Strategy'Class; Settings : Configuration) return Result is
-     (Execute (Input, Self, Settings, Feedback => True));
+      --  Capture the original account view instead of downcasting the
+      --  minute interface (which can be a secondary dispatch table).
+      procedure Notify (Batch : M.Batch; Decisions : in out S.Decision_Set; Data : Result_Data) is
+      begin
+         Dispatch (Self, Batch, Decisions, Data);
+      end Notify;
+   begin
+      return Execute (Input, Self, Settings, Notify'Access);
+   end Run_With_Account;
 
    function Replay_Digest (Item : Result) return String is (Item.Data.Digest);
    function Settings_Of (Item : Result) return Configuration is (Item.Data.Settings);
