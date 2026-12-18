@@ -81,6 +81,17 @@ request rather than just the winning constraint. `Pending_Commitments` flags
 retention or pressure from retained purchases. `Existing_Breach` refers to
 actual holdings or balances. See also the [daily rules](portfolio-accounting.md).
 
+A completed close can establish `Individual_Limit` even if slippage makes
+an estimated purchase price unrepresentable. With known projected exposure,
+`Aggregate_Limit` also includes retained purchases and earlier approvals.
+For example, a $100 request at the aggregate cap fits alone but not with
+a retained $1 purchase. In that case `Pending_Commitments` can accompany
+both `Aggregate_Limit` and `Unusable_Execution_Price`. Unknown purchase
+cost blocks spending, not these exposure checks. It does not by itself
+establish `Purchase_Budget` or `Cash_Reserve_Limit`. If a required mark is
+absent, `Missing_Valuation` prevents an unsupported aggregate comparison;
+a separately marked request still gets its individual check.
+
 Stale usable prices keep their original label and availability through gaps,
 breaks and overnight. `Uses_Stale_Marks` identifies dependence on these prices.
 An unmarked flat slot alone does not consume capacity. Unknown exposure or
