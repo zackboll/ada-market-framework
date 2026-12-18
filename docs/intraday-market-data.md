@@ -78,7 +78,7 @@ the same [storage contract](storage.md). Both local service export operations,
 the synchronization terminal, daily replay/backtests, daily indicators,
 historical observation and analysis endpoints, and research remain daily-only.
 No installed service permission is expanded. There is no interval aggregation,
-streaming, tick collection or intraday accounting. For offline completed-bar
+streaming or tick collection. For offline completed-bar
 delivery use [minute replay](replay.md). Its snapshot copies exact selected
 rows, not the timestamp-only coverage scan. A scheduled but missing minute
 still advances the clock under `Allow_Missing`; a break never does.
@@ -86,6 +86,8 @@ The [offline minute strategy interface](intraday-strategies.md) consumes those
 releases directly and stops at validated intentions, not fills.
 The optional [minute backtest](intraday-backtest.md) reconciles those targets
 against the same admitted raw USD opens without reopening the database.
+Use [minute portfolios](intraday-portfolio.md) for cash accounting and
+[executable benchmarks](intraday-benchmarks.md) for relative performance.
 
 ## Incremental recovery
 

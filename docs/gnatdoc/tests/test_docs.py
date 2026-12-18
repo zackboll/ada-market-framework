@@ -1318,6 +1318,8 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
                                     "Market.Backtest.Intraday", "Market.Backtest.Intraday.Portfolios",
                                     "Market.Backtest.Intraday.Allocation", "Market.Backtest.Intraday.Performance",
+                                    "Market.Backtest.Intraday.Benchmarks",
+                                    "Market.Backtest.Intraday.Performance.Relative",
                                     "Market.Strategies.Intraday", "Market.Strategies.Intraday.Runner",
                                     "Market.Backtest.Money", "Market.Backtest.Costs",
                                     "Market.Backtest.Performance", "Market.Backtest.Portfolios",

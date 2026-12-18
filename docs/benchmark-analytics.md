@@ -1,5 +1,8 @@
 # Benchmark-relative analytics
 
+This guide covers daily portfolios. For minute equity and passive execution
+see [intraday benchmarks](intraday-benchmarks.md).
+
 `Opening_At` reads a retained matched evaluation opening by one-based ordinal.
 These additional schedule rows allow [regime attribution](market-regimes.md)
 to check every opening, not just funding. They do not change comparison

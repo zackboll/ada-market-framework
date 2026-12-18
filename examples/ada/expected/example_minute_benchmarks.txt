@@ -1,0 +1,5 @@
+2024-01-02 strategy 110.00000000 benchmark 105.00000000
+2024-01-03 strategy 99.00000000 benchmark 99.50000000
+2025-01-01 strategy 121.00000000 benchmark 110.50000000
+Excess profit 10.50000000
+Recovery at evaluation 7

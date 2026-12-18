@@ -37,6 +37,9 @@ This repository currently provides:
 - [Intraday performance](docs/intraday-performance.md) measures returns and
   drawdowns at every evaluation and at each observed trading-day endpoint.
   Run `make demo-performance-minute` for the [split-session example](docs/example-minute-performance.md).
+- [Intraday benchmarks](docs/intraday-benchmarks.md) compare completed portfolios
+  with cash, fixed shares or an allocated buy-and-hold position. Run
+  `make demo-benchmarks-minute` for the [compiled example](docs/example-minute-benchmarks.md).
 - An offline [daily-bar backtest](docs/backtest.md) with explicit UTC opening
   schedules, exact next-session-open simulated fills, and a canonical trace.
 - A separate [cash-constrained portfolio backtest](docs/portfolio-accounting.md)
@@ -437,7 +440,7 @@ See the [intraday guide](docs/intraday-market-data.md) for the minute request,
 completed-interval semantics, and an offline Ada retrieval example. The separate
 [minute replay API](docs/replay.md#completed-minute-bars) plays completed bars
 offline. The installed market-data service, synchronization terminal, historical
-charts, reference strategies, portfolio accounting and research remain daily-only.
+charts, reference strategies and research tools remain daily-only.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
 For authorized data from a compatible installed local service, use

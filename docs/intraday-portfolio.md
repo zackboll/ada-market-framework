@@ -1,5 +1,8 @@
 # Cash-constrained minute portfolios
 
+Compare the completed result against cash or a passive holding with
+[intraday benchmarks](intraday-benchmarks.md), without another active run.
+
 `Market.Backtest.Intraday.Portfolios` answers a different question from
 [idealized minute execution](intraday-backtest.md): which whole target changes
 can one cash account actually fund? An unaffordable purchase leaves shares

@@ -287,7 +287,7 @@ def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixe
         elif policy != 'plain' or performance:
             print(policy, file=out)
         if performance:
-            print('performance', file=out)
+            print(getattr(performance, 'request', 'performance'), file=out)
     if failure:
         f.run('memory', failure)
         f.run('capture', failure)
