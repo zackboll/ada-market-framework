@@ -23,7 +23,7 @@ procedure Test_Allocation_Minute is
    package M renames Market.Replay.Intraday;
    package C renames Market.Collection.Intraday;
    package USD renames Market.Backtest.Money;
-   use type USD.Amount, A.Totals, A.Commitments, Daily.Allocation_Row, S.Quantity;
+   use type A.Allocation_Plan, USD.Amount, A.Totals, A.Commitments, Daily.Allocation_Row, S.Quantity;
    Capital : constant USD.Amount := 100 * USD.Scale + 1;
    Config : constant X.Configuration :=
      (Capital, 10.0, (USD.Scale, 37), 17, X.Cash_Constrained_Next_Eligible_Minute_Open);
@@ -93,7 +93,9 @@ procedure Test_Allocation_Minute is
       declare
          Plan : constant A.Allocation_Plan := A.Plan (Account, Batch, Self.Policy, Requests);
       begin
+         pragma Assert (Plan = A.Plan (Account, Batch, Limits, [Requests (5), Requests (4)]));
          Self.Policy.Cash_Reserve := 10_000;
+         pragma Assert (Plan /= A.Plan (Account, Batch, Self.Policy, Requests));
          pragma Assert (A.Projected (A.Plan (Account, Batch, Self.Policy, Requests)).Purchase_Cost = 0);
          Requests (4).Target := 0.0;
          pragma Assert (A.Summary (A.Before (Plan)) = Expected.Summary and A.Projected (Plan) = Expected.Projection);

@@ -199,6 +199,12 @@ package Market.Backtest.Intraday.Allocation is
    --  Owned, copyable results for one release; retains no input reference.
    type Allocation_Plan (<>) is private;
 
+   --  Compare complete owned plans independent of request insertion order.
+   --  @param Left First allocation result.
+   --  @param Right Second allocation result.
+   --  @return True for equal release evidence, assessments, priorities, rows and projections.
+   function "=" (Left, Right : Allocation_Plan) return Boolean;
+
    --  Validate and allocate against a single release. Process eligible
    --  replacements before reserving cash and exposure for retained buys, then
    --  allocate new buys by rank and slot. Never credit unexecuted sales.

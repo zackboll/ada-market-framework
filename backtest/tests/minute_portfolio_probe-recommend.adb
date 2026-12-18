@@ -1,7 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 separate (Minute_Portfolio_Probe)
 procedure Recommend (Batch : M.Batch; Account : X.Account_Snapshot; Decisions : in out I.Decision_Set) is
-   use type A.Allocation_Row, A.Commitments, A.Assessment;
+   use type A.Allocation_Plan;
    N : constant Positive := M.Information (Batch).Sequence;
    Width : constant Positive := M.Series_Count (Batch);
    Requests : A.Request_List (3 .. Width + 2);
@@ -62,8 +62,7 @@ begin
          declare
             Again : constant A.Allocation_Plan := A.Plan (Account, Batch, Limits, Requests (3 .. Last));
          begin
-            if A.Before (Plan) /= A.Before (Again) or A.Projected (Plan) /= A.Projected (Again)
-              or (for some J in 1 .. Width => A.Allocation_At (Plan, J) /= A.Allocation_At (Again, J)) then
+            if Plan /= Again then
                raise Program_Error with "permutation";
             end if;
          end;

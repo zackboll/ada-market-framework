@@ -109,6 +109,16 @@ package body Market.Backtest.Intraday.Allocation is
       end return;
    end Plan;
 
+   --  GNAT 14 cannot expand client-side predefined equality of this nested
+   --  discriminated record through the indefinite private view.
+   function "=" (Left, Right : Allocation_Plan) return Boolean is
+      use type Commitments;
+   begin
+      return Left.Count = Right.Count and then Left.Initial = Right.Initial
+        and then Left.Priorities = Right.Priorities and then Left.Rows = Right.Rows
+        and then Left.After_Planning = Right.After_Planning;
+   end "=";
+
    function Summary (Item : Assessment) return Totals is (Item.Portfolio);
    function Risk_At (Item : Assessment; Slot : Positive) return Position_Risk is (Item.Positions (Slot));
    function Information (Item : Assessment) return Minute_Timing is (Item.Release_Info);
