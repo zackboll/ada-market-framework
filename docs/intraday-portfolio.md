@@ -89,7 +89,9 @@ slippage; the execution price already includes it.
 - If either cash flow would overdraw cash, record `Insufficient_Cash` with
   proposed costs but no charges or change to cash, holdings, basis or profit.
   This includes sales with negative net proceeds. Retry at later present opens
-  until replaced or satisfied. No partial fills or borrowing.
+  until replaced or satisfied. No partial fills or borrowing. In an
+  [account callback](intraday-account-feedback.md), `Cash_Deferred` identifies
+  a refusal for the still-pending origin, not a missing opening or a new target.
 
 ## Causal valuation
 

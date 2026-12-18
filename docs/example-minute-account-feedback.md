@@ -2,8 +2,10 @@
 
 Run `make demo-account-minute` or `make test-external-account-minute`.
 This synthetic [intraday strategy](intraday-account-feedback.md) replaces a
-pending purchase using settled cash. The close estimates the size; only the
-next eligible opening determines what actually fills.
+pending purchase using settled cash only after `Cash_Deferred` confirms a
+refusal for its current origin. An unattempted request stays pending. The
+close estimates the size; only the next eligible opening determines what
+actually fills.
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0
@@ -111,7 +113,10 @@ procedure Example_Minute_Account_Feedback is
             Request (2, Market.Backtest.Sizing.Percent_Of_Equity (Funds.Equity, 6_000, Close (2)));
             Request (1, Market.Backtest.Sizing.Fixed_Notional (Market.Backtest.Money.Parse ("66"), Close (1)));
          when 3 =>
-            if B.Unresolved.Present and then B.Unresolved.Target > B.Shares and then B.Shares = 0.0 then
+            --  A missing opening alone is not a cash refusal.
+            if Market.Backtest.Intraday.Portfolios.Cash_Deferred (Account, 2)
+              and then B.Unresolved.Target > B.Shares and then B.Shares = 0.0
+            then
                declare
                   Reference : constant Market.Bars.Price := Market.Backtest.Costs.Execution_Price
                     (Close (2), Market.Backtest.Buy, Config.Slippage);

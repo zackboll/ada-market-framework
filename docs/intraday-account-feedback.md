@@ -3,14 +3,17 @@
 An accepted target is not a fill. In the [compiled example](example-minute-account-feedback.md),
 two purchases compete for $100. A fills, but the account cannot pay for B.
 The next decision sees six A, no B, $39 cash and an outstanding request for
-three B. It can replace that request without reconstructing the ledger.
+three B. `Cash_Deferred (Account, 2)` tells the strategy that settlement
+actually refused that request. A missing opening alone would not justify
+the same conclusion.
 
 ## Connect a private Ada strategy
 
 1. Pin the framework revision, add its `gpr` directory to `GPR_PROJECT_PATH`
    and import `market_backtest.gpr`. The [external consumer project](https://github.com/zackboll/ada-market-framework/blob/main/backtest/tests/external_account_minute.gpr)
    builds with only this import. Run `make test-external-account-minute` to
-   check it from a temporary directory. No database or network is required.
+   check both the example and the [cash refusal regression](https://github.com/zackboll/ada-market-framework/blob/main/backtest/tests/test_cash_deferral.adb)
+   from a temporary directory. No database or network is required.
 2. Derive from `Market.Backtest.Intraday.Portfolios.Account_Strategy`.
    Implement `Start`, `On_Account_Release` and `Finish`. Reset rule state in
    `Start`. Use a separate instance for each concurrent simulation. Do not
@@ -69,6 +72,37 @@ difference. No proposal changes this snapshot, reserves cash or credits a
 sale. Only validated targets take effect, and only an opening with
 `Decision.Available_At < Opening.Label` can settle them. EOF never forces a fill.
 
+### Has settlement refused the target?
+
+For a pending purchase, first check `Position.Unresolved.Present` and
+`Position.Unresolved.Target > Position.Shares`. Then use
+`Cash_Deferred (Account, Slot)` to tell whether **that accepted origin**
+has already received an `Insufficient_Cash` outcome. This is historical
+evidence, not an estimate from current cash or the last close. It applies
+to sales too: a commission larger than proceeds plus cash can block a sale.
+Use the same one-based slot as `Position_At`; an invalid index raises
+`Constraint_Error`.
+
+| State at the callback | Cash_Deferred |
+| --- | --- |
+| Warm-up, no intent, satisfied target or cancelled difference | False |
+| New origin with no cash refusal yet | False |
+| One or more refused attempts, still outstanding | True |
+| Omission, missing opening or calendar gap | Unchanged for the same origin |
+| Successful retry | False |
+
+Every explicit accepted target starts a new origin, even a repetition of
+the same quantity. The new origin starts clear but can itself encounter a
+refusal before the next callback. `Set_Target` cannot change the evidence
+in this callback or in a retained copy. No refusal count, attempt time,
+unreleased price, missing-slot flag or future schedule is supplied.
+
+For example, request only three B at 14:33 with $100 cash and a $1 fee.
+At 14:34 the account still has $100, no B and a released $21 close whether
+the purchase was refused at a $50 opening, the opening was missing or the
+calendar was on break. Only the first case reports true: $151 would have
+been needed. False cannot distinguish either of the other two cases.
+
 The snapshot is an owned indefinite Ada value. Initialize a constant from
 it or append it to an indefinite vector. It outlives the callback, strategy,
 result, replay and storage connection. Do not retain the decision set.
@@ -115,7 +149,9 @@ An asterisk denotes a stale close. Cash and equity precede the new proposals.
 
 At 14:33, $66 / $11 gives six A and 60% of $100 / $20 gives three B.
 Submission order does not override canonical purchase priority. The $61
-A basis leaves $39. At the released $21 reference, 1.80952380 B costs
+A basis leaves $39. At 14:34 the full B purchase was refused, so the rule
+resizes it. With B missing at that opening, the rule instead leaves the
+three-share request alone. At the released $21 reference, 1.80952380 B costs
 $38.99999980 including the fee; one more share tick costs $39.00000001.
 The actual $20 open gives B basis $37.19047600. At $23 the same estimate
 would be deferred. Because B filled, the $24 allocation at $12 reduces A
