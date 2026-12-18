@@ -2,6 +2,7 @@
 --  Run with DATABASE FIXTURE memory|db|bench (docs/intraday-portfolio.md).
 --  Emit callback, decision and byte evidence or streaming timings. Errors propagate.
 with Ada.Command_Line; use Ada.Command_Line;
+with Ada.Containers.Indefinite_Vectors;
 with Ada.Real_Time; use Ada.Real_Time;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
@@ -10,6 +11,8 @@ with Market.Collection.Intraday.Calendars;
 with Market.Fixtures;
 with Market.Backtest.Intraday.Portfolios;
 with Market.Backtest.Money;
+with Market.Backtest.Costs;
+with Market.Backtest.Sizing;
 with GNAT.SHA256;
 with Market.Replay.Intraday.SQLite;
 with Market.Storage;
@@ -38,7 +41,11 @@ procedure Minute_Portfolio_Probe is
       B.Image (Key.Adjustment) & " " & To_String (Key.Timeframe) & " " & To_String (Key.Currency) &
       " " & To_String (Key.Asof));
 
-   Benchmark : constant Boolean := Mode = "bench";
+   Benchmark : constant Boolean := Mode in "bench" | "feedback" | "dynamic" | "retain";
+   type Policy is (Plain, Parity, Resize, Worked);
+   Method : Policy := (if Mode = "dynamic" then Resize elsif Mode in "feedback" | "retain" then Parity else Plain);
+   package Copies is new Ada.Containers.Indefinite_Vectors (Positive, X.Account_Snapshot, X."=");
+   Saved : Copies.Vector;
    Ceiling : S.Target_Quantity;
    --  Small oracle scenarios supply explicit scripts; large benchmarks
    --  generate alternating targets online without allocating a script.
@@ -61,8 +68,7 @@ procedure Minute_Portfolio_Probe is
       pragma Assert (Outcome = S.Completed);
       Self.Finishes := Self.Finishes + 1;
    end Finish;
-   overriding procedure On_Release (Self : in out Rule; Batch : M.Batch; Decisions : in out I.Decision_Set) is
-      N : constant Positive := M.Information (Batch).Sequence;
+   procedure Observe (Self : in out Rule; Batch : M.Batch) is
       Width : constant Positive := M.Series_Count (Batch);
    begin
       Self.Calls := Self.Calls + 1;
@@ -76,6 +82,12 @@ procedure Minute_Portfolio_Probe is
                       (if M.Available (Batch, J) then B.To_CSV (M.Observation (Batch, J)) else "-"));
          end loop;
       end if;
+   end Observe;
+   overriding procedure On_Release (Self : in out Rule; Batch : M.Batch; Decisions : in out I.Decision_Set) is
+      N : constant Positive := M.Information (Batch).Sequence;
+      Width : constant Positive := M.Series_Count (Batch);
+   begin
+      Observe (Self, Batch);
       for J in 1 .. Width loop
          declare
             Slot : constant Positive := (if Forward then J else Width + 1 - J);
@@ -91,6 +103,124 @@ procedure Minute_Portfolio_Probe is
          end;
       end loop;
    end On_Release;
+
+   --  Test evidence only. Emit every field both at decision time and from
+   --  retained values after replay, strategy and result finalization.
+   procedure Evidence (Account : X.Account_Snapshot) is
+      function USD (Value : Money.Amount) return String is (" " & Money.Image (Value));
+      function Intent (D : Market.Backtest.Intraday.Target_Intent) return String is
+        (if D.Present then D.Origin.Sequence'Image & " " & D.Origin.Label & " " & D.Origin.Available_At & D.Target'Image
+         else " -");
+      Config : constant X.Configuration := X.Settings_Of (Account);
+      A : constant X.Balances := X.Balances_Of (Account);
+   begin
+      pragma Assert (Config.Starting_Capital = X.Starting_Capital (Account) and Config.Ceiling = X.Target_Ceiling (Account));
+      Put_Line ("A" & Metadata (X.Information (Account)) & X.Instrument_Count (Account)'Image & " " &
+                Config.Model'Image & USD (Config.Starting_Capital) & Config.Ceiling'Image & USD (Config.Commission.Fixed) &
+                Config.Commission.Rate'Image & Config.Slippage'Image & USD (A.Cash) & USD (A.Basis) & USD (A.Realized) &
+                USD (A.Unrealized) & USD (A.Market_Value) & USD (A.Equity) & USD (A.Commissions) & USD (A.Slippage) &
+                USD (A.Buy_Notional) & USD (A.Sell_Notional));
+      for J in 1 .. X.Instrument_Count (Account) loop
+         declare
+            P : constant X.Position := X.Position_At (Account, J);
+            Mark : constant X.Closing_Mark := X.Mark_At (Account, J);
+         begin
+            pragma Assert (Mark.Key = P.Key);
+            Put_Line ("H" & J'Image & " " & Identity (P.Key) & P.Shares'Image & USD (P.Basis) & USD (P.Realized) &
+                      USD (P.Market_Value) & USD (P.Unrealized) & Intent (P.Desired) & Intent (P.Unresolved) &
+                      (if Mark.Present then Metadata (Mark.Origin) & Mark.Price'Image & " " & Mark.Stale'Image else " -"));
+         end;
+      end loop;
+   end Evidence;
+
+   type Observer is new X.Account_Strategy with record
+      State : Rule;
+   end record;
+   overriding procedure Start (Self : in out Observer);
+   overriding procedure Finish (Self : in out Observer; Outcome : S.Run_Outcome);
+   overriding procedure On_Account_Release
+     (Self : in out Observer; Batch : M.Batch; Account : X.Account_Snapshot; Decisions : in out I.Decision_Set);
+   overriding procedure Start (Self : in out Observer) is
+   begin
+      Start (Self.State);
+   end Start;
+   overriding procedure Finish (Self : in out Observer; Outcome : S.Run_Outcome) is
+   begin
+      Finish (Self.State, Outcome);
+   end Finish;
+   overriding procedure On_Account_Release
+     (Self : in out Observer; Batch : M.Batch; Account : X.Account_Snapshot; Decisions : in out I.Decision_Set)
+   is
+      use type Market.Replay.Phase;
+      package Size renames Market.Backtest.Sizing;
+      Config : constant X.Configuration := X.Settings_Of (Account);
+      Funds : constant X.Balances := X.Balances_Of (Account);
+      N : constant Positive := X.Information (Account).Sequence;
+      function Close (J : Positive) return B.Price is (X.Mark_At (Account, J).Price);
+      procedure Target (J : Positive; Q : S.Quantity) is
+      begin
+         I.Set_Target (Decisions, J, M.Key_At (Batch, J), Q);
+      end Target;
+      procedure Increase (J : Positive) is
+         Held : constant S.Quantity := X.Position_At (Account, J).Shares;
+         Reference : constant B.Price := Market.Backtest.Costs.Execution_Price
+           (Close (J), Market.Backtest.Buy, Config.Slippage);
+         Extra : constant S.Quantity := Size.Cash_Budget
+           (Funds.Cash, Reference, Config.Commission, Config.Ceiling - Held);
+      begin
+         Target (J, Held + Extra);
+      end Increase;
+   begin
+      if not Benchmark or Mode = "retain" then
+         Saved.Append (Account);
+      end if;
+      if Method = Parity then
+         On_Release (Self.State, Batch, Decisions);
+      else
+         Observe (Self.State, Batch);
+         if X.Information (Account).Stage = Market.Replay.Evaluation then
+            if Method = Worked then
+               declare
+                  Second : constant X.Position := X.Position_At (Account, 2);
+               begin
+                  case N is
+                     when 2 =>
+                        Target (2, Size.Percent_Of_Equity (Funds.Equity, 6_000, Close (2)));
+                        Target (1, Size.Fixed_Notional (66 * Money.Scale, Close (1)));
+                     when 3 =>
+                        if Second.Unresolved.Present and then Second.Unresolved.Target > Second.Shares
+                          and then Second.Shares = 0.0 then
+                           Increase (2);
+                        end if;
+                     when 4 =>
+                        if Second.Shares > 0.0 then
+                           Target (1, Size.Fixed_Notional (24 * Money.Scale, Close (1)));
+                        end if;
+                     when 5 =>
+                        if Second.Shares > 0.0 and X.Position_At (Account, 1).Realized > 0 then
+                           Target (2, 0.0);
+                        end if;
+                     when 10 => Target (1, 0.0);
+                     when others => null;
+                  end case;
+               end;
+            else
+               for J in reverse 1 .. X.Instrument_Count (Account) loop
+                  if M.Available (Batch, J) then
+                     if N mod 4 = 0 then
+                        Target (J, 0.0);
+                     else
+                        Increase (J);
+                     end if;
+                  end if;
+               end loop;
+            end if;
+         end if;
+      end if;
+      if not Benchmark then
+         Evidence (Account);
+      end if;
+   end On_Account_Release;
 
    --  Linux process high-water mark includes snapshot allocation and admission.
    function Peak_KiB return Natural is
@@ -110,7 +240,8 @@ procedure Minute_Portfolio_Probe is
    end Peak_KiB;
 
    procedure Execute (Input : aliased M.Snapshot) is
-      Sim : Rule;
+      Agent : Observer;
+      Sim : Rule renames Agent.State;
       Started : Time;
       Bytes : Natural := 0;
       Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
@@ -138,12 +269,17 @@ procedure Minute_Portfolio_Probe is
       end if;
       Started := Clock;
       declare
-         Item : constant X.Result := X.Run (Input'Access, Sim, Settings);
+         Item : constant X.Result :=
+           (if Method = Plain then X.Run (Input'Access, Sim, Settings)
+            else X.Run_With_Account (Input'Access, Agent, Settings));
          Elapsed : constant Duration := To_Duration (Clock - Started);
          Stats : constant X.Statistics := X.Summary (Item);
          Encoding : Time;
       begin
-         pragma Assert (Sim.Calls = M.Totals (Input).Releases and Sim.Starts = 1 and Sim.Finishes = 1);
+         if Sim.Calls /= M.Totals (Input).Releases then
+            raise Program_Error with "release count mismatch";
+         end if;
+         pragma Assert (Sim.Starts = 1 and Sim.Finishes = 1);
          for N in 1 .. Sim.Calls loop
             pragma Assert (X.Minute_At (Item, N).Sequence = N);
          end loop;
@@ -267,6 +403,9 @@ begin
             end loop;
          end loop;
       end if;
+      if not End_Of_File (File) then
+         Method := Policy'Value (Line);
+      end if;
       Close (File);
       Started := Clock;
       if Mode = "memory" then
@@ -285,4 +424,9 @@ begin
       end if;
       Execute (Input);
    end;
+   if not Benchmark then
+      for Account of Saved loop
+         Evidence (Account);
+      end loop;
+   end if;
 end Minute_Portfolio_Probe;
