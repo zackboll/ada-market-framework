@@ -273,7 +273,7 @@ def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, po
 
 
 def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixed=0, rate=0, slip=0,
-            forward=False, page=8, failure=None, policy='plain'):
+            forward=False, page=8, failure=None, policy='plain', performance=None):
     doc = replay.calendar(spans)
     f.load(doc, req, keys, rows, replay.LIMITS[:-1] + [page])
     n = sum(req[0] <= replay.stamp(t) <= req[2] for _, _, t in replay.schedule(doc))
@@ -284,8 +284,10 @@ def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixe
                 print(dec(script[i, j]) if (i, j) in script else '-1.0', file=out)
         if callable(policy):
             policy.write(out, n, len(keys))
-        elif policy != 'plain':
+        elif policy != 'plain' or performance:
             print(policy, file=out)
+        if performance:
+            print('performance', file=out)
     if failure:
         f.run('memory', failure)
         f.run('capture', failure)
@@ -300,6 +302,10 @@ def compare(f, spans, req, keys, rows, script, ceiling=MAX, capital=10**35, fixe
         proc.stdin.flush()
         actual.append(('sqlite', sql.completed(proc).splitlines()))
     for backend, output in actual:
+        if performance:
+            analytics = [row for row in output if row.startswith('@')]
+            performance(backend, analytics, result)
+            output = [row for row in output if not row.startswith('@')]
         for line, (a, b) in enumerate(zip(output, expected, strict=True)):
             if a != b:
                 if getattr(policy, 'diagnostic', None) and b.startswith('R '):
