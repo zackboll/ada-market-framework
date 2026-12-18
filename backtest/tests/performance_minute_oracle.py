@@ -113,16 +113,28 @@ def compare(f, spans, req, keys, rows, script, ceiling, capital, fixed, rate, sl
 def fixtures(f):
     args = ledger.worked()
     a, ledger_a = compare(f, *args)
-    assert [v//UNIT for _, v in ledger_a[5]] == [100, 105, 111, 117, 106, 114, 116, 116, 116]
+    assert [v for _, v in ledger_a[5]] == [v*UNIT for v in (100, 105, 111, 117, 106, 114, 116, 116, 116)]
     assert compare(f, *args, policy='parity')[0] == a
     for fee, final in [(1, 11361904760), (2, 10942857142)]:
         _, result = compare(f, *args[:4], {}, *args[5:7], fee*UNIT, 0, 0, policy='worked')
         assert result[5][-1][1] == final
-    requests = {(2, 1): 6*UNIT, (2, 2): 3*UNIT}
-    planner = Planner(requests, {(2, 1): 2, (2, 2): 1}, (6000, 9000, 1000, 10*UNIT))
-    ranked, result = compare(f, *args[:4], requests, *args[5:], policy=planner)
-    assert result[5][-1][1] == 11163636362
-    assert compare(f, *args[:4], planner.decisions, *args[5:])[0] == ranked
+    for case, final in [('ranked', 11163636362), ('equal', 11716363635),
+                        ('refused', 10963636362), ('missing', 11163636362)]:
+        requests = {(2, 1): 6*UNIT, (2, 2): 3*UNIT}
+        if case == 'refused':
+            requests[3, 2] = 2*UNIT
+        ranks = {(2, 1): 1 if case == 'equal' else 2, (2, 2): 1}
+        planner = Planner(requests, ranks, (6000, 9000, 1000, 10*UNIT))
+        rows = []
+        for row in args[3]:
+            if row[1] == 'B' and row[7] == replay.stamp(START+4*MIN):
+                if case == 'missing':
+                    continue
+                row = (*row[:8], (25 if case == 'refused' else 20)*UNIT, 30*UNIT, UNIT, *row[11:])
+            rows.append(row)
+        planned, result = compare(f, *args[:3], rows, requests, *args[5:], policy=planner)
+        assert result[5][-1][1] == final
+        assert compare(f, *args[:3], rows, planner.decisions, *args[5:])[0] == planned
 
     spans = [(START, 2), (START.replace(hour=23, minute=59), 2),
              ((START+DAY).replace(hour=0, minute=2), 2), (START+365*DAY, 1)]
@@ -166,8 +178,8 @@ def generated(f):
                                              (7000, 9000, 500, 10*UNIT)))[case % 3]
         compare(f, spans, req, keys, rows, targets, 10*UNIT, rng.randint(30, 200)*UNIT,
                 rng.choice([0, 1, UNIT, 2*UNIT]), rng.randrange(500), rng.randrange(100), policy)
-    assert counts['cases'] == 2022 and min(counts[k] for k in ('held', 'partial', 'deferred')) > 0
-    print('seed 6006, 1002 generated + 9 controls per backend; combined', dict(counts), flush=True)
+    assert counts['cases'] == 2034 and min(counts[k] for k in ('held', 'partial', 'deferred')) > 0
+    print('seed 6006, 1002 generated + 15 controls per backend; combined', dict(counts), flush=True)
 
 
 def boundary(f):
