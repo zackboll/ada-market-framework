@@ -90,6 +90,12 @@ engine](intraday-backtest.md) retains the merge boundaries for trace output,
 not replay sessions or observations. It needs no second admission, opening
 schedule, indicator library or provider connection.
 
+The [minute portfolio](intraday-portfolio.md) is a separate execution engine
+in the same library. It settles against actual shares and USD cash with
+`Market.Backtest.Money` and `Market.Backtest.Costs`, then values at released
+closes before dispatch. It does not replay idealized fills or expose account
+state to the strategy. Its journal and trace have their own contract.
+
 ## Simulated daily execution
 
 `market_backtest.gpr` builds `Market.Backtest` over replay and the strategy
