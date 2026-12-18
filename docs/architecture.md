@@ -4,7 +4,7 @@
 
 The Ada market-data core and offline fixture CLI are independent of the first
 provider, the Alpaca historical-bars collector. Offline strategies produce
-target positions; the daily backtest can reconcile them into simulated fills.
+target positions; daily and minute backtests can reconcile them into fills.
 Broker execution, dynamic plugin loaders, and a trading dashboard are deferred.
 
 The immediate goal is a reproducible path from a small fixture to validated bars
@@ -78,7 +78,17 @@ The [daily interface](strategies.md) and [minute interface](intraday-strategies.
 share exact quantities, outcomes and private proposal types, not callbacks,
 clocks or decision encodings. `Market.Strategies.Intraday.Runner` consumes
 already admitted minute sessions; no SQLite connection crosses admission.
-Only daily decisions feed the backtest and downstream research components.
+Only daily execution feeds portfolio accounting and downstream research.
+
+## Simulated minute execution
+
+`Market.Backtest.Intraday` in `market_backtest.gpr` runs a private forwarding
+strategy inside the minute runner. It advances an independent opening cursor
+through the current availability time before forwarding each callback. Only
+validated evaluation publications update desired positions. The [minute
+engine](intraday-backtest.md) retains the merge boundaries for trace output,
+not replay sessions or observations. It needs no second admission, opening
+schedule, indicator library or provider connection.
 
 ## Simulated daily execution
 

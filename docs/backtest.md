@@ -7,6 +7,10 @@ not use SQLite, a provider, brokerage, credentials, HTTP, JSON or browser code.
 Use a caller-selected source to admit an immutable `Market.Replay.Snapshot`
 before invoking the engine. No source is accessed during simulation.
 
+For completed `1Min` snapshots use [minute execution](intraday-backtest.md).
+It shares the project and exact quantity types, not the daily schedule or
+alternating opening and release assumption.
+
 This page describes the idealized BACKTEST-001 API and unchanged v1 trace.
 For capital, costs and actual cash-constrained holdings, use the separate
 [`Market.Backtest.Portfolios` model](portfolio-accounting.md) and its
