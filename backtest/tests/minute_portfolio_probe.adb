@@ -128,7 +128,8 @@ procedure Minute_Portfolio_Probe is
             pragma Assert (Mark.Key = P.Key);
             Put_Line ("H" & J'Image & " " & Identity (P.Key) & P.Shares'Image & USD (P.Basis) & USD (P.Realized) &
                       USD (P.Market_Value) & USD (P.Unrealized) & Intent (P.Desired) & Intent (P.Unresolved) &
-                      (if Mark.Present then Metadata (Mark.Origin) & Mark.Price'Image & " " & Mark.Stale'Image else " -"));
+                      (if Mark.Present then Metadata (Mark.Origin) & Mark.Price'Image & " " & Mark.Stale'Image else " -") &
+                      " " & X.Cash_Deferred (Account, J)'Image);
          end;
       end loop;
    end Evidence;
@@ -188,7 +189,8 @@ procedure Minute_Portfolio_Probe is
                         Target (2, Size.Percent_Of_Equity (Funds.Equity, 6_000, Close (2)));
                         Target (1, Size.Fixed_Notional (66 * Money.Scale, Close (1)));
                      when 3 =>
-                        if Second.Unresolved.Present and then Second.Unresolved.Target > Second.Shares
+                        if X.Cash_Deferred (Account, 2) and then Second.Unresolved.Present
+                          and then Second.Unresolved.Target > Second.Shares
                           and then Second.Shares = 0.0 then
                            Increase (2);
                         end if;

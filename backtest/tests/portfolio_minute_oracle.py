@@ -123,6 +123,13 @@ def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, po
             return ['-']
         return [n, *meta[n].split()[3:5], dec(script[n, j])]
 
+    def refused(i, j):
+        # Look back only through the independent event prefix. Matching the
+        # accepted release, not quantity, excludes even identical replacements.
+        n = origin(j, releases[i])
+        return bool(n and script[n, j] != shares[j] and any(
+            event[1:4] == ('INSUFFICIENT_CASH', j, n) for event in events))
+
     def snapshot(i):
         result = [['A', meta[i], len(keys), header[2], *header[4:9], *account()]]
         for j in slots:
@@ -131,7 +138,8 @@ def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, po
             m = max((n for n, slot in data if slot == j and n <= i), default=0)
             mark = [meta[m], dec(data[m, j][3]), str(m != i).upper()] if m else ['-']
             result.append(['H', j, *keys[j-1], dec(shares[j]), dec(basis[j]), dec(gains[j]),
-                           dec(values[j]), dec(values[j]-basis[j]), *prior(old, j), *prior(pending, j), *mark])
+                           dec(values[j]), dec(values[j]-basis[j]), *prior(old, j), *prior(pending, j), *mark,
+                           str(refused(i, j)).upper()])
         return [' '.join(map(str, line)) for line in result]
 
     def decide(i):
@@ -145,7 +153,7 @@ def oracle(doc, req, keys, rows, script, ceiling, capital, fixed, rate, slip, po
             if i == 2:
                 script[i, 2] = (cash+sum(values.values()))*3*UNIT//(5*data[i, 2][3])
                 script[i, 1] = 66*UNIT**2//data[i, 1][3]
-            elif i == 3 and not shares[2] and script[2, 2] > 0:
+            elif i == 3 and refused(i, 2) and not shares[2] and script[2, 2] > 0:
                 script[i, 2] = increase(2)
             elif i == 4 and shares[2]:
                 script[i, 1] = 24*UNIT**2//data[i, 1][3]
@@ -428,12 +436,74 @@ def account_controls(f):
     assert 'D 3 1 15.00000000' in add[2]
     compare(f, *small, {(1, 1): UNIT, (2, 1): UNIT, (4, 1): 0}, policy='parity')
     compare(f, *small[:3], [], {}, policy='parity')
+    deferral_controls(f)
+
+
+def deferral_controls(f):
+    def flags(result, slot):
+        return ''.join(s.split()[-1][0] for s in result[1] if s.startswith(f'H {slot} '))
+
+    # Vary just B's opening inside the same wide high/low range. No
+    # difference until the tie at 14:34. No decision can see the price.
+    spans, req, keys, rows, _, *settings = worked()
+    opening = replay.stamp(START+4*MIN)
+    def change(price, policy='parity', calendar=spans):
+        changed = []
+        for r in rows:
+            if r[7] == opening and calendar != spans:
+                continue
+            if r[1] == 'B' and r[7] == opening:
+                if price:
+                    changed.append((*r[:8], price*UNIT, 55*UNIT, 19*UNIT, *r[11:]))
+            else:
+                changed.append(r)
+        script = {} if policy == 'worked' else {(2, 2): 3*UNIT}
+        return compare(f, calendar, req, keys, changed, script, *settings, policy=policy)
+
+    declined, filled, missing = change(50), change(20), change(None)
+    pause = change(None, calendar=[(START, 4), (START+5*MIN, 5)])
+    for other in (filled, missing, pause):
+        assert declined[1][:12] == other[1][:12]
+        assert [s for s in other[2] if s.startswith('D ')] == ['D 2 2 3.00000000']
+        assert flags(other, 2)[:3] == 'FFF'
+    assert flags(declined, 2)[:4] == 'FFTF'
+    assert missing[1][:18] == pause[1][:18]
+    assert declined[1][12:17] == missing[1][12:17]
+    assert declined[1][17].rsplit(' ', 1)[0] == missing[1][17].rsplit(' ', 1)[0]
+    waiting = change(None, 'worked')
+    assert flags(waiting, 2)[:4] == 'FFFT'  # First attempt one minute later.
+    assert not any(s.startswith('D 3 ') for s in waiting[2])
+
+    # Single slot, zero lag: opening 3 settles before callback 2. A zero
+    # price below represents a missing observation, never an admitted bar.
+    key = replay.key('A')
+    def check(prices, intents, expected, capital=10, fee=1, overnight=False):
+        calendar = ([(START, 3), (START+DAY, len(prices)-3)] if overnight else [(START, len(prices))])
+        labels = [t+i*MIN for t, count in calendar for i in range(count)]
+        bars = [bar(key, t, p*UNIT) for t, p in zip(labels, prices) if p]
+        result = compare(f, calendar, replay.scope(START, START, labels[-1], 0), [key], bars,
+                         {(i, 1): q*UNIT for i, q in intents.items()}, 10*UNIT, capital*UNIT, fee*UNIT,
+                         policy='parity')
+        assert flags(result, 1) == expected, (expected, flags(result, 1))
+        return result
+
+    check([1, 1, 20, 0, 20, 5], {1: 1}, 'FTTTFF')  # Omit, gap, retry and fill.
+    check([1, 1, 0, 20, 0], {1: 1}, 'FFTTT')       # Missing first, refused at EOF.
+    check([1, 1, 20, 0, 0, 5], {1: 1}, 'FTTTFF', overnight=True)
+    for replacement in (2, 1, 0):  # Replace, repeat, cancel; no attempt at opening 4.
+        check([1, 1, 20, 0, 1], {1: 1, 2: replacement}, 'FTFFF')
+    # Buy one at $8 plus $2, leaving no cash. A $1 sale cannot pay
+    # commission. Its later $3 retry succeeds without another instruction.
+    sale = check([1, 1, 8, 1, 3], {1: 1, 2: 0}, 'FFTFF', fee=2)
+    assert sale[3][1][1:6] == ('INSUFFICIENT_CASH', 1, 2, '0.00000000', 'SELL')
+    check([1, 1, 8, 20, 0, 2], {1: 1, 2: 2, 3: 0}, 'FFTFFF')
 
 
 def generated(f, feedback=False):
     rng = random.Random(4004 if feedback else 3003)
     aggregate = hashlib.sha256()
     observations = hashlib.sha256()
+    legacy = hashlib.sha256()
     sized = 0
     counts = [0]*4
     for case in range(2000):
@@ -473,6 +543,14 @@ def generated(f, feedback=False):
             plain = compare(f, spans, req, keys, rows, script, page=page, **costs)
             assert plain[0] == trace and plain[2] == evidence[:len(plain[2])]
         observations.update(('\n'.join(callbacks)+'\n').encode('ascii'))
+        if feedback:
+            # Removing exactly the appended H field must recover the reviewed
+            # callback identity, not just the same financial trace.
+            for line in callbacks:
+                if line.startswith('H '):
+                    line, flag = line.rsplit(' ', 1)
+                    assert flag in ('TRUE', 'FALSE')
+                legacy.update((line+'\n').encode('ascii'))
         decisions = [s for s in evidence if s.startswith('D ')]
         if policy == 'resize' and any(not s.endswith(' 0.00000000') for s in decisions):
             sized += 1
@@ -484,7 +562,8 @@ def generated(f, feedback=False):
     if feedback:
         print('nonzero sizing cases', sized, 'callback aggregate', observations.hexdigest())
         assert sized >= 500
-        assert observations.hexdigest() == 'f7d02d42de5d6087ba68bb94bae81d515bb81b76386403cc56e9a21ee35a5531'
+        assert legacy.hexdigest() == 'f7d02d42de5d6087ba68bb94bae81d515bb81b76386403cc56e9a21ee35a5531'
+        assert observations.hexdigest() == 'c17828e5b1ce18d5e0c662d06b3a2a6555f8edbd0735aaa140ba23bd9fbc564b'
         assert aggregate.hexdigest() == '1aefbc506b81969ce80b798b41f8767f1b8db4af6c12d271b1b6979639213a58'
     else:
         assert aggregate.hexdigest() == 'b7d8af6f1efa144bf962d59fb978a034e5004ec5c2b3b62831c7e4b884fdcd44'

@@ -19,6 +19,9 @@ SETTLE = '--  Ties precede publication; replay already included lag.'
 VALUE = 'Value_Release (Data, Batch);'
 DISPATCH = "Dispatch (Self, Batch, Decisions, Deferred, Data);"
 MISMATCH = 'trace mismatch'
+FLAG = '(Snapshot.Deferred (Slot));'
+ATTEMPT = 'Deferred (Slot) := E.Outcome = Insufficient_Cash;'
+RESET = 'Deferred (Slot) := False;'
 
 
 def after_copy(code):
@@ -87,6 +90,26 @@ FAULTS = [
          'else Snapshot.Holdings (Slot));')),
     ('empty', 'release count mismatch', [(BODY, CALL, 'if (for some J in 1 .. Width => M.Available (Batch, J)) '
                                           'then '+CALL+' end if;')]),
+    ('never-refused', 'cash refusal', [(BODY, FLAG, '(False);')]),
+    ('pending-is-refused', MISMATCH, [(BODY, FLAG, '(Snapshot.Holdings (Slot).Unresolved.Present and then '
+                                     'Snapshot.Holdings (Slot).Unresolved.Target > Snapshot.Holdings (Slot).Shares);')]),
+    ('missing-is-refused', 'cash refusal', [(BODY, 'if Pass = Gap then\n            Stats.Missing_Openings',
+        'if Pass = Gap then\n            Deferred (Slot) := Pending.Present; Stats.Missing_Openings')]),
+    ('forget-on-gap', MISMATCH, [(BODY, 'Record_Event (Slot, Gap);',
+                                  'Record_Event (Slot, Gap); Deferred (Slot) := False;')]),
+    ('sticky-fill', 'cash refusal', [(BODY, ATTEMPT, 'if E.Outcome = Insufficient_Cash then '
+                                      'Deferred (Slot) := True; end if;')]),
+    ('sticky-replacement', MISMATCH, [(BODY, RESET, 'if P.Desired.Present and then P.Desired.Target = Intent.Target '
+                                       'then Deferred (Slot) := False; end if;')]),
+    ('sticky-repeat', MISMATCH, [(BODY, RESET, 'if not P.Desired.Present or else P.Desired.Target /= Intent.Target '
+                                 'then Deferred (Slot) := False; end if;')]),
+    ('wrong-slot', 'wrong refusal slot', [(BODY, ATTEMPT, ATTEMPT.replace('(Slot)', '(1)'))]),
+    # Simulate retained copies observing later refusals via shared state.
+    ('later-refusal', MISMATCH, [(BODY, '   function Information (Snapshot',
+                                  '   Later : Boolean := False;\n   function Information (Snapshot'),
+                                 (BODY, RELEASE, 'Later := Later or Deferred (Deferred\'Last); '+RELEASE),
+                                 (BODY, FLAG, '(Snapshot.Deferred (Slot) or (Snapshot.Info.Sequence = 1 and Later));')]),
+    ('live-refusal', 'proposal changed cash refusal', proposal(FLAG, '(Snapshot.Deferred (Slot) and not S.Proposed);')),
 ]
 
 
