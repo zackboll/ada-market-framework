@@ -149,5 +149,7 @@ substituting the kind below. Canonical caller text preserves spaces.
 
 Reordering changes ordered identities, not matching configuration or execution
 IDs. Capture, timings and approximate metrics never enter these hashes.
-Worker count, capacity and completion order are also excluded. Ranking,
-validation and the research CLI remain separate from this API.
+Worker count, capacity and completion order are also excluded. Validation
+and the research CLI remain separate from this API. To filter, rank and
+compare completed rows without rerunning them, use the
+[intraday analysis API](intraday-optimization-analysis.md).
