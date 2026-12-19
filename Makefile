@@ -971,3 +971,34 @@ benchmark-optimization-minute-analysis:
 	  benchmark_optimization_minute_analysis.adb test_optimization_minute_analysis.adb -cargs:Ada -O2
 	$(PYTHON) -B optimization/tests/benchmark_optimization_minute_analysis.py
 	./build/bin/minute-analysis-O2/test_optimization_minute_analysis storage
+
+.PHONY: test-validation-minute-core test-external-validation-minute
+
+test-validation-minute-core:
+	@set -eu; for opt in 0 2; do \
+	  dir=v9-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_minute_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  $(PYTHON) -B validation/tests/minute_validation_oracle.py ./build/bin/$$dir/test_validation_minute; \
+	done
+
+test-external-validation-minute:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_validation_minute.gpr examples/ada/example_minute_validation.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_validation_minute.gpr" --subdirs=v9-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v9-O$$opt/example_minute_validation" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_validation.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-validation-minute-sqlite
+test-validation-minute-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_validation_sqlite.py
+
+.PHONY: benchmark-validation-minute mutate-validation-minute
+benchmark-validation-minute:
+	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_minute_tests.gpr --subdirs=v9-O2 -cargs:Ada -O2
+	$(PYTHON) -B validation/tests/benchmark_minute_validation.py ./build/bin/v9-O2/test_validation_minute
+
+mutate-validation-minute:
+	$(PYTHON) -B validation/tests/mutate_minute_validation.py

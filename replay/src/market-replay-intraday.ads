@@ -95,7 +95,7 @@ package Market.Replay.Intraday is
 
    --  Identify admitted input, not acquisition vintage (see docs/replay.md).
    --  @param Input Owner's snapshot.
-   --  @return Cached lowercase SHA-256 over the minute replay v1 encoding.
+   --  @return Cached lowercase SHA-256 over minute replay v1 or slice v1.
    --  @exception Not_Admitted Input is empty.
    function Digest (Input : Snapshot) return String;
    --  Inspect aggregate coverage.
@@ -142,6 +142,27 @@ package Market.Replay.Intraday is
          when False => null;
       end case;
    end record;
+
+   --  Inspect the immutable clock without materializing bars.
+   --  @param Input Admitted source.
+   --  @param Sequence One-based scheduled release, including empty batches.
+   --  @return Source timing and phase.
+   --  @exception Not_Admitted Input is empty.
+   --  @exception Constraint_Error Sequence outside the clock.
+   function Scheduled (Input : Snapshot; Sequence : Positive) return Release;
+
+   --  Copy a closed range, preserving series order, missing slots, day,
+   --  interval and UTC timing. Rebase sequence to one and reset phases.
+   --  The returned owner needs neither source nor storage after return.
+   --  @param Input Immutable admitted source, borrowed during the call.
+   --  @param First First copied source release.
+   --  @param Evaluation_First First evaluated release; earlier copies warm up.
+   --  @param Last Final copied source release.
+   --  @return Independent immutable snapshot with a slice-local digest.
+   --  @exception Not_Admitted Input is empty.
+   --  @exception Invalid_Request Reversed or out-of-range coordinates.
+   function Slice (Input : Snapshot; First, Evaluation_First, Last : Positive) return Snapshot;
+
    --  Independent forward cursor. Only Advance delivers observations.
    type Session (<>) is limited private;
    --  Retainable value owning one release only; initially no slots or clock.

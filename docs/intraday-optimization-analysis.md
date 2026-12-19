@@ -8,7 +8,7 @@ diagnostics, ranking, frontier and grid queries) but projects minute
 settlement and **both** performance clocks. Every result describes how a
 configuration behaved on one historical replay. It is an in-sample
 description and cannot establish out-of-sample robustness; use separate
-validation before relying on any configuration.
+[holdout validation](intraday-validation.md) before relying on any configuration.
 
 Run `make demo-optimization-minute-analysis` for the
 [compiled example](example-minute-optimization-analysis.md).

@@ -137,6 +137,11 @@ summaries, release and session clocks separately, into owned filter, ranking, fr
 and grid results. Its ranking, dominance and grid navigation are private generic and
 child units shared with the daily analysis package, so both use the same algorithms.
 
+[Intraday validation](intraday-validation.md) in `market_validation.gpr`
+plans one session split on the replay clock, trains on an independently
+owned slice and passes only the selected typed settings and common terms
+to a new portfolio. Neither the holdout nor its budget enters ranking.
+
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
 axis and parameter types and uses the existing portfolio engine for both

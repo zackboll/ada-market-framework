@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 with GNAT.SHA256;
+with Market.Backtest.Performance;
 with Market.Optimization.Analysis;
 with Market.Optimization.Sweeps;
 with Market.Validation.Windows;
@@ -23,6 +24,11 @@ private package Market.Validation.Training is
    --  @param Hash Accumulator to extend.
    --  @param Value Exact integer field.
    procedure Number (Hash : in out GNAT.SHA256.Context; Value : Long_Long_Integer);
+
+   --  Frame a finite ratio without decimal rounding.
+   --  @param Hash Evidence accumulator.
+   --  @param Value Finite native ratio, normalizing signed zero.
+   procedure Ratio_Field (Hash : in out GNAT.SHA256.Context; Value : Backtest.Performance.Ratio);
 
    --  Frame the variant and exact native threshold, including all machine digits.
    --  @param Hash Evidence accumulator.

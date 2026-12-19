@@ -1,0 +1,2 @@
+Training ordinal 6
+Holdout equity 89.00000000

@@ -47,7 +47,7 @@ type_links = true
 [guides]
 mode = "authored-markdown"
 manifest = "docs/gnatdoc/authored.json"
-sha256 = "ad4e4c73eeb3ee6a56d8740b712206674f94e308b55d921fc54242d7eadd1680"
+sha256 = "84b9f3180a02eb80070788adfa43820aecc0de037faed247e840d85760d5fbe2"
 ada_example_highlighting = true
 ada_example_api_links = true
 

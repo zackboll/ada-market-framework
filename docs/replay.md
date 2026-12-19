@@ -16,6 +16,14 @@ authentication, brokerage interfaces, browser code, or indicators.
 
 ## Completed minute bars
 
+For [chronological validation](intraday-validation.md), `Scheduled` reads a
+clock entry by release number. `Slice` copies an inclusive range into an
+independent owner. Supply the first evaluation in source coordinates.
+Sequence numbers restart at one. The slice v1 digest frames
+`market-replay-minute-slice-v1`, then the ordinary minute payload starting
+with series count, adding session day and phase image before each label.
+It excludes the parent digest and unselected calendar and observations.
+
 Import the same projects and choose `Market.Replay.Intraday` for memory or
 `Market.Replay.Intraday.SQLite.Capture` for storage. This is a separate
 clock, not a new input to daily strategies. Both use `Market.Replay.Series_List`,
