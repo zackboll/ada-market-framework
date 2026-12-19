@@ -164,8 +164,18 @@ exited 0: `test-optimization`, `test-external-optimization`,
 `test-validation-stability`, `test-validation-continuous`,
 `test-validation-regimes` and `test-examples` (28 programs, two runs
 each). The daily analysis and validation stability results are unchanged
-after the shared-algorithm refactoring. The pinned lane (Alire 2.1.1,
-GNAT 14.2.1, GPRbuild 25.0.1) is recorded in the pull request.
+after the shared-algorithm refactoring. With Alire 2.1.1 pinned to
+`gnat_native=14.2.1 gprbuild=25.0.1` in a separate worktree,
+`alr -n exec -- make -k OPTIMIZATION_FAULT_RUNTIME=pinned` of `test-optimization`,
+`test-external-optimization`, `test-optimization-minute` (memory and SQLite,
+O0 and O2), `test-optimization-minute-parallel`,
+`test-external-optimization-minute-parallel`,
+`test-optimization-minute-analysis`, `test-external-optimization-minute-analysis`,
+`test-performance-minute`, `test-portfolio`, `test-validation`,
+`test-validation-stability`, `test-examples` and `test-examples-storage`
+exited 0 with no raised exception. The same command also exited 0 under
+the Alire default GNAT 16.1.0 and GPRbuild 26.0.1. `make docs-browser`
+passed.
 
 Documentation: `make test-docs docs-guard` passed: 113 Python tests, 23
 declarations checked, 0 gaps admitted. With the pinned GNATdoc 26.0.0
