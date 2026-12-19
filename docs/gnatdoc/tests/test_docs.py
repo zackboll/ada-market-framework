@@ -1332,6 +1332,8 @@ class ScopeTests(unittest.TestCase):
                                     "Market.Optimization", "Market.Optimization.Sweeps",
                                     "Market.Optimization.Intraday_Sweeps",
                                     "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
+                                    "Market.Optimization.Intraday_Analysis",
+                                    "Market.Optimization.Intraday_Analysis.From_Sweeps",
                                     "Market.Validation", "Market.Validation.Analysis",
                                     "Market.Validation.Walk_Forward", "Market.Validation.Windows",
                                     "Market.Validation.Continuous", "Market.Validation.Continuous.Analysis",

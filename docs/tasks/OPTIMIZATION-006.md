@@ -177,12 +177,13 @@ exited 0 with no raised exception. The same command also exited 0 under
 the Alire default GNAT 16.1.0 and GPRbuild 26.0.1. `make docs-browser`
 passed.
 
-Documentation: `make test-docs docs-guard` passed: 113 Python tests, 23
+Documentation: `make test-docs docs-guard` passed: 113 Python tests (the tracked-scope
+expectation in `docs/gnatdoc/tests/test_docs.py` now lists both new units), 23
 declarations checked, 0 gaps admitted. With the pinned GNATdoc 26.0.0
 (20260415), `make docs-check docs-inventory` and
 `alr -n exec -- make docs-coverage` passed. The results were 8650 links and
-152 search records, byte-identical regeneration, 68 guides, 145
-specifications and 260 bodies classified, and 0 coverage gaps.
+152 search records, byte-identical regeneration, 68 guides, 150
+specifications and 270 bodies classified, and 0 coverage gaps.
 `docs-source-pin-adopt` newly authorized `docs/intraday-optimization-analysis.md`,
 `docs/example-minute-optimization-analysis.md` and
 `examples/ada/example_minute_optimization_analysis.adb`. It changed
