@@ -19,15 +19,18 @@ Instantiate the child `From_Sweeps` with your `Intraday_Sweeps` instance and
 call `Capture` on a finished experiment. It works the same for `Run_Fixed`
 and `Run_Account`, sequential or `Parallel` execution, with or without
 capture. It reads only `Outcome_At`, `Grid_Of`, `Axis_Field_At`,
-`Parameter_At`, `Configuration_At` and the experiment identities. It never
+`Parameter_At`, `Configuration_At`, `Frequency_Of` and the experiment identities. It never
 calls `Candidate_At`, copies typed parameters, or invokes shape, field,
 build, canonical, admission, factory or strategy callbacks, replay,
 settlement, storage or trace serialization. The returned `Summary_Set` owns
 its rows and stays valid after the experiment, replay, axes and strategies
 finalize.
 
-Each result keeps a `Provenance`: completed `Result_ID`, `Definition_ID`,
-`Replay_ID` and the sessions-per-year assumption. `Parameter_At` and
+`Summary_Set`, `Assessment` and `Selection` retain full `Provenance`:
+completed `Result_ID`, `Definition_ID`, `Replay_ID` and the sessions-per-year
+assumption. The `Source` context of `Neighbor_Pair`, `Axis_Slice`, `Rectangle`
+and `Local_Statistics` contains only the completed experiment identity
+(`Result_ID`), filters and metric. For captured sweeps, `Parameter_At` and
 `Configuration_At` return the sweep's digests for every raw ordinal,
 including exclusions. `Import` accepts already-completed summaries from
 another source (for example fabricated test data). It retains no parameter
@@ -48,7 +51,7 @@ never zero. Nothing is recomputed or annualized again.
 | Whole run | `Buy_Fills`, `Sell_Fills`, `Total_Fills` (exact sum, not round trips) | count | always |
 | Whole run | `Cash_Deferrals`, `Missing_Openings`, `Unresolved_Targets` | count | always |
 | Whole run | `Total_Return` | ratio | always |
-| Whole run | `CAGR` (ACT/365 between first and last trading dates) | ratio | absent for one date |
+| Whole run | `CAGR` (ACT/365 between first and last trading dates) | ratio | absent for one date or numerical overflow |
 | Release | `Release_Maximum_Drawdown` | ratio | always (zero without loss) |
 | Release | `Release_Mean_Return`, `Release_Deviation`, `Release_Sharpe` | ratio | absent if undefined |
 | Release | `Release_Undefined_Returns`, `Release_Stale_Valuations` | count | always |
@@ -81,11 +84,14 @@ list must hold 1 through 30 distinct metrics. No composite score, default
 objective or automatic selection exists.
 
 `Pareto` returns the first nondominated frontier in ascending raw ordinal,
-keeping distinct rows with identical tuples. With N eligible rows and K
-objectives it visits at most N(N−1)/2 pairs (8,386,560 at 4,096 rows) with
-at most K comparisons each (251,596,800 at K = 30). It takes O(N²K) time and
-O(NK) heap storage for the cached tuples plus O(N) flags, with no N × N
-matrix. Ranking costs O(NK log N). Filtering costs O(N × enabled filters).
+keeping distinct rows with identical tuples. For R raw candidates, E eligible
+rows with all K objectives available, both selection methods allocate an
+R × K temporary tuple cache and an R-position list. Dominance visits at most
+E(E−1)/2 pairs (8,386,560 at 4,096 eligible rows) with at most K comparisons
+each (251,596,800 at K = 30). It needs O(E) flags, not a dominance matrix.
+After O(RK) tuple preparation, sorting costs O(EK log E) with an E-position
+merge buffer. Filtering scans all raw rows.
+
 `Neighbors`, `Along`, `Slice` and `Neighborhood` keep original Cartesian order,
 canonical names and values, exclusions (never skipped) and boundaries
 (never wrapped). `Usable` (filter-eligible with a value) is the denominator
@@ -124,9 +130,24 @@ yields $111.63636362 with one more missing opening.
 
 Results are ordinary owned values. Serialize use of one object; separate
 objects share no state. Each assessment stores one projected row of 30
-values per raw ordinal. At 4,096 candidates it reports 4,370,432 inline bytes;
-each selection adds its decisions and ordinals. These figures exclude axis
-text and allocator overhead. Import a private project by name, as described in
+values per raw ordinal. At 4,096 rows, all eligible, checked system GNAT on
+x86-64 reported these `Retained_Bytes` values:
+
+| Summary source | Assessment (bytes) | Ranked selection including its assessment (bytes) |
+|---|---|---|
+| Fabricated `Import`, no identity vectors | 4,370,432 | 4,759,552 |
+| `From_Sweeps.Capture`, both identity vectors | 4,894,720 | 5,283,840 |
+
+The captured summary adds two 64-byte digests per raw ordinal (524,288
+bytes total), independent of equity-history retention. These are inline
+vector capacities, not whole-process sizes. They exclude axis metadata,
+container headers, allocator overhead, other live objects and temporary
+workspace. For example, a four-objective rank here needs 524,288 bytes of
+tuple payload plus 16,384 bytes each for the position list and merge buffer.
+Process peak RSS includes the sweep, replay and other resident memory; see
+the qualification record below for separate measurements.
+
+Import a private project by name, as described in
 the [daily guide](optimization-analysis.md#ownership-bounds-and-external-builds).
 `make test-external-optimization-minute-analysis` builds the example from
 an outside-tree project.

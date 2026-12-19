@@ -23,12 +23,12 @@ archive is not repository state and was removed.
   `Neighborhood` have the same semantics. It reuses the daily
   `Invalid_Metric` and `Invalid_Configuration` exceptions by renaming.
 - The metric set and representation differ. The new package has 30 metrics,
-  each with a separate release or session clock. `Exact_Money` widens
+  covering the whole run, releases, sessions and data quality. `Exact_Money` widens
   monetary values to twice the `Money.Amount` range, so executed notional
   (buy + sell) and the adverse change between any two values stay exact.
   `Provenance` keeps the result, definition and replay identities and
-  sessions per year. Each summary set also keeps per-ordinal parameter and
-  configuration digests.
+  sessions per year. Captured sets also keep per-ordinal parameter and
+  configuration digests; fabricated imports do not.
 - Shared algorithms: `Selection_Order` (private generic) performs the
   stable lexicographic merge sort with ordinal tie-break and the first-front
   dominance scan. `Grid_Walk` (private child) computes strides,
@@ -49,24 +49,53 @@ archive is not repository state and was removed.
   identities `a6b5f8cc…c25f`, `a9f94a87…c700` and `1750b733…8f03`. It checks
   every expectation of the
   [worked fixture](../intraday-optimization-analysis.md#worked-fixture),
-  including row 3's neighborhood. Case B reruns the four allocation
-  scenarios and compares exact ending equities $111.63636362, $117.16363635,
-  $109.63636362 and $111.63636362 with each original outcome. Rankings are
-  2,1 and 1,2. An inclusive bound one quantum above ranked equity is checked,
-  and deferral and missing-opening diagnostics stay distinct. Every metric,
-  decision, digest, ranking and frontier must match the sequential
-  capture-on reference. This holds for sequential without capture,
-  `Parallel (1/2/4/32)` with and without capture (1/2/4/5 effective
-  workers), and `Parallel (32, 14)` (2 workers). Callback counters
-  (factories, build, encoding, admission, shape, field, replay reads) never
-  change during analysis.
-- **Memory and SQLite.** The generated minute probe captures both two-row
-  sweeps (sequential and two workers) over memory-admitted and SQLite
-  snapshots under the read audit. Every metric must equal `Read` of the
-  direct run's own `Summary` and `Summarize`. Rows, decisions, configuration
-  digests, rankings and frontiers must match across policies. Checked O2
-  `optimization_minute_oracle.py opt-minute-O2` exited 0: 2044 cases,
-  1301620 checked fields.
+  including row 3's neighborhood, for each policy and capture setting.
+  The ranked allocation has two rows (ranked and equal priority); refusal
+  and missing opening are separate one-row sweeps. Exact equities are
+  $111.63636362, $117.16363635, $109.63636362 and $111.63636362. Every
+  ranked run checks orders 2,1 and 1,2, the commissions frontier, the
+  inclusive ranked bound and the bound one quantum higher.
+- **R1 policy matrix.** Each column below runs with equity capture both
+  enabled and disabled. Counts are asserted effective workers (0 means
+  sequential). Each row has its own additional sequential capture-on
+  reference. Caps are 14 slot-releases for A and 20 for B with 32 requested.
+
+  | Sweep | Sequential | P1 | P2 | P4 | P32 | Capped | Factories | Release callbacks |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|
+  | A | 0 | 1 | 2 | 4 | 5 | 2 | 5 | 35 |
+  | Ranked / equal | 0 | 1 | 2 | 2 | 2 | 1 | 2 | 20 |
+  | Refusal | 0 | 1 | 1 | 1 | 1 | 1 | 1 | 10 |
+  | Missing opening | 0 | 1 | 1 | 1 | 1 | 1 | 1 | 10 |
+
+  Allowance counts every scheduled release including warm-up. Storage is
+  positive with six (A) or nine (B) evaluation marks per admitted row when
+  enabled, zero bytes and marks when disabled. Exclusions store no marks.
+  `Same` compares provenance, shape and raw coordinates, both digests and
+  all 30 discriminated values including absence. It compares assessment and
+  selection decisions on every raw row (including missing filters and
+  objectives), full ranked orders and ordered frontier membership. The six
+  filter sets are none, zero deferrals, 5% release drawdown, required CAGR,
+  ranked equity and ranked equity plus one quantum. For each, objectives
+  are equity in either direction, equity then fewer deferrals, equity then
+  lower commissions, and CAGR then equity. Equity neighbor pairs and axis
+  lines cover each center and axis; the two-axis rectangle applies to A.
+  Complete equity neighborhoods use a $117 threshold at every center.
+- **Synchronization.** A protected monitor counts both factories, starts,
+  releases, finishes, replay reads and A's grid callbacks. Every admitted
+  row starts and finishes once. Whenever two workers are expected, the
+  first factory cannot return before the second enters. The external
+  timeout bounds a deadlock, not the overlap decision. Post-sweep snapshots
+  stay unchanged through summary capture and direct checks, and snapshots
+  around the detached acceptance and comparison routines remain unchanged.
+  B's grid functions are pure expressions; its scenario selector is read
+  by synchronous admission, not by workers. Strategy fields and decisions
+  are per instance. The probe factories only initialize local return objects.
+- **Memory and SQLite.** The generated probe captures two-row sequential
+  and parallel sweeps under the read audit. It checks the pooled first row
+  against `Read` of direct `Summary` and `Summarize`, both rows' projected
+  metrics, decisions and configuration digests across policies, first ranked
+  ordinal and frontier size (not full orders here). Pinned checked O0 and O2
+  each passed 2044 cases and 1301620 checked fields.
 - **Fabricated boundaries** (`test_minute_analysis_fabricated`), kept apart
   from simulation evidence. The cases cover:
   - every metric's source and clock, widened notional and fill sums, and zero equity;
@@ -144,12 +173,73 @@ in KiB. These timings reflect a shared workstation and set no thresholds.
 At 4096 rows the conflicting and identical frontiers (every row kept) took
 about 0.08 s. That is the full N(N−1)/2 = 8,386,560 pairs, about 10 ns per
 pair. The mixed frontier stopped early, at about 0.001 s. Ranking and
-projection stay in the millisecond range. Storage is linear: 1067 inline
+projection stay in the millisecond range. For these fabricated imports storage is linear: 1067 inline
 bytes per assessment row and 1162 per selection row, and peak RSS stayed
 under 29 MiB at 4096 rows. Pareto time grows quadratically; the
 4096-candidate grid limit bounds it. There is no dominance matrix.
 
+### R1 storage controls
+
+The original timing tables above describe fabricated `Import` only. The
+system checked O2 rerun of `make benchmark-optimization-minute-analysis`
+checked equal selection capacities for a four-objective rank and a frontier.
+At 4,096 raw and eligible rows, `Retained_Bytes` reported 4,370,432 bytes
+for the assessment and 4,759,552 for a selection including its assessment.
+Across three processes per pattern, fabricated peak RSS (`VmHWM`) ranged
+from 28,596 to 28,824 KiB. Median frontier times were 159 ms (conflict),
+120 ms (identical) and 2.34 ms (mixed); no timing gate applies.
+
+The target now also runs `test_optimization_minute_analysis storage`: a
+2,048 × 2 sequential fixed sweep without equity histories, with both
+identity vectors verified against the experiment. The captured assessment
+and four-objective rank measured 4,894,720 and 5,283,840 bytes respectively,
+each 524,288 bytes larger (two 64-byte digests per raw ordinal). Three fresh
+processes measured 29,768, 29,660 and 29,856 KiB peak RSS (Linux child
+`ru_maxrss`). RSS includes the live experiment, replay, summaries and
+runtime; it is not the sum of reported vector capacities. The capacities
+exclude axis metadata, headers, allocation overhead and temporary storage.
+With 256-bit metric slots and 32-bit positions the four-objective tuple
+payload is 4,096 × 4 × 32 = 524,288 bytes, plus 16,384 bytes each for the
+raw position list and eligible merge buffer. These are calculated payloads,
+not allocator measurements. Rejections reduce the eligible sort and pair
+counts but not the raw tuple dimensions.
+
 ## Regression and documentation
+
+### R1 follow-up
+
+Checked system GNAT 14.2.0 and pinned Alire `gnat_native=14.2.1` with
+`gprbuild=25.0.1` each passed O0 and O2 analysis, 1,200 oracle scenarios
+per build and 12 additional fresh fixture processes per build. The 16
+mutants and both clean controls passed the detection campaign again.
+The focused pinned sanitizer control exited 0 without a report or
+suppressions. The prebuilt GNAT runtime was not instrumented; this is not
+proof of race freedom inside the runtime or in other callbacks.
+
+```sh
+alr -n exec -- gprbuild -p -j8 -P optimization/tests/optimization_minute_analysis_tests.gpr \
+  --subdirs=r1-tsan test_optimization_minute_analysis.adb \
+  -cargs:Ada -g -O1 -fsanitize=thread -cargs:C -g -O1 -fsanitize=thread -largs -fsanitize=thread
+TSAN_OPTIONS=halt_on_error=1 timeout 60 build/bin/r1-tsan/test_optimization_minute_analysis
+```
+
+Both toolchains also passed the daily optimization, parallel and analysis
+regressions, minute core, parallel stress (12 per optimization level),
+external consumers, portfolio, validation (base, stability, continuous and
+regimes) and 28 examples. Pinned Alire additionally passed the storage
+integration, minute performance and three storage examples. The system
+run used an isolated source export and also passed the performance,
+portfolio, account and allocation minute cores. No production unit changed.
+
+R1 publication evidence changed only for `docs/intraday-optimization-analysis.md`.
+With the pinned GNATdoc, `make test-docs docs-guard` passed 113 tests and
+checked 23 declarations. `make docs-check docs-inventory` verified 8,650
+links, 152 search records, byte-identical regeneration and classification
+of 150 specs and 270 bodies. `alr -n exec -- make docs-coverage` reported
+zero gaps and a current baseline. `make docs-browser` passed for 141 source
+links and 68 guides, including contrast and 375 px checks.
+
+### Original qualification
 
 The system lane ran system GNAT 14.2.0 in a fresh worktree of the branch
 applied to the PR 75 merge, with a new `build/`. `make -k` of the following
