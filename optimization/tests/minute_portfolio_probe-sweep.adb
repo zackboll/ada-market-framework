@@ -1,4 +1,5 @@
 --  SPDX-License-Identifier: Apache-2.0
+with Market.Optimization.Intraday_Analysis.From_Sweeps;
 with Market.Optimization.Intraday_Sweeps;
 separate (Minute_Portfolio_Probe)
 procedure Sweep (Input : aliased M.Snapshot; Direct : access constant X.Result := null) is
@@ -66,6 +67,36 @@ begin
             pragma Assert (Grid.Mark_At (E, K, J) = Grid.Mark_At (Reference, K, J));
          end loop;
       end loop;
+      --  OPTIMIZATION-006: analysis of the memory or SQLite-admitted sweep
+      --  projects the direct run's own summaries, identically for both
+      --  policies, without another simulation or storage read.
+      declare
+         package IA renames O.Intraday_Analysis;
+         package Capture is new IA.From_Sweeps (Grid);
+         use type IA.Metric_Value, IA.Decision;
+         No_Filters : constant IA.Filters := [others => <>];
+         Serial : constant IA.Assessment := IA.Evaluate (Capture.Capture (Reference), No_Filters);
+         Pooled : constant IA.Assessment := IA.Evaluate (Capture.Capture (E), No_Filters);
+         Report : constant X.Statistics := X.Summary (Direct.all);
+         Views : constant Perf.Summary := Perf.Summarize (Direct.all, 250);
+         By : constant IA.Objectives :=
+           [(IA.Final_Equity, IA.Maximize), (IA.Release_Maximum_Drawdown, IA.Minimize)];
+      begin
+         for Name in IA.Metric_Name loop
+            pragma Assert (IA.Value_At (Pooled, 1, Name) = IA.Read (Report, Views, Name), Name'Image);
+            for K in 1 .. N loop
+               pragma Assert (IA.Value_At (Pooled, K, Name) = IA.Value_At (Serial, K, Name), Name'Image);
+            end loop;
+         end loop;
+         pragma Assert (IA.Origin (Pooled) = Grid.Result_ID (Reference)
+                        and IA.Provenance_Of (Pooled).Replay_ID = M.Digest (Input));
+         for K in 1 .. N loop
+            pragma Assert (IA.Status_At (Pooled, K) = IA.Status_At (Serial, K)
+                           and IA.Configuration_At (Pooled, K) = Grid.Configuration_At (Reference, K));
+         end loop;
+         pragma Assert (IA.Ordinal_At (IA.Rank (Pooled, By), 1) = IA.Ordinal_At (IA.Rank (Serial, By), 1)
+                        and IA.Count (IA.Pareto (Pooled, By)) = IA.Count (IA.Pareto (Serial, By)));
+      end;
    end;
    X.Write_Trace (Direct.all, Write'Access);
    declare

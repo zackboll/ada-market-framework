@@ -334,6 +334,10 @@ report and trace formats, private-data requirements, and external Ada example.
 Use [intraday optimization](docs/intraday-optimization.md) for sequential or bounded parallel minute
 sweeps and optional equity comparisons (`make demo-optimization-minute`).
 Run `make demo-optimization-minute-parallel` for native tasks and identity parity.
+`make demo-optimization-minute-analysis` shows [intraday sweep analysis](docs/intraday-optimization-analysis.md):
+filters, rankings, Pareto frontiers and neighbors over completed minute summaries,
+with release- and session-clock risk kept separate and no strategy rerun.
+Results describe historical in-sample behavior, not out-of-sample robustness.
 
 Import `market_optimization.gpr` to evaluate ordered, typed strategy parameters
 against one immutable replay, with fresh fixed-share or account-aware portfolio

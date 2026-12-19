@@ -932,3 +932,42 @@ mutate-optimization-minute-parallel:
 
 benchmark-optimization-minute-parallel: optimization-minute-probe
 	$(PYTHON) -B optimization/tests/benchmark_optimization_minute_parallel.py
+
+# OPTIMIZATION-006: offline analysis of completed minute sweeps. The core
+# target needs no SQLite; test-optimization-minute adds the memory/SQLite probe.
+.PHONY: test-optimization-minute-analysis test-external-optimization-minute-analysis
+.PHONY: demo-optimization-minute-analysis mutate-optimization-minute-analysis benchmark-optimization-minute-analysis
+OPTIMIZATION_ANALYSIS_SCENARIOS ?= 1200
+
+test-optimization-minute-analysis:
+	@set -eu; for opt in 0 2; do \
+	  dir=minute-analysis-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_analysis_tests.gpr --subdirs=$$dir \
+	    test_optimization_minute_analysis.adb test_minute_analysis_fabricated.adb minute_analysis_oracle_driver.adb \
+	    -cargs:Ada -O$$opt; \
+	  $(PYTHON) -B -c 'import subprocess,sys; subprocess.run(sys.argv[1:], check=True, timeout=60)' ./build/bin/$$dir/test_optimization_minute_analysis; \
+	  ./build/bin/$$dir/test_minute_analysis_fabricated; \
+	  $(PYTHON) -B optimization/tests/minute_analysis_oracle.py $$dir --scenarios $(OPTIMIZATION_ANALYSIS_SCENARIOS); \
+	done
+
+test-external-optimization-minute-analysis:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp optimization/tests/external_optimization_minute_analysis.gpr examples/ada/example_minute_optimization_analysis.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_optimization_minute_analysis.gpr" --subdirs=minute-analysis-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/minute-analysis-O$$opt/example_minute_optimization_analysis" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_optimization_analysis.txt "$$scratch/result"; \
+	done
+
+demo-optimization-minute-analysis:
+	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr example_minute_optimization_analysis.adb
+	./build/bin/example_minute_optimization_analysis
+
+mutate-optimization-minute-analysis:
+	$(PYTHON) -B optimization/tests/mutate_optimization_minute_analysis.py
+
+benchmark-optimization-minute-analysis:
+	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_analysis_tests.gpr --subdirs=minute-analysis-O2 \
+	  benchmark_optimization_minute_analysis.adb test_optimization_minute_analysis.adb -cargs:Ada -O2
+	$(PYTHON) -B optimization/tests/benchmark_optimization_minute_analysis.py
+	./build/bin/minute-analysis-O2/test_optimization_minute_analysis storage

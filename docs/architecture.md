@@ -132,6 +132,10 @@ analytics remain offline; neither model has a brokerage interface.
 
 [Intraday optimization](intraday-optimization.md) runs on the caller or a bounded Ada pool over one
 minute snapshot, with independent ledgers and optional evaluation capture.
+[Intraday sweep analysis](intraday-optimization-analysis.md) projects those completed
+summaries, release and session clocks separately, into owned filter, ranking, frontier
+and grid results. Its ranking, dominance and grid navigation are private generic and
+child units shared with the daily analysis package, so both use the same algorithms.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
