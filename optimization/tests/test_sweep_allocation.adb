@@ -146,6 +146,15 @@ procedure Test_Sweep_Allocation is
    function Encode (Rank : Positive) return String is (Rank'Image);
    function Admit (Rank : Positive; Settings : X.Configuration) return Boolean is (True);
    package Grid is new O.Intraday_Sweeps (Positive, Positive, Shape, Field, Build, Encode, Admit);
+   --  External clients must still be able to supply complete pre-parallel aggregates.
+   package Sweep renames Grid;
+   Named : constant Sweep.Wall_Timings :=
+     (Measured => False,
+      Total => 0.0,
+      Preflight => 0.0,
+      Candidates_Per_Second => 0.0);
+   Positional : constant Sweep.Wall_Timings :=
+     (False, 0.0, 0.0, 0.0);
    protected Counter is
       procedure Add;
       procedure Reset;
@@ -205,8 +214,9 @@ procedure Test_Sweep_Allocation is
       end if;
       declare
          E : constant Grid.Experiment := Run;
-         use type X.Statistics, Perf.Summary;
+         use type X.Statistics, Perf.Summary, Sweep.Wall_Timings;
       begin
+         pragma Assert (Named = Positional and Sweep.Execution_Statistics (E) = Named);
          pragma Assert (Counter.Factories = Count and Grid.Completed (E) = Count, "account dispatch");
          for N in 1 .. Count loop
             declare

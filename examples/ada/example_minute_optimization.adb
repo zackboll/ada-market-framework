@@ -120,9 +120,13 @@ procedure Example_Minute_Optimization is
 
    Reference : constant Sweep.Experiment := Run (O.Sequential);
    Result : constant Sweep.Experiment := Run (O.Parallel (4, 28));
+   Pool : constant Sweep.Worker_Timings := Sweep.Worker_Statistics (Result);
    --  These two fixed six-point arrays are small. Use heap buffers for long histories.
    Left, Right : Market.Backtest.Intraday.Performance.Observations (1 .. 6);
 begin
+   --  Measurement defaults to off, but the native worker count is available.
+   pragma Assert (Sweep.Worker_Statistics (Reference).Effective_Workers = 0);
+   pragma Assert (Pool.Effective_Workers = 4 and Pool.Worker_Startup = 0.0 and Pool.Worker_Shutdown = 0.0);
    for N in 1 .. Sweep.Count (Result) loop
       declare
          Row : constant Sweep.Candidate := Sweep.Candidate_At (Result, N);

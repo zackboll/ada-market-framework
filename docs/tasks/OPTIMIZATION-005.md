@@ -100,10 +100,49 @@ System checked O0/O2 each passed 100 fresh processes; pinned O0/O2 each
 passed 12. The two simultaneous account experiments synchronize four
 factories on the same snapshot. A separate account callback fault also
 raises during failed Finish; the primary exception survives. The 13 existing
-mutants, both 1000-rejection campaigns and 15 native mutants were detected.
-Disposable variants also force trace, extraction, partial capture and
-publication failures with immediate recovery, and use a task attribute
-around portfolio allocation/finalization to detect overlapping ledgers.
+and 15 parallel compiled mutants were detected. A disposable task attribute
+around portfolio allocation/finalization checks for overlapping ledgers.
+
+## R1 — source compatibility and failure cleanup
+
+`Execution_Statistics` still returns the four-component `Wall_Timings`.
+Use `Worker_Statistics` for `Worker_Timings`; effective count does not
+require measurement. Neither record enters any financial hash. The external
+account test supplies complete named and positional aggregates. Both failed
+on `6cc838d` (three missing components each) and pass after R1. In a scratch
+external project, the unchanged minute example and allocation test extracted
+from `373891a` passed checked O0/O2 with the original sequential overloads
+and defaults. The example's lifecycle assertions and exact output passed.
+
+- **Sequential** (`make mutate-optimization-minute`): 1000 extraction and
+  1000 partial-capture rejections, each campaign limited to 64000000 bytes.
+- **Parallel** (`make mutate-optimization-minute-parallel`): 1000 rejections
+  **per stage** for trace hashing, summary extraction, capture before mark
+  four, worker publication, and ordered caller assembly after one and three
+  moves (6000 total). Each process runs under a 128 MiB address-space limit
+  with two glibc arenas maximum and a 180-second deadline. Two workers meet
+  at a factory barrier on the five-admission capture grid. Both terminate
+  before the handler sees `Candidate_Failure`. Each rejection is followed
+  by sequential and three-worker comparisons on the same snapshot including
+  all marks and the three Case A identities.
+
+The original assembly path re-raised the injected private message. The
+caller now normalizes errors at the row boundary using `execution`, the
+current raw ordinal and the original exception name. Exact-message checks
+expect ordinal 3 for worker faults, 1 and 4 for assembly; returning an
+experiment instead fails the test. No production injection hooks are used.
+Disposable Linux/GNAT link wrappers tag actual capture reserve allocations
+by ordinal. After completion deallocation, the live sets must be empty for
+worker failures, {1} after one move or {1,3,4} after three. On propagation
+all must be gone with balanced allocations and frees on every cycle. This
+checks capture ownership directly, not every allocation in the runtime.
+
+Pinned checked O2 repeated the 390 × 10 × 128 benchmark below (28 dense and
+sparse configurations, three processes each). All identities matched the
+reviewed results with and without capture. Caller/P4 median seconds were
+1.043/0.365 dense and 1.084/0.336 sparse without capture; 1.095/0.433 and
+1.090/0.285 with capture. Counts matched requests and pool times were zero
+on the caller. These spot checks do not replace the original matrix.
 
 ## Measuring throughput
 

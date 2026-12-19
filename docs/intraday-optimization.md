@@ -96,9 +96,15 @@ claimed work finishes cooperatively; after join `Candidate_Failure` reports
 the lowest failing raw ordinal, not the first failure by time. No partial
 experiment escapes. Keep finalizers nonraising even during cleanup.
 
-`Execution_Statistics` reports native workers (zero for sequential). With
-`Measure => True`, its monotonic elapsed seconds include preflight, pool
-startup through activation and shutdown from last row cleanup through join.
+`Execution_Statistics` retains the original four-field `Wall_Timings`
+record (measurement flag, total, preflight and candidates per second).
+`Worker_Statistics` returns `Worker_Timings`: `Effective_Workers` is zero
+for sequential, empty or fully excluded experiments and one for admitted
+`Parallel (1)` work, even without measurement. `Worker_Startup` measures
+pool creation through activation; `Worker_Shutdown` measures last row
+cleanup through join. Durations and throughput are zero unless `Measure => True`.
+Neither record affects financial identities. Ordered assembly failures use
+stage `execution` with the current raw ordinal and exception name only.
 `Profile` sums simulation, trace serialization and hashing, and summary
 including capture across rows; overlapping durations can exceed wall time.
 Use `make benchmark-optimization-minute-parallel` to measure your workload.

@@ -241,13 +241,14 @@ procedure Test_Optimization_Minute_Parallel is
          Reference : constant Sweep.Experiment := Run (O.Sequential);
          use type Sweep.Candidate, Market.Backtest.Intraday.Performance.Observation;
       begin
+         pragma Assert (Sweep.Worker_Statistics (Reference).Effective_Workers = 0);
          pragma Assert (Threads = 0 and Meter.Clean, "caller task");
          Meter.Reset (Expected);
          declare
             E : constant Sweep.Experiment := Run (O.Parallel (Requested, Capacity));
          begin
             pragma Assert (Threads = Interfaces.C.int (Expected) and Meter.Exited = Expected, "worker count");
-            pragma Assert (Sweep.Execution_Statistics (E).Effective_Workers = Expected, "effective count");
+            pragma Assert (Sweep.Worker_Statistics (E).Effective_Workers = Expected, "effective count");
             pragma Assert (Meter.Clean and Meter.Created = (if Kind = Large then 4096 else 5), "dispatch");
             pragma Assert (Sweep.Definition_ID (Reference) = Sweep.Definition_ID (E), "policy identity");
             for I in 1 .. Sweep.Count (Reference) loop
@@ -258,6 +259,10 @@ procedure Test_Optimization_Minute_Parallel is
                end loop;
             end loop;
             if Kind /= Large then
+               pragma Assert (Sweep.Replay_ID (E) =
+                 "a6b5f8cc0f0a97e1b4f364cf0a5a543a8928db0c6a380b12f7c40fa0dbc2c25f");
+               pragma Assert (Sweep.Definition_ID (E) =
+                 "a9f94a87051e400010861232b04aab64e479b4622475954fb79056dde149c700");
                pragma Assert (Sweep.Result_ID (E) = "1750b733ff733b48fb05991c1aeaa7180bdcbe0a86a0f9d2d7e6e880bf9c8f03", "ordered identity");
                for I in 1 .. 6 loop
                   pragma Assert (Sweep.Mark_Count (E, I) = (if I = 2 then 0 else 6), "capture");
@@ -307,10 +312,12 @@ begin
    Market.Replay.Intraday.Admit
      (Input, (Stamp (29), Stamp (30), Stamp (35), 0, Stamp (36), Market.Replay.Allow_Missing),
       Market.Collection.Intraday.Create ("demo", "UTC", Day, Day, Spans), [Key ("A")], Read'Access);
-   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "inject" then
-      for I in 1 .. 10 loop
+   --  Only disposable builds inject faults. Require exact, sanitized diagnostics
+   --  after both workers have exited, then reuse this same admitted snapshot.
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "inject" then
+      for I in 1 .. Positive'Value (Ada.Command_Line.Argument (2)) loop
          Arm;
-         Meter.Reset (0);
+         Meter.Reset (2);
          begin
             declare
                E : constant Sweep.Experiment := Run (O.Parallel (2));
@@ -319,10 +326,11 @@ begin
             end;
          exception
             when F : Sweep.Candidate_Failure =>
-               pragma Assert (Meter.Exited = 2 and Ada.Strings.Fixed.Index
-                 (Ada.Exceptions.Exception_Message (F), "ordinal=3 cause=CONSTRAINT_ERROR") > 0);
+               pragma Assert (Threads = 2 and Meter.Created >= 2 and Meter.Exited = 2);
+               pragma Assert (Ada.Exceptions.Exception_Message (F) =
+                 "execution ordinal=" & Ada.Command_Line.Argument (3) & " cause=CONSTRAINT_ERROR");
          end;
-         Check (1, 7, 1);
+         Check (3, 21, 3);
       end loop;
       Ada.Text_IO.Put_Line ("injection recovered");
       return;
@@ -350,6 +358,7 @@ begin
          declare
             E : constant Sweep.Experiment := Run (O.Parallel (32));
          begin
+            pragma Assert (Sweep.Worker_Statistics (E).Effective_Workers = Boolean'Pos (Kind = Scalar));
             pragma Assert (Threads = Boolean'Pos (Kind = Scalar) and Meter.Created = Meter.Exited);
          end;
       end if;

@@ -37,6 +37,7 @@ procedure Sweep (Input : aliased M.Snapshot; Direct : access constant X.Result :
       else Grid.Run_Account (N, Source, Limits, Input'Access, Settings, 250, Account'Access, Policy, True, Capture));
    E : constant Grid.Experiment := Run (if Requested = 0 then O.Sequential else O.Parallel (Requested));
    Timing : constant Grid.Timings := Grid.Profile (E);
+   Pool : constant Grid.Worker_Timings := Grid.Worker_Statistics (E);
    Wall : constant Grid.Wall_Timings := Grid.Execution_Statistics (E);
    Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
    procedure Write (Chunk : String) is
@@ -49,15 +50,15 @@ begin
       Put_Line (Wall.Preflight'Image & Timing.Simulation'Image & Timing.Trace_Hashing'Image &
                 Timing.Summary'Image & Wall.Total'Image & Wall.Candidates_Per_Second'Image &
                 Grid.Summary_Bytes (E)'Image & Grid.Capture_Bytes (E)'Image & Peak_KiB'Image &
-                (if Argument_Count < 5 then "" else Wall.Effective_Workers'Image & Wall.Worker_Startup'Image &
-                   Wall.Worker_Shutdown'Image) & " " & Grid.Result_ID (E));
+                (if Argument_Count < 5 then "" else Pool.Effective_Workers'Image & Pool.Worker_Startup'Image &
+                   Pool.Worker_Shutdown'Image) & " " & Grid.Result_ID (E));
       return;
    end if;
    declare
       Reference : constant Grid.Experiment := Run (O.Sequential);
       use type Grid.Candidate, Perf.Observation;
    begin
-      pragma Assert (Wall.Effective_Workers = 2 and Grid.Result_ID (E) = Grid.Result_ID (Reference));
+      pragma Assert (Pool.Effective_Workers = 2 and Grid.Result_ID (E) = Grid.Result_ID (Reference));
       for K in 1 .. N loop
          pragma Assert (Grid.Candidate_At (E, K) = Grid.Candidate_At (Reference, K));
          pragma Assert (Grid.Mark_Count (E, K) = Grid.Mark_Count (Reference, K));

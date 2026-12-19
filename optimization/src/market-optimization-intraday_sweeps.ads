@@ -75,7 +75,9 @@ package Market.Optimization.Intraday_Sweeps is
 
    --  Unexpected callback, construction, simulation or extraction failure.
    --  The message identifies the stage and raw ordinal (0 before enumeration)
-   --  and underlying exception name. No partial experiment is returned.
+   --  and underlying exception name, never the private exception message.
+   --  Parallel row execution and ordered assembly both use stage execution.
+   --  No partial experiment is returned.
    Candidate_Failure : exception;
 
    --  Native task creation or activation failed; no factory was invoked.
@@ -138,7 +140,13 @@ package Market.Optimization.Intraday_Sweeps is
       Preflight : Duration := 0.0;
       --  Completed candidates divided by Total in seconds, or zero if unavailable.
       Candidates_Per_Second : Long_Float := 0.0;
+   end record;
+
+   --  Native pool metadata, excluded from financial identities. Durations
+   --  are zero without measurement or when no pool was started.
+   type Worker_Timings is record
       --  Native workers activated, zero for no work or caller-task execution.
+      --  Available even when Measure is False; Parallel (1) uses one for admitted work.
       Effective_Workers : Natural := 0;
       --  Elapsed seconds from pool creation through activation when measured.
       Worker_Startup : Duration := 0.0;
@@ -420,6 +428,11 @@ package Market.Optimization.Intraday_Sweeps is
    --  @return Optionally measured wall durations and throughput.
    function Execution_Statistics (Item : Experiment) return Wall_Timings;
 
+   --  Read the pool size and optional monotonic wall-clock measurements.
+   --  @param Item Completed experiment.
+   --  @return Copy of worker count and startup and shutdown durations in seconds.
+   function Worker_Statistics (Item : Experiment) return Worker_Timings;
+
    --  Estimate inline storage for retained rows, not allocator or descriptor overhead.
    --  @param Item Completed experiment.
    --  @return Bytes for Count records, including inline typed parameters but
@@ -446,6 +459,7 @@ private
    --  capture mode. Replay_Hash identifies the input, Definition the plan
    --  and Identity the completed rows. Timing sums candidate phases while
    --  Wall measures preflight and elapsed time across all candidates.
+   --  Pool records the native worker count and optional lifecycle durations.
    type Experiment is limited record
       Data : Rows.Vector;
       Finance : Backtest.Intraday.Portfolios.Configuration;
@@ -458,5 +472,6 @@ private
       Replay_Hash, Definition, Identity : Digest;
       Timing : Timings;
       Wall : Wall_Timings;
+      Pool : Worker_Timings;
    end record;
 end Market.Optimization.Intraday_Sweeps;

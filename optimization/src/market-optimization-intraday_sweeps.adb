@@ -391,7 +391,7 @@ package body Market.Optimization.Intraday_Sweeps is
             begin
                --  The block's tasks have all activated before this statement.
                if Measure then
-                  Item.Wall.Worker_Startup := To_Duration (Stamp - Start_Pool);
+                  Item.Pool.Worker_Startup := To_Duration (Stamp - Start_Pool);
                end if;
                Dispatch.Release_Work (True);
             exception
@@ -424,8 +424,7 @@ package body Market.Optimization.Intraday_Sweeps is
                if not Done.Completed then
                   --  Fail closed if a worker terminated without publishing,
                   --  e.g. a caller task used an unsupported abort operation.
-                  raise Candidate_Failure with "execution ordinal=" & Trim (Ordinal'Image) &
-                    " cause=" & Exception_Name (Tasking_Error'Identity);
+                  raise Tasking_Error;
                end if;
                Row.Result := Done.Result;
                if Capture.Enabled then
@@ -435,10 +434,12 @@ package body Market.Optimization.Intraday_Sweeps is
                if Measure and then Done.Cleaned_At > Last_Cleanup then
                   Last_Cleanup := Done.Cleaned_At;
                end if;
+            exception
+               when Fault : others => Fail ("execution", Ordinal, Fault);
             end;
          end loop;
          if Measure then
-            Item.Wall.Worker_Shutdown := To_Duration (Joined_At - Last_Cleanup);
+            Item.Pool.Worker_Shutdown := To_Duration (Joined_At - Last_Cleanup);
          end if;
          Free (Run_Data);
       exception
@@ -535,9 +536,9 @@ package body Market.Optimization.Intraday_Sweeps is
             Run_Sequential (Item);
          elsif Ready > 0 then
             Check_Capacity (Execution, Cost);
-            Item.Wall.Effective_Workers := Natural'Min
+            Item.Pool.Effective_Workers := Natural'Min
               (Execution.Workers, Natural'Min (Ready, Execution.Capacity / Cost));
-            Run_Parallel (Item, Item.Wall.Effective_Workers);
+            Run_Parallel (Item, Item.Pool.Effective_Workers);
          end if;
          Item.Executed := Ready;
          Frame (Results, "market-optimization-minute-completed-v1");
@@ -671,6 +672,7 @@ package body Market.Optimization.Intraday_Sweeps is
    function Result_ID (Item : Experiment) return Digest is (Item.Identity);
    function Profile (Item : Experiment) return Timings is (Item.Timing);
    function Execution_Statistics (Item : Experiment) return Wall_Timings is (Item.Wall);
+   function Worker_Statistics (Item : Experiment) return Worker_Timings is (Item.Pool);
    --  Count times the size of one row rounded up to whole storage units.
    function Summary_Bytes (Item : Experiment) return Long_Long_Integer is
      (Long_Long_Integer (Count (Item)) * ((Candidate'Object_Size + System.Storage_Unit - 1) / System.Storage_Unit));
