@@ -117,7 +117,9 @@ and charged fees. Arithmetic is checked, not saturated. EOF adds no trades,
 marks or points. There is no interest, external cash flow, shorting, leverage,
 liquidity model, corporate action adjustment, portfolio-wide allocation, annualization,
 exchange connection or live order path in the ledger. For repeated simulations
-use [intraday optimization](intraday-optimization.md).
+use [intraday optimization](intraday-optimization.md). A bounded parallel
+sweep shares the admitted snapshot only, not funding, pending targets,
+account observations or marks.
 
 ## Worked example
 

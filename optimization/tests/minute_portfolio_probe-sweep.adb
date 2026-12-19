@@ -16,21 +16,28 @@ procedure Sweep (Input : aliased M.Snapshot; Direct : access constant X.Result :
    begin
       return Self : Rule do
          Self.Period := Period;
+         Self.Reversed := Direct /= null and Period = 2;
       end return;
    end Fixed;
    function Account (Period : Positive; Finance : X.Configuration) return X.Account_Strategy'Class is
    begin
-      return Self : Observer;
+      return Self : Observer do
+         Self.State.Reversed := Period = 2;
+      end return;
    end Account;
    Source : constant Grid.Provenance :=
      (To_Unbounded_String (Method'Image), To_Unbounded_String ("1"), To_Unbounded_String ("all"));
-   N : constant Positive := (if Direct = null then Positive'Value (Argument (4)) else 1);
+   N : constant Positive := (if Direct = null then Positive'Value (Argument (4)) else 2);
    Limits : constant O.Budget := (N, O.Max_Workload);
    Capture : constant Grid.Capture_Policy := (Direct /= null or else Mode = "curve", 1_000_000);
-   E : constant Grid.Experiment :=
-     (if Method = Plain then Grid.Run_Fixed (N, Source, Limits, Input'Access, Settings, 250, Fixed'Access, True, Capture)
-      else Grid.Run_Account (N, Source, Limits, Input'Access, Settings, 250, Account'Access, True, Capture));
+   Requested : constant Natural :=
+     (if Direct /= null then 2 elsif Argument_Count >= 5 then Natural'Value (Argument (5)) else 0);
+   function Run (Policy : O.Execution_Policy) return Grid.Experiment is
+     (if Method = Plain then Grid.Run_Fixed (N, Source, Limits, Input'Access, Settings, 250, Fixed'Access, Policy, True, Capture)
+      else Grid.Run_Account (N, Source, Limits, Input'Access, Settings, 250, Account'Access, Policy, True, Capture));
+   E : constant Grid.Experiment := Run (if Requested = 0 then O.Sequential else O.Parallel (Requested));
    Timing : constant Grid.Timings := Grid.Profile (E);
+   Pool : constant Grid.Worker_Timings := Grid.Worker_Statistics (E);
    Wall : constant Grid.Wall_Timings := Grid.Execution_Statistics (E);
    Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
    procedure Write (Chunk : String) is
@@ -42,9 +49,24 @@ begin
    if Direct = null then
       Put_Line (Wall.Preflight'Image & Timing.Simulation'Image & Timing.Trace_Hashing'Image &
                 Timing.Summary'Image & Wall.Total'Image & Wall.Candidates_Per_Second'Image &
-                Grid.Summary_Bytes (E)'Image & Grid.Capture_Bytes (E)'Image & Peak_KiB'Image & " " & Grid.Result_ID (E));
+                Grid.Summary_Bytes (E)'Image & Grid.Capture_Bytes (E)'Image & Peak_KiB'Image &
+                (if Argument_Count < 5 then "" else Pool.Effective_Workers'Image & Pool.Worker_Startup'Image &
+                   Pool.Worker_Shutdown'Image) & " " & Grid.Result_ID (E));
       return;
    end if;
+   declare
+      Reference : constant Grid.Experiment := Run (O.Sequential);
+      use type Grid.Candidate, Perf.Observation;
+   begin
+      pragma Assert (Pool.Effective_Workers = 2 and Grid.Result_ID (E) = Grid.Result_ID (Reference));
+      for K in 1 .. N loop
+         pragma Assert (Grid.Candidate_At (E, K) = Grid.Candidate_At (Reference, K));
+         pragma Assert (Grid.Mark_Count (E, K) = Grid.Mark_Count (Reference, K));
+         for J in 1 .. Grid.Mark_Count (E, K) loop
+            pragma Assert (Grid.Mark_At (E, K, J) = Grid.Mark_At (Reference, K, J));
+         end loop;
+      end loop;
+   end;
    X.Write_Trace (Direct.all, Write'Access);
    declare
       Row : constant Grid.Outcome := Grid.Outcome_At (E, 1);

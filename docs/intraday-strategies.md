@@ -11,6 +11,8 @@ For [pre-decision account feedback](intraday-account-feedback.md), derive from
 `Market.Backtest.Intraday.Portfolios.Account_Strategy` and use `Run_With_Account`.
 Its inherited plain callback raises `Account_Feedback_Required`.
 For [minute parameter sweeps](intraday-optimization.md), supply a fresh instance per candidate.
+Parallel workers may call different factories and strategies concurrently;
+keep mutable state inside each instance and synchronize shared diagnostics.
 The built-in reference strategies, walk-forward validation and research
 interfaces are still daily-only. A target is not a trade or even evidence of
 a holding. This runner has no broker, order, valuation or execution model.

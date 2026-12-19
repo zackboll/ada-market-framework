@@ -3,6 +3,8 @@
 --  Four synthetic runs; exit zero on success, errors propagate.
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
+with Ada.Exceptions;
+with Ada.Synchronous_Barriers;
 with Market.Bars;
 with Market.Optimization.Intraday_Sweeps;
 with Market.Backtest.Intraday.Performance;
@@ -26,6 +28,8 @@ procedure Test_Sweep_Allocation is
    use Ada.Text_IO;
    type Scenario is (Ranked, Equal, Refused, Missing);
    Current : Scenario;
+   Failing, Concurrent : Boolean := False;
+   Gate : Ada.Synchronous_Barriers.Synchronous_Barrier (4);
    Day : constant String := "2024-01-02";
    function Stamp (Minute : Positive) return Market.Collection.Timestamp is
      (Day & "T14:" & Minute'Image (2 .. 3) & ":00Z");
@@ -80,6 +84,9 @@ procedure Test_Sweep_Allocation is
    overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome) is
       pragma Unreferenced (Self);
    begin
+      if Failing and Outcome = S.Failed then
+         raise Program_Error with "secondary cleanup";
+      end if;
       pragma Assert (Outcome = S.Completed);
    end Finish;
 
@@ -110,6 +117,9 @@ procedure Test_Sweep_Allocation is
          Put_Line ("Projected exposure " & Money.Image (A.Projected (Plan).Exposure));
       end Consider;
    begin
+      if Failing and A.Information (State).Sequence = 3 then
+         raise Constraint_Error with "private account failure";
+      end if;
       case A.Information (State).Sequence is
          when 2 =>
             Consider ([(1, M.Key_At (Batch, 1), 6.0, Self.First_Rank), (2, B.Mark.Key, 3.0, 1)]);
@@ -136,33 +146,78 @@ procedure Test_Sweep_Allocation is
    function Encode (Rank : Positive) return String is (Rank'Image);
    function Admit (Rank : Positive; Settings : X.Configuration) return Boolean is (True);
    package Grid is new O.Intraday_Sweeps (Positive, Positive, Shape, Field, Build, Encode, Admit);
-   Factories : Natural := 0;
+   --  External clients must still be able to supply complete pre-parallel aggregates.
+   package Sweep renames Grid;
+   Named : constant Sweep.Wall_Timings :=
+     (Measured => False,
+      Total => 0.0,
+      Preflight => 0.0,
+      Candidates_Per_Second => 0.0);
+   Positional : constant Sweep.Wall_Timings :=
+     (False, 0.0, 0.0, 0.0);
+   protected Counter is
+      procedure Add;
+      procedure Reset;
+      function Factories return Natural;
+   private
+      N : Natural := 0;
+   end Counter;
+   protected body Counter is
+      procedure Add is begin N := N + 1; end Add;
+      procedure Reset is begin N := 0; end Reset;
+      function Factories return Natural is (N);
+   end Counter;
    function Create (Rank : Positive; Finance : X.Configuration) return X.Account_Strategy'Class is
    begin
-      Factories := Factories + 1;
+      Counter.Add;
+      if Concurrent then
+         declare
+            Last : Boolean;
+         begin
+            Ada.Synchronous_Barriers.Wait_For_Release (Gate, Last);
+         end;
+      end if;
       return Self : Rule do
          Self.First_Rank := Rank;
       end return;
    end Create;
 
-   procedure Exercise is
+   procedure Exercise (Execution : O.Execution_Policy; Stress : Boolean := False) is
       Spans : Market.Collection.Intraday.Interval_Lists.Vector;
       Input : aliased M.Snapshot;
       Count : constant Positive := (if Current = Ranked then 2 else 1);
       Config : constant X.Configuration :=
         (100 * Money.Scale, 10.0, (Money.Scale, 0), 0, X.Cash_Constrained_Next_Eligible_Minute_Open);
+      function Run return Grid.Experiment is
+        (Grid.Run_Account
+           (Count, (To_Unbounded_String ("planner"), To_Unbounded_String ("1"), To_Unbounded_String ("all")),
+            (2, 40), Input'Access, Config, 250, Create'Access, Execution));
    begin
-      Factories := 0;
+      Counter.Reset;
       Spans.Append (Market.Collection.Intraday.Interval'(Day, Stamp (30), Stamp (40)));
       M.Admit (Input, (Stamp (30), Stamp (31), Stamp (39), 60, Stamp (41), Market.Replay.Allow_Missing),
                Market.Collection.Intraday.Create ("demo", "UTC", Day, Day, Spans), [Key ("B"), Key ("A")], Read'Access);
+      if Stress then
+         Failing := True;
+         begin
+            declare
+               Bad : constant Grid.Experiment := Run;
+            begin
+               raise Program_Error with "account failure lost";
+            end;
+         exception
+            when Fault : Grid.Candidate_Failure =>
+               pragma Assert (Ada.Exceptions.Exception_Message (Fault) = "execution ordinal=1 cause=CONSTRAINT_ERROR");
+         end;
+         Failing := False;
+         Counter.Reset;
+      end if;
       declare
-         E : constant Grid.Experiment := Grid.Run_Account
-           (Count, (To_Unbounded_String ("planner"), To_Unbounded_String ("1"), To_Unbounded_String ("all")),
-            (2, 40), Input'Access, Config, 250, Create'Access);
-         use type X.Statistics, Perf.Summary;
+         E : constant Grid.Experiment := Run;
+         use type X.Statistics, Perf.Summary, Sweep.Wall_Timings;
       begin
-         pragma Assert (Factories = Count and Grid.Completed (E) = Count, "account dispatch");
+         pragma Assert (Named = Positional and Sweep.Execution_Statistics (E) = Named);
+         pragma Assert (Counter.Factories = Count and Grid.Completed (E) = Count, "account dispatch");
          for N in 1 .. Count loop
             declare
                Instance : Rule;
@@ -187,13 +242,35 @@ procedure Test_Sweep_Allocation is
                end;
             end;
          end loop;
+         if Stress then
+            Concurrent := True;
+            declare
+               Passed : array (1 .. 2) of Boolean := [others => False];
+            begin
+               declare
+                  task type Client (Index : Positive);
+                  task body Client is
+                     Copy : constant Grid.Experiment := Run;
+                  begin
+                     Passed (Index) := Grid.Result_ID (E) = Grid.Result_ID (Copy);
+                  end Client;
+                  First : Client (1);
+                  Second : Client (2);
+               begin
+                  null;
+               end;
+               pragma Assert (Passed = [True, True] and Counter.Factories = 6, "concurrent experiments");
+            end;
+            Concurrent := False;
+         end if;
       end;
    end Exercise;
 begin
    for Mode in Scenario loop
       if Mode /= Equal then
          Current := Mode;
-         Exercise;
+         Exercise (O.Sequential);
+         Exercise (O.Parallel (2), Mode = Ranked);
       end if;
    end loop;
 end Test_Sweep_Allocation;

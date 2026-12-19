@@ -6,6 +6,7 @@ with Ada.Real_Time;
 with Ada.Strings.Fixed;
 with GNAT.SHA256;
 with System;
+with Ada.Unchecked_Deallocation;
 
 package body Market.Optimization.Intraday_Sweeps is
    package P renames Backtest.Intraday.Portfolios;
@@ -112,16 +113,46 @@ package body Market.Optimization.Intraday_Sweeps is
    --  Ordinals of the admitted candidates, ascending, in the first Ready elements.
    type Work_List is array (Positive range <>) of Positive;
 
+   --  Result of one candidate in parallel mode. Each worker writes only the slots of
+   --  the ordinals it claimed, and the caller reads them only after the join.
+   --  @field Result Executed outcome.
+   --  @field Timing Per-candidate timings.
+   --  @field Cleaned_At Time the candidate's cleanup finished (if measured).
+   --  @field Completed The worker finished this candidate.
+   type Completion is record
+      --  Independently owned capture moved only after the join.
+      Curve : aliased Curves.Vector;
+      Result : Outcome;
+      Timing : Timings;
+      Cleaned_At : Time := Time_First;
+      Completed : Boolean := False;
+   end record;
+   --  Completion of each ordinal.
+   type Completions is array (Positive range <>) of Completion;
+   --  Heap storage for the completions, freed on every exit of Run_Parallel.
+   type Completion_Buffer is access Completions;
+   --  Releases the completions.
+   procedure Free is new Ada.Unchecked_Deallocation (Completions, Completion_Buffer);
+
+   --  Adds one candidate's timings to the sums.
+   procedure Accumulate (Into : in out Timings; From : Timings) is
+   begin
+      Into.Simulation := Into.Simulation + From.Simulation;
+      Into.Trace_Hashing := Into.Trace_Hashing + From.Trace_Hashing;
+      Into.Summary := Into.Summary + From.Summary;
+   end Accumulate;
+
    function Execute
      (Values : Axes; Declared : Provenance; Bounds : Budget;
       Input : not null access constant Replay.Intraday.Snapshot;
       Config : P.Configuration; Rate : Perf.Frequency;
-      Measure, With_Account : Boolean; Retention : Capture_Policy;
+      Measure, With_Account : Boolean; Retention : Capture_Policy; Policy : Execution_Policy;
       Run_One : not null access function (Item : Parameters; Finance : P.Configuration) return P.Result)
       return Experiment
    is
       --  Composite in parameters may alias caller variables. Snapshot them
       --  before even Shape can change the caller's financial assumptions.
+      Execution : constant Execution_Policy := Policy;
       Source : constant Provenance := Declared;
       Limits : constant Budget := Bounds;
       Settings : constant P.Configuration := Config;
@@ -260,6 +291,162 @@ package body Market.Optimization.Intraday_Sweeps is
             end;
          end loop;
       end Run_Sequential;
+
+      procedure Run_Parallel (Item : in out Experiment; Workers : Positive) is
+         use Ada.Exceptions;
+         Start_Pool : Time;
+         Run_Data : Completion_Buffer;
+
+         --  Gate, ascending claims and the lowest failed ordinal. Once a failure is
+         --  recorded no new ordinal is handed out.
+         protected Dispatch is
+            entry Await_Start (Proceed : out Boolean);
+            procedure Release_Work (Proceed : Boolean);
+            procedure Claim (Ordinal : out Natural);
+            procedure Failed (Ordinal : Natural; Cause : Exception_Id);
+            procedure Failure (Ordinal : out Natural; Cause : out Exception_Id);
+         private
+            Released, Cancelled : Boolean := False;
+            Next : Positive := 1;
+            First_Failed : Natural := Natural'Last;
+            First_Cause : Exception_Id := Null_Id;
+         end Dispatch;
+
+         protected body Dispatch is
+            entry Await_Start (Proceed : out Boolean) when Released is
+            begin
+               Proceed := not Cancelled;
+            end Await_Start;
+
+            procedure Release_Work (Proceed : Boolean) is
+            begin
+               Cancelled := not Proceed;
+               Released := True;
+            end Release_Work;
+
+            procedure Claim (Ordinal : out Natural) is
+            begin
+               if First_Cause /= Null_Id or else Next > Ready then
+                  Ordinal := 0;
+               else
+                  Ordinal := Work (Next);
+                  Next := Next + 1;
+               end if;
+            end Claim;
+
+            procedure Failed (Ordinal : Natural; Cause : Exception_Id) is
+            begin
+               if Ordinal < First_Failed then
+                  First_Failed := Ordinal;
+                  First_Cause := Cause;
+               end if;
+            end Failed;
+
+            procedure Failure (Ordinal : out Natural; Cause : out Exception_Id) is
+            begin
+               Ordinal := First_Failed;
+               Cause := First_Cause;
+            end Failure;
+         end Dispatch;
+
+         --  Each worker requests a 2 MiB primary stack (see docs/optimization.md).
+         task type Worker with Storage_Size => 2 * 1_024 * 1_024;
+
+         task body Worker is
+            Ordinal : Natural := 0;
+            Proceed : Boolean;
+         begin
+            Dispatch.Await_Start (Proceed);
+            if Proceed then
+               loop
+                  Dispatch.Claim (Ordinal);
+                  exit when Ordinal = 0;
+                  declare
+                     --  Element reads/copies without taking a tamper-counted
+                     --  vector reference. No worker ever changes Item.Data.
+                     Row : constant Candidate := Item.Data.Element (Ordinal);
+                     Done : Completion renames Run_Data (Ordinal);
+                  begin
+                     Execute_Row (Row, Item.Replay_Hash, Done.Result, Done.Timing,
+                                  (if Capture.Enabled then Done.Curve'Access else null));
+                  end;
+                  Run_Data (Ordinal).Cleaned_At := Stamp;
+                  Run_Data (Ordinal).Completed := True;
+               end loop;
+            end if;
+         exception
+            when Fault : others => Dispatch.Failed (Ordinal, Exception_Identity (Fault));
+         end Worker;
+
+         Ordinal : Natural;
+         Cause : Exception_Id;
+         Last_Cleanup : Time := Time_First;
+         Joined_At : Time;
+      begin
+         Run_Data := new Completions (1 .. Size);
+         Start_Pool := Stamp;
+         begin
+            declare
+               Pool : array (1 .. Workers) of Worker;
+            begin
+               --  The block's tasks have all activated before this statement.
+               if Measure then
+                  Item.Pool.Worker_Startup := To_Duration (Stamp - Start_Pool);
+               end if;
+               Dispatch.Release_Work (True);
+            exception
+               when others =>
+                  --  An activation failure reaches this handler inside the
+                  --  tasks' master. Release siblings before its implicit join.
+                  Dispatch.Release_Work (False);
+                  raise;
+            end; --  Join all workers before reading their disjoint result slots.
+         exception
+            when Fault : others =>
+               --  Creation can fail elaborating Pool before activation, when
+               --  the inner handler is not yet in scope. Ada cleans up those
+               --  unactivated tasks on exit from the declaration's master.
+               raise Worker_Startup_Failure with "worker_startup cause=" & Exception_Name (Fault);
+         end;
+         Joined_At := Stamp;
+
+         Dispatch.Failure (Ordinal, Cause);
+         if Cause /= Null_Id then
+            raise Candidate_Failure with (if Ordinal = 0 then "worker" else "execution") &
+              " ordinal=" & Trim (Ordinal'Image) & " cause=" & Exception_Name (Cause);
+         end if;
+
+         for Ordinal of Work (1 .. Ready) loop
+            declare
+               Row : Rows.Reference_Type := Item.Data.Reference (Ordinal);
+               Done : Completion renames Run_Data (Ordinal);
+            begin
+               if not Done.Completed then
+                  --  Fail closed if a worker terminated without publishing,
+                  --  e.g. a caller task used an unsupported abort operation.
+                  raise Tasking_Error;
+               end if;
+               Row.Result := Done.Result;
+               if Capture.Enabled then
+                  Item.Evidence (Ordinal).Move (Done.Curve);
+               end if;
+               Accumulate (Item.Timing, Done.Timing);
+               if Measure and then Done.Cleaned_At > Last_Cleanup then
+                  Last_Cleanup := Done.Cleaned_At;
+               end if;
+            exception
+               when Fault : others => Fail ("execution", Ordinal, Fault);
+            end;
+         end loop;
+         if Measure then
+            Item.Pool.Worker_Shutdown := To_Duration (Joined_At - Last_Cleanup);
+         end if;
+         Free (Run_Data);
+      exception
+         when others =>
+            Free (Run_Data);
+            raise;
+      end Run_Parallel;
    begin
       Finance := Assumption_Identity (Source, Settings, With_Account, Rate);
 
@@ -345,7 +532,14 @@ package body Market.Optimization.Intraday_Sweeps is
          if Measure then
             Item.Wall.Preflight := To_Duration (Stamp - Started_At);
          end if;
-         Run_Sequential (Item);
+         if Execution.Workers = 0 then
+            Run_Sequential (Item);
+         elsif Ready > 0 then
+            Check_Capacity (Execution, Cost);
+            Item.Pool.Effective_Workers := Natural'Min
+              (Execution.Workers, Natural'Min (Ready, Execution.Capacity / Cost));
+            Run_Parallel (Item, Item.Pool.Effective_Workers);
+         end if;
          Item.Executed := Ready;
          Frame (Results, "market-optimization-minute-completed-v1");
          Frame (Results, Item.Definition);
@@ -377,6 +571,21 @@ package body Market.Optimization.Intraday_Sweeps is
         (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Strategies.Intraday.Strategy'Class;
       Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment
    is
+   begin
+      return Run_Fixed (Values, Source, Limits, Input, Settings, Sessions_Per_Year,
+                         Create, Sequential, Measure, Capture);
+   end Run_Fixed;
+
+   function Run_Fixed
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Intraday.Snapshot;
+      Settings : Backtest.Intraday.Portfolios.Configuration;
+      Sessions_Per_Year : Backtest.Intraday.Performance.Frequency;
+      Create : not null access function
+        (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Strategies.Intraday.Strategy'Class;
+      Execution : Execution_Policy;
+      Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment
+   is
       function Run_One (Item : Parameters; Finance : P.Configuration) return P.Result is
          Self : Strategies.Intraday.Strategy'Class := Create (Item, Finance);
       begin
@@ -384,7 +593,7 @@ package body Market.Optimization.Intraday_Sweeps is
       end Run_One;
    begin
       return Execute (Values, Source, Limits, Input, Settings, Sessions_Per_Year,
-                      Measure, False, Capture, Run_One'Access);
+                      Measure, False, Capture, Execution, Run_One'Access);
    end Run_Fixed;
 
    function Run_Account
@@ -396,6 +605,21 @@ package body Market.Optimization.Intraday_Sweeps is
         (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Backtest.Intraday.Portfolios.Account_Strategy'Class;
       Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment
    is
+   begin
+      return Run_Account (Values, Source, Limits, Input, Settings, Sessions_Per_Year,
+                         Create, Sequential, Measure, Capture);
+   end Run_Account;
+
+   function Run_Account
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Intraday.Snapshot;
+      Settings : Backtest.Intraday.Portfolios.Configuration;
+      Sessions_Per_Year : Backtest.Intraday.Performance.Frequency;
+      Create : not null access function
+        (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Backtest.Intraday.Portfolios.Account_Strategy'Class;
+      Execution : Execution_Policy;
+      Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment
+   is
       function Run_One (Item : Parameters; Finance : P.Configuration) return P.Result is
          Self : Backtest.Intraday.Portfolios.Account_Strategy'Class := Create (Item, Finance);
       begin
@@ -403,7 +627,7 @@ package body Market.Optimization.Intraday_Sweeps is
       end Run_One;
    begin
       return Execute (Values, Source, Limits, Input, Settings, Sessions_Per_Year,
-                      Measure, True, Capture, Run_One'Access);
+                      Measure, True, Capture, Execution, Run_One'Access);
    end Run_Account;
 
    function Finance_Of (Item : Experiment) return P.Configuration is (Item.Finance);
@@ -448,6 +672,7 @@ package body Market.Optimization.Intraday_Sweeps is
    function Result_ID (Item : Experiment) return Digest is (Item.Identity);
    function Profile (Item : Experiment) return Timings is (Item.Timing);
    function Execution_Statistics (Item : Experiment) return Wall_Timings is (Item.Wall);
+   function Worker_Statistics (Item : Experiment) return Worker_Timings is (Item.Pool);
    --  Count times the size of one row rounded up to whole storage units.
    function Summary_Bytes (Item : Experiment) return Long_Long_Integer is
      (Long_Long_Integer (Count (Item)) * ((Candidate'Object_Size + System.Storage_Unit - 1) / System.Storage_Unit));
