@@ -111,6 +111,8 @@ begin
          Expected_Front : constant Natural := (if Pattern = "conflict" or Pattern = "identical" then N else 0);
       begin
          pragma Assert (IA.Count (Single) = N and IA.Count (Multi) = N and Plane.Data'Length (1) = N / Side);
+         --  All rows qualify. Even a small frontier reserves the full eligible order.
+         pragma Assert (Retained_Bytes (Multi) = Retained_Bytes (Front));
          pragma Assert (Expected_Front = 0 or else IA.Count (Front) = Expected_Front, "frontier size");
          pragma Assert (Seen = 4 * N - 2 * (Side + N / Side) and Lines = Side * (Side + N / Side));
          Put_Line ("n=" & N'Image & " pattern=" & Pattern & " frontier=" & IA.Count (Front)'Image

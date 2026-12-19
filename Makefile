@@ -945,7 +945,7 @@ test-optimization-minute-analysis:
 	  $(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_analysis_tests.gpr --subdirs=$$dir \
 	    test_optimization_minute_analysis.adb test_minute_analysis_fabricated.adb minute_analysis_oracle_driver.adb \
 	    -cargs:Ada -O$$opt; \
-	  ./build/bin/$$dir/test_optimization_minute_analysis; \
+	  $(PYTHON) -B -c 'import subprocess,sys; subprocess.run(sys.argv[1:], check=True, timeout=60)' ./build/bin/$$dir/test_optimization_minute_analysis; \
 	  ./build/bin/$$dir/test_minute_analysis_fabricated; \
 	  $(PYTHON) -B optimization/tests/minute_analysis_oracle.py $$dir --scenarios $(OPTIMIZATION_ANALYSIS_SCENARIOS); \
 	done
@@ -968,5 +968,6 @@ mutate-optimization-minute-analysis:
 
 benchmark-optimization-minute-analysis:
 	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_analysis_tests.gpr --subdirs=minute-analysis-O2 \
-	  benchmark_optimization_minute_analysis.adb -cargs:Ada -O2
+	  benchmark_optimization_minute_analysis.adb test_optimization_minute_analysis.adb -cargs:Ada -O2
 	$(PYTHON) -B optimization/tests/benchmark_optimization_minute_analysis.py
+	./build/bin/minute-analysis-O2/test_optimization_minute_analysis storage

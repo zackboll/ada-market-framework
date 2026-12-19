@@ -6,6 +6,7 @@
 --  (invented prices) under sequential and Parallel (1/2/4/32) execution with
 --  and without capture. Fabricated summaries are in a separate test. With
 --  argument "dump" it also prints Case A rows for the Python oracle.
+--  Argument "storage" measures a separate full-size synthetic sweep.
 --  Exit 0 on success; failures propagate.
 with Ada.Command_Line;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
@@ -43,8 +44,43 @@ procedure Test_Optimization_Minute_Analysis is
       To_Unbounded_String (Day));
    function Dollars (Text : String) return Exact_Money is (Exact_Money (Money.Parse (Text)));
 
-   --  Callback counters. Any increase during analysis is a failure.
-   Factories, Built, Encoded, Admitted, Shapes, Fields, Reads : Natural := 0;
+   --  Reset only between joined sweeps. The first factory in an overlap
+   --  control cannot return until a second factory has entered.
+   type Event is (Factories, Starts, Releases, Finishes, Built, Encoded, Admitted, Shapes, Fields, Reads);
+   type Counts is array (Event) of Natural;
+   protected Monitor is
+      procedure Reset (Overlap : Boolean);
+      procedure Add (Kind : Event);
+      entry Proceed;
+      function Snapshot return Counts;
+   private
+      Total : Counts := [others => 0];
+      Require_Two : Boolean := False;
+   end Monitor;
+
+   protected body Monitor is
+      procedure Reset (Overlap : Boolean) is
+      begin
+         Total := [others => 0];
+         Require_Two := Overlap;
+      end Reset;
+      procedure Add (Kind : Event) is
+      begin
+         Total (Kind) := Total (Kind) + 1;
+      end Add;
+      entry Proceed when not Require_Two or Total (Factories) >= 2 is
+      begin
+         null;
+      end Proceed;
+      function Snapshot return Counts is (Total);
+   end Monitor;
+
+   procedure Check_Dispatch (Before : Counts; Expected, Scheduled : Positive) is
+   begin
+      pragma Assert (Before (Factories) = Expected and Before (Starts) = Expected
+                     and Before (Finishes) = Expected and Before (Releases) = Expected * Scheduled,
+                     "factory and strategy dispatch");
+   end Check_Dispatch;
 
    --  Case A: the OPTIMIZATION-004 six-candidate fixed-share grid.
    procedure Read_A
@@ -58,7 +94,7 @@ procedure Test_Optimization_Minute_Analysis is
       use Market.Bars;
       Sent : Natural := 0;
    begin
-      Reads := Reads + 1;
+      Monitor.Add (Reads);
       for I in Opens'Range loop
          if Opens (I) /= 0.0 and then Stamp (I) >= First and then Stamp (I) <= Last then
             declare
@@ -80,29 +116,29 @@ procedure Test_Optimization_Minute_Analysis is
    type Sizes is array (Integer range <>) of Positive;
    function Shape (Values : Sizes) return O.Extents is
    begin
-      Shapes := Shapes + 1;
+      Monitor.Add (Shapes);
       return [4 => Values'Length, 5 => 2];
    end Shape;
    function Field (Values : Sizes; Axis : Positive; Index : Natural) return String is
    begin
-      Fields := Fields + 1;
+      Monitor.Add (Fields);
       return (if Index = 0 then (if Axis = 1 then "shares" else "signal")
               elsif Axis = 1 then Values (Values'First + Index - 1)'Image else Index'Image);
    end Field;
    function Build (Values : Sizes; Indices : O.Coordinates) return Choice is
    begin
-      Built := Built + 1;
+      Monitor.Add (Built);
       return (Values (Values'First + Indices (1) - 1), Indices (2));
    end Build;
    function Encode (Item : Choice) return String is
    begin
-      Encoded := Encoded + 1;
+      Monitor.Add (Encoded);
       return Item.Shares'Image & Item.Signal'Image;
    end Encode;
    function Admit (Item : Choice; Settings : P.Configuration) return Boolean is
       pragma Unreferenced (Settings);
    begin
-      Admitted := Admitted + 1;
+      Monitor.Add (Admitted);
       return Item /= (3, 2);
    end Admit;
    package Sweep is new O.Intraday_Sweeps (Choice, Sizes, Shape, Field, Build, Encode, Admit);
@@ -111,13 +147,23 @@ procedure Test_Optimization_Minute_Analysis is
    type Rule is limited new S.Intraday.Strategy with record
       Pick : Choice;
    end record;
-   overriding procedure Start (Self : in out Rule) is null;
+   overriding procedure Start (Self : in out Rule);
+   overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome);
    overriding procedure On_Release
      (Self : in out Rule; Batch : M.Batch; Decisions : in out S.Intraday.Decision_Set);
-   overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome) is null;
+
+   overriding procedure Start (Self : in out Rule) is
+   begin
+      Monitor.Add (Starts);
+   end Start;
+   overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome) is
+   begin
+      Monitor.Add (Finishes);
+   end Finish;
    overriding procedure On_Release
      (Self : in out Rule; Batch : M.Batch; Decisions : in out S.Intraday.Decision_Set) is
    begin
+      Monitor.Add (Releases);
       if M.Information (Batch).Sequence = Self.Pick.Signal + 1 then
          S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), S.Quantity (Self.Pick.Shares));
       end if;
@@ -125,7 +171,8 @@ procedure Test_Optimization_Minute_Analysis is
    function Create (Item : Choice; Finance : P.Configuration) return S.Intraday.Strategy'Class is
       pragma Unreferenced (Finance);
    begin
-      Factories := Factories + 1;
+      Monitor.Add (Factories);
+      Monitor.Proceed;
       return R : Rule do
          R.Pick := Item;
       end return;
@@ -144,6 +191,7 @@ procedure Test_Optimization_Minute_Analysis is
       Spans : Market.Collection.Intraday.Interval_Lists.Vector;
       Input : aliased M.Snapshot;
    begin
+      Monitor.Reset (Overlap => Workers = 2);
       Spans.Append (Market.Collection.Intraday.Interval'(Day, Stamp (29), Stamp (36)));
       M.Admit (Input, (Stamp (29), Stamp (30), Stamp (35), 0, Stamp (36), Market.Replay.Allow_Missing),
                Market.Collection.Intraday.Create ("demo", "UTC", Day, Day, Spans), [Key ("A")], Read_A'Access);
@@ -151,24 +199,27 @@ procedure Test_Optimization_Minute_Analysis is
          E : constant Sweep.Experiment := Sweep.Run_Fixed
            (Values_A, (To_Unbounded_String ("once"), To_Unbounded_String ("1"), To_Unbounded_String ("omit-3-2")),
             (6, 42), Input'Access, Config, 250, Create'Access, Policy, False, (Capture, 35));
-         Before : constant array (1 .. 7) of Natural := [Factories, Built, Encoded, Admitted, Shapes, Fields, Reads];
+         Before : constant Counts := Monitor.Snapshot;
       begin
+         Check_Dispatch (Before, 5, 7);
          pragma Assert (Sweep.Worker_Statistics (E).Effective_Workers = Workers, "effective workers");
          pragma Assert (Sweep.Replay_ID (E) = Replay_A and Sweep.Definition_ID (E) = Definition_A
                         and Sweep.Result_ID (E) = Result_A, "Case A identities");
          pragma Assert ((Sweep.Capture_Bytes (E) > 0) = Capture, "capture policy");
          return Data : constant Summary_Set := Capture_A.Capture (E) do
-            pragma Assert ([Factories, Built, Encoded, Admitted, Shapes, Fields, Reads] = Before,
+            pragma Assert (Monitor.Snapshot = Before,
                            "analysis invoked a sweep, strategy or replay callback");
             for N in 1 .. 6 loop
                declare
                   F : constant Filters := [others => <>];
                   A : constant Assessment := Evaluate (Data, F);
                begin
+                  pragma Assert (Sweep.Mark_Count (E, N) = (if Capture and N /= 2 then 6 else 0));
                   pragma Assert (Parameter_At (A, N) = Sweep.Parameter_At (E, N), "parameter identity");
                   pragma Assert (Configuration_At (A, N) = Sweep.Configuration_At (E, N), "configuration identity");
                end;
             end loop;
+            pragma Assert (Monitor.Snapshot = Before, "summary analysis invoked callbacks");
          end return;
       end;
    end Captured_A;
@@ -190,6 +241,46 @@ procedure Test_Optimization_Minute_Analysis is
    end Expect;
 
    No_Filters : constant Filters := [others => <>];
+
+   --  Measure actual identity-bearing vectors, not an Import. All 4,096
+   --  rows are admitted (no size 3). No equity histories are requested.
+   procedure Measure_Storage is
+      Spans : Market.Collection.Intraday.Interval_Lists.Vector;
+      Input : aliased M.Snapshot;
+      Sizes_Used : Sizes (1 .. O.Max_Candidates / 2);
+      Settings : P.Configuration := Config;
+   begin
+      Monitor.Reset (False);
+      Settings.Ceiling := 2_100.0;
+      for I in Sizes_Used'Range loop
+         Sizes_Used (I) := I + 10;
+      end loop;
+      Spans.Append (Market.Collection.Intraday.Interval'(Day, Stamp (29), Stamp (36)));
+      M.Admit (Input, (Stamp (29), Stamp (30), Stamp (35), 0, Stamp (36), Market.Replay.Allow_Missing),
+               Market.Collection.Intraday.Create ("demo", "UTC", Day, Day, Spans), [Key ("A")], Read_A'Access);
+      declare
+         E : constant Sweep.Experiment := Sweep.Run_Fixed
+           (Sizes_Used, (To_Unbounded_String ("once"), To_Unbounded_String ("1"), To_Unbounded_String ("omit-3-2")),
+            (O.Max_Candidates, O.Max_Workload), Input'Access, Settings, 250, Create'Access, O.Sequential);
+         Before : constant Counts := Monitor.Snapshot;
+         Data : constant Summary_Set := Capture_A.Capture (E);
+         Item : constant Assessment := Evaluate (Data, No_Filters);
+         By : constant Objectives := [(Final_Equity, Maximize), (Cash_Deferrals, Minimize),
+                                      (Commissions, Minimize), (Total_Return, Maximize)];
+         Ordered : constant Selection := Rank (Item, By);
+      begin
+         Check_Dispatch (Before, O.Max_Candidates, 7);
+         pragma Assert (IA.Count (Ordered) = O.Max_Candidates and Monitor.Snapshot = Before);
+         for N in 1 .. IA.Count (Ordered) loop
+            pragma Assert (Parameter_At (Ordered, N) = Sweep.Parameter_At (E, N)
+                           and Configuration_At (Ordered, N) = Sweep.Configuration_At (E, N));
+         end loop;
+         Ada.Text_IO.Put_Line
+           ("captured rows=" & IA.Count (Ordered)'Image & " assessment_bytes=" & Retained_Bytes (Item)'Image
+            & " selection_bytes=" & Retained_Bytes (Ordered)'Image
+            & " metric_bits=" & Metric_Value'Object_Size'Image & " index_bits=" & Positive'Object_Size'Image);
+      end;
+   end Measure_Storage;
 
    --  Independently established Case A expectations (docs/tasks/OPTIMIZATION-004.md).
    procedure Case_A (Data : Summary_Set) is
@@ -276,6 +367,7 @@ procedure Test_Optimization_Minute_Analysis is
    package X renames P;
    package A renames Market.Backtest.Intraday.Allocation;
    type Scenario is (Ranked, Equal, Refused, Missing);
+   --  Set by the driver before synchronous snapshot admission only.
    Current : Scenario;
 
    procedure Read_B
@@ -292,7 +384,7 @@ procedure Test_Optimization_Minute_Analysis is
       use Market.Bars;
       Sent : Natural := 0;
    begin
-      Reads := Reads + 1;
+      Monitor.Add (Reads);
       if Series.Symbol = "B" and Current = Missing then
          Opens (34) := 0.0;
       elsif Series.Symbol = "B" and Current = Refused then
@@ -311,10 +403,19 @@ procedure Test_Optimization_Minute_Analysis is
    type Planner is new X.Account_Strategy with record
       First_Rank : A.Priority;
    end record;
-   overriding procedure Start (Self : in out Planner) is null;
-   overriding procedure Finish (Self : in out Planner; Outcome : S.Run_Outcome) is null;
+   overriding procedure Start (Self : in out Planner);
+   overriding procedure Finish (Self : in out Planner; Outcome : S.Run_Outcome);
    overriding procedure On_Account_Release
      (Self : in out Planner; Batch : M.Batch; Account : X.Account_Snapshot; Decisions : in out S.Intraday.Decision_Set);
+
+   overriding procedure Start (Self : in out Planner) is
+   begin
+      Monitor.Add (Starts);
+   end Start;
+   overriding procedure Finish (Self : in out Planner; Outcome : S.Run_Outcome) is
+   begin
+      Monitor.Add (Finishes);
+   end Finish;
    overriding procedure On_Account_Release
      (Self : in out Planner; Batch : M.Batch; Account : X.Account_Snapshot; Decisions : in out S.Intraday.Decision_Set)
    is
@@ -336,6 +437,7 @@ procedure Test_Optimization_Minute_Analysis is
       end Consider;
       use type S.Quantity;
    begin
+      Monitor.Add (Releases);
       case A.Information (State).Sequence is
          when 2 => Consider ([(1, M.Key_At (Batch, 1), 6.0, Self.First_Rank), (2, B.Mark.Key, 3.0, 1)]);
          when 3 =>
@@ -359,7 +461,8 @@ procedure Test_Optimization_Minute_Analysis is
    function Create_B (Rank : Positive; Finance : X.Configuration) return X.Account_Strategy'Class is
       pragma Unreferenced (Finance);
    begin
-      Factories := Factories + 1;
+      Monitor.Add (Factories);
+      Monitor.Proceed;
       return Self : Planner do
          Self.First_Rank := Rank;
       end return;
@@ -367,11 +470,12 @@ procedure Test_Optimization_Minute_Analysis is
 
    --  Project one scenario and compare every exact value with the original
    --  outcome before the experiment finalizes.
-   function Captured_B (Policy : O.Execution_Policy) return Summary_Set is
+   function Captured_B (Policy : O.Execution_Policy; Capture : Boolean; Workers : Natural) return Summary_Set is
       Spans : Market.Collection.Intraday.Interval_Lists.Vector;
       Input : aliased M.Snapshot;
       Count : constant Positive := (if Current = Ranked then 2 else 1);
    begin
+      Monitor.Reset (Overlap => Workers = 2);
       Spans.Append (Market.Collection.Intraday.Interval'(Day, Stamp (30), Stamp (40)));
       M.Admit (Input, (Stamp (30), Stamp (31), Stamp (39), 60, Stamp (41), Market.Replay.Allow_Missing),
                Market.Collection.Intraday.Create ("demo", "UTC", Day, Day, Spans), [Key ("B"), Key ("A")],
@@ -379,11 +483,16 @@ procedure Test_Optimization_Minute_Analysis is
       declare
          E : constant Grid_B.Experiment := Grid_B.Run_Account
            (Count, (To_Unbounded_String ("planner"), To_Unbounded_String ("1"), To_Unbounded_String ("all")),
-            (2, 40), Input'Access, Config, 250, Create_B'Access, Policy);
-         Before : constant Natural := Factories + Reads;
+            (2, 40), Input'Access, Config, 250, Create_B'Access, Policy,
+            Capture => (Capture, Count * M.Totals (Input).Releases));
+         Before : constant Counts := Monitor.Snapshot;
       begin
+         Check_Dispatch (Before, Count, 10);
+         pragma Assert (Grid_B.Worker_Statistics (E).Effective_Workers = Workers);
+         pragma Assert ((Grid_B.Capture_Bytes (E) > 0) = Capture, "account capture storage");
          return Data : constant Summary_Set := Capture_B.Capture (E) do
-            pragma Assert (Factories + Reads = Before, "account analysis reran");
+            pragma Assert (Provenance_Of (Data) =
+                             (Grid_B.Result_ID (E), Grid_B.Definition_ID (E), Grid_B.Replay_ID (E), 250));
             declare
                Item : constant Assessment := Evaluate (Data, No_Filters);
             begin
@@ -391,6 +500,7 @@ procedure Test_Optimization_Minute_Analysis is
                   declare
                      Row : constant Grid_B.Outcome := Grid_B.Outcome_At (E, N);
                   begin
+                     pragma Assert (Grid_B.Mark_Count (E, N) = (if Capture then 9 else 0));
                      pragma Assert (Value_At (Item, N, Final_Equity) = (Monetary, Exact_Money (Row.Report.Final.Equity)));
                      pragma Assert (Value_At (Item, N, Commissions) =
                                     (Monetary, Exact_Money (Row.Report.Final.Commissions)));
@@ -407,48 +517,143 @@ procedure Test_Optimization_Minute_Analysis is
                   end;
                end loop;
             end;
+            pragma Assert (Monitor.Snapshot = Before, "summary analysis invoked callbacks");
          end return;
       end;
    end Captured_B;
 
-   procedure Case_B (Policy : O.Execution_Policy) is
+   --  Compare decisions on every raw row, including rows omitted from both
+   --  selections. CAGR exercises missing objectives independently of filters.
+   procedure Same (Left, Right : Summary_Set; Reason : String) is
+      use type O.Coordinates, O.Extents;
+      Shape : constant O.Extents := O.Shape_Of (Grid_Of (Left));
+      procedure Compare (Rules : Filters) is
+         L : constant Assessment := Evaluate (Left, Rules);
+         R : constant Assessment := Evaluate (Right, Rules);
+         procedure Selections (X, Y : Selection) is
+         begin
+            pragma Assert (Provenance_Of (X) = Provenance_Of (Y) and Order_Of (X) = Order_Of (Y), Reason);
+            for N in 1 .. O.Count (Grid_Of (L)) loop
+               pragma Assert (Status_At (X, N) = Status_At (Y, N), Reason);
+            end loop;
+         end Selections;
+         procedure Check (By : Objectives) is
+         begin
+            Selections (Rank (L, By), Rank (R, By));
+            Selections (Pareto (L, By), Pareto (R, By));
+         end Check;
+         Goal : constant Objective := (Final_Equity, Maximize);
+         Bound : constant Metric_Value := (Monetary, Dollars ("117"));
+      begin
+         pragma Assert (Provenance_Of (L) = Provenance_Of (R), Reason);
+         for N in 1 .. O.Count (Grid_Of (L)) loop
+            pragma Assert (O.At_Ordinal (Grid_Of (L), N) = O.At_Ordinal (Grid_Of (R), N), Reason);
+            pragma Assert (Status_At (L, N) = Status_At (R, N), Reason);
+            pragma Assert (Parameter_At (L, N) = Parameter_At (R, N)
+                           and Configuration_At (L, N) = Configuration_At (R, N), Reason);
+            for Name in Metric_Name loop
+               pragma Assert (Value_At (L, N, Name) = Value_At (R, N, Name), Reason & " " & Name'Image);
+            end loop;
+            for Axis in Shape'Range loop
+               pragma Assert (Neighbors (L, N, Axis, Final_Equity) = Neighbors (R, N, Axis, Final_Equity), Reason);
+               pragma Assert (Along (L, N, Axis, Final_Equity) = Along (R, N, Axis, Final_Equity), Reason);
+            end loop;
+            pragma Assert (Neighborhood (L, N, Goal, Bound) = Neighborhood (R, N, Goal, Bound), Reason);
+         end loop;
+         if Shape'Length = 2 then
+            pragma Assert (Slice (L, 1, 2, [], Final_Equity) = Slice (R, 1, 2, [], Final_Equity), Reason);
+         end if;
+         Check ([Goal]);
+         Check ([(Final_Equity, Minimize)]);
+         Check ([Goal, (Cash_Deferrals, Minimize)]);
+         Check ([Goal, (Commissions, Minimize)]);
+         Check ([(CAGR, Maximize), Goal]);
+      end Compare;
+   begin
+      pragma Assert (Provenance_Of (Left) = Provenance_Of (Right)
+                     and Shape = O.Shape_Of (Grid_Of (Right)), Reason);
+      Compare (No_Filters);
+      Compare ([Cash_Deferrals => (Minimize, (Counter, 0)), others => <>]);
+      Compare ([Release_Maximum_Drawdown => (Minimize, (Approximate, 0.05)), others => <>]);
+      Compare ([CAGR => (Maximize, (Approximate, -1.0)), others => <>]);
+      Compare ([Final_Equity => (Maximize, (Monetary, Dollars ("111.63636362"))), others => <>]);
+      Compare ([Final_Equity => (Maximize, (Monetary, Dollars ("111.63636362") + 1)), others => <>]);
+   end Same;
+
+   type Lane is (Serial, One, Two, Four, Thirty_Two, Capped);
+   Requested : constant array (Lane) of Natural := [0, 1, 2, 4, 32, 32];
+   function Policy (Run : Lane; Limit : Positive) return O.Execution_Policy is
+     (case Run is
+         when Serial => O.Sequential,
+         when Capped => O.Parallel (32, Limit),
+         when others => O.Parallel (Requested (Run)));
+
+   procedure Case_B is
       type Results is array (Scenario) of Exact_Money;
       Ending : constant Results :=
         [Ranked => Dollars ("111.63636362"), Equal => Dollars ("117.16363635"),
          Refused => Dollars ("109.63636362"), Missing => Dollars ("111.63636362")];
       Openings : array (Scenario) of Exact_Count := [others => 0];
       Deferrals : array (Scenario) of Exact_Count := [others => 0];
+      procedure Verify (Mode : Scenario; Data : Summary_Set) is
+         Item : constant Assessment := Evaluate (Data, No_Filters);
+      begin
+         pragma Assert (Value_At (Item, 1, Final_Equity) = (Monetary, Ending (Mode)), Mode'Image);
+         declare
+            Growth : constant Assessment := Evaluate (Data, [CAGR => (Maximize, (Approximate, -1.0)), others => <>]);
+            Ordered : constant Selection := Rank (Item, [(CAGR, Maximize)]);
+            Front : constant Selection := Pareto (Item, [(CAGR, Maximize)]);
+         begin
+            for N in 1 .. O.Count (Grid_Of (Item)) loop
+               pragma Assert (Status_At (Growth, N).Missing_Filter (CAGR)
+                              and Status_At (Ordered, N).Missing_Objective (CAGR)
+                              and Status_At (Front, N).Missing_Objective (CAGR));
+            end loop;
+         end;
+         Openings (Mode) := Value_At (Item, 1, Missing_Openings).Number;
+         Deferrals (Mode) := Value_At (Item, 1, Cash_Deferrals).Number;
+         if Mode = Ranked then
+            --  Raw ordinal 2 has equal priorities (rank 1 for both instruments).
+            pragma Assert (Value_At (Item, 2, Final_Equity) = (Monetary, Ending (Equal)));
+            Expect (Rank (Item, [(Final_Equity, Maximize)]), [2, 1], "allocation ranking");
+            Expect (Rank (Item, [(Final_Equity, Minimize)]), [1, 2], "minimized allocation ranking");
+            Expect (Pareto (Item, [(Final_Equity, Maximize), (Commissions, Minimize)]),
+                    (if Value_At (Item, 2, Commissions).Amount <= Value_At (Item, 1, Commissions).Amount
+                     then [1 => 2] else [1, 2]), "allocation frontier");
+            declare
+               --  One quantum above ranked equity separates the rows exactly.
+               Above : constant Assessment := Evaluate
+                 (Data, [Final_Equity => (Maximize, (Monetary, Ending (Ranked) + 1)), others => <>]);
+               At_Ranked : constant Assessment := Evaluate
+                 (Data, [Final_Equity => (Maximize, (Monetary, Ending (Ranked))), others => <>]);
+            begin
+               Expect (Rank (Above, [(Final_Equity, Maximize)]), [1 => 2], "exact monetary threshold");
+               pragma Assert (Status_At (Above, 1).Rejected (Final_Equity));
+               Expect (Rank (At_Ranked, [(Final_Equity, Maximize)]), [2, 1], "inclusive threshold");
+            end;
+         end if;
+      end Verify;
    begin
       for Mode in Scenario loop
          if Mode /= Equal then
             Current := Mode;
             declare
-               Data : constant Summary_Set := Captured_B (Policy);
-               Item : constant Assessment := Evaluate (Data, No_Filters);
+               Reference : constant Summary_Set := Captured_B (O.Sequential, True, 0);
+               Ready : constant Positive := (if Mode = Ranked then 2 else 1);
             begin
-               pragma Assert (Value_At (Item, 1, Final_Equity) = (Monetary, Ending (Mode)), Mode'Image);
-               Openings (Mode) := Value_At (Item, 1, Missing_Openings).Number;
-               Deferrals (Mode) := Value_At (Item, 1, Cash_Deferrals).Number;
-               if Mode = Ranked then
-                  --  Raw ordinal 2 has equal priorities (rank 1 for both instruments).
-                  pragma Assert (Value_At (Item, 2, Final_Equity) = (Monetary, Ending (Equal)));
-                  Expect (Rank (Item, [(Final_Equity, Maximize)]), [2, 1], "allocation ranking");
-                  Expect (Rank (Item, [(Final_Equity, Minimize)]), [1, 2], "minimized allocation ranking");
-                  Expect (Pareto (Item, [(Final_Equity, Maximize), (Commissions, Minimize)]),
-                          (if Value_At (Item, 2, Commissions).Amount <= Value_At (Item, 1, Commissions).Amount
-                           then [1 => 2] else [1, 2]), "allocation frontier");
-                  declare
-                     --  One quantum above ranked equity separates the rows exactly.
-                     Above : constant Assessment := Evaluate
-                       (Data, [Final_Equity => (Maximize, (Monetary, Ending (Ranked) + 1)), others => <>]);
-                     At_Ranked : constant Assessment := Evaluate
-                       (Data, [Final_Equity => (Maximize, (Monetary, Ending (Ranked))), others => <>]);
-                  begin
-                     Expect (Rank (Above, [(Final_Equity, Maximize)]), [1 => 2], "exact monetary threshold");
-                     pragma Assert (Status_At (Above, 1).Rejected (Final_Equity));
-                     Expect (Rank (At_Ranked, [(Final_Equity, Maximize)]), [2, 1], "inclusive threshold");
-                  end;
-               end if;
+               for Run in Lane loop
+                  for Capture in Boolean loop
+                     declare
+                        Workers : constant Natural := (if Run = Capped then 1 else Natural'Min (Ready, Requested (Run)));
+                        Data : constant Summary_Set := Captured_B (Policy (Run, 20), Capture, Workers);
+                        Before : constant Counts := Monitor.Snapshot;
+                     begin
+                        Verify (Mode, Data);
+                        Same (Reference, Data, Mode'Image & Run'Image & Capture'Image);
+                        pragma Assert (Monitor.Snapshot = Before, "account analysis invoked callbacks");
+                     end;
+                  end loop;
+               end loop;
             end;
          end if;
       end loop;
@@ -456,25 +661,6 @@ procedure Test_Optimization_Minute_Analysis is
       pragma Assert (Openings (Missing) = Openings (Ranked) + 1, "missing opening diagnostic");
       pragma Assert (Deferrals (Refused) > Deferrals (Ranked), "refusal diagnostic");
    end Case_B;
-
-   --  Complete row and decision equality between two captured experiments.
-   procedure Same (Left, Right : Summary_Set; Reason : String) is
-      L : constant Assessment := Evaluate (Left, No_Filters);
-      R : constant Assessment := Evaluate (Right, No_Filters);
-      By : constant Objectives := [(Final_Equity, Maximize), (Cash_Deferrals, Minimize)];
-   begin
-      pragma Assert (Provenance_Of (Left) = Provenance_Of (Right), Reason);
-      for N in 1 .. O.Count (Grid_Of (L)) loop
-         pragma Assert (Status_At (L, N) = Status_At (R, N), Reason);
-         pragma Assert (Parameter_At (L, N) = Parameter_At (R, N)
-                        and Configuration_At (L, N) = Configuration_At (R, N), Reason);
-         for Name in Metric_Name loop
-            pragma Assert (Value_At (L, N, Name) = Value_At (R, N, Name), Reason & " " & Name'Image);
-         end loop;
-      end loop;
-      pragma Assert (Order_Of (Rank (L, By)) = Order_Of (Rank (R, By)), Reason);
-      pragma Assert (Order_Of (Pareto (L, By)) = Order_Of (Pareto (R, By)), Reason);
-   end Same;
 
    --  Machine-readable rows for the Python oracle (Case A, sequential).
    procedure Emit (Data : Summary_Set) is
@@ -493,30 +679,32 @@ procedure Test_Optimization_Minute_Analysis is
       end loop;
    end Emit;
 
-   Reference : constant Summary_Set := Captured_A (O.Sequential, True, 0);
 begin
-   Case_A (Reference);
-   Case_A_Filters (Reference);
-   --  Policy and capture independence: identical rows, decisions and selections.
-   Same (Reference, Captured_A (O.Sequential, False, 0), "sequential without capture");
-   for Workers of Ordinal_List'[1, 2, 4, 32] loop
-      for Capture in Boolean loop
-         declare
-            Parallel : constant Summary_Set := Captured_A (O.Parallel (Workers), Capture, Natural'Min (Workers, 5));
-         begin
-            Same (Reference, Parallel, "Parallel" & Workers'Image & " capture " & Capture'Image);
-            Case_A (Parallel);
-         end;
-      end loop;
-   end loop;
-   --  Effective capacity: 14 slot-releases admit two concurrent runs of 7.
-   Same (Reference, Captured_A (O.Parallel (32, 14), False, 2), "capacity-limited pool");
-   Case_B (O.Sequential);
-   for Workers of Ordinal_List'[1, 2, 4, 32] loop
-      Case_B (O.Parallel (Workers));
-   end loop;
-   if Dump then
-      Emit (Reference);
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "storage" then
+      Measure_Storage;
+      return;
    end if;
+   declare
+      Reference : constant Summary_Set := Captured_A (O.Sequential, True, 0);
+   begin
+      for Run in Lane loop
+         for Capture in Boolean loop
+            declare
+               Workers : constant Natural := (if Run = Capped then 2 else Natural'Min (Requested (Run), 5));
+               Data : constant Summary_Set := Captured_A (Policy (Run, 14), Capture, Workers);
+               Before : constant Counts := Monitor.Snapshot;
+            begin
+               Case_A (Data);
+               Case_A_Filters (Data);
+               Same (Reference, Data, "Case A " & Run'Image & Capture'Image);
+               pragma Assert (Monitor.Snapshot = Before, "fixed analysis invoked callbacks");
+            end;
+         end loop;
+      end loop;
+      if Dump then
+         Emit (Reference);
+      end if;
+   end;
+   Case_B;
    Ada.Text_IO.Put_Line ("minute analysis: Case A and Case B sequential/parallel/capture equivalence passed");
 end Test_Optimization_Minute_Analysis;
