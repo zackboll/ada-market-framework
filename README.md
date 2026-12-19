@@ -331,9 +331,9 @@ report and trace formats, private-data requirements, and external Ada example.
 
 ### Typed parameter sweeps from Ada
 
-Use [intraday optimization](docs/intraday-optimization.md) for sequential minute
+Use [intraday optimization](docs/intraday-optimization.md) for sequential or bounded parallel minute
 sweeps and optional equity comparisons (`make demo-optimization-minute`).
-The parallel and analysis interfaces below apply to daily runs.
+Run `make demo-optimization-minute-parallel` for native tasks and identity parity.
 
 Import `market_optimization.gpr` to evaluate ordered, typed strategy parameters
 against one immutable replay, with fresh fixed-share or account-aware portfolio

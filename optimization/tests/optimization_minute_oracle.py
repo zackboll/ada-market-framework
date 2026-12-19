@@ -20,7 +20,7 @@ def prepare():
     main = dest / 'minute_portfolio_probe.adb'
     text = main.read_text()
     for old, new in [
-        ('Began : Time;', 'Period : Positive := 19; Began : Time;'),
+        ('Began : Time;', 'Reversed : Boolean := False; Period : Positive := 19; Began : Time;'),
         ('N mod 19', 'N mod Self.Period'),
         ('Mode in "bench"', 'Mode in "sweep" | "curve" | "bench"'),
         ('   procedure Execute (', '''   procedure Sweep (Input : aliased M.Snapshot; Direct : access constant X.Result := null) is separate;
@@ -31,21 +31,33 @@ def prepare():
       else
          Execute (Input);
       end if;'''),
-        ('         Encoding := Clock;', '''         --  All callback output for the direct run has already been emitted.
-         declare
-            Sink : File_Type;
-         begin
-            Create (Sink, Out_File, "/dev/null");
-            Set_Output (Sink);
-            Sweep (Input, Item'Access);
-            Set_Output (Standard_Output);
-            Close (Sink);
-            Saved.Set_Length (Ada.Containers.Count_Type (Sim.Calls * Boolean'Pos (Method /= Plain)));
-         end;
-         Encoding := Clock;''')]:
-        assert text.count(old) == 1, old
+        ('   Forward, Slow : Boolean;', '   Forward, Slow : Boolean; In_Sweep : Boolean := False;'),
+        ('if not Benchmark then\n         Put_Line ("C"', 'if not Benchmark and not In_Sweep then\n         Put_Line ("C"'),
+        ('if not Benchmark or Mode = "retain" then', 'if not In_Sweep and (not Benchmark or Mode = "retain") then'),
+        ('Evidence (Account);', 'if not In_Sweep then Evidence (Account); end if;'),
+        ('if Forward then J', 'if Forward xor Self.Reversed then J'),
+        ('for J in reverse 1 .. X.Instrument_Count (Account) loop',
+         'for K in reverse 1 .. X.Instrument_Count (Account) loop declare J : constant Positive := '
+         '(if Self.State.Reversed then X.Instrument_Count (Account) + 1 - K else K); begin'),
+        ('Increase (J);\n                     end if;\n                  end if;',
+         'Increase (J);\n                     end if;\n                  end if; end;'),
+        ('         Encoding := Clock;', """         In_Sweep := True;
+         Sweep (Input, Item'Access);
+         In_Sweep := False;
+         Encoding := Clock;""")]:
+        assert text.count(old) == (2 if old == "Evidence (Account);" else 1), old
         text = text.replace(old, new)
-    main.write_text(text)
+    main.write_text(text.replace('Recommend (Batch :', 'Recommend (Reversed : Boolean; Batch :')
+                    .replace('Recommend (Batch,', 'Recommend (Self.State.Reversed, Batch,'))
+    # Do not mutate the direct oracle's diagnostics from worker callbacks.
+    plan = dest / 'minute_portfolio_probe-recommend.adb'
+    text = plan.read_text().replace('Recommend (Batch :', 'Recommend (Reversed : Boolean; Batch :')
+    text = text.replace('if Forward then', 'if Forward xor Reversed then')
+    text = text.replace('if Mode = "assess" or not Benchmark then',
+                        'if not In_Sweep and (Mode = "assess" or not Benchmark) then')
+    start = text.index('      Construction :=', text.index('Plan : constant'))
+    end = text.index('      for J in 1 .. Width loop', start)
+    plan.write_text(text[:start] + '      if not In_Sweep then\n' + text[start:end] + '      end if;\n' + text[end:])
 
 
 def zero_equity(fixture):

@@ -1,7 +1,8 @@
 # Typed offline strategy experiments
 
 For a 1Min snapshot use [intraday optimization](intraday-optimization.md).
-The schedule, parallelism and identities below are for daily experiments.
+Minute sweeps reuse the execution policy but charge scheduled instrument slots
+and support parallel equity capture. The schedule and identities below are daily.
 
 For training-only selection followed by a fresh held-out simulation, use the
 [chronological validation library](validation.md). It reuses the same sweep,

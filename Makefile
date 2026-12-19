@@ -907,3 +907,28 @@ test-optimization-minute-core:
 	  $(PYTHON) -B optimization/tests/check_minute_ids.py ./build/bin/$$dir/test_optimization_minute; \
 	  ./build/bin/$$dir/test_sweep_allocation; \
 	done
+
+.PHONY: test-optimization-minute-parallel test-external-optimization-minute-parallel demo-optimization-minute-parallel
+.PHONY: mutate-optimization-minute-parallel benchmark-optimization-minute-parallel
+
+test-optimization-minute-parallel:
+	@set -eu; for opt in 0 2; do \
+	  dir=minute-parallel-$(OPTIMIZATION_FAULT_RUNTIME)-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_tests.gpr --subdirs=$$dir \
+	    -XOPTIMIZATION_FAULT_RUNTIME=$(OPTIMIZATION_FAULT_RUNTIME) test_optimization_minute_parallel.adb -cargs:Ada -O$$opt; \
+	  $(PYTHON) -B -c 'import subprocess,sys; [subprocess.run(sys.argv[1:], check=True, timeout=30) for _ in range(int("$(OPTIMIZATION_STRESS_RUNS)"))]' ./build/bin/$$dir/test_optimization_minute_parallel $(OPTIMIZATION_FAULT_RUNTIME); \
+	done
+
+test-external-optimization-minute-parallel: test-external-optimization-minute
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp optimization/tests/external_optimization_minute.gpr optimization/tests/test_sweep_allocation.adb "$$scratch/"; \
+	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_optimization_minute.gpr" test_sweep_allocation.adb -cargs:Ada -O2; \
+	"$$scratch/bin/test_sweep_allocation"
+
+demo-optimization-minute-parallel: demo-optimization-minute
+
+mutate-optimization-minute-parallel:
+	$(PYTHON) -B optimization/tests/mutate_optimization_minute_parallel.py
+
+benchmark-optimization-minute-parallel: optimization-minute-probe
+	$(PYTHON) -B optimization/tests/benchmark_optimization_minute_parallel.py

@@ -130,7 +130,7 @@ analytics remain offline; neither model has a brokerage interface.
 
 ## Typed offline experiments
 
-[Intraday optimization](intraday-optimization.md) runs sequentially against one
+[Intraday optimization](intraday-optimization.md) runs on the caller or a bounded Ada pool over one
 minute snapshot, with independent ledgers and optional evaluation capture.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable

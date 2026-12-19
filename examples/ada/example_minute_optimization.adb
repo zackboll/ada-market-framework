@@ -66,7 +66,7 @@ procedure Example_Minute_Optimization is
    package Sweep is new Market.Optimization.Intraday_Sweeps
      (Choice, Sizes, Shape, Field, Build, Encode, Admit);
 
-   Factories, Starts, Calls, Finishes : Natural := 0;
+   package O renames Market.Optimization;
    type Rule is limited new Market.Strategies.Intraday.Strategy with record
       Pick : Choice;
    end record;
@@ -77,13 +77,12 @@ procedure Example_Minute_Optimization is
    overriding procedure Finish (Self : in out Rule; Outcome : Market.Strategies.Run_Outcome);
    overriding procedure Start (Self : in out Rule) is
    begin
-      Starts := Starts + 1;
+      null;
    end Start;
    overriding procedure On_Release
      (Self : in out Rule; Batch : Market.Replay.Intraday.Batch;
       Decisions : in out Market.Strategies.Intraday.Decision_Set) is
    begin
-      Calls := Calls + 1;
       if Market.Replay.Intraday.Information (Batch).Sequence = Self.Pick.Signal + 1 then
          Market.Strategies.Intraday.Set_Target
            (Decisions, 1, Market.Replay.Intraday.Key_At (Batch, 1), Market.Strategies.Quantity (Self.Pick.Shares));
@@ -93,17 +92,15 @@ procedure Example_Minute_Optimization is
       use Market.Strategies;
    begin
       pragma Assert (Outcome = Completed);
-      Finishes := Finishes + 1;
    end Finish;
 
-   function Run return Sweep.Experiment is
+   function Run (Policy : O.Execution_Policy) return Sweep.Experiment is
       Spans : Market.Collection.Intraday.Interval_Lists.Vector;
       Input : aliased Market.Replay.Intraday.Snapshot;
       Values : constant Sizes (-2 .. 0) := [3, 6, 10];
       function Create (Item : Choice; Finance : Market.Backtest.Intraday.Portfolios.Configuration)
                        return Market.Strategies.Intraday.Strategy'Class is
       begin
-         Factories := Factories + 1;
          return R : Rule do
             R.Pick := Item;
          end return;
@@ -118,10 +115,11 @@ procedure Example_Minute_Optimization is
          (6, 42), Input'Access,
          (Market.Backtest.Money.Parse ("100"), 10.0, (Market.Backtest.Money.Parse ("1"), 0), 0,
           Market.Backtest.Intraday.Portfolios.Cash_Constrained_Next_Eligible_Minute_Open),
-         250, Create'Access, Capture => (True, 35));
+         250, Create'Access, Execution => Policy, Capture => (True, 35));
    end Run;
 
-   Result : constant Sweep.Experiment := Run;
+   Reference : constant Sweep.Experiment := Run (O.Sequential);
+   Result : constant Sweep.Experiment := Run (O.Parallel (4, 28));
    --  These two fixed six-point arrays are small. Use heap buffers for long histories.
    Left, Right : Market.Backtest.Intraday.Performance.Observations (1 .. 6);
 begin
@@ -156,6 +154,6 @@ begin
       pragma Assert (abs (Stats.Cumulative_Return.Value - 2.0 / 37.0) < 1.0E-15);
       Ada.Text_IO.Put_Line ("Excess profit " & Market.Backtest.Money.Image (Stats.Excess_Profit));
    end;
-   pragma Assert (Factories = 5 and Starts = 5 and Calls = 35 and Finishes = 5);
+   pragma Assert (Sweep.Result_ID (Result) = Sweep.Result_ID (Reference));
    Ada.Text_IO.Put_Line (Sweep.Result_ID (Result));
 end Example_Minute_Optimization;

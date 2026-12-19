@@ -42,7 +42,9 @@ generic
      (Item : Parameters; Settings : Backtest.Intraday.Portfolios.Configuration) return Boolean;
 package Market.Optimization.Intraday_Sweeps is
    --  All-or-nothing offline experiments over one borrowed immutable replay.
-   --  Callbacks run synchronously on the caller task. Serialize access to
+   --  Preflight runs on the caller task. Parallel factories, strategy calls,
+   --  parameter copies and finalization may overlap across rows. Synchronize
+   --  shared state and custom pools; do not abort tasks. Serialize access to
    --  each experiment. Callbacks must be deterministic, own independent state
    --  (including controlled components), and retain no borrowed references.
    --  Keep the replay alive and unchanged until the call exits.
@@ -75,6 +77,9 @@ package Market.Optimization.Intraday_Sweeps is
    --  The message identifies the stage and raw ordinal (0 before enumeration)
    --  and underlying exception name. No partial experiment is returned.
    Candidate_Failure : exception;
+
+   --  Native task creation or activation failed; no factory was invoked.
+   Worker_Startup_Failure : exception;
 
    --  An explicit exclusion, or completed portfolio summary with exact trace identity.
    --  @field Executed True only for a successfully simulated candidate.
@@ -133,6 +138,12 @@ package Market.Optimization.Intraday_Sweeps is
       Preflight : Duration := 0.0;
       --  Completed candidates divided by Total in seconds, or zero if unavailable.
       Candidates_Per_Second : Long_Float := 0.0;
+      --  Native workers activated, zero for no work or caller-task execution.
+      Effective_Workers : Natural := 0;
+      --  Elapsed seconds from pool creation through activation when measured.
+      Worker_Startup : Duration := 0.0;
+      --  Elapsed seconds from last row cleanup through join when measured.
+      Worker_Shutdown : Duration := 0.0;
    end record;
 
    --  Owned, immutable completed experiment with typed summary rows and
@@ -169,7 +180,7 @@ package Market.Optimization.Intraday_Sweeps is
    --  Maximum admitted candidates times scheduled releases for capture.
    Max_Capture_Cells : constant := 1_000_000;
 
-   --  Optional sequential capture, charged for every admitted candidate
+   --  Optional per-row capture, charged for every admitted candidate
    --  times all scheduled releases (including warm-up) before any factory.
    type Capture_Policy is record
       --  Retain evaluation equity, without affecting existing identities.
@@ -207,6 +218,36 @@ package Market.Optimization.Intraday_Sweeps is
         (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Strategies.Intraday.Strategy'Class;
       Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment;
 
+   --  Run under a frozen execution policy with Run, once per admitted ordinal, after complete preflight.
+   --  @param Values Borrowed axes in slowest to fastest order.
+   --  @param Source Strategy, version and exclusion policy copied before callbacks.
+   --  @param Limits Raw count and total expected slots including exclusions and warm-up.
+   --  @param Input Borrowed immutable minute replay supplying all clock information.
+   --  @param Settings Exact financial configuration copied before callbacks.
+   --  @param Sessions_Per_Year Annualization rate for session metrics only.
+   --  @param Create Construct one fresh limited instance from typed parameters and frozen settings.
+   --  @param Execution Sequential or bounded native workers; join before return or failure.
+   --  @param Measure Collect monotonic timings without affecting identities.
+   --  @param Capture Optional retention charged on admitted count times all releases.
+   --  @return Detached immutable experiment including excluded parameters.
+   --  @exception Not_Admitted Empty snapshot.
+   --  @exception Invalid_Configuration Unsupported inputs or funding.
+   --  @exception Invalid_Commission Invalid fixed commission.
+   --  @exception Limit_Exceeded Grid, work or capture exceeds limits.
+   --  @exception Invalid_Definition Invalid text, duplicate axes, values or admitted settings.
+   --  @exception Candidate_Failure Callback, execution or extraction failed.
+   --  @exception Invalid_Execution_Policy Admitted work cannot fit one snapshot.
+   --  @exception Worker_Startup_Failure Worker creation or activation failed.
+   function Run_Fixed
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Intraday.Snapshot;
+      Settings : Backtest.Intraday.Portfolios.Configuration;
+      Sessions_Per_Year : Backtest.Intraday.Performance.Frequency;
+      Create : not null access function
+        (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Strategies.Intraday.Strategy'Class;
+      Execution : Execution_Policy;
+      Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment;
+
    --  Run sequentially with Run_With_Account, once per admitted ordinal, after complete preflight.
    --  @param Values Borrowed axes in slowest to fastest order.
    --  @param Source Strategy, version and exclusion policy copied before callbacks.
@@ -231,6 +272,36 @@ package Market.Optimization.Intraday_Sweeps is
       Sessions_Per_Year : Backtest.Intraday.Performance.Frequency;
       Create : not null access function
         (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Backtest.Intraday.Portfolios.Account_Strategy'Class;
+      Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment;
+
+   --  Run under a frozen execution policy with Run_With_Account, once per admitted ordinal, after complete preflight.
+   --  @param Values Borrowed axes in slowest to fastest order.
+   --  @param Source Strategy, version and exclusion policy copied before callbacks.
+   --  @param Limits Raw count and total expected slots including exclusions and warm-up.
+   --  @param Input Borrowed immutable minute replay supplying all clock information.
+   --  @param Settings Exact financial configuration copied before callbacks.
+   --  @param Sessions_Per_Year Annualization rate for session metrics only.
+   --  @param Create Construct one fresh limited instance from typed parameters and frozen settings.
+   --  @param Execution Sequential or bounded native workers; join before return or failure.
+   --  @param Measure Collect monotonic timings without affecting identities.
+   --  @param Capture Optional retention charged on admitted count times all releases.
+   --  @return Detached immutable experiment including excluded parameters.
+   --  @exception Not_Admitted Empty snapshot.
+   --  @exception Invalid_Configuration Unsupported inputs or funding.
+   --  @exception Invalid_Commission Invalid fixed commission.
+   --  @exception Limit_Exceeded Grid, work or capture exceeds limits.
+   --  @exception Invalid_Definition Invalid text, duplicate axes, values or admitted settings.
+   --  @exception Candidate_Failure Callback, execution or extraction failed.
+   --  @exception Invalid_Execution_Policy Admitted work cannot fit one snapshot.
+   --  @exception Worker_Startup_Failure Worker creation or activation failed.
+   function Run_Account
+     (Values : Axes; Source : Provenance; Limits : Budget;
+      Input : not null access constant Replay.Intraday.Snapshot;
+      Settings : Backtest.Intraday.Portfolios.Configuration;
+      Sessions_Per_Year : Backtest.Intraday.Performance.Frequency;
+      Create : not null access function
+        (Item : Parameters; Finance : Backtest.Intraday.Portfolios.Configuration) return Backtest.Intraday.Portfolios.Account_Strategy'Class;
+      Execution : Execution_Policy;
       Measure : Boolean := False; Capture : Capture_Policy := (others => <>)) return Experiment;
 
    --  Read retained evaluation length, including stale releases.
