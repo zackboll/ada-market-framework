@@ -1,0 +1,11 @@
+Experiment 1750b733ff733b48fb05991c1aeaa7180bdcbe0a86a0f9d2d7e6e880bf9c8f03
+ 1 shares 3 signal 1 equity 105.00000000 deferrals 0 release drawdown 4% session drawdown 0%
+ 2 shares 3 signal 2 excluded
+ 3 shares 6 signal 1 equity 111.00000000 deferrals 0 release drawdown 7% session drawdown 0%
+ 4 shares 6 signal 2 equity 117.00000000 deferrals 0 release drawdown 0% session drawdown 0%
+ 5 shares 10 signal 1 equity 139.00000000 deferrals 2 release drawdown 0% session drawdown 0% filtered
+ 6 shares 10 signal 2 equity 139.00000000 deferrals 1 release drawdown 0% session drawdown 0%
+Top 2 by equity then deferrals: 6 4
+Frontier (equity vs release drawdown): 6
+Neighbors of 6: potential 2 usable 1 worst drop 22.00000000 at least as good 0
+Historical in-sample description; not evidence of future results.

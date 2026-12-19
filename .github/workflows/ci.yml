@@ -36,6 +36,7 @@ jobs:
           make test-performance-minute-core test-external-performance-minute
           make test-benchmarks-minute-core test-external-benchmarks-minute
           make test-optimization-minute-core test-external-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
+          make test-optimization-minute-analysis test-external-optimization-minute-analysis
           make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
           make test-validation-statistics test-external-validation-statistics
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
@@ -93,6 +94,7 @@ jobs:
           alr -n exec -- make test-performance-minute
           alr -n exec -- make test-benchmarks-minute
           alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
+          alr -n exec -- make test-optimization-minute-analysis test-external-optimization-minute-analysis
           alr -n exec -- make test-backtest
           alr -n exec -- make test-portfolio
           alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization test-external-optimization

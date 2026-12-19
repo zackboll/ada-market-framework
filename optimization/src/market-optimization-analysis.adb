@@ -3,6 +3,8 @@
 with Ada.Containers;
 with Ada.Finalization;
 with Ada.Unchecked_Deallocation;
+with Market.Optimization.Grid_Walk;
+with Market.Optimization.Selection_Order;
 with System;
 
 package body Market.Optimization.Analysis is
@@ -170,8 +172,6 @@ package body Market.Optimization.Analysis is
       return Row.Values (Name);
    end Value_At;
 
-   type Position_List is array (Positive range <>) of Positive;
-
    --  Own the bounded, potentially multi-megabyte workspace away from task stacks.
    type Tuples is array (Positive range <>, Positive range <>) of Metric_Value;
    type Tuple_Access is access Tuples;
@@ -187,12 +187,10 @@ package body Market.Optimization.Analysis is
    --  One pass in raw ordinal order records each decision and lists the
    --  eligible rows, so List is in ascending ordinal order: ranking
    --  merge-sorts it, and the frontier keeps the undominated rows in it.
+   --  Both algorithms are shared with Intraday_Analysis via Selection_Order.
    function Select_Rows (Item : Assessment; By : Objectives; Frontier : Boolean) return Selection is
       Seen : Metric_Flags := (others => False);
       Capacity : constant Natural := Count (Grid_Of (Item));
-      List : Position_List (1 .. Capacity);
-      Length : Natural := 0;
-
    begin
       if By'Length not in 1 .. Max_Objectives then
          raise Invalid_Configuration with "objective_count";
@@ -209,97 +207,16 @@ package body Market.Optimization.Analysis is
          Cache : Workspace;
          Values : Tuple_Access renames Cache.Values;
 
-         function Ahead (Left, Right : Positive) return Boolean is
+         --  Directed comparison of cached objective values.
+         function Prefer (Left, Right, Index : Positive) return Integer is
+            Order : constant Ordering := Compare (Values (Left, Index), Values (Right, Index));
          begin
-            for Index in Normal'Range loop
-               declare
-                  Order : constant Ordering := Compare (Values (Left, Index), Values (Right, Index));
-               begin
-                  if Order /= Equal then
-                     return not Worse (Order, Normal (Index).Prefer);
-                  end if;
-               end;
-            end loop;
-            return Left < Right;
-         end Ahead;
+            return (if Order = Equal then 0 elsif Worse (Order, Normal (Index).Prefer) then 1 else -1);
+         end Prefer;
 
-         procedure Sort is
-            Buffer : Position_List (1 .. Length);
-
-            procedure Merge_Sort (First, Last : Positive) is
-               Mid : constant Positive := First + (Last - First) / 2;
-               Left : Positive := First;
-               Right : Positive := Mid + 1;
-            begin
-               if First = Last then
-                  return;
-               end if;
-               Merge_Sort (First, Mid);
-               Merge_Sort (Mid + 1, Last);
-               for Position in First .. Last loop
-                  if Right > Last or else (Left <= Mid and then Ahead (List (Left), List (Right))) then
-                     Buffer (Position) := List (Left);
-                     Left := Left + 1;
-                  else
-                     Buffer (Position) := List (Right);
-                     Right := Right + 1;
-                  end if;
-               end loop;
-               List (First .. Last) := Buffer (First .. Last);
-            end Merge_Sort;
-         begin
-            if Length > 1 then
-               Merge_Sort (1, Length);
-            end if;
-         end Sort;
-
-         procedure Find_Front (Order : in out Ordinals.Vector) is
-            Dominated : array (1 .. Length) of Boolean := (others => False);
-         begin
-            for Left in 1 .. Length loop
-               if not Dominated (Left) then
-                  for Right in Left + 1 .. Length loop
-                     if not Dominated (Right) then
-                        declare
-                           Left_Better, Right_Better : Boolean := False;
-                        begin
-                           for Index in Normal'Range loop
-                              case Compare (Values (List (Left), Index), Values (List (Right), Index)) is
-                                 when Equal => null;
-                                 when Less =>
-                                    if Normal (Index).Prefer = Maximize then
-                                       Right_Better := True;
-                                    else
-                                       Left_Better := True;
-                                    end if;
-                                 when Greater =>
-                                    if Normal (Index).Prefer = Maximize then
-                                       Left_Better := True;
-                                    else
-                                       Right_Better := True;
-                                    end if;
-                              end case;
-                              exit when Left_Better and Right_Better;
-                           end loop;
-                           if Left_Better and not Right_Better then
-                              Dominated (Right) := True;
-                           elsif Right_Better and not Left_Better then
-                              Dominated (Left) := True;
-                              --  Strict dominance is transitive: any later row
-                              --  dominated by Left is also dominated by Right.
-                              exit;
-                           end if;
-                        end;
-                     end if;
-                  end loop;
-               end if;
-            end loop;
-            for Index in 1 .. Length loop
-               if not Dominated (Index) then
-                  Order.Append (List (Index));
-               end if;
-            end loop;
-         end Find_Front;
+         package Order_Of is new Selection_Order (Normal'Length, Prefer);
+         List : Order_Of.Position_List (1 .. Capacity);
+         Length : Natural := 0;
       begin
          Values := new Tuples (1 .. Capacity, Normal'Range);
          return Result : Selection do
@@ -331,9 +248,18 @@ package body Market.Optimization.Analysis is
             end loop;
             Result.Order.Reserve_Capacity (Ada.Containers.Count_Type (Length));
             if Frontier then
-               Find_Front (Result.Order);
+               declare
+                  Kept : Order_Of.Flags (1 .. Length);
+               begin
+                  Order_Of.Front (List (1 .. Length), Kept);
+                  for Index in 1 .. Length loop
+                     if Kept (Index) then
+                        Result.Order.Append (List (Index));
+                     end if;
+                  end loop;
+               end;
             else
-               Sort;
+               Order_Of.Sort (List (1 .. Length));
                for Row of List (1 .. Length) loop
                   Result.Order.Append (Row);
                end loop;
@@ -392,43 +318,17 @@ package body Market.Optimization.Analysis is
       return (Ordinal, Status.Executed, Eligible (Status), Value_At (Item, Ordinal, Name));
    end Cell_At;
 
-   type Steps is array (Positive range <>) of Positive;
-
-   --  Only used on nonempty grids. All suffix products fit the admitted cardinality.
-   function Strides (Shape : Extents) return Steps is
-      Product : Positive := 1;
-   begin
-      return Result : Steps (Shape'Range) do
-         for Axis in reverse Shape'Range loop
-            Result (Axis) := Product;
-            Product := Product * Shape (Axis);
-         end loop;
-      end return;
-   end Strides;
-
-   function Adjacent
-     (Item : Assessment; Center, Index, Length, Step : Positive; Name : Metric_Name; Following : Boolean)
-      return Cell is
-   begin
-      if Following and then Index < Length then
-         return Cell_At (Item, Center + Step, Name);
-      elsif not Following and then Index > 1 then
-         return Cell_At (Item, Center - Step, Name);
-      else
-         return (others => <>);
-      end if;
-   end Adjacent;
+   --  A zero ordinal is a boundary marker, never an excluded candidate.
+   function Adjacent (Item : Assessment; Ordinal : Natural; Name : Metric_Name) return Cell is
+     (if Ordinal = 0 then (others => <>) else Cell_At (Item, Ordinal, Name));
 
    function Neighbors
      (Item : Assessment; Center, Axis : Positive; Name : Metric_Name) return Neighbor_Pair is
-      Geometry : constant Grid := Grid_Of (Item);
-      Shape : constant Extents := Shape_Of (Geometry);
-      Indices : constant Coordinates := At_Ordinal (Geometry, Center);
-      Step : constant Positive := Strides (Shape) (Axis);
+      Near : constant Grid_Walk.Pair := Grid_Walk.Around (Grid_Of (Item), Center) (Axis);
    begin
       return (Source => Describe (Item, Name), Center => Center, Axis => Axis,
-              Before => Adjacent (Item, Center, Indices (Axis), Shape (Axis), Step, Name, False),
-              After => Adjacent (Item, Center, Indices (Axis), Shape (Axis), Step, Name, True));
+              Before => Adjacent (Item, Near.Before, Name),
+              After => Adjacent (Item, Near.After, Name));
    end Neighbors;
 
    function Field_At (Item : Assessment; Axis : Positive; Index : Natural) return Unbounded_String is
@@ -437,9 +337,9 @@ package body Market.Optimization.Analysis is
    function Along (Item : Assessment; Center, Axis : Positive; Name : Metric_Name) return Axis_Slice is
       Geometry : constant Grid := Grid_Of (Item);
       Shape : constant Extents := Shape_Of (Geometry);
-      Indices : constant Coordinates := At_Ordinal (Geometry, Center);
-      Step : constant Positive := Strides (Shape) (Axis);
-      Start : constant Positive := Center - (Indices (Axis) - 1) * Step;
+      Path : constant Grid_Walk.Line := Grid_Walk.Through (Geometry, Center, Axis);
+      Start : constant Positive := Path.Start;
+      Step : constant Positive := Path.Step;
    begin
       return Result : Axis_Slice (Shape (Axis)) do
          Result.Source := Describe (Item, Name);
@@ -457,50 +357,41 @@ package body Market.Optimization.Analysis is
                    return Rectangle is
       Geometry : constant Grid := Grid_Of (Item);
       Shape : constant Extents := Shape_Of (Geometry);
-      At_Start : Coordinates (Shape'Range) := (others => 1);
-      Next : Natural := 0;
    begin
       if First = Second then
          raise Invalid_Configuration with "same_slice_axis";
-      elsif First not in Shape'Range or else Second not in Shape'Range or else Fixed'Length /= Shape'Length - 2 then
-         raise Constraint_Error with "slice_dimensions";
       end if;
-      for Axis in Shape'Range loop
-         if Axis /= First and Axis /= Second then
-            At_Start (Axis) := Fixed (Fixed'First + Next);
-            Next := Next + 1;
-            if At_Start (Axis) > Shape (Axis) then
-               raise Constraint_Error with "slice_fixed_coordinate";
-            end if;
-         end if;
-      end loop;
-      return Result : Rectangle (Shape (First), Shape (Second), Fixed'Length) do
-         Result.Source := Describe (Item, Name);
-         Result.First_Axis := First;
-         Result.Second_Axis := Second;
-         Result.Fixed := Fixed;
-         Result.First_Name := Field_At (Item, First, 0);
-         Result.Second_Name := Field_At (Item, Second, 0);
-         for Index in Result.First_Values'Range loop
-            Result.First_Values (Index) := Field_At (Item, First, Index);
-         end loop;
-         for Index in Result.Second_Values'Range loop
-            Result.Second_Values (Index) := Field_At (Item, Second, Index);
-         end loop;
-         if Result.Data'Length (1) /= 0 and then Result.Data'Length (2) /= 0 then
-            declare
-               Start : constant Positive := To_Ordinal (Geometry, At_Start);
-               Step : constant Steps := Strides (Shape);
-            begin
-               for I in Result.Data'Range (1) loop
-                  for J in Result.Data'Range (2) loop
-                     Result.Data (I, J) := Cell_At
-                       (Item, Start + (I - 1) * Step (First) + (J - 1) * Step (Second), Name);
+      declare
+         At_Start : constant Coordinates := Grid_Walk.Corner (Geometry, First, Second, Fixed);
+      begin
+         return Result : Rectangle (Shape (First), Shape (Second), Fixed'Length) do
+            Result.Source := Describe (Item, Name);
+            Result.First_Axis := First;
+            Result.Second_Axis := Second;
+            Result.Fixed := Fixed;
+            Result.First_Name := Field_At (Item, First, 0);
+            Result.Second_Name := Field_At (Item, Second, 0);
+            for Index in Result.First_Values'Range loop
+               Result.First_Values (Index) := Field_At (Item, First, Index);
+            end loop;
+            for Index in Result.Second_Values'Range loop
+               Result.Second_Values (Index) := Field_At (Item, Second, Index);
+            end loop;
+            if Result.Data'Length (1) /= 0 and then Result.Data'Length (2) /= 0 then
+               declare
+                  Start : constant Positive := To_Ordinal (Geometry, At_Start);
+                  Step : constant Grid_Walk.Steps := Grid_Walk.Strides (Shape);
+               begin
+                  for I in Result.Data'Range (1) loop
+                     for J in Result.Data'Range (2) loop
+                        Result.Data (I, J) := Cell_At
+                          (Item, Start + (I - 1) * Step (First) + (J - 1) * Step (Second), Name);
+                     end loop;
                   end loop;
-               end loop;
-            end;
-         end if;
-      end return;
+               end;
+            end if;
+         end return;
+      end;
    end Slice;
 
    function As_Ratio (Value : Metric_Value) return P.Ratio is
@@ -533,10 +424,7 @@ package body Market.Optimization.Analysis is
 
    function Neighborhood
      (Item : Assessment; Center : Positive; Target : Objective; Threshold : Metric_Value) return Local_Statistics is
-      Geometry : constant Grid := Grid_Of (Item);
-      Shape : constant Extents := Shape_Of (Geometry);
-      Indices : constant Coordinates := At_Ordinal (Geometry, Center);
-      Step : constant Steps := Strides (Shape);
+      Near : constant Grid_Walk.Pairs := Grid_Walk.Around (Grid_Of (Item), Center);
       Values : array (1 .. 2 * Max_Axes) of P.Ratio;
       Scale : P.Ratio := 0.0;
 
@@ -579,9 +467,9 @@ package body Market.Optimization.Analysis is
          Result.Prefer := Target.Prefer;
          Result.Threshold := Threshold;
          Result.Center_Cell := Cell_At (Item, Center, Target.Name);
-         for Axis in Shape'Range loop
-            Include (Result, Adjacent (Item, Center, Indices (Axis), Shape (Axis), Step (Axis), Target.Name, False));
-            Include (Result, Adjacent (Item, Center, Indices (Axis), Shape (Axis), Step (Axis), Target.Name, True));
+         for Axis of Near loop
+            Include (Result, Adjacent (Item, Axis.Before, Target.Name));
+            Include (Result, Adjacent (Item, Axis.After, Target.Name));
          end loop;
          if Result.Usable /= 0 then
             declare
