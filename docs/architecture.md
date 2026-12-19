@@ -130,6 +130,9 @@ analytics remain offline; neither model has a brokerage interface.
 
 ## Typed offline experiments
 
+[Intraday optimization](intraday-optimization.md) runs sequentially against one
+minute snapshot, with independent ledgers and optional evaluation capture.
+
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
 axis and parameter types and uses the existing portfolio engine for both
