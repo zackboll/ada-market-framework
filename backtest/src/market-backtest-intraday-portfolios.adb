@@ -270,10 +270,10 @@ package body Market.Backtest.Intraday.Portfolios is
             Notify : access procedure (Batch : M.Batch; Account : Account_Snapshot;
                                        Decisions : in out S.Decision_Set)));
       Prepare : not null access procedure (Ordinal : Positive);
-      Fixed : access function (Ordinal : Positive; Replay_ID : String) return Strategies.Intraday.Strategy'Class;
-      Aware : access function (Ordinal : Positive; Replay_ID : String) return Account_Strategy'Class;
+      Fixed : access function (Ordinal : Positive) return Strategies.Intraday.Strategy'Class;
+      Aware : access function (Ordinal : Positive) return Account_Strategy'Class;
       Inspect : not null access procedure
-        (Ordinal, Slot : Positive; Entering : Boolean; Totals : Statistics;
+        (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : Boundary;
          Holding : Position; Mark : Closing_Mark; Deferred : Boolean)) return Result
    is
       Width : constant Positive := M.Series_Count (Input.all);
@@ -297,10 +297,26 @@ package body Market.Backtest.Intraday.Portfolios is
             type Phase is (Construction, Starting, Warming, Settlement, Evaluation, Feedback, Publication, Reconciliation, Finishing);
             Stage : Phase;
 
-            procedure Capture (Entering : Boolean) is
+            procedure Capture (Entering : Boolean; Replay_ID : String := "") is
+               Pending : Natural := 0;
+               Prefix : Boundary;
             begin
+               --  At a strict handoff all and only this prefix's openings
+               --  have settled. EOF already reconciled the final counters.
+               if Released /= Opened then
+                  raise Execution_Failure with "opening beyond boundary";
+               end if;
+               for Holding of Data.Holdings loop
+                  if Holding.Unresolved.Present then
+                     Pending := Pending + 1;
+                  end if;
+               end loop;
+               Prefix := (Released, Released * Width, Released * Width - Stats.Missing_Openings,
+                          Stats.Missing_Openings, Stats.Intentions, Stats.Buys, Stats.Sells,
+                          Stats.Cash_Deferrals, Pending, Stats.Stale_Held, Stats.Stale_Flat,
+                          Stats.Final, Stats.Final.Equity - Data.Settings.Starting_Capital);
                for K in Data.Holdings'Range loop
-                  Inspect (Current, K, Entering, Stats, Data.Holdings (K),
+                  Inspect (Current, K, Entering, Replay_ID, Prefix, Data.Holdings (K),
                            (if Released = 0 then (False, Data.Holdings (K).Key)
                             else Mark_At (Item, Released, K)), Deferred (K));
                end loop;
@@ -472,13 +488,13 @@ package body Market.Backtest.Intraday.Portfolios is
                   Single (Play'Access);
                elsif Fixed /= null then
                   declare
-                     Active : S.Strategy'Class := Fixed (Current, M.Digest (Local.all));
+                     Active : S.Strategy'Class := Fixed (Current);
                   begin
                      Play (Active, null);
                   end;
                else
                   declare
-                     Active : Account_Strategy'Class := Aware (Current, M.Digest (Local.all));
+                     Active : Account_Strategy'Class := Aware (Current);
                      procedure Feedback (Batch : M.Batch; Account : Account_Snapshot;
                                          Decisions : in out S.Decision_Set) is
                      begin
@@ -518,18 +534,18 @@ package body Market.Backtest.Intraday.Portfolios is
                   end loop;
                   Deferred := [others => False];
                end if;
-               Capture (True);
                if Segmented then
+                  Capture (True);
                   declare
                      F : constant Segment := Plan (I);
                      Local : aliased constant M.Snapshot := M.Slice (Source, F.History, F.First, F.Last);
                   begin
                      Lifetime (Local'Access);
+                     Capture (False, M.Digest (Local));
                   end;
                else
                   Lifetime (Input);
                end if;
-               Capture (False);
             end loop;
          end;
       end return;
@@ -557,10 +573,10 @@ package body Market.Backtest.Intraday.Portfolios is
    function Run_Segmented
      (Input : Replay.Intraday.Snapshot; Plan : Segments; Settings : Configuration;
       Prepare : not null access procedure (Ordinal : Positive);
-      Fixed : access function (Ordinal : Positive; Replay_ID : String) return Strategies.Intraday.Strategy'Class;
-      Aware : access function (Ordinal : Positive; Replay_ID : String) return Account_Strategy'Class;
+      Fixed : access function (Ordinal : Positive) return Strategies.Intraday.Strategy'Class;
+      Aware : access function (Ordinal : Positive) return Account_Strategy'Class;
       Inspect : not null access procedure
-        (Ordinal, Slot : Positive; Entering : Boolean; Totals : Statistics;
+        (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : Boundary;
          Holding : Position; Mark : Closing_Mark; Deferred : Boolean)) return Result is
       function Admitted return M.Snapshot is
       begin
@@ -581,7 +597,7 @@ package body Market.Backtest.Intraday.Portfolios is
       Notify : access procedure (Batch : M.Batch; Account : Account_Snapshot;
                                  Decisions : in out S.Decision_Set)) return Result is
       procedure Prepare (Ordinal : Positive) is null;
-      procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Totals : Statistics;
+      procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : Boundary;
                          Holding : Position; Mark : Closing_Mark; Deferred : Boolean) is null;
       procedure Create
         (Play : not null access procedure

@@ -190,6 +190,8 @@ def run(root):
     # task before Finalize, or a second release, must fail the clean run.
     ledger = root/'backtest/src/market-backtest-intraday-portfolios.adb'
     original = ledger.read_text()
+    for anchor in ('   procedure Free is new', 'Item.Data := new Result_Data', '      Free (Item.Data);'):
+        assert original.count(anchor) == 1, anchor
     ledger.write_text('with Ada.Task_Attributes;\n' + original.replace(
         '   procedure Free is new', '   package Live is new Ada.Task_Attributes (Boolean, False);\n   procedure Free is new'
     ).replace('Item.Data := new Result_Data', 'pragma Assert (not Live.Value); Live.Set_Value (True); Item.Data := new Result_Data'

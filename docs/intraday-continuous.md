@@ -15,6 +15,13 @@ empty and all-excluded grids) raises `Selection_Failure` without a result.
 Factories must be fresh, deterministic, parallel-safe and free of outside
 information. Keep axes, source and parameter values stable throughout.
 
+Invalid objectives and filter kinds fail before training, using the same
+ranking checks as independent holdouts. `Entry_Stats` and `Exit_Stats` retain
+cumulative financial and coverage evidence, excluding warm-up. At a handoff
+profit and balances carry forward while unresolved targets and refusal flags
+clear. Strategy factories receive no replay digest. Only a completed lifetime
+contributes its local digest to the unchanged canonical trace.
+
 ## Clock and ownership
 
 Use the minute window planner's inclusive source release range. Clipped,

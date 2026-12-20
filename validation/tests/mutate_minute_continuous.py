@@ -10,6 +10,11 @@ P = 'backtest/src/market-backtest-intraday-portfolios.adb'
 V = 'validation/src/market-validation-intraday-holdouts-continuous.adb'
 D = 'backtest/src/market-backtest-intraday-performance.adb'
 FAULTS = [
+    (P, 'Capture (True);', 'Capture (True, M.Digest (Input.all));', 'exit digest only'),
+    (P, 'Released * Width - Stats.Missing_Openings,', 'Total.Present,', 'prefix coverage'),
+    (P, 'Stats.Final, Stats.Final.Equity - Data.Settings.Starting_Capital);', 'Stats.Final, 0);', 'boundary profit'),
+    (P, 'Stats.Cash_Deferrals, Pending, Stats.Stale_Held', 'Stats.Cash_Deferrals, 0, Stats.Stale_Held', 'boundary pending'),
+    (P, 'Stats.Unresolved := Stats.Unresolved + 1;', 'Stats.Unresolved := Stats.Unresolved + 2;', 'EOF totals'),
     (P, 'Capture (True);', 'if I > 1 then Stats.Final := Initial (Settings.Starting_Capital); end if; Capture (True);', 'boundary'),
     (P, 'P.Desired := (Present => False);', 'P.Shares := 0.0; P.Desired := (Present => False);', 'boundary'),
     (P, 'P.Desired := (Present => False);', 'P.Basis := 0; P.Desired := (Present => False);', 'boundary'),
@@ -69,11 +74,12 @@ with tempfile.TemporaryDirectory() as directory:
     for unit, old, new, message in FAULTS:
         path = work / unit
         source = path.read_text()
-        if old not in source:
+        if source.count(old) != 1:
             raise ValueError(old)
         path.write_text(source.replace(old, new, 1))
         if message == 'tie':
             # Also remove the redundant rejection of tied origins in settlement.
+            assert path.read_text().count('Pending.Origin.Available_At >= Info.Label') == 1
             path.write_text(path.read_text().replace('Pending.Origin.Available_At >= Info.Label',
                                                      'Pending.Origin.Available_At > Info.Label'))
         invalidate(work, path)
@@ -100,6 +106,8 @@ with tempfile.TemporaryDirectory() as directory:
     for marker, phase in [('Reconcile (Data, Next, Deferred);', 'SETTLEMENT'),
                           ('Stage := Reconciliation;', 'RECONCILIATION')]:
         assert clean.count(marker) == 1
+        assert clean.count('   package M renames Replay.Intraday;') == 1
+        assert original.count('   for Kind in Rolling .. Expanding loop') == 1
         portfolio.write_text(clean.replace('   package M renames Replay.Intraday;',
             '   Inject : Boolean := True;\n   package M renames Replay.Intraday;').replace(
             marker, marker + '''

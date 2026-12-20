@@ -22,25 +22,66 @@ sql.AUDIT = ROOT / 'build/obj/portfolio_minute_probe/audit.so'
 GOLDEN = Path(__file__).with_name('minute_portfolio.golden')
 
 
+def once(source, old, new):
+    if source.count(old) != 1:
+        raise AssertionError((old, source.count(old)))
+    return source.replace(old, new)
+
+
+def audit_settings(source):
+    # Keep declarations and nested closures, not just the statement parts.
+    code = ' '.join(re.sub(r'"(?:[^"]|"")*"|--[^\n]*', ' ', source.lower()).split())
+    paths = {
+        'run': '(standalone (input, self, settings, null));',
+        'run_with_account': "return standalone (input, self, settings, notify'access);",
+        'standalone': 'return execute (input, input.all, [(1, 1, m.totals (input.all).releases)], settings, false, '
+                      "create'access, prepare'access, null, null, inspect'access);",
+        'run_segmented': "return execute (live'access, input, plan, settings, true, null, prepare, fixed, aware, inspect);",
+        'execute': 'data.settings := settings;',
+    }
+    for name, forwarding in paths.items():
+        start = 'function ' + name + ' ('
+        end = 'function run_with_account (' if name == 'run' else 'end ' + name + ';'
+        assert code.count(start) == code.count(end) == 1, name
+        scope = code.split(start)[1].split(end)[0]
+        scope = once(scope, 'settings : configuration', '')
+        if name == 'execute':
+            check = 'check_configuration (input.all, settings);'
+            assert scope.index(check) < scope.index(forwarding) < scope.index('prepare (i);')
+            scope = once(scope, check, '')
+            for owned in ('account.config := data.settings;', 'intent.target > data.settings.ceiling',
+                          'stats.final.equity - data.settings.starting_capital',
+                          'r.run (driver, releases, data.settings.ceiling,'):
+                assert owned in scope, owned
+            scope = once(scope, forwarding, '')
+            scope = re.sub(r'\bdata\.settings\b', '', scope)
+        else:
+            scope = once(scope, forwarding, '')
+        assert not re.search(r'\bsettings\b', scope), 'caller settings read in ' + name
+
+
 def check_settings_ownership():
-    # A by-copy compiler can hide a read through the caller's formal. Audit
-    # all of Execute, including callbacks declared before the admission copy.
-    body = (ROOT / 'backtest/src/market-backtest-intraday-portfolios.adb').read_text().lower()
-    run = body.split('function execute', 1)[1].split('end execute;', 1)[0]
-    code = ' '.join(re.sub(r'--.*', '', run).split())
-    for allowed in ('settings : configuration', 'check_configuration (input.all, settings);',
-                    'data.settings := settings;'):
-        assert code.count(allowed) == 1, allowed
-        code = code.replace(allowed, '')
-    assert not re.search(r'\bsettings\b', code.replace('data.settings', '')), 'caller settings read in Execute'
-    # The bound Notify closure is outside Execute. Only the forwarding call
-    # may reference its caller's Settings; in particular Notify must not.
-    wrapper = body.split('function run_with_account', 1)[1].split('end run_with_account;', 1)[0]
-    code = ' '.join(re.sub(r'--.*', '', wrapper).split())
-    for allowed in ('settings : configuration', "return execute (input, self, settings, notify'access);"):
-        assert code.count(allowed) == 1, allowed
-        code = code.replace(allowed, '')
-    assert not re.search(r'\bsettings\b', code), 'caller settings read in Notify'
+    source = (ROOT / 'backtest/src/market-backtest-intraday-portfolios.adb').read_text()
+    audit_settings(source)
+    for anchor in ('Standalone (Input, Self, Settings, null)',
+                   'On_Account_Release (Self, Batch, Account, Decisions);',
+                   'Play (Self, Notify);', 'Check_Plan (Input, Plan);',
+                   'Active : S.Strategy\'Class := Fixed (Current);',
+                   'Active : Account_Strategy\'Class := Aware (Current);',
+                   'Account.Config := Data.Settings;', 'Warm.Config := Data.Settings;',
+                   'Prepare (I);', 'Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;'):
+        if anchor.startswith('Standalone'):
+            fault = anchor.replace('Settings', '(if Settings.Ceiling > 0.0 then Settings else Settings)')
+        elif anchor.startswith('Active'):
+            fault = 'Bad : constant Configuration := Settings; ' + anchor
+        else:
+            fault = 'pragma Assert (Settings.Ceiling >= 0.0); ' + anchor
+        mutant = once(source, anchor, fault)
+        try:
+            audit_settings(mutant)
+        except AssertionError:
+            continue
+        raise AssertionError('undetected caller read: ' + anchor)
 
 
 def dec(x):
@@ -619,24 +660,22 @@ def benchmark(f, feedback=False):
             if (ROOT / folder).exists():
                 shutil.copytree(ROOT / folder, dest / folder)
         body = dest / 'backtest/src/market-backtest-intraday-portfolios.adb'
-        body.write_text('with Ada.Real_Time; use Ada.Real_Time;\nwith Ada.Text_IO;\n'+body.read_text().replace(
-            '         declare\n            Data : Result_Data',
-            '         declare\n            Elapsed : Time_Span := Time_Span_Zero;\n            Data : Result_Data').replace(
-            'Value_Release (Data, Batch);', 'declare T : constant Time := Clock; begin Value_Release (Data, Batch); '
-            'Elapsed := Elapsed + (Clock - T); end;').replace(
-            "Accept_Batch'Access);", "Accept_Batch'Access); Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "
-            "To_Duration (Elapsed)'Image);"))
+        source = once(body.read_text(), 'Data : Result_Data renames Item.Data.all;',
+                      'Elapsed : Time_Span := Time_Span_Zero; Data : Result_Data renames Item.Data.all;')
         if feedback:
-            # Stop before invoking client code. Include clock reads, but not
-            # scope finalization (the end-to-end samples include both).
-            source = (ROOT / body.relative_to(dest)).read_text()
-            body.write_text('with Ada.Real_Time; use Ada.Real_Time;\nwith Ada.Text_IO;\n'+source.replace(
-                '   procedure Dispatch', '   Elapsed : Time_Span := Time_Span_Zero;\n   procedure Dispatch').replace(
-                '      Account : Account_Snapshot (Data.Keys);',
-                '      T : constant Time := Clock;\n      Account : Account_Snapshot (Data.Keys);').replace(
-                '      On_Account_Release (Self,', '      Elapsed := Elapsed + (Clock - T);\n      On_Account_Release (Self,').replace(
-                "Accept_Batch'Access);", "Accept_Batch'Access); Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "
-                "To_Duration (Elapsed)'Image);"))
+            # Measure declaration and population only, never client dispatch.
+            start = 'Account : Account_Snapshot (Width);'
+            stop = 'Notify (Batch, Account, Decisions);'
+            source = once(source, start, 'T : constant Time := Clock; ' + start)
+            source = once(source, stop, 'Elapsed := Elapsed + (Clock - T); ' + stop)
+        else:
+            call = 'Value_Release (Data, Batch, Released);'
+            source = once(source, call, 'declare T : constant Time := Clock; begin ' + call +
+                          ' Elapsed := Elapsed + (Clock - T); end;')
+        end = "Accept_Batch'Access);"
+        source = once(source, end, end + ' Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, '
+                      "To_Duration (Elapsed)'Image);")
+        body.write_text('with Ada.Real_Time; use Ada.Real_Time;\nwith Ada.Text_IO;\n' + source)
         subprocess.run(['gprbuild', '-q', '-p', '-j8', '-P', 'backtest/tests/portfolio_minute_probe.gpr',
                         '--subdirs=portfolio-profile', '-cargs:Ada', '-O2'], cwd=dest, check=True)
         timed = dest / 'build/bin/portfolio-profile/minute_portfolio_probe'
@@ -666,6 +705,7 @@ def benchmark(f, feedback=False):
                             samples.append(stats)
                             assert stats[4:9]+stats[10:] == samples[0][4:9]+samples[0][10:]
                             assert int(stats[5]) == n
+                        assert float(run.stderr) == 0 if mode == 'bench' else float(run.stderr) > 0, mode
                         if mode == 'bench':
                             baseline = stats[-1]
                         elif mode != 'dynamic':
@@ -681,6 +721,7 @@ def benchmark(f, feedback=False):
                         first = stats
                     assert stats[-1] == first[-1] and int(stats[5]) == n
                     assert int(stats[6]) > 0 and int(stats[7]) > 0
+                assert float(run.stderr) > 0
                 print(n, width, stride, *first, float(run.stderr), flush=True)
 
 

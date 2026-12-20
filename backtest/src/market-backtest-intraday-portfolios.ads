@@ -273,6 +273,37 @@ package Market.Backtest.Intraday.Portfolios is
    --  Adjacent evaluation intervals in chronological order from index one.
    type Segments is array (Positive range <>) of Segment;
 
+   --  Cumulative evaluation evidence at a strategy boundary. Counts exclude
+   --  private warm-up. Before the first opening all counts are zero.
+   type Boundary is record
+      --  Completed financial releases.
+      Releases : Natural;
+      --  Scheduled slots across completed releases.
+      Expected : Natural;
+      --  Observed slots across completed releases.
+      Present : Natural;
+      --  Missing slots (each is also a missing opening).
+      Missing_Openings : Natural;
+      --  Accepted targets, including repetitions.
+      Intentions : Natural;
+      --  Filled purchases.
+      Buys : Natural;
+      --  Filled sales.
+      Sells : Natural;
+      --  Refused attempts, including retries.
+      Cash_Deferrals : Natural;
+      --  Outstanding targets differing from actual shares, after any retirement.
+      Unresolved : Natural;
+      --  Carried closes on held positions, summed over releases.
+      Stale_Held : Natural;
+      --  Carried closes on flat positions, summed over releases.
+      Stale_Flat : Natural;
+      --  Latest balances in USD ticks, initially the funded account.
+      Final : Balances;
+      --  Equity minus original funding in USD ticks.
+      Net_Profit : Money.Amount;
+   end record;
+
    --  Fund once. Replace strategies even for unchanged parameters. Account
    --  callbacks use local Information and fresh marks. Carried live marks
    --  and targets index the ledger; compare labels across sequence domains.
@@ -284,7 +315,10 @@ package Market.Backtest.Intraday.Portfolios is
    --  @param Fixed Fresh fixed-share factory or null for account strategies.
    --  @param Aware Fresh account factory or null for fixed strategies.
    --  @param Inspect Receive canonical positions before Start and after Finish,
-   --  with cumulative counters, latest marks and unresolved refusal flags.
+   --  with released-prefix counters, latest marks and current refusal flags.
+   --  Replay_ID is empty on entry after retirement; only a successful exit
+   --  supplies the completed local replay digest (including warm-up).
+   --  Factories receive only the one-based ordinal, never a slice digest.
    --  @return Detached evaluation-only journal; final intentions remain live.
    --  @exception Invalid_Configuration Invalid ranges or financial terms.
    --  @exception Execution_Failure Invalid lifecycle or ledger inconsistency.
@@ -292,10 +326,10 @@ package Market.Backtest.Intraday.Portfolios is
    function Run_Segmented
      (Input : Replay.Intraday.Snapshot; Plan : Segments; Settings : Configuration;
       Prepare : not null access procedure (Ordinal : Positive);
-      Fixed : access function (Ordinal : Positive; Replay_ID : String) return Strategies.Intraday.Strategy'Class;
-      Aware : access function (Ordinal : Positive; Replay_ID : String) return Account_Strategy'Class;
+      Fixed : access function (Ordinal : Positive) return Strategies.Intraday.Strategy'Class;
+      Aware : access function (Ordinal : Positive) return Account_Strategy'Class;
       Inspect : not null access procedure
-        (Ordinal, Slot : Positive; Entering : Boolean; Totals : Statistics;
+        (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : Boundary;
          Holding : Position; Mark : Closing_Mark; Deferred : Boolean)) return Result;
 
    --  Validate and reserve storage before Start. Run the minute runner once,

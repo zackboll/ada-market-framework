@@ -44,7 +44,7 @@ FAULTS = [
      'Cash_Budget (Budget + 1, Price, Settings.Commission, Limit)'),
     # Use an actual unreleased close from the opening cursor on an absent
     # release. Keep its stale origin so correspondence alone cannot detect it.
-    ('future', ENGINE, 'Value_Release (Data, Batch);', '''Value_Release (Data, Batch);
+    ('future', ENGINE, 'Value_Release (Data, Batch, Released);', '''Value_Release (Data, Batch, Released);
                if Released = 3 and then Opened < Minutes and then not M.Available (Batch, 1)
                  and then M.Available (Next, 1) and then Data.Cells (Released, 1).Origin /= 0 then
                   Data.Cells (Released, 1).Close := Bars.Close_Price (M.Observation (Next, 1));

@@ -12,12 +12,11 @@ BODY = 'backtest/src/market-backtest-intraday-portfolios.adb'
 PROBE = 'backtest/tests/minute_portfolio_probe.adb'
 CORE = 'backtest/tests/test_minute_settings-feedback.adb'
 STRATEGY = 'strategies/src/market-strategies-intraday.adb'
-CALL = 'Notify (Batch, Decisions, Deferred, Data);'
+CALL = 'Notify (Batch, Account, Decisions);'
 HOLD = 'Account.Holdings := Data.Holdings;'
 RELEASE = 'On_Account_Release (Self, Batch, Account, Decisions);'
 SETTLE = '--  Ties precede publication; replay already included lag.'
-VALUE = 'Value_Release (Data, Batch);'
-DISPATCH = "Dispatch (Self, Batch, Decisions, Deferred, Data);"
+VALUE = 'Value_Release (Data, Batch, Released);'
 MISMATCH = 'trace mismatch'
 FLAG = '(Snapshot.Deferred (Slot));'
 ATTEMPT = 'Deferred (Slot) := E.Outcome = Insufficient_Cash;'
@@ -29,15 +28,17 @@ def after_copy(code):
 
 
 def early(anchor, seq):
-    return [(BODY, CALL, f'if Info.Sequence /= {seq} then {CALL} end if;'),
-            (BODY, anchor, f'if Info.Sequence = {seq} and Notify /= null then {CALL} end if;\n               '+anchor)]
+    # Freeze the balances at the wrong point, retaining normal mark and
+    # decision construction so only the requested discrepancy is tested.
+    return [(BODY, 'Warm : Account_Snapshot (Width);', 'Early : Balances; Warm : Account_Snapshot (Width);'),
+            (BODY, anchor, 'Early := Stats.Final; ' + anchor),
+            (BODY, 'Account.Ledger := Stats.Final;',
+             f'Account.Ledger := (if Info.Sequence = {seq} then Early else Stats.Final);')]
 
 
 def reread(field):
-    return [(BODY, DISPATCH, 'declare Bad : Configuration := Data.Settings; begin Bad.'+field+
-             ' := Settings.'+field+'; Dispatch (Self, Batch, Decisions, Deferred, Data, Bad); end;'),
-            (BODY, 'Data : Result_Data)\n   is\n      Info', 'Data : Result_Data; Bad : Configuration)\n   is\n      Info'),
-            (BODY, 'Account.Config := Data.Settings;', 'Account.Config := Bad;')]
+    copy = 'Account.Config := Data.Settings;'
+    return [(BODY, copy, copy + f' Account.Config.{field} := Settings.{field};')]
 
 
 def proposal(expression, replacement):
@@ -71,7 +72,7 @@ FAULTS = [
     ('zero-absent', 'explicit zero', [after_copy('if Account.Holdings (2).Desired.Present and then '
                                       'Account.Holdings (2).Desired.Target = 0.0 then '
                                       'Account.Holdings (2).Desired := (Present => False); end if;')]),
-    ('fresh', 'stale state', [(BODY, 'View.Origin.Sequence /= Snapshot.Info.Sequence', 'False')]),
+    ('fresh', 'stale state', [(BODY, 'View.Origin.Label /= Snapshot.Info.Label', 'False')]),
     ('mark-origin', 'mark provenance', [(BODY, 'Key, View.Price, View.Origin,', 'Key, View.Price, Snapshot.Info,')]),
     ('free-sizing', MISMATCH, [(PROBE, 'Reference, Config.Commission,', 'Reference, (0, Config.Commission.Rate),')]),
     ('absolute-extra', MISMATCH, [(PROBE, 'Target (J, Held + Extra);', 'Target (J, Extra);')]),
@@ -107,7 +108,7 @@ FAULTS = [
     # Simulate retained copies observing later refusals via shared state.
     ('later-refusal', MISMATCH, [(BODY, '   function Information (Snapshot',
                                   '   Later : Boolean := False;\n   function Information (Snapshot'),
-                                 (BODY, RELEASE, 'Later := Later or Deferred (Deferred\'Last); '+RELEASE),
+                                 (BODY, CALL, 'Later := Later or Deferred (Deferred\'Last); '+CALL),
                                  (BODY, FLAG, '(Snapshot.Deferred (Slot) or (Snapshot.Info.Sequence = 1 and Later));')]),
     ('live-refusal', 'proposal changed cash refusal', proposal(FLAG, '(Snapshot.Deferred (Slot) and not S.Proposed);')),
 ]

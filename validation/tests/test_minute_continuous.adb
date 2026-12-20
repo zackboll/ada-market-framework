@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Synthetic intraday walk-forward validation. No external data required.
 with Ada.Command_Line;
+with Ada.Containers.Indefinite_Vectors;
 with Ada.Integer_Text_IO;
 with Ada.Exceptions;
 with Ada.Strings.Fixed;
@@ -62,6 +63,8 @@ procedure Test_Minute_Continuous is
    use type S.Run_Outcome, S.Quantity, P.Disposition, M.Release, Market.Bars.Price;
    function USD (Cents : Integer) return Money.Amount is (Money.Amount (Cents) * (Money.Scale / 100));
    Tiny, Mutate, Perturb, Late_Loss : Boolean := False;
+   type Variation is (Baseline, Last_Close, Last_Gap, Later_Price, Later_Gap);
+   Change : Variation := Baseline;
    Random_Mode : Boolean := False;
    type Values is array (30 .. 37) of Integer;
    type Day_Data is record
@@ -122,8 +125,17 @@ procedure Test_Minute_Continuous is
          Opens := [1.0, 12.0, 12.0, 12.0, 9.0];
          Closes := [1.0, 12.0, 12.0, 8.0, 9.0];
       end if;
+      if Series.Symbol = "A" and D = 3 then
+         if Change = Last_Close then
+            Closes (34) := (if Account_Mode then 7.0 else 9.0);
+         elsif Change = Later_Price then
+            Closes (32) := 14.0;
+         end if;
+      end if;
       for I in Opens'Range loop
-         if not (Cold_Start and Series.Symbol = "A" and D = 2 and I = 30) and
+         if not (Series.Symbol = "A" and D = 3 and
+                 ((Change = Last_Gap and I = 34) or (Change = Later_Gap and I = 32))) and
+           not (Cold_Start and Series.Symbol = "A" and D = 2 and I = 30) and
            not (Collision and Series.Symbol = "A" and D = 2 and I > 30) and
            not (Account_Mode and Series.Symbol = "A" and D = 3 and I = 30) and Stamp (D, I) >= First and Stamp (D, I) <= Last then
             Visit (Series, Market.Bars.Create (To_String (Series.Symbol), Stamp (D, I), Opens (I),
@@ -167,6 +179,31 @@ procedure Test_Minute_Continuous is
    package Live is new Validation.Continuous;
    package Walk is new Validation.Walk_Forward;
 
+   --  Retain the public callback values, not a reference to the source.
+   package Accounts is new Ada.Containers.Indefinite_Vectors (Positive, P.Account_Snapshot, P."=");
+   type Observation is record
+      Ordinal, Slot : Positive;
+      Entering : Boolean;
+      ID : Unbounded_String;
+      Totals : P.Boundary;
+      State : Live.State;
+   end record;
+   type Ordinals is array (1 .. 2) of Positive;
+   type Observations is array (1 .. 8) of Observation;
+   type Batches is array (1 .. 10) of M.Batch;
+   type Proposals is array (1 .. 10, 1 .. 2) of Market.Backtest.Intraday.Target_Intent;
+   type Log is record
+      Calls, Prepared, Created, Visits : Natural := 0;
+      Steps, Arguments : Ordinals;
+      Views : Observations;
+      Inputs : Batches;
+      Feedback : Accounts.Vector;
+      Decisions : Proposals;
+      Digest : O.Digest;
+   end record;
+   Recording : Boolean := False;
+   Journal_Log : Log;
+
    type Rule is limited new S.Intraday.Strategy with record
       Active : Boolean;
    end record;
@@ -197,6 +234,10 @@ procedure Test_Minute_Continuous is
       Clock : constant M.Release := M.Information (Batch);
       Minute : constant String := Clock.Label (15 .. 16);
    begin
+      if Recording then
+         Journal_Log.Calls := Journal_Log.Calls + 1;
+         Journal_Log.Inputs (Journal_Log.Calls) := Batch;
+      end if;
       Monitor.Add (Releases);
       if Injection /= Normal and then Monitor.Snapshot (Factories) = 3 then
          if (Injection = Processing and Clock.Stage = Market.Replay.Evaluation) or
@@ -219,7 +260,9 @@ procedure Test_Minute_Continuous is
                S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), S.Quantity (Target));
             end if;
          end;
-      elsif not Tiny and not Random_Mode and Self.Active and Clock.Stage = Market.Replay.Evaluation and Minute in "30" | "34" then
+      elsif not Tiny and not Random_Mode and Self.Active and Clock.Stage = Market.Replay.Evaluation
+        and Minute in "30" | "34" and M.Available (Batch, 1)
+      then
          S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), (if Minute = "30" then 10.0 else 0.0));
       end if;
    end On_Release;
@@ -253,6 +296,19 @@ procedure Test_Minute_Continuous is
       return Live.Run_Fixed (Input, Split, Size, Source, Config, 250, Rules, Goals, Create'Access, Limits, Policy);
    end Run;
 
+   procedure Check_Boundary (First, Last : Live.Fold) is
+      use type P.Balances;
+      Gain : constant Money.Amount := USD (if Account_Mode then 3060 else 1000);
+   begin
+      pragma Assert (First.Entry_Stats.Final.Equity = USD (10000) and First.Entry_Stats.Releases = 0,
+                     "initial prefix");
+      pragma Assert (First.Exit_Stats.Net_Profit = Gain and Last.Entry_Stats.Net_Profit = Gain and
+                     First.Exit_Stats.Final = Last.Entry_Stats.Final and First.Closing.Equity = USD (10000) + Gain,
+                     "boundary profit");
+      pragma Assert (First.Exit_Stats.Unresolved = (if Account_Mode then 2 else 1) and
+                     Last.Entry_Stats.Unresolved = 0, "boundary pending");
+   end Check_Boundary;
+
    procedure Check_A is
       R : constant Live.Result := Run;
       A : constant Live.Summary := Live.Describe (R);
@@ -276,6 +332,7 @@ procedure Test_Minute_Continuous is
                         Evidence.Result.Testing.Report.Cash_Deferrals = 3, "independent capital");
       end Compare;
    begin
+      Check_Boundary (First, Last);
       pragma Assert (Monitor.Snapshot (Factories) = 6 and Monitor.Snapshot (Finishes) = 6, "no shadow tests");
       pragma Assert (Last.Winner.Result.Starting_Capital = USD (10000), "capital");
       pragma Assert (First.Winner.Ordinal = 1 and Last.Winner.Ordinal = 1, "same winner");
@@ -334,6 +391,11 @@ procedure Test_Minute_Continuous is
          S.Intraday.Set_Target (Decisions, Slot, M.Key_At (Batch, Slot), Shares);
       end Request;
    begin
+      if Recording then
+         Journal_Log.Calls := Journal_Log.Calls + 1;
+         Journal_Log.Inputs (Journal_Log.Calls) := Batch;
+         Journal_Log.Feedback.Append (Account);
+      end if;
       pragma Assert (P.Information (Account) = T, "callback clock");
       if Fail_Feedback and T.Day = Date (3) then
          raise Program_Error with "secret feedback";
@@ -417,6 +479,7 @@ procedure Test_Minute_Continuous is
       end Inspect;
    begin
       Live.Visit_Portfolio (R, Inspect'Access);
+      Check_Boundary (First, Last);
       pragma Assert (First.Changes.Net_Profit = USD (3060) and Last.Changes.Net_Profit = USD (-3124), "fold profit");
       pragma Assert (First.Outgoing (2).Deferred and A.Cancelled = 2 and First.Cancelled = 2, "two cancellations");
       pragma Assert (Last.Closing.Cash = USD (8136) and Last.Closing.Basis = USD (2070) and
@@ -542,7 +605,128 @@ procedure Test_Minute_Continuous is
       end loop;
    end Failure_Checks;
 
-   procedure Transition (Lag : Natural) is
+   procedure Direct (Aware : Boolean) is
+      use type M.Batch, P.Account_Snapshot, P.Balances, Live.State, Market.Backtest.Intraday.Target_Intent;
+      Width : constant Positive := (if Aware then 2 else 1);
+      Terms : constant P.Configuration := (if Aware then
+        (USD (10000), 10.0, (USD (100), 0), 100, P.Cash_Constrained_Next_Eligible_Minute_Open) else Config);
+      Plan : constant P.Segments := [(6, 6, 10), (11, 11, 15)];
+      Reference : Log;
+      J : Log renames Journal_Log;
+      procedure Prepare (Ordinal : Positive) is
+      begin
+         J.Prepared := J.Prepared + 1;
+         J.Steps (J.Prepared) := Ordinal;
+      end Prepare;
+      procedure Record_Factory (Ordinal : Positive) is
+      begin
+         J.Created := J.Created + 1;
+         J.Arguments (J.Created) := Ordinal;
+         pragma Assert (J.Visits = (Ordinal * 2 - 1) * Width and J.Calls = 5 * (Ordinal - 1), "factory order");
+      end Record_Factory;
+      function Fixed (Ordinal : Positive) return S.Intraday.Strategy'Class is
+      begin
+         Record_Factory (Ordinal);
+         return Create (1, Terms);
+      end Fixed;
+      function Feedback (Ordinal : Positive) return P.Account_Strategy'Class is
+      begin
+         Record_Factory (Ordinal);
+         return Account_Factory (1, Terms);
+      end Feedback;
+      procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : P.Boundary;
+                         Holding : P.Position; Mark : P.Closing_Mark; Deferred : Boolean) is
+         Gain : constant Money.Amount := USD (if Aware then 3060 else 1000);
+         State : constant Live.State := (Holding, Mark, Deferred);
+      begin
+         J.Visits := J.Visits + 1;
+         J.Views (J.Visits) := (Ordinal, Slot, Entering, To_Unbounded_String (Replay_ID), Totals, State);
+         pragma Assert (Replay_ID'Length = (if Entering then 0 else 64), "exit digest only");
+         pragma Assert (J.Calls = Totals.Releases and Totals.Expected = Width * J.Calls and
+                        Totals.Present + Totals.Missing_Openings = Totals.Expected, "prefix coverage");
+         if J.Calls = 0 then
+            pragma Assert (Totals.Final.Equity = USD (10000) and Totals.Net_Profit = 0 and
+                           Totals.Unresolved = 0 and not Mark.Present, "initial ledger");
+         elsif J.Calls = 5 then
+            pragma Assert (Totals.Final.Equity = USD (10000) + Gain and Totals.Net_Profit = Gain and
+                           Totals.Present = 5 * Width, "direct profit");
+            if Entering then
+               declare
+                  Prior : Observation renames J.Views (Width + Slot);
+                  Expected : Live.State := Prior.State;
+               begin
+                  Expected.Holding.Desired := (Present => False);
+                  Expected.Holding.Unresolved := (Present => False);
+                  Expected.Deferred := False;
+                  pragma Assert (Totals.Unresolved = 0 and State = Expected and Totals.Final = Prior.Totals.Final,
+                                 "retired ledger");
+               end;
+            else
+               pragma Assert (Totals.Unresolved = Width and then Holding.Unresolved.Present and then
+                              Holding.Unresolved.Target = (if Slot = 1 then 0.0 else 1.0) and then
+                              Deferred = (Slot = 2), "direct pending");
+            end if;
+         end if;
+      end Inspect;
+      procedure Exercise is
+         Input : constant M.Snapshot := Fixture;
+         Result : constant P.Result := P.Run_Segmented
+           (Input, Plan, Terms, Prepare'Access, (if Aware then null else Fixed'Access),
+            (if Aware then Feedback'Access else null), Inspect'Access);
+         Final : constant P.Statistics := P.Summary (Result);
+         Last : Observation renames J.Views (4 * Width);
+         Start_Change : constant Positive := (if Change in Last_Close | Last_Gap then 10 else 8);
+      begin
+         J.Digest := P.Replay_Digest (Result);
+         pragma Assert (J.Created = 2 and J.Prepared = 2 and J.Visits = 4 * Width and J.Calls = 10 and
+                        J.Arguments = [1, 2] and J.Steps = [1, 2] and
+                        Natural (J.Feedback.Length) = (if Aware then 10 else 0), "direct callbacks");
+         pragma Assert (Last.Totals.Unresolved = Final.Unresolved and Final.Net_Profit = Last.Totals.Net_Profit and
+                        Last.Totals.Present = Final.Coverage.Present and Final.Coverage.Expected = 10 * Width and
+                        Final.Coverage.Missing = (if Aware then 1 else 0) + (if Change in Last_Gap | Later_Gap then 1 else 0),
+                        "EOF totals");
+         for I in J.Inputs'Range loop
+            for K in 1 .. Width loop
+               J.Decisions (I, K) := P.Decision_At (Result, I, K);
+            end loop;
+         end loop;
+         if Change = Baseline then
+            Reference := J;
+         else
+            pragma Assert (Reference.Arguments = J.Arguments and Reference.Steps = J.Steps and
+                           Reference.Views (1 .. 3 * Width) = J.Views (1 .. 3 * Width), "prefix inspections");
+            for I in 1 .. Start_Change - 1 loop
+               pragma Assert (Reference.Inputs (I) = J.Inputs (I) and then
+                              (not Aware or else Reference.Feedback (I) = J.Feedback (I)) and then
+                              (for all K in 1 .. Width => Reference.Decisions (I, K) = J.Decisions (I, K)),
+                              "callback prefix");
+            end loop;
+            pragma Assert (J.Inputs (Start_Change) /= Reference.Inputs (Start_Change) and then
+                           (not Aware or else J.Feedback (Start_Change) /= Reference.Feedback (Start_Change)) and then
+                           J.Digest /= Reference.Digest and then Last.ID /= Reference.Views (4 * Width).ID,
+                           "completed evidence");
+         end if;
+      end Exercise;
+   begin
+      Account_Mode := Aware;
+      Recording := True;
+      for Variant in Variation loop
+         Change := Variant;
+         J.Calls := 0;
+         J.Prepared := 0;
+         J.Created := 0;
+         J.Visits := 0;
+         J.Feedback.Clear;
+         Exercise;
+      end loop;
+      Change := Baseline;
+      Recording := False;
+      Account_Mode := False;
+   end Direct;
+
+   procedure Transition (Lag : Natural; Initial_Gap, Live_Gap : Boolean) is
+      First_Open : constant String := (if Initial_Gap then "T00:01:00Z" else "T00:00:00Z");
+      Next_Open : constant String := (if Live_Gap then "T00:01:00Z" else "T00:00:00Z");
       Spans : C.Interval_Lists.Vector;
       Input : M.Snapshot;
       procedure Empty_Read
@@ -550,31 +734,54 @@ procedure Test_Minute_Continuous is
          Visit : not null access procedure (Actual : Market.Storage.Series; Item : Market.Bars.Bar)) is null;
    begin
       Spans.Append (C.Interval'(Date (1), Date (1) & "T23:58:00Z", Date (2) & "T00:00:00Z"));
-      Spans.Append (C.Interval'(Date (2), Date (2) & "T00:00:00Z", Date (2) & "T00:01:00Z"));
+      Spans.Append (C.Interval'(Date (2), Date (2) & First_Open, Date (2) & (if Initial_Gap then "T00:02:00Z" else "T00:01:00Z")));
       Spans.Append (C.Interval'(Date (2), Date (2) & "T23:59:00Z", Date (3) & "T00:00:00Z"));
-      Spans.Append (C.Interval'(Date (3), Date (3) & "T00:00:00Z", Date (3) & "T00:01:00Z"));
-      M.Admit (Input, (Date (1) & "T23:58:00Z", Date (1) & "T23:58:00Z", Date (3) & "T00:00:00Z",
-                       Lag, Date (3) & "T00:02:00Z", Market.Replay.Allow_Missing),
+      Spans.Append (C.Interval'(Date (3), Date (3) & Next_Open, Date (3) & (if Live_Gap then "T00:02:00Z" else "T00:01:00Z")));
+      M.Admit (Input, (Date (1) & "T23:58:00Z", Date (1) & "T23:58:00Z", Date (3) & Next_Open,
+                       Lag, Date (3) & "T00:03:00Z", Market.Replay.Allow_Missing),
                C.Create ("ties", "UTC", Date (1), Date (3), Spans), [Key ("A")], Empty_Read'Access);
-      Monitor.Reset;
-      declare
-         R : constant Live.Result := Live.Run_Fixed
-           (Input, (Fixed_Holdout, 2, 5, 1, 1, Session_Length'Last, 0, 0, Reject), 1,
-            Source, Config, 250, Rules, Goals, Create'Access);
-      begin
-         pragma Assert (Lag = 0 and Live.Workload (R).Live = 2, "initial equality");
-      end;
-      Monitor.Reset;
-      declare
-         R : constant Live.Result := Live.Run_Fixed
-           (Input, (Rolling, 2, 5, 1, 1, 1, 0, 0, Reject), 1, Source, Config, 250, Rules, Goals, Create'Access);
-      begin
-         raise Program_Error;
-      end;
-   exception
-      when Market.Validation.Invalid_Plan =>
-         pragma Assert (Monitor.Snapshot (Factories) = 0, "strict live transition");
+      for Kind in Fixed_Holdout .. Rolling loop
+         Monitor.Reset;
+         declare
+            Valid : constant Boolean := (Lag = 0 or Initial_Gap) and (Kind = Fixed_Holdout or Live_Gap);
+         begin
+            declare
+               R : constant Live.Result := Live.Run_Fixed
+                 (Input, (Kind, 2, 5, 1, 1, (if Kind = Fixed_Holdout then Session_Length'Last else 1), 0, 0, Reject),
+                  1, Source, Config, 250, Rules, Goals, Create'Access);
+            begin
+               pragma Assert (Valid and Live.Workload (R).Live = (if Kind = Fixed_Holdout then 2 else 3)
+                              and Monitor.Snapshot (Factories) > 0, "admitted transition");
+            end;
+         exception
+            when Market.Validation.Invalid_Plan =>
+               pragma Assert (not Valid and Monitor.Snapshot (Factories) = 0, "unexpected transition rejection");
+         end;
+      end loop;
    end Transition;
+
+   procedure Ranking_Checks is
+      Input : constant M.Snapshot := Fixture;
+      procedure Reject_Ranking (Criteria : Filters; By : Objectives) is
+      begin
+         Monitor.Reset;
+         declare
+            R : constant Live.Result := Live.Run_Fixed
+              (Input, Split, 2, Source, Config, 250, Criteria, By, Create'Access);
+         begin
+            raise Program_Error with "invalid ranking accepted";
+         end;
+      exception
+         when O.Intraday_Analysis.Invalid_Configuration =>
+            pragma Assert (Monitor.Snapshot (Factories) = 0 and Monitor.Snapshot (Built) = 0, "ranking admission");
+      end Reject_Ranking;
+      Invalid : Filters := Rules;
+   begin
+      Reject_Ranking (Rules, []);
+      Reject_Ranking (Rules, [Goals (1), Goals (1)]);
+      Invalid (Final_Equity) := (Maximize, (Counter, 1));
+      Reject_Ranking (Invalid, Goals);
+   end Ranking_Checks;
 
    procedure Isolation is
       use type Live.Fold;
@@ -749,9 +956,14 @@ begin
       Monitor.Reset;
       Case_A;
    end loop;
+   Direct (False);
+   Direct (True);
    Isolation;
-   Transition (0);
-   Transition (1);
+   Transition (0, False, False); --  initial equality, live equality
+   Transition (1, False, True);  --  initial overlap
+   Transition (1, True, False);  --  valid initial, live overlap
+   Transition (1, True, True);   --  both strictly separated
+   Ranking_Checks;
    Split.Warm_Up := 1;
    Admission;
    Failure_Checks;

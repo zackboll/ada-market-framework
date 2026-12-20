@@ -111,6 +111,10 @@ package Market.Validation.Intraday.Holdouts.Continuous is
       Lifecycle_ID : Optimization.Digest;
       --  Training selection-v2 digest.
       Selection_ID : Optimization.Digest;
+      --  Cumulative released prefix after retiring the previous targets.
+      Entry_Stats : Backtest.Intraday.Portfolios.Boundary;
+      --  Cumulative released prefix before retiring this fold's targets.
+      Exit_Stats : Backtest.Intraday.Portfolios.Boundary;
       --  Opening balances before the first opening, in USD ticks.
       Opening : Backtest.Intraday.Portfolios.Balances;
       --  Final marked balances after the last publication.
@@ -149,6 +153,7 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  @exception Selection_Failure No eligible winner.
    --  @exception Execution_Failure Training or strategy failure.
    --  @exception Invalid_Plan Invalid split.
+   --  @exception Invalid_Configuration Invalid ranking or filter before training.
    --  @exception Limit_Exceeded Insufficient cumulative or per-fold budget.
    --  @exception Invalid_Execution_Policy Parallel capacity cannot admit
    --  one training simulation of a nonempty raw grid.
@@ -182,6 +187,7 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  @exception Selection_Failure No eligible winner.
    --  @exception Execution_Failure Training or strategy failure.
    --  @exception Invalid_Plan Invalid split.
+   --  @exception Invalid_Configuration Invalid ranking or filter before training.
    --  @exception Limit_Exceeded Insufficient cumulative or per-fold budget.
    --  @exception Invalid_Execution_Policy Parallel capacity cannot admit
    --  one training simulation of a nonempty raw grid.

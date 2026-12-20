@@ -156,7 +156,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
       return Used;
    end Admit;
 
-   function Difference (Before, After : P.Statistics) return Activity is
+   function Difference (Before, After : P.Boundary) return Activity is
      (After.Final.Equity - Before.Final.Equity,
       After.Final.Commissions - Before.Final.Commissions,
       After.Final.Slippage - Before.Final.Slippage,
@@ -188,16 +188,11 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
       Balance : P.Balances := P.Initial_Balances (Item.Ledger.all);
       Total : Activity;
       Final : constant P.Statistics := P.Summary (Item.Ledger.all);
-      Initial : P.Statistics := Final;
+      Expected : constant Activity :=
+        (Final.Net_Profit, Final.Final.Commissions, Final.Final.Slippage,
+         Final.Final.Buy_Notional, Final.Final.Sell_Notional, Final.Buys, Final.Sells,
+         Final.Cash_Deferrals, Final.Missing_Openings, Final.Intentions, Final.Stale_Held, Final.Stale_Flat);
    begin
-      Initial.Final := Balance;
-      Initial.Buys := 0;
-      Initial.Sells := 0;
-      Initial.Cash_Deferrals := 0;
-      Initial.Missing_Openings := 0;
-      Initial.Intentions := 0;
-      Initial.Stale_Held := 0;
-      Initial.Stale_Flat := 0;
       return Info : Summary (Count (Item)) do
          Info.Performance := Perf.Summarize (Item.Ledger.all, Item.Rate);
          Info.Financial := Final;
@@ -236,7 +231,9 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
             Total.Stale_Flat := Total.Stale_Flat + F.Changes.Stale_Flat;
          end loop;
          Info.Distinct := Natural (Seen.Length);
-         if Total /= Difference (Initial, Final) or Balance /= Final.Final or Total.Net_Profit /= Final.Net_Profit then
+         if Total /= Expected or Balance /= Final.Final or
+           Total.Net_Profit /= Balance.Equity - P.Initial_Balances (Item.Ledger.all).Equity
+         then
             raise Backtest.Execution_Failure with "unreconciled totals";
          end if;
       end return;
@@ -253,6 +250,9 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
    is
       Criteria : constant A.Filters := Rules;
       Goals : constant A.Objectives := By;
+      Empty : A.Summary_Set;
+      Checked : constant A.Selection := A.Rank (A.Evaluate (Empty, Criteria), Goals);
+      pragma Unreferenced (Checked);
       Cap : constant Ceilings := Limits;
       Geometry : constant Windows.Configuration := Split;
       Schedule : constant Windows.Plan := Windows.Generate (Input, Geometry, Cap.Folds);
@@ -278,7 +278,6 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
          Output.Charge := Used;
          Output.Data.Reserve_Capacity (Ada.Containers.Count_Type (Schedule'Length));
          declare
-            Before : P.Statistics;
             procedure Prepare (Ordinal : Positive) is
                F : Windows.Fold renames Schedule (Ordinal);
                W : Window renames F.Bounds;
@@ -312,18 +311,16 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
                when others => raise Backtest.Execution_Failure with "training fold" & Ordinal'Image;
             end Prepare;
 
-            function New_Fixed (Ordinal : Positive; Replay_ID : String) return Strategies.Intraday.Strategy'Class is
+            function New_Fixed (Ordinal : Positive) return Strategies.Intraday.Strategy'Class is
             begin
-               Output.Data (Ordinal).Lifecycle_ID := Replay_ID;
                return Fixed (Output.Data (Ordinal).Winner.Settings, Settings);
             end New_Fixed;
-            function New_Account (Ordinal : Positive; Replay_ID : String) return P.Account_Strategy'Class is
+            function New_Account (Ordinal : Positive) return P.Account_Strategy'Class is
             begin
-               Output.Data (Ordinal).Lifecycle_ID := Replay_ID;
                return Aware (Output.Data (Ordinal).Winner.Settings, Settings);
             end New_Account;
 
-            procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Totals : P.Statistics;
+            procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : P.Boundary;
                                Holding : P.Position; Mark : P.Closing_Mark; Deferred : Boolean) is
                F : Fold renames Output.Data (Ordinal);
                X : constant State := (Holding, Mark, Deferred);
@@ -344,7 +341,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
                   end if;
                   F.Incoming.Append (X);
                   if Slot = 1 then
-                     Before := Totals;
+                     F.Entry_Stats := Totals;
                      F.Opening := Totals.Final;
                   end if;
                else
@@ -354,9 +351,11 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
                      Output.Cancelled := Output.Cancelled + 1;
                   end if;
                   if Slot = Width then
+                     F.Lifecycle_ID := Replay_ID;
                      F.Completed := True;
                      F.Closing := Totals.Final;
-                     F.Changes := Difference (Before, Totals);
+                     F.Exit_Stats := Totals;
+                     F.Changes := Difference (F.Entry_Stats, Totals);
                      F.Period_Return := Backtest.Performance.Period_Return (F.Opening.Equity, F.Closing.Equity);
                   end if;
                end if;

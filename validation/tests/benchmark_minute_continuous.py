@@ -21,6 +21,9 @@ def compile_probe(work):
                           ('Ranked : constant', 'Begin_Select')]:
         assert source.count(anchor) == 1
         source = source.replace(anchor, f'{label} : constant Time := Clock;\n      ' + anchor)
+    for anchor in ('Output.Rate := Rate;', '               end;\n            exception',
+                   "         Write_Trace (Output, Feed'Access);"):
+        assert source.count(anchor) == 1, anchor
     source = source.replace('Output.Rate := Rate;', '''Ada.Text_IO.Put (To_Duration (Clock - Begin_Run)'Image);
          Output.Rate := Rate;''').replace('               end;\n            exception', '''                  Ada.Text_IO.Put (To_Duration (Begin_Select - Begin_Train)'Image);
                   Ada.Text_IO.Put (To_Duration (Clock - Begin_Select)'Image);
@@ -34,6 +37,8 @@ def compile_probe(work):
     body.write_text(source)
     portfolio = work / 'backtest/src/market-backtest-intraday-portfolios.adb'
     source = timing + portfolio.read_text()
+    for anchor in ('Warm : Account_Snapshot (Width);', 'Stage := Settlement;', 'Stage := Starting;'):
+        assert source.count(anchor) == 1, anchor
     source = source.replace('Warm : Account_Snapshot (Width);', '''Warm : Account_Snapshot (Width);
                   Started : Time;
                   Measured : Boolean := False;''').replace('Stage := Settlement;', '''if Segmented and not Measured then
