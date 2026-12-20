@@ -158,6 +158,13 @@ package Market.Validation.Intraday.Holdouts is
       Limits : Budget := (others => <>);
       Execution : Optimization.Execution_Policy := Optimization.Sequential) return Report;
 private
+   --  Project training experiment E and rank with filters Rules and objectives By.
+   function Training_Rank
+     (E : Sweep.Experiment; Rules : Optimization.Intraday_Analysis.Filters;
+      By : Optimization.Intraday_Analysis.Objectives) return Optimization.Intraday_Analysis.Selection;
+   --  Hash Ranking as selection-v2 evidence, independent of evaluation.
+   function Selected_ID (Ranking : Optimization.Intraday_Analysis.Selection) return Optimization.Digest;
+
    --  Run one preplanned fold. Input supplies source coordinates First and W;
    --  Ordinal zero selects legacy full-source framing. Values, Settings, Rate,
    --  Rules, By and Limits have the public holdout meanings. Train and Test

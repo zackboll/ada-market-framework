@@ -1033,3 +1033,39 @@ mutate-minute-walk:
 
 benchmark-minute-walk:
 	$(PYTHON) -B validation/tests/benchmark_minute_walk.py
+
+.PHONY: test-validation-minute-continuous test-external-validation-minute-continuous
+
+test-validation-minute-continuous:
+	@set -eu; for opt in 0 2; do \
+	  dir=v11-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_continuous_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  $(PYTHON) -B validation/tests/minute_continuous_oracle.py ./build/bin/$$dir/test_minute_continuous; \
+	done
+
+test-external-validation-minute-continuous:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_minute_continuous.gpr examples/ada/example_minute_continuous.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_continuous.gpr" --subdirs=v11-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v11-O$$opt/example_minute_continuous" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_continuous.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-validation-minute-continuous-sqlite
+
+test-validation-minute-continuous-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_continuous_sqlite.py
+
+.PHONY: demo-validation-minute-continuous
+demo-validation-minute-continuous: test-external-validation-minute-continuous
+	@cat examples/ada/expected/example_minute_continuous.txt
+
+.PHONY: mutate-validation-minute-continuous
+mutate-validation-minute-continuous:
+	$(PYTHON) -B validation/tests/mutate_minute_continuous.py
+
+.PHONY: benchmark-validation-minute-continuous
+benchmark-validation-minute-continuous:
+	$(PYTHON) -B validation/tests/benchmark_minute_continuous.py

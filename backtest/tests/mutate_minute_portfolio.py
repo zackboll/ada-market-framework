@@ -20,9 +20,9 @@ SETTINGS_FAULTS = {
 FAULTS = [
     ('equal', TRACE, [('Label <= Info.Available_At', 'Label < Info.Available_At'),
                       ('Pending.Origin.Available_At >= Info.Label', 'False')]),
-    ('future-close', TRACE, [('Value_Release (Data, Batch);', 'Value_Release (Data, Batch, Next);'),
-                             ('procedure Value_Release (Data : in out Result_Data; Batch : M.Batch)',
-                              'procedure Value_Release (Data : in out Result_Data; Batch, Future : M.Batch)'),
+    ('future-close', TRACE, [('Value_Release (Data, Batch, Released);', 'Value_Release (Data, Batch, Next, Released);'),
+                             ('procedure Value_Release (Data : in out Result_Data; Batch : M.Batch; N : Positive)',
+                              'procedure Value_Release (Data : in out Result_Data; Batch, Future : M.Batch; N : Positive)'),
                              ('C.Close := Bars.Close_Price (M.Observation (Batch, Slot));',
                               'C.Close := Bars.Close_Price (M.Observation (Batch, Slot)); '
                               'if M.Available (Future, Slot) then C.Close := Bars.Close_Price '
@@ -89,7 +89,9 @@ def trial(head, name='clean', expected=None, edits=(), inject=None):
             path.write_text(source.replace(inject, inject+" if Released = Minutes then "
                                            'raise Execution_Failure with "late"; end if;'))
             path = dest / 'backtest/tests/test_minute_portfolio.adb'
-            source = path.read_text().split('   for Action in Bad_Start .. Caught loop')[0]
+            marker = '   for Action in Bad_Start .. Caught loop'
+            assert path.read_text().count(marker) == 1
+            source = path.read_text().split(marker)[0]
             path.write_text(source+"""   declare
       Self : Rule;
    begin
@@ -130,7 +132,7 @@ if __name__ == '__main__':
     os.umask(0o077)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     trial(commit)
-    trial(commit, inject='Value_Release (Data, Batch);')
+    trial(commit, inject='Value_Release (Data, Batch, Released);')
     trial(commit, inject=PROFIT)
     for name, (owned, failure) in SETTINGS_FAULTS.items():
         trial(commit, name, failure, [(owned, owned.replace('Data.Settings', 'Settings'))])

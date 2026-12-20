@@ -1,0 +1,5 @@
+Winner 1, entry basis 0.00000000, exit 110.00000000
+Winner 1, entry basis 100.00000000, exit 121.00000000
+Buys 1, sells 0
+Retired 1, continuous profit 21.00000000
+Independent second exit 100.00000000

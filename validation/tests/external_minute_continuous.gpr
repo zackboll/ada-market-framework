@@ -1,0 +1,14 @@
+--  SPDX-License-Identifier: Apache-2.0
+--  Outside-tree consumer: imports the public project by name only.
+with "market_validation.gpr";
+
+project External_Minute_Continuous is
+   for Languages use ("Ada");
+   for Source_Dirs use (".");
+   for Object_Dir use "obj";
+   for Exec_Dir use "bin";
+   for Main use ("example_minute_continuous.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-O0");
+   end Compiler;
+end External_Minute_Continuous;

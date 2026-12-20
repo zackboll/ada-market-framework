@@ -1,5 +1,13 @@
 # Cash-constrained minute portfolios
 
+`Run_Segmented` drives [continuous validation](intraday-continuous.md) with
+one opening cursor and ledger. It retires targets, not holdings, between
+strategy lifetimes. Factories receive only the lifetime ordinal. `Inspect`
+receives a `Boundary` per slot with cumulative released counts (zero before
+any opening), current unresolved count and equity less original funding.
+Its replay ID is empty at entry and identifies the local slice only after
+successful Finish. EOF keeps the last targets and full evaluation coverage.
+
 Compare the completed result against cash or a passive holding with
 [intraday benchmarks](intraday-benchmarks.md), without another active run.
 

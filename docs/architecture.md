@@ -145,6 +145,9 @@ to a new portfolio. Neither the holdout nor its budget enters ranking.
 days once, preflights all slices, and repeats this same executor sequentially.
 Only training candidates can run concurrently. Detached fold evidence supports
 analysis without retaining the source replay or any execution journals.
+[Continuous intraday validation](intraday-continuous.md) instead retains one
+minute journal, replacing strategies but not financial ownership. Both share
+the training ranker and selection encoder.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
