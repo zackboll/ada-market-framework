@@ -350,10 +350,10 @@ procedure Test_Minute_Continuous is
                         Evidence.Result.Testing.Report.Cash_Deferrals = 3, "independent capital");
       end Compare;
    begin
-      Check_Boundary (First, Last);
       pragma Assert (Monitor.Snapshot (Factories) = 6 and Monitor.Snapshot (Finishes) = 6, "no shadow tests");
       pragma Assert (Last.Winner.Result.Starting_Capital = USD (10000), "capital");
       pragma Assert (First.Winner.Ordinal = 1 and Last.Winner.Ordinal = 1, "same winner");
+      Check_Boundary (First, Last);
       pragma Assert (First.Closing.Equity = USD (11000) and Last.Opening.Basis = USD (10000)
                      and Last.Incoming (1).Holding.Shares = 10.0, "continuous ownership");
       pragma Assert (First.Outgoing (1).Holding.Unresolved.Target = 0.0 and Live.Cancelled_At (R, 1, 1)
