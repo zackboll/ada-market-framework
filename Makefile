@@ -999,6 +999,7 @@ test-validation-minute-sqlite:
 benchmark-validation-minute:
 	$(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_minute_tests.gpr --subdirs=v9-O2 -cargs:Ada -O2
 	$(PYTHON) -B validation/tests/benchmark_minute_validation.py ./build/bin/v9-O2/test_validation_minute
+	$(PYTHON) -B validation/tests/minute_validation_phases.py
 
 mutate-validation-minute:
 	$(PYTHON) -B validation/tests/mutate_minute_validation.py

@@ -59,7 +59,7 @@ $13/$22 marks, `98 + 3*A + 2*B` gives $111.63636362 and $117.16363635.
 The account strategy selects row 2, replays an independent second day,
 settles two buys with $15.45454550 left and ends at $117.16363635.
 
-## Reproduction and results
+## Original qualification at `1ccf99f` (selection v1, superseded by R1 below)
 
 All reported passes require exit 0, not just log markers. System GNAT
 14.2.0 and Alire 2.1.1 with verified GNAT Native 14.2.1 and GPRbuild
@@ -144,3 +144,160 @@ redundant dispatchers were retired, not counted as whole-workflow successes.
 Only the scoped offline suites are claimed, not a full hosted runner or a
 broker session. Strategies must obey the value ownership, data independence
 and concurrency contracts; no sandbox prevents reading unrelated globals.
+
+
+## R1 — independent review corrections
+
+Reviewed `1ccf99f14b5f42781290f1395bde823fc2afb3d4`, tree
+`7ec30165bac427093bd41ebf3bc1a6b7e95f23c4`. The ten green hosted jobs
+reported at review belong to that revision, not R1. No workflow changes.
+
+### Selection evidence (P1)
+
+The completed sweep deliberately omits approximate performance. The v1
+selection therefore could not attest to every decision. The new domain
+`market-validation-minute-selection-v2` frames training replay, definition,
+result, sessions/year, effective filters, objective count and order, raw
+count, each ordinal and execution flag, then rejection, missing filter,
+missing objective and tagged value for each of the 30 metrics. Ranked count
+and ordered eligible ordinals finish the encoding. Exact amounts and counts
+are not narrowed. `Ratio_Field` retains every machine digit. No worker,
+holdout or spare budget is used. No change to daily, replay, optimization,
+financial trace or frozen test encoders.
+
+Memory and SQLite at O0 and O2 gave selection
+`cce70e2420a1c93cdd7434033b5b6649beb86c954d2fa5a7302dcfec7261fd01`
+and validation
+`f1aba8401c02c16614eaf26b66c371f9fcb2d975607c2e793ecbd2d0c9f6d0cd`.
+The Ada fixture asserts the selection golden after checking the ranking.
+The isolated evidence mutations change only the post-ranking encoder input:
+row 3 release drawdown to 0.125, one `Adjacent` step toward 1, or absent;
+separately invert each of its three CAGR diagnostic flags. Each must fail
+specifically at the selection golden. This is not a production test API.
+
+### Detached comparison and isolation (P2)
+
+`Compare` scans detached statuses and reads the two performance summaries.
+The source and sweep have gone out of scope when `Pairs` checks repeated
+queries. Every instrumented counter (grid, factory, lifecycle, releases and
+reader) remains unchanged. No source, replay session or callback is in the
+query signature. Raw/completed/excluded/eligible are 6/5/1/5. Both replay
+digests remain available for a missing winner, but financial pairs do not.
+Release and session maximum drawdowns use separate clocks, not joined paths.
+
+Training equity $139 means $39 profit and 0.39 return. At $89 the test
+profit is -$11: widened difference $50, return degradation 0.50. At $129
+profit is $29: difference $10 and degradation 0.10. The Python oracle alone
+compares alternatives: at $8, `100 - 3*9 - 1 + 3*8 = 96` beats $89.
+The validator constructs only five training strategies and the frozen
+ordinal 6 for testing. The 200 future-price runs and removing the terminal
+observation preserve the selection. The missing terminal mark leaves $99.
+
+The overnight fixture spans 23:59 through 00:01 UTC (exclusive) with the
+second session opening at 00:01. Lag zero ties and passes; one extra second
+fails. Excluding all six rows creates no strategies. A final training order
+remains unresolved, while a fresh zero-trade test completes with $100 and
+no pending target. Account callbacks check initial cash, zero holdings and
+current mark origins. Warm-up submission and a failing holdout callback
+both propagate, finish all six attempted starts with one failure, do not
+retry another candidate, and allow clean reuse. A shape callback mutates
+caller capital, objectives, filters and worker policy; the original result
+and sequential execution survive. Both entry points snapshot assumptions
+before invoking grid code; callers still own stable axes and immutable data.
+
+### Bounded phase measurements
+
+`make benchmark-validation-minute` runs the original five-process campaign
+(system median 0.2438 s, peak 12,920 KiB; pinned 0.2067 s, 13,188 KiB),
+then builds an instrumented temporary copy at checked O2. Two signals times
+1 through N/2 shares, one exclusion, one instrument, seven releases per
+slice, at most 28,679 charged slots. Large unaffordable requests exercise
+cash deferral. Three processes per cell; medians in milliseconds, maximum
+Linux child RSS in KiB. Workers 0 means sequential. Each size requires one
+validation ID across all six runs. No timing pass threshold.
+
+Slice measures both copies and digests. Train includes sweep preflight,
+execution and completion. Rank includes projection, filters and sorting.
+Evidence times `Selected_ID` alone. Test times frozen factory and portfolio
+execution, excluding subsequent trace hashing and summary. Report bytes
+estimate inline report plus analysis vector storage via `Retained_Bytes`;
+not all heap allocations, axis strings, runtime or allocator overhead.
+RSS is the whole child high-water mark, including process startup; small
+cases can share the launcher's memory floor. These are local observations
+under load, not capacity guarantees.
+
+System GNAT 14.2.0:
+
+```text
+raw workers slice_ms train_ms rank_ms evidence_ms test_ms report_bytes peak_KiB
+64 0 0.0273 3.8310 0.1313 0.9617 0.0089 89068 13764
+64 4 0.0277 2.0564 0.0863 0.9197 0.0117 89068 13764
+256 0 0.0275 13.9747 0.5360 2.8254 0.0097 336748 13764
+256 4 0.0275 5.9440 0.6265 2.7955 0.0115 336748 13764
+1024 0 0.0296 50.2152 2.0413 10.2032 0.0189 1327468 13764
+1024 4 0.0287 21.4109 1.9606 10.6016 0.0164 1327468 13764
+4096 0 0.0347 224.2788 7.5153 46.2191 0.0356 5290348 30200
+4096 4 0.0316 72.4653 6.2547 40.9194 0.0310 5290348 33556
+```
+
+Pinned GNAT Native 14.2.1:
+
+```text
+raw workers slice_ms train_ms rank_ms evidence_ms test_ms report_bytes peak_KiB
+64 0 0.0208 2.9572 0.1179 0.7762 0.0053 89068 13744
+64 4 0.0198 1.6306 0.0777 0.7738 0.0082 89068 13744
+256 0 0.0201 11.7378 0.5297 2.5464 0.0088 336748 13744
+256 4 0.0201 4.8899 0.4222 2.4039 0.0084 336748 13744
+1024 0 0.0200 42.4567 1.9549 8.9249 0.0099 1327468 13744
+1024 4 0.0199 18.1986 1.8008 9.2228 0.0088 1327468 13744
+4096 0 0.0202 171.0539 7.5068 35.6644 0.0239 5290348 27400
+4096 4 0.0206 65.0821 6.7441 35.7793 0.0232 5290348 30132
+```
+
+### R1 requalification
+
+Separate system and Alire workspaces, Alire 2.1.1 selecting GNAT Native
+14.2.1 and GPRbuild 25.0.1. Both passed `test-validation-minute-core`,
+`test-external-validation-minute` (assertions and overflow checks, O0/O2),
+`test-examples` (29 examples, twice), `benchmark-validation-minute`, and
+sequential, 1/2/4/32-worker and capacity-limited equivalence. Pinned
+`test-validation-minute-sqlite` compared byte output including IDs.
+`make mutate-validation-minute` on system GNAT killed the seven original
+faults and six evidence faults, with 14 clean executions. No compilation
+failure counted. The independent Python oracle retained both Case B exact
+values and all Case A financial values.
+
+System replay, daily validation and optimization, minute portfolio,
+account and performance core, sweep, parallel and analysis checks passed.
+Pinned daily optimization and validation including external consumers,
+sensitivity, continuous, benchmarks, statistics, continuous sensitivity,
+stability, regimes and overfitting passed. Pinned minute sweep, parallel
+and analysis including external consumers passed: 2,044 memory/SQLite
+cases and 1,301,620 fields; analysis checked 1,200 scenarios with 305,490
+values per optimization level. No upstream golden or CI coverage changes.
+
+GNATdoc contracts cover comparison fields and input ownership. Relative
+to the reviewed revision, `make docs-source-pin-adopt` refreshed only
+`docs/intraday-validation.md` and `examples/ada/example_minute_validation.adb`
+in authored evidence; no new publication inputs or source authorizations.
+GNATdoc 26.0.0: `make test-docs docs-guard` passed (113 tests), as did the
+isolated explicit inventory test, `make docs-check docs-inventory` (109
+files byte-identical, 8,809 links, 152 specs and 274 bodies), `make docs-browser`
+(69 guides, 34 highlighted examples, loopback only) and `alr -n exec -- make
+docs-coverage` (107/107 packages, zero gaps, unchanged baseline).
+
+The pinned mutation campaign also killed 13/13 with 14 clean controls.
+For an independent before/after check, build the example in separate
+archives of the reviewed and R1 sources, printing `A.Origin (R.Ranking)`,
+`A.Provenance_Of (R.Ranking).Replay_ID`, `R.Result.Winner.Result.Trace`,
+`R.Result.Testing.Trace`, `R.Result.Testing.Identity`, `R.Selection_ID`
+and `R.Validation_ID` from the eligible branch. Checked O0 system builds
+matched on the first five values below; only the last two changed as above.
+
+```text
+sweep     d6563115f4773e21890b762792142a6d6b9f84bf29cfa978067153893d38e3dd
+training  360ef2ae2459b278ba7d56be35ea5444598fb301db082b40a67165ddec52cf4e
+winner    5eb697bed886a2f6dbafdfb5790e39747a05ad245d0a401036fc1d2532a5ec84
+holdout   2ced78d906fa265d1c0bc7f57b313998805268a101f2b6bc99c37b5c7cfab697
+test ID   e7ee4306b66f3ed75a018f167431114498f071438ff3315a94d58e1eb432b143
+```

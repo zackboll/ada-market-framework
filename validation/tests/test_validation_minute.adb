@@ -29,10 +29,17 @@ procedure Test_Validation_Minute is
    package M renames Market.Replay.Intraday;
    package S renames Market.Strategies;
    use IA;
-   use type Money.Amount, Perf.Ratio, Market.Replay.Phase;
+   use type S.Run_Outcome, Money.Amount, Perf.Ratio, Market.Replay.Phase;
    Tomorrow : constant String := "2024-01-04";
    Mark : Market.Bars.Price := 8.0;
    Factory_Failure : exception;
+   type Scenario is (Normal, Missing_End, Exclude_All, Late_Order, Bad_Warm, Bad_Callback, Change_Inputs);
+   Mode : Scenario := Normal;
+   Callback_Error : exception;
+   Mutable_Rules : Filters := [others => <>];
+   Mutable_Goals : Objectives := [(Final_Equity, Maximize), (Cash_Deferrals, Minimize)];
+   Mutable_Config : P.Configuration;
+   Mutable_Policy : O.Execution_Policy := O.Sequential;
    Fail_Test : Boolean := False;
    Day : constant String := "2024-01-02";
    function Stamp (Minute : Positive) return Market.Collection.Timestamp is
@@ -43,7 +50,7 @@ procedure Test_Validation_Minute is
       To_Unbounded_String (Day));
 
 
-   type Event is (Factories, Starts, Releases, Finishes, Built, Encoded, Admitted, Shapes, Fields, Reads);
+   type Event is (Factories, Starts, Releases, Finishes, Failures, Built, Encoded, Admitted, Shapes, Fields, Reads);
    type Counts is array (Event) of Natural;
    protected Monitor is
       procedure Reset;
@@ -83,7 +90,7 @@ procedure Test_Validation_Minute is
                Label : constant Market.Collection.Timestamp := Tomorrow & Stamp (I) (11 .. 20);
                Close : constant Price := (if I = 35 then Mark else 9.0);
             begin
-               if Label >= First and then Label <= Last then
+               if Label >= First and then Label <= Last and then not (Mode = Missing_End and I = 35) then
                   Visit (Series, Create ("A", Label, 9.0, 30.0, 1.0, Close, 1.0,
                          Series.Provider, Series.Feed, Series.Adjustment));
                   Sent := Sent + 1;
@@ -115,6 +122,12 @@ procedure Test_Validation_Minute is
    function Shape (Values : Sizes) return O.Extents is
    begin
       Monitor.Add (Shapes);
+      if Mode = Change_Inputs then
+         Mutable_Config.Starting_Capital := Money.Scale;
+         Mutable_Rules (CAGR) := (Maximize, (Approximate, 0.0));
+         Mutable_Goals (1).Prefer := Minimize;
+         Mutable_Policy := O.Parallel (2);
+      end if;
       return [4 => Values'Length, 5 => 2];
    end Shape;
    function Field (Values : Sizes; Axis : Positive; Index : Natural) return String is
@@ -137,7 +150,7 @@ procedure Test_Validation_Minute is
       pragma Unreferenced (Settings);
    begin
       Monitor.Add (Admitted);
-      return Item /= (3, 2);
+      return Mode /= Exclude_All and Item /= (3, 2);
    end Admit;
    package Sweep is new O.Intraday_Sweeps (Choice, Sizes, Shape, Field, Build, Encode, Admit);
    package Fixed is new V.Holdouts (Sweep);
@@ -157,12 +170,25 @@ procedure Test_Validation_Minute is
    overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome) is
    begin
       Monitor.Add (Finishes);
+      if Outcome = S.Failed then
+         Monitor.Add (Failures);
+      end if;
    end Finish;
    overriding procedure On_Release
      (Self : in out Rule; Batch : M.Batch; Decisions : in out S.Intraday.Decision_Set) is
    begin
       Monitor.Add (Releases);
-      if M.Information (Batch).Sequence = Self.Pick.Signal + 1 and then
+      if Mode = Bad_Callback and then M.Information (Batch).Day = Tomorrow then
+         pragma Assert (Self.Pick = (10, 2));
+         raise Callback_Error;
+      elsif Mode = Bad_Warm and then Monitor.Snapshot (Factories) = 6 then
+         pragma Assert (M.Information (Batch).Stage = Market.Replay.Warm_Up);
+         S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), 1.0);
+      elsif Mode = Late_Order then
+         if M.Information (Batch).Sequence = 7 and then M.Information (Batch).Day = Day then
+            S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), 1.0);
+         end if;
+      elsif M.Information (Batch).Sequence = Self.Pick.Signal + 1 and then
         M.Information (Batch).Stage = Market.Replay.Evaluation
       then
          S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), S.Quantity (Self.Pick.Shares));
@@ -253,6 +279,19 @@ procedure Test_Validation_Minute is
       use type S.Quantity;
    begin
       Monitor.Add (Releases);
+      if M.Information (Batch).Sequence = 1 then
+         declare
+            use type P.Balances;
+         begin
+            pragma Assert (P.Balances_Of (Account) = (Cash | Equity => 100 * Money.Scale, others => <>));
+            for J in 1 .. 2 loop
+               pragma Assert (P.Position_At (Account, J).Shares = 0.0 and
+                              not P.Position_At (Account, J).Unresolved.Present);
+               pragma Assert (P.Mark_At (Account, J).Present and then
+                              P.Mark_At (Account, J).Origin.Label = M.Information (Batch).Label);
+            end loop;
+         end;
+      end if;
       case A.Information (State).Sequence is
          when 2 => Consider ([(1, M.Key_At (Batch, 1), 6.0, Self.First_Rank), (2, B.Mark.Key, 3.0, 1)]);
          when 3 =>
@@ -389,6 +428,108 @@ procedure Test_Validation_Minute is
       end;
    end Check;
 
+   procedure Pairs is
+      High : constant Fixed.Report := Run (O.Sequential, 12.0);
+      None : constant Fixed.Report := Run (O.Sequential, 8.0, By => [(CAGR, Maximize)]);
+      Before : constant Counts := Monitor.Snapshot;
+      Low : constant Fixed.Comparison := Fixed.Compare (Reference);
+      Up : constant Fixed.Comparison := Fixed.Compare (High);
+      Empty : constant Fixed.Comparison := Fixed.Compare (None);
+      use type Fixed.Comparison;
+   begin
+      pragma Assert (Low.Available and Low.Raw = 6 and Low.Completed = 5 and Low.Excluded = 1 and Low.Eligible = 5);
+      pragma Assert (Low.Training_ID = Up.Training_ID and Low.Testing_ID /= Up.Testing_ID);
+      pragma Assert (Low.Training_ID = Provenance_Of (Reference.Ranking).Replay_ID and
+                     Low.Testing_ID = Reference.Result.Testing.Performance.Replay_Digest);
+      pragma Assert (Low.Training_Profit = 3_900_000_000 and Low.Testing_Profit = -1_100_000_000 and
+                     Low.Profit_Difference = 5_000_000_000 and Up.Training_Profit = Low.Training_Profit and
+                     Up.Testing_Profit = 2_900_000_000 and Up.Profit_Difference = 1_000_000_000);
+      pragma Assert (abs (Low.Returns.Training - 0.39) < 1.0E-15 and abs (Low.Returns.Testing + 0.11) < 1.0E-15);
+      pragma Assert (abs (Low.Returns.Difference - 0.50) < 1.0E-15 and abs (Up.Returns.Difference - 0.10) < 1.0E-15);
+      pragma Assert (Low.Release_Drawdown.Training = Value_At (Reference.Ranking, 6, Release_Maximum_Drawdown).Value
+                     and Low.Session_Drawdown.Training = 0.0 and abs (Low.Session_Drawdown.Testing - 0.11) < 1.0E-15
+                     and abs (Low.Release_Drawdown.Testing - 0.11) < 1.0E-15);
+      pragma Assert (not Empty.Available and Empty.Completed = 5 and Empty.Eligible = 0);
+      pragma Assert (Fixed.Compare (Reference) = Low and Monitor.Snapshot = Before);
+   end Pairs;
+
+   procedure Overnight (Lag : Natural) is
+      Spans : C.Interval_Lists.Vector;
+      Input : M.Snapshot;
+      D : constant String := "2024-01-03";
+      procedure Empty
+        (Series : Market.Storage.Series; First, Last : Market.Collection.Timestamp; Limit : Positive;
+         Visit : not null access procedure (Actual : Market.Storage.Series; Item : Market.Bars.Bar)) is null;
+      use type V.Window;
+   begin
+      Spans.Append (C.Interval'(Day, Day & "T23:59:00Z", D & "T00:01:00Z"));
+      Spans.Append (C.Interval'(D, D & "T00:01:00Z", D & "T00:03:00Z"));
+      M.Admit (Input, (Day & "T23:59:00Z", Day & "T23:59:00Z", D & "T00:02:00Z", Lag,
+                       D & "T00:04:00Z", Market.Replay.Allow_Missing),
+               C.Create ("night", "UTC", Day, D, Spans), [Key ("A")], Empty'Access);
+      pragma Assert (M.Scheduled (Input, 2).Day = Day and M.Scheduled (Input, 2).Label = D & "T00:00:00Z");
+      pragma Assert (V.Plan (Input, (1, 0, 0, 1)) = (1, 2, 3, 3, 4) and Lag = 0);
+   exception
+      when Market.Validation.Invalid_Plan => pragma Assert (Lag = 1);
+   end Overnight;
+
+   procedure Isolation is
+      Input : constant M.Snapshot := Fixture;
+      function Trial (Warm : Natural := 0) return Fixed.Report is
+        (Fixed.Run_Fixed (Input, (1, 0, Warm, 1), Values_A, Source, Config, 250, Plain, Both, Create'Access));
+   begin
+      Mutable_Config := Config;
+      Mode := Change_Inputs;
+      declare
+         R : constant Fixed.Report := Fixed.Run_Fixed
+           (Input, (1, 0, 0, 1), Values_A, Source, Mutable_Config, 250, Mutable_Rules, Mutable_Goals,
+            Create'Access, Execution => Mutable_Policy);
+      begin
+         pragma Assert (R.Validation_ID = Reference.Validation_ID and R.Workers = 0);
+      end;
+      Mode := Missing_End;
+      declare
+         R : constant Fixed.Report := Run (O.Sequential, 8.0);
+      begin
+         pragma Assert (R.Selection_ID = Reference.Selection_ID and R.Ranking = Reference.Ranking and
+                        R.Testing_ID /= Reference.Testing_ID and R.Result.Testing.Report.Final.Equity = 99 * Money.Scale);
+      end;
+      Mode := Exclude_All;
+      Monitor.Reset;
+      declare
+         Stats : constant Fixed.Comparison := Fixed.Compare (Trial);
+      begin
+         pragma Assert (not Stats.Available and Stats.Raw = 6 and Stats.Excluded = 6 and Stats.Completed = 0
+                        and Monitor.Snapshot (Factories) = 0);
+      end;
+      Mode := Late_Order;
+      declare
+         R : constant Fixed.Report := Trial;
+      begin
+         pragma Assert (R.Result.Winner.Result.Report.Unresolved = 1 and R.Result.Testing.Report.Unresolved = 0
+                        and R.Result.Testing.Report.Buys = 0 and R.Result.Testing.Report.Sells = 0
+                        and R.Result.Testing.Report.Final.Cash = Config.Starting_Capital and Fixed.Compare (R).Available);
+      end;
+      for Fault in Bad_Warm .. Bad_Callback loop
+         Mode := Fault;
+         Monitor.Reset;
+         begin
+            declare
+               Bad : constant Fixed.Report := Trial (Boolean'Pos (Fault = Bad_Warm));
+            begin
+               raise Program_Error;
+            end;
+         exception
+            when Callback_Error => pragma Assert (Fault = Bad_Callback);
+            when S.Invalid_Decision => pragma Assert (Fault = Bad_Warm);
+         end;
+         pragma Assert (Monitor.Snapshot (Factories) = 6 and Monitor.Snapshot (Finishes) = 6
+                        and Monitor.Snapshot (Failures) = 1);
+      end loop;
+      Mode := Normal;
+      pragma Assert (Trial.Validation_ID = Reference.Validation_ID);
+   end Isolation;
+
    procedure Windows is
       Spans : C.Interval_Lists.Vector;
       Input : M.Snapshot;
@@ -515,11 +656,17 @@ procedure Test_Validation_Minute is
    end Reject;
 begin
    Expect (Reference.Ranking, [6, 5, 4, 3, 1]);
+   pragma Assert (Reference.Selection_ID = "cce70e2420a1c93cdd7434033b5b6649beb86c954d2fa5a7302dcfec7261fd01",
+                  "selection v2 evidence changed");
    Expect (Run (O.Sequential, 8.0, By => [(Final_Equity, Maximize)]).Ranking, [5, 6, 4, 3, 1]);
    Expect (Run (O.Sequential, 8.0, [Cash_Deferrals => (Minimize, (Counter, 0)), others => <>]).Ranking, [4, 3, 1]);
    pragma Assert (not Run (O.Sequential, 8.0, [CAGR => (Maximize, (Approximate, -1.0)), others => <>]).Result.Eligible);
    pragma Assert (abs (Value_At (Reference.Ranking, 3, Release_Maximum_Drawdown).Value - 0.07) < 1.0E-15);
    pragma Assert (Value_At (Reference.Ranking, 3, Session_Maximum_Drawdown).Value = 0.0);
+   Isolation;
+   Pairs;
+   Overnight (0);
+   Overnight (1);
    Windows;
    Empty_Grid;
    Large_Charge;

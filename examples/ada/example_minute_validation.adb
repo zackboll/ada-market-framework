@@ -125,9 +125,11 @@ begin
          (Money.Parse ("100"), 10.0, (Money.Parse ("1"), 0), 0, P.Cash_Constrained_Next_Eligible_Minute_Open),
          250, [others => <>], [(A.Final_Equity, A.Maximize), (A.Cash_Deferrals, A.Minimize)],
          Create'Access, (7, 7, 49), Market.Optimization.Parallel (2));
+      Pair : constant Validation.Comparison := Validation.Compare (R);
    begin
-      if R.Result.Eligible then
+      if Pair.Available then
          Put_Line ("Training ordinal" & R.Result.Winner.Ordinal'Image);
+         Put_Line ("Eligible candidates" & Pair.Eligible'Image);
          Put_Line ("Holdout equity " & Money.Image (R.Result.Testing.Report.Final.Equity));
       else
          Put_Line ("No eligible training row");

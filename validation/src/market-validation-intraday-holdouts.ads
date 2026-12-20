@@ -13,6 +13,8 @@ generic
 package Market.Validation.Intraday.Holdouts is
    --  Synchronous training and fresh evaluation. Factories must return
    --  independent strategies, be parallel-safe and use only supplied data.
+   --  Finance, provenance, policy, limits and criteria are copied before
+   --  grid callbacks. Keep axes and the source replay stable until return.
    --  Returned values own their evidence; serialize mutations of copies.
    --  @formal Sweep Typed minute experiment and strategy parameter model.
 
@@ -35,15 +37,67 @@ package Market.Validation.Intraday.Holdouts is
       Bounds : Window;
       --  All metrics, reasons, identities and eligible training order.
       Ranking : Optimization.Intraday_Analysis.Selection;
+      --  Digest of the training replay including its warm-up.
+      Training_ID : Optimization.Digest;
+      --  Digest of the planned test replay, even when not executed.
+      Testing_ID : Optimization.Digest;
       --  Number of native training workers; zero for sequential execution.
       Workers : Natural;
-      --  Training inputs, policy and order only, independent of workers.
+      --  Selection v2: training provenance, policy, all values, decisions and order.
       Selection_ID : Optimization.Digest;
       --  Selection plus source, boundaries and holdout outcome or absence.
       Validation_ID : Optimization.Digest;
       --  Evaluation present only for an eligible winner.
       Result : Evaluation;
    end record;
+
+   --  Dimensionless fractions on one clock, not percentages.
+   type Ratio_Pair is record
+      --  In-sample value.
+      Training : Backtest.Intraday.Performance.Ratio;
+      --  Independently funded out-of-sample value.
+      Testing : Backtest.Intraday.Performance.Ratio;
+      --  Training minus testing; positive for a lower test value.
+      Difference : Backtest.Intraday.Performance.Ratio;
+   end record;
+
+   --  Paired summaries without splicing equity curves.
+   --  @field Available True only for an executed winner and test.
+   type Comparison (Available : Boolean := False) is record
+      --  Raw Cartesian candidate count.
+      Raw : Natural;
+      --  Training executions, including rejected rows.
+      Completed : Natural;
+      --  Rows excluded before simulation.
+      Excluded : Natural;
+      --  Ranked rows after all requirements.
+      Eligible : Natural;
+      --  Training replay digest.
+      Training_ID : Optimization.Digest;
+      --  Planned holdout replay digest.
+      Testing_ID : Optimization.Digest;
+      case Available is
+         when True =>
+            --  Winner net profit in exact 10^-8 USD units.
+            Training_Profit : Optimization.Intraday_Analysis.Exact_Money;
+            --  Holdout net profit in exact 10^-8 USD units.
+            Testing_Profit : Optimization.Intraday_Analysis.Exact_Money;
+            --  Training minus testing in widened 10^-8 USD units.
+            Profit_Difference : Optimization.Intraday_Analysis.Exact_Money;
+            --  Total returns; Difference is return degradation.
+            Returns : Ratio_Pair;
+            --  Maximum fractional loss at release resolution.
+            Release_Drawdown : Ratio_Pair;
+            --  Maximum fractional loss at session endpoints.
+            Session_Drawdown : Ratio_Pair;
+         when False => null;
+      end case;
+   end record;
+
+   --  Read detached evidence only; no callbacks, storage or replay.
+   --  @param Item Completed unmodified report, borrowed for this call.
+   --  @return Counts and replay IDs with paired values only for a winner.
+   function Compare (Item : Report) return Comparison;
 
    --  Train fixed strategies, then replay the first eligible row once.
    --  Sweep, analysis and factory exceptions propagate without a report.

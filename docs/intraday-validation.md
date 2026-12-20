@@ -26,12 +26,17 @@ The returned coordinates are inclusive, one-based source release numbers:
   A missing session boundary, insufficient warm-up, or training availability
   after the first held-out opening raises `Market.Validation.Invalid_Plan`.
 
+A session crossing UTC midnight retains its opening day. Availability
+exactly at the first held-out opening is admissible, one second later is not.
 All times are UTC. An opening tied with publication precedes the decision.
 A historical snapshot cannot establish when a vendor revised its prices.
 Do not give callbacks outside data, shared mutable state or access to the
 full snapshot. Use self-contained parameter values with ordinary copy
 semantics, stable canonical encodings and deterministic thread-safe factories.
-The API isolates replay data, not arbitrary Ada code.
+Both entry points copy the financial terms, provenance, execution policy,
+budgets, filters and ordered objectives before the first grid callback.
+Keep the axes and replay stable throughout. The API isolates replay data,
+not arbitrary Ada code.
 
 ## Selection, costs and evidence
 
@@ -56,15 +61,40 @@ factory dispatch. Parallel capacity limits simultaneous training workspace
 separately. The caller runs the single holdout. Changing spare capacity or
 worker count does not change the selection.
 
-IDs use length-framed SHA-256. `Selection_ID` frames the minute selection v1
-domain, completed training ID (with exact training charge), each filter kind,
-enabled bound and direction, ordered objectives and ranked ordinals. Ratio
-bounds use machine digits rather than rounded images. The test ID binds
+IDs use length-framed SHA-256. `Selection_ID` uses the
+`market-validation-minute-selection-v2` domain. It binds the training
+replay, definition, result (including exact training charge), annualization
+frequency, effective filters and ordered objectives. After the raw count,
+each ordinal contributes its execution flag and, for all 30 metrics in
+declaration order, rejection, missing-filter and missing-objective flags
+and a tagged value. Absence is explicit. Money and counts retain exact
+integers. Ratios use sign, radix, exponent and every machine significand
+digit, normalizing signed zero. The ranked count and eligible ordinals
+finish the evidence. A changed diagnostic can therefore change this ID
+even if the winner and financial trace are identical. This also changes
+`Validation_ID` relative to selection v1. The unchanged test ID binds
 configuration, test slice and financial trace. `Validation_ID` binds selection,
 full source digest (including unused suffix), all five boundaries and test ID
 or explicit absence. Keep the returned evidence unedited. Different slice
 and admission encodings are intentional. Do not reuse a holdout to tune
 parameters. Rolling and expanding minute validation are deferred.
+
+## Compare the independent runs
+
+`Compare (R)` reads only the detached report. It returns raw, completed,
+excluded and eligible counts and both slice digests, including the planned
+holdout when nobody qualifies. Completed includes executed rows that failed
+filters. When `Available` is false the financial fields are absent. A test
+that completes without trading is available; a callback failure propagates
+without trying another row.
+
+Use `Training_Profit`, `Testing_Profit` and `Profit_Difference` in exact
+10^-8 USD units. The difference widens before subtraction. `Returns`,
+`Release_Drawdown` and `Session_Drawdown` each give training and testing
+fractions and their difference (training minus testing). A positive return
+difference means degradation; a positive drawdown difference means a
+smaller loss in testing. Each path starts at its own initial capital.
+Never concatenate the curves.
 
 ## Compiled example
 
@@ -72,7 +102,10 @@ Run `make test-examples` or `make test-external-validation-minute`. On
 invented prices the two ten-share candidates tie at $139 in training.
 One rather than two cash deferrals selects ordinal 6. Starting again with
 $100, buying ten at $9 and paying $1 leaves $9 cash. A final $8 mark
-means $89 equity, not $139 plus the test profit or loss.
+means $89 equity. The $39 training profit versus a loss of $11 gives a
+$50 difference and 0.50 return degradation. At $12 the test earns $29,
+so the differences are $10 and 0.10. At $8 three shares would have left
+$96, but that hindsight calculation never influences the frozen choice.
 
 ```ada
 --  SPDX-License-Identifier: Apache-2.0
@@ -202,9 +235,11 @@ begin
          (Money.Parse ("100"), 10.0, (Money.Parse ("1"), 0), 0, P.Cash_Constrained_Next_Eligible_Minute_Open),
          250, [others => <>], [(A.Final_Equity, A.Maximize), (A.Cash_Deferrals, A.Minimize)],
          Create'Access, (7, 7, 49), Market.Optimization.Parallel (2));
+      Pair : constant Validation.Comparison := Validation.Compare (R);
    begin
-      if R.Result.Eligible then
+      if Pair.Available then
          Put_Line ("Training ordinal" & R.Result.Winner.Ordinal'Image);
+         Put_Line ("Eligible candidates" & Pair.Eligible'Image);
          Put_Line ("Holdout equity " & Money.Image (R.Result.Testing.Report.Final.Equity));
       else
          Put_Line ("No eligible training row");
@@ -215,5 +250,6 @@ end Example_Minute_Validation;
 
 ```text
 Training ordinal 6
+Eligible candidates 5
 Holdout equity 89.00000000
 ```

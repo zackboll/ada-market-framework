@@ -35,8 +35,8 @@ with TemporaryDirectory() as directory:
     program = ('with Ada.Command_Line; with Market.Replay.Intraday.SQLite;\n' + source[:start]
                + '   if Ada.Command_Line.Argument_Count = 0 then\n' + source[start:end]
                + '   else\n' + capture + '   end if;\n' + source[end:])
-    (work / example.name).write_text(program.replace('if R.Result.Eligible then',
-        'Put_Line (R.Selection_ID); Put_Line (R.Validation_ID); if R.Result.Eligible then'))
+    (work / example.name).write_text(program.replace('if Pair.Available then',
+        'Put_Line (R.Selection_ID); Put_Line (R.Validation_ID); if Pair.Available then'))
     env = dict(os.environ, GPR_PROJECT_PATH=str(ROOT / 'gpr') + ':' + os.environ['GPR_PROJECT_PATH'])
     for opt in ('0', '2'):
         sub = 'v9-sqlite-O' + opt

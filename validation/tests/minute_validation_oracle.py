@@ -42,6 +42,11 @@ def check(program):
     rows = training()
     best = min(rows, key=lambda row: (-row[1], row[2], row[0]))[0]
     shares = (3, 6, 10)[(best - 1) // 2]
+    # Retrospective only: all admitted signals can settle at $9. Do not
+    # feed these rankings to the validator or dispatch alternate tests.
+    alternatives = {n: 100 - (9 * n + 1) + 8 * n for n in (3, 6, 10)}
+    if max(alternatives, key=alternatives.get) != 3 or alternatives[3] != 96 or alternatives[shares] != 89:
+        raise AssertionError((alternatives, shares))
     marks = [8, 12] + [1 + i % 30 for i in range(3, 201)]
     expected = rows + [(allocation(True), allocation(False))]
     expected += [(price, (99 + shares * (price - 9)) * UNIT) for price in marks]
