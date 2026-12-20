@@ -1003,3 +1003,33 @@ benchmark-validation-minute:
 
 mutate-validation-minute:
 	$(PYTHON) -B validation/tests/mutate_minute_validation.py
+
+.PHONY: test-minute-walk test-external-minute-walk
+
+test-minute-walk:
+	@set -eu; for opt in 0 2; do \
+	  dir=v10-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_walk_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  $(PYTHON) -B validation/tests/minute_walk_oracle.py ./build/bin/$$dir/test_minute_walk; \
+	done
+
+test-external-minute-walk:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_minute_walk.gpr examples/ada/example_minute_walk.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_walk.gpr" --subdirs=v10-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v10-O$$opt/example_minute_walk" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_walk.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-minute-walk-sqlite mutate-minute-walk benchmark-minute-walk
+
+test-minute-walk-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_walk_sqlite.py
+
+mutate-minute-walk:
+	$(PYTHON) -B validation/tests/mutate_minute_walk.py
+
+benchmark-minute-walk:
+	$(PYTHON) -B validation/tests/benchmark_minute_walk.py

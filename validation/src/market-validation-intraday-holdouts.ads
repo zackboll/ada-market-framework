@@ -45,7 +45,8 @@ package Market.Validation.Intraday.Holdouts is
       Workers : Natural;
       --  Selection v2: training provenance, policy, all values, decisions and order.
       Selection_ID : Optimization.Digest;
-      --  Selection plus source, boundaries and holdout outcome or absence.
+      --  Selection, boundaries and test outcome or absence. Standalone
+      --  holdouts bind the source; walk-forward folds bind only local slices.
       Validation_ID : Optimization.Digest;
       --  Evaluation present only for an eligible winner.
       Result : Evaluation;
@@ -156,4 +157,18 @@ package Market.Validation.Intraday.Holdouts is
          return Backtest.Intraday.Portfolios.Account_Strategy'Class;
       Limits : Budget := (others => <>);
       Execution : Optimization.Execution_Policy := Optimization.Sequential) return Report;
+private
+   --  Run one preplanned fold. Input supplies source coordinates First and W;
+   --  Ordinal zero selects legacy full-source framing. Values, Settings, Rate,
+   --  Rules, By and Limits have the public holdout meanings. Train and Test
+   --  borrow fresh slices. Return owned evidence or propagate the first error.
+   function Execute
+     (Input : Replay.Intraday.Snapshot; First : Positive; W : Window; Ordinal : Natural;
+      Values : Sweep.Axes; Settings : Backtest.Intraday.Portfolios.Configuration;
+      Rate : Backtest.Intraday.Performance.Frequency; Rules : Optimization.Intraday_Analysis.Filters;
+      By : Optimization.Intraday_Analysis.Objectives; Limits : Budget;
+      Train : not null access function
+        (Data : not null access constant Replay.Intraday.Snapshot; Cap : Optimization.Budget) return Sweep.Experiment;
+      Test : not null access function
+        (Data : not null access constant Replay.Intraday.Snapshot; Item : Sweep.Parameters) return Backtest.Intraday.Portfolios.Result) return Report;
 end Market.Validation.Intraday.Holdouts;

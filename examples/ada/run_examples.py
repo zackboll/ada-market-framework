@@ -46,6 +46,7 @@ EXAMPLES = {
         "example_minute_optimization": [],
         "example_minute_optimization_analysis": [],
         "example_minute_validation": [],
+        "example_minute_walk": [],
         "example_strategy": [],
         "example_account_feedback": [],
         "example_portfolio_allocation": [],

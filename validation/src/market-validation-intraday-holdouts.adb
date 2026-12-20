@@ -99,7 +99,7 @@ package body Market.Validation.Intraday.Holdouts is
    package Projection is new A.From_Sweeps (Sweep);
 
    function Execute
-     (Input : M.Snapshot; Split : Request; Values : Sweep.Axes; Settings : P.Configuration;
+     (Input : M.Snapshot; First : Positive; W : Window; Ordinal : Natural; Values : Sweep.Axes; Settings : P.Configuration;
       Rate : Perf.Frequency; Rules : A.Filters; By : A.Objectives; Limits : Budget;
       Train : not null access function
         (Data : not null access constant M.Snapshot; Cap : O.Budget) return Sweep.Experiment;
@@ -109,7 +109,6 @@ package body Market.Validation.Intraday.Holdouts is
       Criteria : constant A.Filters := Rules;
       Goals : constant A.Objectives := By;
       Cap_Limits : constant Budget := Limits;
-      W : constant Window := Plan (Input, Split);
       Empty : A.Summary_Set;
       Checked : constant A.Selection := A.Rank (A.Evaluate (Empty, Criteria), Goals);
       pragma Unreferenced (Checked);
@@ -117,7 +116,7 @@ package body Market.Validation.Intraday.Holdouts is
       Width : constant Positive := M.Series_Count (Input);
       --  Both subranges fit the admitted slot ceiling. Divide before charging N rows.
       Reserve : constant Positive := Width * (W.Holdout_Last - W.Replay_First + 1);
-      Cost : constant Positive := Width * W.Training_Last;
+      Cost : constant Positive := Width * (W.Training_Last - First + 1);
       Hash : H.Context := H.Initial_Context;
    begin
       if N >= Cap_Limits.Evaluations or else N >= Cap_Limits.Retained_Rows or else
@@ -126,7 +125,7 @@ package body Market.Validation.Intraday.Holdouts is
          raise Limit_Exceeded;
       end if;
       declare
-         History : aliased constant M.Snapshot := M.Slice (Input, 1, W.Training_First, W.Training_Last);
+         History : aliased constant M.Snapshot := M.Slice (Input, First, W.Training_First, W.Training_Last);
          Future : aliased constant M.Snapshot := M.Slice (Input, W.Replay_First, W.Holdout_First, W.Holdout_Last);
          --  Exact charge now fits. Never pass spare capacity or future length
          --  into the identity-bearing training budget.
@@ -138,9 +137,18 @@ package body Market.Validation.Intraday.Holdouts is
          if Sweep.Count (E) /= N then
             raise Sweep.Invalid_Definition;
          end if;
-         Frame (Hash, "market-validation-minute-v1");
-         Frame (Hash, Selection);
-         Frame (Hash, M.Digest (Input));
+         if Ordinal = 0 then
+            Frame (Hash, "market-validation-minute-v1");
+            Frame (Hash, Selection);
+            Frame (Hash, M.Digest (Input));
+         else
+            Frame (Hash, "market-validation-minute-fold-v1");
+            Frame (Hash, Ordinal'Image);
+            Frame (Hash, First'Image);
+            Frame (Hash, Selection);
+            Frame (Hash, M.Digest (History));
+            Frame (Hash, M.Digest (Future));
+         end if;
          Frame (Hash, W.Training_First'Image);
          Frame (Hash, W.Training_Last'Image);
          Frame (Hash, W.Replay_First'Image);
@@ -196,7 +204,7 @@ package body Market.Validation.Intraday.Holdouts is
          return P.Run (Data, Self, Finance);
       end Test;
    begin
-      return Execute (Input, Split, Values, Finance, Rate, Rules, By, Limits, Train'Access, Test'Access);
+      return Execute (Input, 1, Plan (Input, Split), 0, Values, Finance, Rate, Rules, By, Limits, Train'Access, Test'Access);
    end Run_Fixed;
 
    function Run_Account
@@ -223,6 +231,6 @@ package body Market.Validation.Intraday.Holdouts is
          return P.Run_With_Account (Data, Self, Finance);
       end Test;
    begin
-      return Execute (Input, Split, Values, Finance, Rate, Rules, By, Limits, Train'Access, Test'Access);
+      return Execute (Input, 1, Plan (Input, Split), 0, Values, Finance, Rate, Rules, By, Limits, Train'Access, Test'Access);
    end Run_Account;
 end Market.Validation.Intraday.Holdouts;

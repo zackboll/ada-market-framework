@@ -141,6 +141,10 @@ child units shared with the daily analysis package, so both use the same algorit
 plans one session split on the replay clock, trains on an independently
 owned slice and passes only the selected typed settings and common terms
 to a new portfolio. Neither the holdout nor its budget enters ranking.
+[Intraday walk-forward](intraday-walk-forward.md) indexes represented session
+days once, preflights all slices, and repeats this same executor sequentially.
+Only training candidates can run concurrently. Detached fold evidence supports
+analysis without retaining the source replay or any execution journals.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
