@@ -116,8 +116,12 @@ Zero-cost releases: 100, 100, 140, 132, 132, 132, 108, 108, 100, 102.
 - Release drawdown 40/140; session drawdown 30/132.
 
 **Case C** (account-aware variant with distinct provenance
-`cash-sized-ownership`: three shares at the second-fold A sizing release if
-scenario cash ≥ $60, otherwise two).
+`cash-sized-ownership`). Every funded scenario buys four A shares in fold 1
+and carries them into fold 2. At the second-fold sizing release the strategy
+lowers its A target from its own cash: three shares if cash ≥ $60, otherwise
+two. Zero costs ($60) sell one share and hold three; the baseline ($58.60)
+and $6 ($54) sell two and hold two. The $95 scenario never bought, so its
+target of three is a purchase that is refused.
 
 | Scenario | Fold-1 exit | Cash at sizing | Target | Cash | Basis | Realized | Unrealized | Fees | Equity |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -138,9 +142,36 @@ versus 99.00).
   observation, an earlier later-fold price and an earlier later-fold
   observation keep every training slice digest, selection identity and
   fold-1 closing balance. Every completed trace and identity, and the
-  experiment identity, change. Entry inspections expose no lifecycle digest
-  and only released-prefix coverage. Account callbacks see their own
-  scenario's settings.
+  experiment identity, change. R1 also compares, in every scenario, the live
+  evidence before the modified observation. Valuations and accepted
+  decisions through two releases before it, and every opening event before
+  it, are identical. Moving that boundary later makes the check fail. Entry
+  inspections expose no lifecycle digest and only released-prefix coverage.
+  Account callbacks see their own scenario's settings.
+- **Parallel test isolation (R1).** The fixture previously wrote
+  `Factory_Finance` from factories, which run concurrently during parallel
+  training. `Last_Seen` was likewise shared callback scratch. Both are gone:
+  - each strategy instance stores the settings its own factory received;
+  - callbacks use local variables;
+  - the remaining fixture switches are written only by the main task
+    between runs;
+  - `Monitor` is protected.
+
+  Production execution is unchanged. Fixed (four scenarios) and account-aware
+  (Case C, two-candidate grid) experiments give identical identities,
+  schedules, traces and evidence under Sequential, Parallel(1), Parallel(2),
+  Parallel(4), Parallel(32) and Parallel(4, 10). In the fixed run the
+  strategy requests nine shares unless its own settings are cost-free.
+  Ordinal 2 (zero) requests 10, and ordinals 1, 3 and 4 request 9, so each
+  scenario's settings demonstrably reach its strategy. Case C sizes 3, 2, 2
+  and 3 shares from each scenario's own cash.
+- **Analysis admission (R1).** `Adjacent` validates every ordinal, including
+  a singleton, before allocating. Its input length is bounded by the
+  scenario count, and repeated ordinals are rejected. Tests cover invalid
+  first, middle and final ordinals, a 100,000-entry input, and repeats.
+  Non-one-based inputs are also tested. `Align` checks both scenarios'
+  completed release and session counts against all three budgets before
+  copying either curve; each budget component one below exact is rejected.
 - **Identities.** Labels are excluded. Repeated runs, and runs under
   Sequential, Parallel(1), Parallel(2), Parallel(32) (oversized) and
   Parallel(4, 10) (capacity-limited), give one experiment and schedule identity.
@@ -166,8 +197,33 @@ versus 99.00).
   before any factory or `Build`: scenarios, folds, candidates, lifecycles,
   simulations, training, live, valuations, records, rows and three per-fold
   ceilings. A separate one-session warm-up run reserves 30 warm-up slots and
-  rejects 29. An overflow-scale `Reserve` request is rejected without
-  allocation.
+  rejects 29.
+- **Overflow (R1).** The earlier overflow probe used 4,096 folds against the
+  default limit of 1,024. It was therefore rejected by the fold ceiling and
+  never reached the arithmetic. Two shapes now pass the shape, scenario and fold
+  checks, and then overflow:
+  - (1, 2, 1, 1, `Work_Count'Last`, 0, 1) overflows the training
+    multiplication;
+  - (1, `Work_Count'Last`, 1, 1, 0, 0, 1) overflows F × (N + S) in the
+    addition.
+
+  Both raise exactly `minute_cost_sensitivity_overflow`, with zero factory and
+  `Build` calls. Controls just below each overflow get the ordinary ceiling
+  diagnostic instead.
+- **Per-result workload (R1).** Before R1, frozen stress results reported an
+  all-zero `Workload`. Each now reports its own work. In Case A each stress
+  result reports 2 folds, 0 candidates and training slots, 2 evaluations and
+  retained rows, 10 live slots, 10 valuations, 25 records, no warm-up and 10
+  slot releases, with per-fold maxima (1, 1, 5). The baseline reports 4
+  candidates, 20 training slots, 6 evaluations and rows, 10 live slots, 25
+  records and 30 slot releases, with per-fold maxima (3, 3, 15). The tests
+  reconcile per-result sums with `Profile` and also cover:
+  - a final-ordinal baseline;
+  - warm-up;
+  - expanding and fixed plans;
+  - two account-aware instruments with warm-up.
+
+  The driver checks the same reconciliation before publishing an experiment.
 
 ## Oracle
 
@@ -194,7 +250,26 @@ simulated cases include each of:
 - lag, warm-up and non-first baselines;
 - fixed, rolling and expanding plans.
 
-The matrix includes 689 cancellation-bearing executions, 33 exact half-even
+The v1 generator couples two instruments to even case numbers and
+account-aware strategies to odd ones, so it never combines them. A
+supplemental campaign (`generated-v2`, seed 120013, 400 cases) covers that
+combination. Both instruments trade, account-aware strategies size each
+target from one cash snapshot, and prices are micro-dollars so adverse
+slippage rounds off the cent grid. Every fifth case drives equity to exactly
+zero. For each release v2 also compares the accepted decision per instrument,
+plus the undefined release and session counts and per-fold return
+availability. It yields 376 experiments, 1,120 executions, 142,163 exact and
+2,240 ratio comparisons, with zero mismatches. Its coverage guard requires
+the following, with counts per execution:
+
+- 22 competing purchases where one is funded and the other refused;
+- 489 off-grid adverse executions;
+- 44 zero-equity ledgers and 27 with an unavailable fold return;
+- 273 with fills on both instruments;
+- 56 experiments whose decisions differ between scenarios;
+- all plan kinds, warm-up and lag.
+
+The v1 matrix includes 689 cancellation-bearing executions, 33 exact half-even
 fee ties and 48 account-aware experiments whose fills differ across scenarios.
 Fabricated numerical vectors are not counted; every compared row is an actual
 minute simulation. Memory and SQLite replay give byte-identical example
@@ -203,14 +278,59 @@ output and identities at O0 and O2.
 ## Mutation qualification
 
 `make mutate-validation-minute-continuous-sensitivity` validates that every
-anchor is unique before it builds. Each fault is applied alone to an isolated
-copy; it must compile and fail with its exact named message. Golden-only
-faults must instead fail both the recorded golden and the independent Python
-identity reconstruction. A clean control runs before the campaign and after
-every fault. Results:
-[VALIDATION-012-mutations.txt](VALIDATION-012-mutations.txt).
+anchor is unique before it builds. Each fault (one or more edits) is applied to
+an isolated copy and must compile. Detection is decided by
+`minute_continuous_sensitivity_detection.py`, from positive evidence only:
 
-24 faults are detected, covering:
+- the exact named failure message;
+- for golden-only faults, both a changed golden and a failed independent
+  identity reconstruction;
+- for oracle faults, an actual exact-value discrepancy over the complete
+  700-case v1 campaign (at least 1,000 executions), naming its case, field,
+  expected and observed values.
+
+Timeouts, build failures, malformed output, insufficient executions and
+unrelated failures abort the campaign; none counts as detection. A clean
+control runs before the campaign and after every fault: golden, identity
+reconstruction and the identical full v1 and v2 oracle.
+`test_minute_continuous_sensitivity_detection.py` holds the negative
+controls. Perfectly matching output that contains the word `exact`, and a
+680-execution run with real mismatches, are both classified as not detected.
+Results: [VALIDATION-012-mutations.txt](VALIDATION-012-mutations.txt).
+
+### R1 corrections
+
+- Proportional-fee truncation previously ran 300 cases (680 executions) and
+  matched the substring `exact` in the assertion text. That was satisfied even
+  when every value matched. It now runs all 700 cases. It changes 40 of them
+  (1,547 values); the first difference is case 1, field 84: expected
+  9,343,795,537, observed 9,343,795,538, one money quantum. This agrees with
+  the independent Python prediction.
+- Reused account state previously added one quantum to starting cash. It is
+  now genuine cross-scenario contamination: package state carries the
+  previous funded ledger's final cash into the next stress run's account
+  feedback. Training clears it, so baselines stay clean. Cases A and B pass;
+  Case C fails at scenario 3, whose cash-dependent sizing sees $72 instead of
+  its own $54.
+- The later scenario failure previously succeeded through an earlier
+  construction failure. It now swallows failures only in the final stress
+  scenario, after the baseline and scenario 1 completed. It is detected by the
+  `Later_Construction` probe at scenario 3, fold 2.
+- The driver now reconciles per-result workload before publication. Two
+  existing faults, rerunning the baseline and a scenario ignored in
+  admission, are therefore caught earlier, by the more specific
+  `unreconciled_workload` diagnostic. The ledger records each actual message.
+- New R1 faults cover:
+  - stress workload omitted;
+  - stress results charged for training;
+  - unchecked `Adjacent` ordinals and lengths;
+  - an unchecked `Align` pair budget;
+  - purchases settled before sales, caught by the v2 oracle at case 2,
+    field 151 (expected 1, observed 2).
+
+  The campaign now has 30 faults; every earlier category is preserved.
+
+Faults detected, covering:
 
 - training and baseline handling:
   - retraining a stressed scenario;
@@ -219,25 +339,29 @@ every fault. Results:
   - the wrong frozen winner;
   - baseline costs in a stress run;
   - an intraday `Apply` that drops slippage;
-  - reusing account state;
+  - reusing account state across scenarios (cross-scenario contamination);
 - carried ledger state:
   - a capital reset;
   - lost basis or marks;
   - a retained target or refusal flag;
 - costs and valuation:
   - doubled fixed fees;
-  - truncated proportional fees (caught by the oracle);
+  - truncated proportional fees (caught by the full v1 oracle);
+  - purchases settled before sales (caught by the v2 oracle);
   - double-counted slippage;
   - missing observations treated as zero;
 - analysis:
   - release versus session drawdown;
   - reversed difference direction;
   - unavailable metrics treated as zero;
+  - unchecked `Adjacent` ordinals and lengths;
+  - an unchecked `Align` pair budget;
 - admission and identity:
   - a scenario ignored in admission;
+  - stress workload omitted, or stress results charged for training;
   - a premature replay identity;
   - scenario evidence or costs omitted from identities;
-- a swallowed later scenario failure.
+- a swallowed failure in the final stress scenario.
 
 The VALIDATION-011 campaign (22 mutations plus two failed-Finish injections)
 was rerun unchanged after the private storage refactor and passes; all of its
@@ -266,16 +390,21 @@ this machine only; no threshold is asserted.
 
 | Folds × grid × width | Scenarios | Training ms | Stress ms | Training bytes | Financial bytes |
 | --- | --- | --- | --- | --- | --- |
-| 4 × 4 × 1 | 1 / 4 / 16 / 36 | 2.6 / 2.6 / 2.5 / 2.6 | 0 / 0.7 / 3.3 / 7.7 | 39,072 (all) | 18,064 / 72,256 / 289,024 / 650,304 |
-| 16 × 64 × 1 | 1 / 16 | 142.4 / 142.7 | 0 / 12.6 | 1,394,688 (both) | 70,192 / 1,123,072 |
+| 4 × 4 × 1 | 1 / 4 / 16 / 36 | 3.2 / 3.2 / 3.1 / 3.0 | 0 / 0.7 / 4.0 / 9.2 | 39,072 (all) | 18,064 / 72,256 / 289,024 / 650,304 |
+| 16 × 64 × 1 | 1 / 16 | 152.0 / 161.3 | 0 / 15.3 | 1,394,688 (both) | 70,192 / 1,123,072 |
 
-Training time, training slot work and retained training bytes stay constant
-as the scenario count rises, which the benchmark asserts. Stress time and
-financial bytes grow linearly in scenarios. Training and retained bytes are
+The benchmark asserts only exact, deterministic quantities: for each row
+family, training slot work and retained training bytes are identical across
+scenario counts. Timings are observations from one host and are not
+asserted. In the R1 rerun shown above, training time varied by up to about
+7% (3.0–3.2 ms and 152–161 ms) between rows that do identical training work;
+this is host noise and is not checked. Stress
+time and financial bytes grew roughly linearly in scenarios. Training and retained bytes are
 measured from owned storage (inline rows plus `Retained_Bytes` of rankings
-and ledgers); allocator overhead is excluded. Peak RSS stayed at 13.5 MB except
+and ledgers); allocator overhead is excluded. Peak RSS stayed at 13.5 MB in the R1 rerun except
 for the largest row (64 folds × 64 candidates × 36 scenarios × 2 instruments:
-26.8 MB).
+27.2 MB). The R1 probe also asserts, per row, that stress results report zero
+training slots and exactly their share of live work.
 
 ## CI integration
 

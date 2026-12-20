@@ -1,30 +1,40 @@
-retraining a stressed scenario: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=1 phase=evidence unshared_schedule)
-rerunning the baseline: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : factory accounting)
-wrong baseline ordinal: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : baseline ordinal)
-wrong frozen winner: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : baseline identity)
-baseline costs in stress: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : expensive fixed)
-intraday apply drops slippage: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : expensive slippage)
-reused account state: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=1 phase=stress fold 1 SETTLEMENT)
-capital reset at boundary: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
-lost carried basis: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
-lost closing mark: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
-retained retired target: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
-retained refusal flag: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : account failure: scenario=2 phase=baseline boundary fold 2)
-fixed fee doubled: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : account baseline identity)
-proportional fee truncated: detected (oracle mismatch)
-slippage double-counted: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : account failure: scenario=2 phase=baseline fold 1 SETTLEMENT)
-missing observation as zero: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline fold 2 SETTLEMENT)
-release versus session drawdown: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : release drawdown change)
-difference direction: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : difference direction fixed)
-unavailable metric as zero: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : unavailable metric)
-scenario ignored in admission: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : reservation)
-premature replay identity: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : entry digest)
-scenario evidence omitted from identity: detected (golden and independent identity reconstruction mismatch)
-costs omitted from scenario identity: detected (golden and independent identity reconstruction mismatch)
-later scenario failure swallowed: detected (raised PROGRAM_ERROR : unexpected success CONSTRUCTION)
-24 mutations detected; clean controls passed
+clean control: v1 1574 executions 124670 exact, v2 1120 executions 142163 exact
+retraining a stressed scenario: detected (raised: scenario=1 phase=evidence unshared_schedule)
+rerunning the baseline: detected (raised: scenario=2 phase=evidence unreconciled_workload)
+wrong baseline ordinal: detected (raised: baseline ordinal)
+wrong frozen winner: detected (raised: baseline identity)
+baseline costs in stress: detected (raised: expensive fixed)
+intraday apply drops slippage: detected (raised: expensive slippage)
+reused account state (cross-scenario contamination): detected (raised: case c scenario 3)
+later scenario failure swallowed: detected (raised: unexpected success LATER_CONSTRUCTION)
+capital reset at boundary: detected (raised: scenario=2 phase=baseline boundary fold 2)
+lost carried basis: detected (raised: scenario=2 phase=baseline boundary fold 2)
+lost closing mark: detected (raised: scenario=2 phase=baseline boundary fold 2)
+retained retired target: detected (raised: scenario=2 phase=baseline boundary fold 2)
+retained refusal flag: detected (raised: account failure: scenario=2 phase=baseline boundary fold 2)
+fixed fee doubled: detected (raised: account baseline identity)
+proportional fee truncated: detected (oracle v1 1547 mismatched values in 40 cases over 1574 executions; first case 1 field 84 expected 9343795537 observed 9343795538)
+slippage double-counted: detected (raised: account failure: scenario=2 phase=baseline fold 1 SETTLEMENT)
+missing observation as zero: detected (raised: scenario=2 phase=baseline fold 2 SETTLEMENT)
+release versus session drawdown: detected (raised: release drawdown change)
+difference direction: detected (raised: difference direction fixed)
+unavailable metric as zero: detected (raised: unavailable metric)
+scenario ignored in admission: detected (raised: scenario=2 phase=evidence unreconciled_workload)
+premature replay identity: detected (raised: entry digest)
+scenario evidence omitted from identity: detected (golden and independent identity reconstruction mismatch: AssertionError: experiment identity)
+costs omitted from scenario identity: detected (golden and independent identity reconstruction mismatch: AssertionError: ('scenario identity', '1'))
+stress workload omitted: detected (raised: scenario=1 phase=evidence unreconciled_workload)
+stress training charged: detected (raised: scenario=1 phase=evidence unreconciled_workload)
+adjacent ordinal unchecked: detected (raised: adjacent diagnostic: market-validation-intraday-holdouts-continuous-sensitivity-analysis.adb:96 index check failed)
+adjacent length unchecked: detected (raised: adjacent diagnostic: minute_cost_adjacent_repeated)
+alignment pairs unchecked: detected (raised: alignment diagnostic: minute comparison rows)
+purchases before sales: detected (oracle v2 685 mismatched values in 36 cases over 1120 executions; first case 2 field 151 expected 1 observed 2)
+30 mutations detected; clean controls (golden, identity and full oracle) passed
 
-VALIDATION-011 campaign rerun after the private storage refactor:
+Classifier negative controls (test_minute_continuous_sensitivity_detection.py): 7 tests OK.
+Perfect output containing the word exact, and 680 executions with real mismatches, are not detection.
+
+VALIDATION-011 campaign rerun after R1 (system GNAT 14.2.0 and pinned gnat_native 14.2.1):
 22 mutations detected; clean controls passed
 SETTLEMENT failure cleanup, reuse and restoration passed
 RECONCILIATION failure cleanup, reuse and restoration passed

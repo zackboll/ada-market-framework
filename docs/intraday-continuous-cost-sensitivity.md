@@ -56,10 +56,15 @@ strategies see their own scenario's actual cash, exposure, refusals and
 holdings, so their decisions can differ between scenarios.
 
 Costs need not degrade results monotonically. In the test fixture, a
-cash-sizing variant buys two shares instead of three under the $1 plus 100 bps
-baseline. It ends at $99.36, above the zero-cost run's $99.00. Under a $95 fixed
-fee no purchase is affordable at all, so equity stays at $100. The analysis
-layer reports such outcomes without inferring a threshold or a score.
+cash-sizing variant carries four shares into the second fold and then sets a
+lower target from its own cash: three shares when cash is at least $60,
+otherwise two. With zero costs it has $60, so it sells one share at $12 and
+holds three. Under the $1 plus 100 bps baseline it has only $58.60, so it sells
+two and holds two. The baseline therefore keeps less exposure to the final
+$9 mark and ends at $99.36, above the zero-cost run's $99.00. Under a $95
+fixed fee the first purchase is never affordable, so the account stays flat
+and equity stays at $100. The analysis layer reports such outcomes without
+inferring a threshold or a score.
 
 ## Comparisons
 
@@ -97,7 +102,15 @@ baseline's. It uses the observations overload of
 frequency, because the portfolio overload requires matched costs; that contract
 and the passive benchmark checks are unchanged. Funding, chronology, session
 geometry, availability and annualization must agree. Nothing is interpolated or
-forward filled. `Describe`, `Line`, `Adjacent` and `Table` report:
+forward filled. Before copying either curve, `Align` checks both scenarios'
+completed release and session counts against all three `Relative.Budget`
+fields; when any is exceeded it raises `Relative.Limit_Exceeded` and copies nothing.
+
+`Adjacent` accepts ordinals with any index bounds. Before allocating, it
+rejects input longer than the experiment's scenario count, any ordinal above
+that count, and repeated ordinals. Each raises `Constraint_Error`. Empty and
+singleton inputs return no pairs once validated. `Describe`, `Line`,
+`Adjacent` and `Table` report:
 
 - profitability transitions;
 - best and worst observed outcomes;
@@ -159,8 +172,32 @@ before any factory or training runs:
 | Records | S × (2 W sum(L) + W (3F − 1)) |
 | Retained_Rows | F N + F + S + S F |
 
-The per-fold `Budget` and per-sweep worker capacity checks are reused. `Profile`
+`Reserve` rejects an overflowing product or sum with the diagnostic
+`minute_cost_sensitivity_overflow`, before any factory call or allocation. The per-fold `Budget` and per-sweep worker capacity checks are reused. `Profile`
 reports actual reservations, measured retained bytes and optional timings.
+
+Each completed result returned through `Visit` reports its own
+`Continuous.Workload`. The baseline reports its training (F × N candidates,
+W × sum(max(1, N) × T) training slots, N + 1 evaluations and rows per fold) and
+its own live work. A stress result never trains, so it reports zero candidates
+and training slots, one evaluation and one retained lifecycle row per fold,
+and its own live, warm-up, valuation and record work. Its per-fold maxima are
+one evaluation, one row and W × (L + H) slot releases. Baseline training is
+therefore charged exactly once. Before an experiment is published, the
+per-result sums are reconciled with `Profile`:
+
+| Profile field | Sum over results |
+| --- | --- |
+| Candidates, Training | baseline only |
+| Lifecycles | folds of every result |
+| Simulations | evaluations of every result |
+| Warm_Up, Live, Valuations, Records | every result |
+| Retained_Rows | every result, plus F shared winners and S scenario rows |
+
+A mismatch raises `Scenario_Failure` with `unreconciled_workload`. In Case A
+(F = 2, N = 2, S = 3, W = 1, five live releases per fold), each stress result
+reports 2 folds, 0 candidates and training slots, 2 evaluations and retained
+rows, 10 live slots, 10 valuations, 25 records and no warm-up.
 
 Runtime is roughly the training cost, plus S times the live cost, plus linear
 evidence work. Training rankings are stored once: retained training bytes and
