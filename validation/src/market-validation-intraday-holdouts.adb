@@ -98,6 +98,10 @@ package body Market.Validation.Intraday.Holdouts is
 
    package Projection is new A.From_Sweeps (Sweep);
 
+   function Training_Rank
+     (E : Sweep.Experiment; Rules : A.Filters; By : A.Objectives) return A.Selection is
+     (A.Rank (A.Evaluate (Projection.Capture (E), Rules), By));
+
    function Execute
      (Input : M.Snapshot; First : Positive; W : Window; Ordinal : Natural; Values : Sweep.Axes; Settings : P.Configuration;
       Rate : Perf.Frequency; Rules : A.Filters; By : A.Objectives; Limits : Budget;
@@ -130,7 +134,7 @@ package body Market.Validation.Intraday.Holdouts is
          --  Exact charge now fits. Never pass spare capacity or future length
          --  into the identity-bearing training budget.
          E : constant Sweep.Experiment := Train (History'Access, (N, N * Cost));
-         Ranked : constant A.Selection := A.Rank (A.Evaluate (Projection.Capture (E), Criteria), Goals);
+         Ranked : constant A.Selection := Training_Rank (E, Criteria, Goals);
          Selection : constant O.Digest := Selected_ID (Ranked);
          Pool : constant Natural := Sweep.Worker_Statistics (E).Effective_Workers;
       begin

@@ -53,6 +53,7 @@ procedure Test_Minute_Walk is
    package Perf renames Market.Backtest.Intraday.Performance;
    use type Perf.Ratio;
    Missing, Fail : Natural := 0;
+   Drawdown_Fixture : Boolean := False;
    Bad_Order, Excluded, Mutate : Boolean := False;
    Failure : exception;
    Width : array (1 .. 6) of Positive := [others => 5];
@@ -81,8 +82,13 @@ procedure Test_Minute_Walk is
             declare
                Price : constant Market.Bars.Price := Market.Bars.Price (10 + (if I = 34 then Changes (D) else 0));
             begin
-               Visit (Series, Market.Bars.Create ("A", Stamp (D, I), Price, Price, Price, Price,
+               if Drawdown_Fixture and D = 2 and I = 32 then
+                  Visit (Series, Market.Bars.Create ("A", Stamp (D, I), 10.0, 10.0, 8.0, 8.0,
+                         1.0, Series.Provider, Series.Feed, Series.Adjustment));
+               else
+                  Visit (Series, Market.Bars.Create ("A", Stamp (D, I), Price, Price, Price, Price,
                       1.0, Series.Provider, Series.Feed, Series.Adjustment));
+               end if;
                Sent := Sent + 1;
                exit when Sent = Limit;
             end;
@@ -330,6 +336,32 @@ procedure Test_Minute_Walk is
       return Walk.Run_Fixed (Input, Split, Size, Source, Config, 250, Rules, Goals, Create'Access, Limits, Policy);
    end Run;
 
+   procedure Distinct_Clocks is
+   begin
+      Drawdown_Fixture := True;
+      Changes (2) := 0;
+      declare
+         Input : constant M.Snapshot := Fixture;
+         Held : aliased constant M.Snapshot := M.Slice (Input, 6, 6, 10);
+         Active : S.Intraday.Strategy'Class := Create (1, Config);
+         Trades : constant P.Result := P.Run (Held'Access, Active, Config);
+         R : constant Walk.Result := Walk.Run_Fixed
+           (Input, (Rolling, 1, 10, 1, 1, 1, 0, 0, Reject), 1, Source,
+            Config, 250, Rules, Goals, Create'Access);
+         Stats : constant Walk.Summary := Walk.Describe (R);
+      begin
+         for I in 1 .. 5 loop
+            pragma Assert (P.Valuation_At (Trades, I).Account.Equity =
+              (if I = 3 then 98 else 100) * Money.Scale, "intraday trough");
+         end loop;
+         pragma Assert (abs (Stats.Worst_Release_Drawdown.Value - 0.02) < 1.0E-12,
+                        "release drawdown");
+         pragma Assert (Stats.Worst_Session_Drawdown.Value = 0.0, "session drawdown");
+      end;
+      Changes (2) := 2;
+      Drawdown_Fixture := False;
+   end Distinct_Clocks;
+
    procedure Check is
       Input : aliased constant M.Snapshot := Fixture;
       Active : S.Intraday.Strategy'Class := Create (1, Config);
@@ -386,6 +418,10 @@ procedure Test_Minute_Walk is
             pragma Assert (Stats.Comparable_Pairs = (if Filter then 0 else 3), "adjacency");
             pragma Assert (Stats.Parameter_Changes = (if Filter or Kind = Expanding then 0 else 2));
             if not Filter then
+               if Kind = Expanding then
+                  pragma Assert (Walk.Identity (R) =
+                    "06b2ef8ab1005847e5721b4677197f1b21fdd4ccf2c4ac979933fa8db6b7b9e1", "expanding golden");
+               end if;
                Near (Stats.Mean_Return.Value, (if Kind = Rolling then -0.0175 else -0.0075));
                Near (Stats.Median_Return.Value, (if Kind = Rolling then -0.01 else -0.005));
                Near (Stats.Mean_Degradation.Value, (if Kind = Rolling then 0.0475 else 0.0625));
@@ -653,6 +689,7 @@ procedure Test_Minute_Walk is
          Put_Line ("invalid");
    end Generated;
 begin
+   Distinct_Clocks;
    Accounts;
    Clock_Check (0);
    Clock_Check (1);

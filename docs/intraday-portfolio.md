@@ -1,5 +1,9 @@
 # Cash-constrained minute portfolios
 
+`Run_Segmented` drives [continuous validation](intraday-continuous.md) with
+one opening cursor and ledger. It retires targets, not holdings, between
+strategy lifetimes. EOF is unchanged.
+
 Compare the completed result against cash or a passive holding with
 [intraday benchmarks](intraday-benchmarks.md), without another active run.
 

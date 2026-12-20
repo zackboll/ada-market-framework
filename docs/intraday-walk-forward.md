@@ -1,5 +1,8 @@
 # Intraday walk-forward validation
 
+For one ledger across folds use [continuous intraday validation](intraday-continuous.md).
+The independent mode below still permits equality at every training cutoff.
+
 Import `market_validation.gpr` and instantiate the [holdout](intraday-validation.md)
 generic once with a typed minute sweep. Instantiate its generic child `Walk_Forward` for
 `Run_Fixed`, `Run_Account`, `Visit`, `Geometry`, `Workload`, `Identity` and

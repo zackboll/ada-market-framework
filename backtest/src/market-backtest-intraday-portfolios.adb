@@ -9,6 +9,7 @@ package body Market.Backtest.Intraday.Portfolios is
    package M renames Replay.Intraday;
    package S renames Strategies.Intraday;
    package R renames S.Runner;
+   use type Strategies.Run_Outcome;
    use type Bars.Price_Adjustment, Bars.Price, Strategies.Quantity, Storage.Series, Replay.Phase, Money.Amount;
 
    --  Omission is off the long-only grid. Mark provenance indexes the same
@@ -40,6 +41,7 @@ package body Market.Backtest.Intraday.Portfolios is
       Digest : String (1 .. 64);
       Settings : Configuration;
       Stats : Statistics;
+      Segmented : Boolean := False;
       Warm, Last : Natural := 0;
       Holdings : Positions (1 .. Keys);
       Times : Timeline (1 .. Minutes);
@@ -173,9 +175,8 @@ package body Market.Backtest.Intraday.Portfolios is
 
    --  Only the completed cursor is visible here. In particular, the latest
    --  opening processed by Reconcile need not have released its close yet.
-   procedure Value_Release (Data : in out Result_Data; Batch : M.Batch) is
+   procedure Value_Release (Data : in out Result_Data; Batch : M.Batch; N : Positive) is
       Info : constant Minute_Timing := M.Information (Batch);
-      N : constant Positive := Info.Sequence;
       Point : Step renames Data.Times (N);
       Stats : Statistics renames Data.Stats;
       A : Balances renames Stats.Final;
@@ -251,7 +252,7 @@ package body Market.Backtest.Intraday.Portfolios is
       Key : Storage.Series renames Snapshot.Holdings (Slot).Key;
    begin
       return (if View.Price = 0.0 then (False, Key)
-              else (True, Key, View.Price, View.Origin, View.Origin.Sequence /= Snapshot.Info.Sequence));
+              else (True, Key, View.Price, View.Origin, View.Origin.Label /= Snapshot.Info.Label));
    end Mark_At;
 
    overriding procedure On_Release
@@ -260,38 +261,20 @@ package body Market.Backtest.Intraday.Portfolios is
       raise Account_Feedback_Required with "portfolio_account_feedback_required";
    end On_Release;
 
-   --  Only the account branch enters this scope. Copy one row, expanding
-   --  provenance while the result is live; no opening cursor or result alias
-   --  crosses the callback boundary, even in a caller-retained value.
-   procedure Dispatch
-     (Self : in out Account_Strategy'Class; Batch : M.Batch; Decisions : in out S.Decision_Set;
-      Deferred : Deferral_Flags; Data : Result_Data)
-   is
-      Info : constant Minute_Timing := M.Information (Batch);
-      Account : Account_Snapshot (Data.Keys);
-   begin
-      Account.Info := Info;
-      Account.Config := Data.Settings;
-      Account.Ledger := Data.Stats.Final;
-      Account.Holdings := Data.Holdings;
-      Account.Deferred := Deferred;
-      for Slot in Account.Marks'Range loop
-         declare
-            C : Cell renames Data.Cells (Info.Sequence, Slot);
-         begin
-            Account.Marks (Slot) :=
-              (C.Close, (if C.Origin = 0 then Info else Data.Times (C.Origin).Timing));
-         end;
-      end loop;
-      On_Account_Release (Self, Batch, Account, Decisions);
-   end Dispatch;
-
    function Execute
-     (Input : not null access constant M.Snapshot;
-      Self : in out S.Strategy'Class; Settings : Configuration;
-      Notify : access procedure (Batch : M.Batch; Decisions : in out S.Decision_Set;
-                                 Deferred : Deferral_Flags; Data : Result_Data))
-      return Result
+     (Input : not null access constant M.Snapshot; Source : M.Snapshot;
+      Plan : Segments; Settings : Configuration; Segmented : Boolean;
+      Single : access procedure
+        (Play : not null access procedure
+           (Self : in out S.Strategy'Class;
+            Notify : access procedure (Batch : M.Batch; Account : Account_Snapshot;
+                                       Decisions : in out S.Decision_Set)));
+      Prepare : not null access procedure (Ordinal : Positive);
+      Fixed : access function (Ordinal : Positive; Replay_ID : String) return Strategies.Intraday.Strategy'Class;
+      Aware : access function (Ordinal : Positive; Replay_ID : String) return Account_Strategy'Class;
+      Inspect : not null access procedure
+        (Ordinal, Slot : Positive; Entering : Boolean; Totals : Statistics;
+         Holding : Position; Mark : Closing_Mark; Deferred : Boolean)) return Result
    is
       Width : constant Positive := M.Series_Count (Input.all);
       Total : constant M.Coverage := M.Totals (Input.all);
@@ -304,107 +287,216 @@ package body Market.Backtest.Intraday.Portfolios is
          declare
             Data : Result_Data renames Item.Data.all;
             Stats : Statistics renames Data.Stats;
-            Releases : M.Session := M.Initialize (Input);
             Openings : M.Session := M.Initialize (Input);
             Next : M.Batch;
             Opened, Released : Natural := 0;
             --  Run-local only: never retain another column in the journal.
             Deferred : Deferral_Flags (1 .. Width) := [others => False];
 
-            type Bridge is limited new S.Strategy with null record;
-            overriding procedure Start (Driver : in out Bridge);
-            overriding procedure On_Release
-              (Driver : in out Bridge; Batch : M.Batch; Decisions : in out S.Decision_Set);
-            overriding procedure Finish (Driver : in out Bridge; Outcome : Strategies.Run_Outcome);
-            overriding procedure Start (Driver : in out Bridge) is
-            begin
-               S.Start (Self);
-               M.Advance (Openings, Next);
-            end Start;
-            overriding procedure Finish (Driver : in out Bridge; Outcome : Strategies.Run_Outcome) is
-            begin
-               S.Finish (Self, Outcome);
-            end Finish;
-            overriding procedure On_Release
-              (Driver : in out Bridge; Batch : M.Batch; Decisions : in out S.Decision_Set)
-            is
-               Info : constant Minute_Timing := M.Information (Batch);
-            begin
-               --  Ties precede publication; replay already included lag.
-               while Opened < Minutes and then M.Information (Next).Label <= Info.Available_At loop
-                  Reconcile (Data, Next, Deferred);
-                  Opened := Opened + 1;
-                  if Opened < Minutes then
-                     M.Advance (Openings, Next);
-                  end if;
-               end loop;
-               Released := Released + 1;
-               if Released /= Info.Sequence or else Opened < Released then
-                  raise Execution_Failure with "inconsistent_minute_clock";
-               end if;
-               Data.Times (Released).Timing := Info;
-               Data.Times (Released).Through := Opened;
-               Value_Release (Data, Batch);
-               if Notify /= null then
-                  Notify (Batch, Decisions, Deferred, Data);
-               else
-                  S.On_Release (Self, Batch, Decisions);
-               end if;
-            end On_Release;
+            Current : Positive := 1;
+            type Phase is (Construction, Starting, Warming, Settlement, Evaluation, Feedback, Publication, Reconciliation, Finishing);
+            Stage : Phase;
 
-            procedure Accept_Batch (Batch : R.Decision_Batch) is
-               Info : constant Minute_Timing := R.Information (Batch);
-               Origin : constant Decision_Origin := (Info.Sequence, Info.Label, Info.Available_At);
-               Slot : Positive := 1;
+            procedure Capture (Entering : Boolean) is
             begin
-               if Info.Sequence /= Released or else Info.Stage /= Replay.Evaluation then
-                  raise Execution_Failure with "unexpected_minute_publication";
-               end if;
-               --  The runner emits canonical, validated proposals. Only these
-               --  replace desired provenance, including repetitions and zero.
-               for Index in 1 .. R.Intention_Count (Batch) loop
-                  declare
-                     Intent : constant R.Intention := R.Intention_At (Batch, Index);
-                  begin
-                     while Slot <= Width and then Data.Holdings (Slot).Key /= Intent.Key loop
-                        Slot := Slot + 1;
-                     end loop;
-                     if Slot > Width or else Intent.Target > Data.Settings.Ceiling then
-                        raise Execution_Failure with "unexpected_minute_target";
-                     end if;
-                     Data.Cells (Released, Slot).Target := Intent.Target;
-                     Stats.Intentions := Stats.Intentions + 1;
-                     declare
-                        P : Position renames Data.Holdings (Slot);
-                     begin
-                        --  Acceptance starts a new origin, even for an
-                        --  identical quantity. Omitted slots never enter here.
-                        Deferred (Slot) := False;
-                        P.Desired := (True, Origin, Intent.Target);
-                        P.Unresolved := (if Intent.Target /= P.Shares then P.Desired else (Present => False));
-                     end;
-                     Slot := Slot + 1;
-                  end;
+               for K in Data.Holdings'Range loop
+                  Inspect (Current, K, Entering, Stats, Data.Holdings (K),
+                           (if Released = 0 then (False, Data.Holdings (K).Key)
+                            else Mark_At (Item, Released, K)), Deferred (K));
                end loop;
-               --  Even an empty final evaluation publishes. Keep all EOF
-               --  checks inside the runner's failed-Finish boundary.
-               if Released = Minutes then
-                  if Opened /= Minutes or else Stats.Missing_Openings /= Total.Missing or else
-                    Stats.Buys + Stats.Sells + Stats.Cash_Deferrals + Stats.Missing_Openings /= Data.Last
-                  then
-                     raise Execution_Failure with "incomplete_minute_ledger";
-                  end if;
-                  for P of Data.Holdings loop
-                     if P.Unresolved.Present then
-                        Stats.Unresolved := Stats.Unresolved + 1;
+            end Capture;
+
+            --  The outer opening cursor and all financial evidence stay in
+            --  ledger coordinates. Only this runner and its scratch state
+            --  restart. The runner guards every processing path with Finish.
+            procedure Lifetime (Local : not null access constant M.Snapshot) is
+               procedure Play
+                 (Self : in out S.Strategy'Class;
+                  Notify : access procedure (Batch : M.Batch; Account : Account_Snapshot;
+                                             Decisions : in out S.Decision_Set))
+               is
+                  Releases : M.Session := M.Initialize (Local);
+                  Warm : Account_Snapshot (Width);
+                  type Bridge is limited new S.Strategy with null record;
+                  overriding procedure Start (Driver : in out Bridge);
+                  overriding procedure On_Release
+                    (Driver : in out Bridge; Batch : M.Batch; Decisions : in out S.Decision_Set);
+                  overriding procedure Finish (Driver : in out Bridge; Outcome : Strategies.Run_Outcome);
+                  overriding procedure Start (Driver : in out Bridge) is
+                  begin
+                     S.Start (Self);
+                  end Start;
+                  overriding procedure Finish (Driver : in out Bridge; Outcome : Strategies.Run_Outcome) is
+                  begin
+                     if Outcome = Strategies.Completed then
+                        Stage := Finishing;
                      end if;
-                  end loop;
-                  Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;
+                     S.Finish (Self, Outcome);
+                  end Finish;
+                  overriding procedure On_Release
+                    (Driver : in out Bridge; Batch : M.Batch; Decisions : in out S.Decision_Set)
+                  is
+                     Info : constant Minute_Timing := M.Information (Batch);
+                  begin
+                     if Segmented and Info.Stage = Replay.Warm_Up then
+                        Stage := Warming;
+                        if Notify = null then
+                           S.On_Release (Self, Batch, Decisions);
+                        else
+                           Warm.Info := Info;
+                           for K in Warm.Marks'Range loop
+                              if M.Available (Batch, K) then
+                                 Warm.Marks (K) := (Bars.Close_Price (M.Observation (Batch, K)), Info);
+                              end if;
+                           end loop;
+                           Notify (Batch, Warm, Decisions);
+                        end if;
+                        return;
+                     end if;
+                     Stage := Settlement;
+                     --  Ties precede publication; replay already included lag.
+                     while Opened < Minutes and then M.Information (Next).Label <= Info.Available_At loop
+                        Reconcile (Data, Next, Deferred);
+                        Opened := Opened + 1;
+                        if Opened < Minutes then
+                           M.Advance (Openings, Next);
+                        end if;
+                     end loop;
+                     Released := Released + 1;
+                     if Opened < Released or else Info.Label /= M.Scheduled (Input.all, Released).Label then
+                        raise Execution_Failure with "inconsistent_minute_clock";
+                     end if;
+                     Data.Times (Released).Timing := Info;
+                     Data.Times (Released).Timing.Sequence := Released;
+                     Data.Times (Released).Through := Opened;
+                     Value_Release (Data, Batch, Released);
+                     Stage := Evaluation;
+                     if Notify /= null then
+                        declare
+                           Account : Account_Snapshot (Width);
+                        begin
+                           Account.Info := Info;
+                           Account.Config := Data.Settings;
+                           Account.Ledger := Stats.Final;
+                           Account.Holdings := Data.Holdings;
+                           Account.Deferred := Deferred;
+                           for K in Account.Marks'Range loop
+                              declare
+                                 C : Cell renames Data.Cells (Released, K);
+                              begin
+                                 --  Allocation compares a fresh origin with
+                                 --  the exact callback batch. Older marks use
+                                 --  durable ledger coordinates instead.
+                                 Account.Marks (K) :=
+                                   (C.Close, (if C.Origin in 0 | Released then Info else Data.Times (C.Origin).Timing));
+                              end;
+                           end loop;
+                           Stage := Feedback;
+                           Notify (Batch, Account, Decisions);
+                        end;
+                     else
+                        S.On_Release (Self, Batch, Decisions);
+                     end if;
+                     Stage := Publication;
+                  end On_Release;
+
+                  procedure Accept_Batch (Batch : R.Decision_Batch) is
+                     Info : constant Minute_Timing := R.Information (Batch);
+                     Origin : constant Decision_Origin := (Released, Info.Label, Info.Available_At);
+                     Slot : Positive := 1;
+                  begin
+                     if Info.Label /= Data.Times (Released).Timing.Label or else Info.Stage /= Replay.Evaluation then
+                        raise Execution_Failure with "unexpected_minute_publication";
+                     end if;
+                     --  The runner emits canonical, validated proposals. Only these
+                     --  replace desired provenance, including repetitions and zero.
+                     for Index in 1 .. R.Intention_Count (Batch) loop
+                        declare
+                           Intent : constant R.Intention := R.Intention_At (Batch, Index);
+                        begin
+                           while Slot <= Width and then Data.Holdings (Slot).Key /= Intent.Key loop
+                              Slot := Slot + 1;
+                           end loop;
+                           if Slot > Width or else Intent.Target > Data.Settings.Ceiling then
+                              raise Execution_Failure with "unexpected_minute_target";
+                           end if;
+                           Data.Cells (Released, Slot).Target := Intent.Target;
+                           Stats.Intentions := Stats.Intentions + 1;
+                           declare
+                              P : Position renames Data.Holdings (Slot);
+                           begin
+                              --  Acceptance starts a new origin, even for an
+                              --  identical quantity. Omitted slots never enter here.
+                              Deferred (Slot) := False;
+                              P.Desired := (True, Origin, Intent.Target);
+                              P.Unresolved := (if Intent.Target /= P.Shares then P.Desired else (Present => False));
+                           end;
+                           Slot := Slot + 1;
+                        end;
+                     end loop;
+                     --  Even an empty final evaluation publishes. Keep all EOF
+                     --  checks inside the runner's failed-Finish boundary.
+                     if Released = Minutes then
+                        Stage := Reconciliation;
+                        if Opened /= Minutes or else Stats.Missing_Openings /= Total.Missing or else
+                          Stats.Buys + Stats.Sells + Stats.Cash_Deferrals + Stats.Missing_Openings /= Data.Last
+                        then
+                           raise Execution_Failure with "incomplete_minute_ledger";
+                        end if;
+                        for P of Data.Holdings loop
+                           if P.Unresolved.Present then
+                              Stats.Unresolved := Stats.Unresolved + 1;
+                           end if;
+                        end loop;
+                        Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;
+                     end if;
+                  end Accept_Batch;
+                  Driver : Bridge;
+               begin
+                  if Segmented and Notify /= null then
+                     Warm.Config := Data.Settings;
+                     Warm.Ledger := Initial (Data.Settings.Starting_Capital);
+                     Warm.Deferred := [others => False];
+                     for K in Warm.Marks'Range loop
+                        Warm.Holdings (K) := (Data.Holdings (K).Key, 0.0, 0, 0, 0, 0,
+                                              (Present => False), (Present => False));
+                        Warm.Marks (K) := (0.0, M.Scheduled (Local.all, 1));
+                     end loop;
+                  end if;
+                  Stage := Starting;
+                  R.Run (Driver, Releases, Data.Settings.Ceiling, Accept_Batch'Access);
+               end Play;
+            begin
+               Stage := Construction;
+               if Single /= null then
+                  Single (Play'Access);
+               elsif Fixed /= null then
+                  declare
+                     Active : S.Strategy'Class := Fixed (Current, M.Digest (Local.all));
+                  begin
+                     Play (Active, null);
+                  end;
+               else
+                  declare
+                     Active : Account_Strategy'Class := Aware (Current, M.Digest (Local.all));
+                     procedure Feedback (Batch : M.Batch; Account : Account_Snapshot;
+                                         Decisions : in out S.Decision_Set) is
+                     begin
+                        On_Account_Release (Active, Batch, Account, Decisions);
+                     end Feedback;
+                  begin
+                     Play (Active, Feedback'Access);
+                  end;
                end if;
-            end Accept_Batch;
-            Driver : Bridge;
+            exception
+               when others =>
+                  if not Segmented then
+                     raise;
+                  end if;
+                  raise Execution_Failure with "fold" & Current'Image & " " & Stage'Image;
+            end Lifetime;
          begin
-            --  Settings may be a component of Self. From here on, use only
+            --  Settings may alias caller state. From here on, use only
             --  the admitted copy, even in callbacks nested above this point.
             Data.Settings := Settings;
             Data.Digest := M.Digest (Input.all);
@@ -414,28 +506,110 @@ package body Market.Backtest.Intraday.Portfolios is
                Data.Holdings (Slot) := (M.Key_At (Input.all, Slot), 0.0, 0, 0, 0, 0,
                                         (Present => False), (Present => False));
             end loop;
-            R.Run (Driver, Releases, Data.Settings.Ceiling, Accept_Batch'Access);
+            Data.Segmented := Segmented;
+            M.Advance (Openings, Next);
+            for I in Plan'Range loop
+               Current := I;
+               Prepare (I);
+               if I > 1 then
+                  for P of Data.Holdings loop
+                     P.Desired := (Present => False);
+                     P.Unresolved := (Present => False);
+                  end loop;
+                  Deferred := [others => False];
+               end if;
+               Capture (True);
+               if Segmented then
+                  declare
+                     F : constant Segment := Plan (I);
+                     Local : aliased constant M.Snapshot := M.Slice (Source, F.History, F.First, F.Last);
+                  begin
+                     Lifetime (Local'Access);
+                  end;
+               else
+                  Lifetime (Input);
+               end if;
+               Capture (False);
+            end loop;
          end;
       end return;
    end Execute;
 
+   procedure Check_Plan (Input : M.Snapshot; Plan : Segments) is
+   begin
+      if Plan'First /= 1 or Plan'Length = 0 then
+         raise Invalid_Configuration;
+      end if;
+      for I in Plan'Range loop
+         declare
+            F : constant Segment := Plan (I);
+         begin
+            if F.History > F.First or else F.First > F.Last or else F.Last > M.Totals (Input).Releases
+              or else (I > 1 and then (F.First /= Plan (I - 1).Last + 1 or else
+                 M.Scheduled (Input, F.First - 1).Available_At >= M.Scheduled (Input, F.First).Label))
+            then
+               raise Invalid_Configuration;
+            end if;
+         end;
+      end loop;
+   end Check_Plan;
+
+   function Run_Segmented
+     (Input : Replay.Intraday.Snapshot; Plan : Segments; Settings : Configuration;
+      Prepare : not null access procedure (Ordinal : Positive);
+      Fixed : access function (Ordinal : Positive; Replay_ID : String) return Strategies.Intraday.Strategy'Class;
+      Aware : access function (Ordinal : Positive; Replay_ID : String) return Account_Strategy'Class;
+      Inspect : not null access procedure
+        (Ordinal, Slot : Positive; Entering : Boolean; Totals : Statistics;
+         Holding : Position; Mark : Closing_Mark; Deferred : Boolean)) return Result is
+      function Admitted return M.Snapshot is
+      begin
+         if (Fixed = null) = (Aware = null) then
+            raise Invalid_Configuration;
+         end if;
+         Check_Plan (Input, Plan);
+         return M.Slice (Input, Plan (1).First, Plan (1).First, Plan (Plan'Last).Last);
+      end Admitted;
+      Live : aliased constant M.Snapshot := Admitted;
+   begin
+      return Execute (Live'Access, Input, Plan, Settings, True, null, Prepare, Fixed, Aware, Inspect);
+   end Run_Segmented;
+
+   function Standalone
+     (Input : not null access constant M.Snapshot; Self : in out S.Strategy'Class;
+      Settings : Configuration;
+      Notify : access procedure (Batch : M.Batch; Account : Account_Snapshot;
+                                 Decisions : in out S.Decision_Set)) return Result is
+      procedure Prepare (Ordinal : Positive) is null;
+      procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Totals : Statistics;
+                         Holding : Position; Mark : Closing_Mark; Deferred : Boolean) is null;
+      procedure Create
+        (Play : not null access procedure
+           (Active : in out S.Strategy'Class;
+            Feedback : access procedure (Batch : M.Batch; Account : Account_Snapshot;
+                                        Decisions : in out S.Decision_Set))) is
+      begin
+         Play (Self, Notify);
+      end Create;
+   begin
+      return Execute (Input, Input.all, [(1, 1, M.Totals (Input.all).Releases)], Settings, False,
+                      Create'Access, Prepare'Access, null, null, Inspect'Access);
+   end Standalone;
+
    function Run
      (Input : not null access constant M.Snapshot;
       Self : in out Strategies.Intraday.Strategy'Class; Settings : Configuration) return Result is
-     (Execute (Input, Self, Settings, Notify => null));
+     (Standalone (Input, Self, Settings, null));
 
    function Run_With_Account
      (Input : not null access constant M.Snapshot;
       Self : in out Account_Strategy'Class; Settings : Configuration) return Result is
-      --  Capture the original account view instead of downcasting the
-      --  minute interface (which can be a secondary dispatch table).
-      procedure Notify (Batch : M.Batch; Decisions : in out S.Decision_Set;
-                        Deferred : Deferral_Flags; Data : Result_Data) is
+      procedure Notify (Batch : M.Batch; Account : Account_Snapshot; Decisions : in out S.Decision_Set) is
       begin
-         Dispatch (Self, Batch, Decisions, Deferred, Data);
+         On_Account_Release (Self, Batch, Account, Decisions);
       end Notify;
    begin
-      return Execute (Input, Self, Settings, Notify'Access);
+      return Standalone (Input, Self, Settings, Notify'Access);
    end Run_With_Account;
 
    function Replay_Digest (Item : Result) return String is (Item.Data.Digest);
@@ -561,7 +735,7 @@ package body Market.Backtest.Intraday.Portfolios is
          Amount (E.Realized);
       end Emit;
    begin
-      Field ("market-portfolio-minute-v1");
+      Field (if Data.Segmented then "market-portfolio-minute-segmented-v1" else "market-portfolio-minute-v1");
       Field (Data.Digest);
       Field (Config.Model'Image);
       Field ("weighted-average-usd-v1");

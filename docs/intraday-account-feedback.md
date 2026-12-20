@@ -1,5 +1,9 @@
 # Intraday account feedback
 
+In [continuous validation](intraday-continuous.md), warm-up uses a synthetic
+account. Fresh marks match the local callback clock; stale live marks retain
+ledger coordinates. Compare labels across lifetimes, not sequence numbers.
+
 An accepted target is not a fill. In the [compiled example](example-minute-account-feedback.md),
 two purchases compete for $100. A fills, but the account cannot pay for B.
 The next decision sees six A, no B, $39 cash and an outstanding request for
