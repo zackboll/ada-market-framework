@@ -1,5 +1,7 @@
 # Chronological strategy validation
 
+For minute data use the separate [intraday holdout](intraday-validation.md).
+
 [CSCV](overfitting-diagnostics.md) describes complementary rankings in a
 completed matrix; it does not replace chronological evaluation. Never join
 independently funded test folds into a synthetic return path.

@@ -1,0 +1,3 @@
+Training ordinal 6
+Eligible candidates 5
+Holdout equity 89.00000000

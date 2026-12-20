@@ -18,6 +18,41 @@ package body Market.Replay.Intraday is
       Free (Input.Data);
    end Finalize;
 
+   procedure Payload
+     (Data : Data_Set; Field : not null access procedure (Text : String); Is_Slice : Boolean)
+   is
+      function Decimal (N : Natural) return String is (Ada.Strings.Fixed.Trim (N'Image, Ada.Strings.Left));
+   begin
+      Field (Decimal (Data.Width));
+      for Key of Data.Keys loop
+         Field (Bars.Image (Key.Provider));
+         Field (To_String (Key.Symbol));
+         Field (Bars.Image (Key.Feed));
+         Field (Bars.Image (Key.Adjustment));
+         Field (To_String (Key.Timeframe));
+         Field (To_String (Key.Currency));
+         Field (To_String (Key.Asof));
+      end loop;
+      Field (Decimal (Data.Length));
+      for R of Data.Clock loop
+         Field (Decimal (R.Sequence));
+         Field (Decimal (R.Interval_Index));
+         if Is_Slice then
+            Field (R.Day);
+            Field (R.Stage'Image);
+         end if;
+         Field (R.Label);
+         Field (R.Available_At);
+         for Slot in Data.Keys'Range loop
+            declare
+               Index : constant Natural := Data.Slots (R.Sequence, Slot);
+            begin
+               Field (if Index = 0 then "" else Bars.To_CSV (Data.Rows.Element (Index)));
+            end;
+         end loop;
+      end loop;
+   end Payload;
+
    function Content_Digest (Data : Data_Set; Request : Scope; Calendar : C.Schedule) return String is
       Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
       function Decimal (N : Natural) return String is (Ada.Strings.Fixed.Trim (N'Image, Ada.Strings.Left));
@@ -48,30 +83,7 @@ package body Market.Replay.Intraday is
             Field (Span.Close_UTC);
          end;
       end loop;
-      Field (Decimal (Data.Width));
-      for Key of Data.Keys loop
-         Field (Bars.Image (Key.Provider));
-         Field (To_String (Key.Symbol));
-         Field (Bars.Image (Key.Feed));
-         Field (Bars.Image (Key.Adjustment));
-         Field (To_String (Key.Timeframe));
-         Field (To_String (Key.Currency));
-         Field (To_String (Key.Asof));
-      end loop;
-      Field (Decimal (Data.Length));
-      for R of Data.Clock loop
-         Field (Decimal (R.Sequence));
-         Field (Decimal (R.Interval_Index));
-         Field (R.Label);
-         Field (R.Available_At);
-         for Slot in Data.Keys'Range loop
-            declare
-               Index : constant Natural := Data.Slots (R.Sequence, Slot);
-            begin
-               Field (if Index = 0 then "" else Bars.To_CSV (Data.Rows.Element (Index)));
-            end;
-         end loop;
-      end loop;
+      Payload (Data, Field'Access, False);
       return GNAT.SHA256.Digest (Hash);
    end Content_Digest;
 
@@ -287,6 +299,49 @@ package body Market.Replay.Intraday is
       end if;
       return Input.Data;
    end Admitted;
+
+   function Scheduled (Input : Snapshot; Sequence : Positive) return Release is
+     (Admitted (Input).Clock (Sequence));
+
+   function Slice (Input : Snapshot; First, Evaluation_First, Last : Positive) return Snapshot is
+      Source : Data_Set renames Admitted (Input).all;
+      Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
+      procedure Field (Text : String) is
+      begin
+         GNAT.SHA256.Update (Hash, Ada.Strings.Fixed.Trim (Text'Length'Image, Ada.Strings.Left) & ":" & Text);
+      end Field;
+   begin
+      if First > Evaluation_First or else Evaluation_First > Last or else Last > Source.Length then
+         raise Invalid_Request;
+      end if;
+      return Result : Snapshot do
+         Result.Data := new Data_Set (Source.Width, Last - First + 1);
+         declare
+            D : Data_Set renames Result.Data.all;
+         begin
+            D.Keys := Source.Keys;
+            for I in First .. Last loop
+               declare
+                  J : constant Positive := I - First + 1;
+               begin
+                  D.Clock (J) := Source.Clock (I);
+                  D.Clock (J).Sequence := J;
+                  D.Clock (J).Stage := (if I < Evaluation_First then Warm_Up else Evaluation);
+                  for K in D.Keys'Range loop
+                     if Source.Slots (I, K) /= 0 then
+                        D.Rows.Append (Source.Rows.Element (Source.Slots (I, K)));
+                        D.Slots (J, K) := D.Rows.Last_Index;
+                        D.Present (K) := D.Present (K) + 1;
+                     end if;
+                  end loop;
+               end;
+            end loop;
+            Field ("market-replay-minute-slice-v1");
+            Payload (D, Field'Access, True);
+            D.Hash := GNAT.SHA256.Digest (Hash);
+         end;
+      end return;
+   end Slice;
 
    function Digest (Input : Snapshot) return String is (Admitted (Input).Hash);
    function Series_Count (Input : Snapshot) return Positive is (Admitted (Input).Width);
