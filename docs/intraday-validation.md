@@ -77,7 +77,7 @@ configuration, test slice and financial trace. `Validation_ID` binds selection,
 full source digest (including unused suffix), all five boundaries and test ID
 or explicit absence. Keep the returned evidence unedited. Different slice
 and admission encodings are intentional. Do not reuse a holdout to tune
-parameters. Rolling and expanding minute validation are deferred.
+parameters. For repeated splits use [intraday walk-forward](intraday-walk-forward.md).
 
 ## Compare the independent runs
 
