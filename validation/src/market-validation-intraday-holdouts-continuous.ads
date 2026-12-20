@@ -363,7 +363,8 @@ private
    --  Data owns lifecycle snapshots, Frozen references shared selections and
    --  Ledger owns the journal. Trace and ID cache financial and validation
    --  digests. Charge records admission, Rate is sessions/year, Cancelled
-   --  counts retirements, and the durations are optional wall seconds.
+   --  counts retirements. Training_Time and Total_Time are optional measured
+   --  wall seconds for training and for the whole run; never hashed.
    type Result is new Ada.Finalization.Limited_Controlled with record
       Data : Rows.Vector;
       Frozen : Schedule_Access;

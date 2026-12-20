@@ -20,7 +20,7 @@ FAULTS = [
     ('retraining a stressed scenario', S,
      '(Input, Split, Values, Effective (I), Rate, Rules, By, Cap, Policy, null, Fixed, Aware,\n                        Original.Frozen, Measure));',
      '(Input, Split, Values, Effective (I), Rate, Rules, By, Cap, Policy, Train, Fixed, Aware,\n                        null, Measure));',
-     'unshared_schedule'),
+     'scenario=1 phase=evidence unshared_schedule'),
     ('rerunning the baseline', S, '                  if I /= Base then\n', '                  if True then\n',
      'factory accounting'),
     ('wrong baseline ordinal', S, 'Base : constant Positive := Scenarios.Baseline_Of (Costs);',
@@ -29,7 +29,7 @@ FAULTS = [
     # row, not its first. The ranking-reversal control then picks the
     # inactive candidate under zero costs.
     ('wrong frozen winner', C, 'Sweep.Candidate_At (E, A.Ordinal_At (Ranked, 1)),',
-     'Sweep.Candidate_At (E, A.Ordinal_At (Ranked, A.Count (Ranked))),', 'same winner'),
+     'Sweep.Candidate_At (E, A.Ordinal_At (Ranked, A.Count (Ranked))),', 'baseline identity'),
     ('baseline costs in stress', S, '(Input, Split, Values, Effective (I), Rate,',
      '(Input, Split, Values, Effective (Base), Rate,', 'expensive fixed'),
     ('intraday apply drops slippage', X,
@@ -38,30 +38,32 @@ FAULTS = [
      'expensive slippage'),
     ('reused account state', P, 'Stats.Final := Initial (Data.Settings.Starting_Capital);',
      'Stats.Final := Initial (Data.Settings.Starting_Capital); if Data.Settings.Commission.Fixed > 0 then '
-     'Stats.Final.Cash := Stats.Final.Cash + 1; end if;', 'fold'),
+     'Stats.Final.Cash := Stats.Final.Cash + 1; end if;', 'scenario=1 phase=stress fold 1 SETTLEMENT'),
 ]
 FAULTS += [
     ('capital reset at boundary', P, 'Capture (True);',
-     'if I > 1 then Stats.Final := Initial (Settings.Starting_Capital); end if; Capture (True);', 'boundary fold'),
+     'if I > 1 then Stats.Final := Initial (Settings.Starting_Capital); end if; Capture (True);', 'scenario=2 phase=baseline boundary fold 2'),
     ('lost carried basis', P, 'P.Desired := (Present => False);', 'P.Basis := 0; P.Desired := (Present => False);',
-     'boundary fold'),
+     'scenario=2 phase=baseline boundary fold 2'),
     ('lost closing mark', P, 'Capture (True);',
-     'if I > 1 then Data.Cells (Released, 1).Origin := 0; end if; Capture (True);', 'boundary fold'),
+     'if I > 1 then Data.Cells (Released, 1).Origin := 0; end if; Capture (True);', 'scenario=2 phase=baseline boundary fold 2'),
     ('retained retired target', P,
      '                     P.Unresolved := (Present => False);\n                  end loop;',
-     '                     null;\n                  end loop;', 'boundary fold'),
-    ('retained refusal flag', P, '                  Deferred := [others => False];', '                  null;', 'boundary fold'),
+     '                     null;\n                  end loop;', 'scenario=2 phase=baseline boundary fold 2'),
+    ('retained refusal flag', P, '                  Deferred := [others => False];', '                  null;',
+     'account failure: scenario=2 phase=baseline boundary fold 2'),
     ('fixed fee doubled', K, 'return Policy.Fixed + Whole + (if Up then 1 else 0);',
-     'return 2 * Policy.Fixed + Whole + (if Up then 1 else 0);', 'case b baseline'),
+     'return 2 * Policy.Fixed + Whole + (if Up then 1 else 0);', 'account baseline identity'),
     ('proportional fee truncated', K,
      'Up : constant Boolean := Tail > BPS / 2 or else (Tail = BPS / 2 and Whole rem 2 = 1);',
      'Up : constant Boolean := False;', ORACLE),
     ('slippage double-counted', P, 'Flow := (if Direction = Buy then -E.Notional else E.Notional) - E.Fee;',
-     'Flow := (if Direction = Buy then -E.Notional else E.Notional) - E.Fee - E.Slip;', 'Scenario_Failure'),
+     'Flow := (if Direction = Buy then -E.Notional else E.Notional) - E.Fee - E.Slip;',
+     'account failure: scenario=2 phase=baseline fold 1 SETTLEMENT'),
     ('missing observation as zero', P,
      '            elsif N > 1 then\n               C.Origin := Data.Cells (N - 1, Slot).Origin;',
      '            elsif N > 1 and False then\n               C.Origin := Data.Cells (N - 1, Slot).Origin;',
-     'Scenario_Failure'),
+     'scenario=2 phase=baseline fold 2 SETTLEMENT'),
     ('release versus session drawdown', S,
      'Delta_Of (Exact (L.Releases.Maximum_Drawdown.Magnitude), Exact (R.Releases.Maximum_Drawdown.Magnitude)),',
      'Delta_Of (Exact (L.Sessions.Maximum_Drawdown.Magnitude), Exact (R.Sessions.Maximum_Drawdown.Magnitude)),',
@@ -77,9 +79,9 @@ FAULTS += [
     ('scenario ignored in admission', S, '      R.Lifecycles := Mul (F, S);', '      R.Lifecycles := F;', 'reservation'),
     ('premature replay identity', P, 'Capture (True);', 'Capture (True, M.Digest (Input.all));', 'entry digest'),
     ('scenario evidence omitted from identity', S, '                        Frame (Hash, Item.Data (I).Summary.ID);\n',
-     '', 'reordering'),
+     '', GOLDEN),
     ('costs omitted from scenario identity', S,
-     '      Frame (Hash, Backtest.Money.Image (Effective.Commission.Fixed));\n', '', 'cost scope'),
+     '      Frame (Hash, Backtest.Money.Image (Effective.Commission.Fixed));\n', '', GOLDEN),
     ('later scenario failure swallowed', S,
      '            when Fault : others =>\n               raise Scenario_Failure with Label & " cause="',
      '            when Fault : others =>\n               if Phase = Stress_Run then return; end if;\n'
@@ -131,14 +133,27 @@ def main():
             path.write_text(source.replace(old, new, 1))
             invalidate(work, path)
             result = build(work)
-            if reason == ORACLE:
+            if reason == GOLDEN:
+                # The program still passes its own assertions; the recorded
+                # golden and the independent Python identity reconstruction fail.
+                assert result.returncode == 0, (name, result.stderr)
+                assert result.stdout != golden, name
+                (work / 'build/mutant.out').write_text(result.stdout)
+                rebuilt = subprocess.run(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_identity.py',
+                                          work / 'build/mutant.out'], cwd=work, capture_output=True, text=True)
+                assert rebuilt.returncode != 0 and 'identity' in rebuilt.stderr, (name, rebuilt.stderr)
+                detail = 'golden and independent identity reconstruction mismatch'
+            elif reason == ORACLE:
                 assert result.returncode == 0, (name, result.stderr)
                 checked = oracle(work)
                 assert checked.returncode != 0 and 'exact' in checked.stderr, (name, checked.stderr[-400:])
                 detail = 'oracle mismatch'
             else:
                 detail = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else ''
-                assert result.returncode != 0 and reason.upper() in result.stderr.upper(), (name, reason, result)
+                message = detail.split(' : ', 1)[1] if ' : ' in detail else ''
+                assert result.returncode != 0 and (message == reason or message.startswith(reason + ' ')
+                                                   or message.endswith(' ' + reason)
+                                                   or message.startswith(reason + ':')), (name, reason, detail)
             print(f'{name}: detected ({detail})', flush=True)
             path.write_text(source)
             invalidate(work, path)

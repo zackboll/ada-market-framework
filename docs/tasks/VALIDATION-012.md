@@ -55,3 +55,79 @@
   `Selection_Failure` must propagate unchanged.
 - CI duration: new coverage goes into a focused parallel job instead of the
   existing serial Alire step.
+
+## Implementation
+
+- `Market.Validation.Intraday.Holdouts.Continuous` private storage now splits
+  into a shared, reference-counted `Frozen_Schedule` (geometry, ranking, typed
+  winner, counts, training and selection-v2 digests) and per-result
+  `Lifecycle` rows. The public `Fold`, `Fold_At` and all other public
+  subprograms are unchanged; `Fold_At` composes the row on read. A private
+  `Run` driver with an optional frozen schedule performs no training. It shares
+  `Run_Segmented`, `Inspect`, boundary checks, `Write_Trace` and the identity.
+- `Scenarios.Apply` gains an intraday overload; the daily overload is unchanged.
+- New generic children `...Continuous.Sensitivity` and `.Sensitivity.Analysis`
+  (guide: [intraday-continuous-cost-sensitivity.md](../intraday-continuous-cost-sensitivity.md)).
+- No production Python, SQLite, network, CLI or web dependency was added.
+
+## Independent financial calculations
+
+All values below were derived by hand and with exact Python fractions before
+being asserted; Ada output was never used to generate them.
+
+**Case A** (the VALIDATION-011 fixture: $100, two folds, two candidates, ten
+shares requested at the first eligible $10 open).
+
+| Scenario | Proposed buy | Fills | Deferrals | Cancelled / unresolved | Equity | vs baseline |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1: $1 fixed | 10 × $10 + $1 = $101 | 0 | 6 | 0 / 0 | $100.00 | −$21.00 |
+| 2: zero (baseline) | $100 | 1 buy | 0 | 1 / 1 | $121.00 | 0 |
+| 3: 100 bps | 10 × $10.10 = $101 | 0 | 6 | 0 / 0 | $100.00 | −$21.00 |
+
+Each expensive scenario retries three openings per fold, giving six
+deferrals. Its zero target at minute 34 then matches actual shares, so nothing
+is cancelled or left unresolved. No commission or slippage is charged.
+
+The baseline reproduces VALIDATION-011 exactly: identity `8d8ed296…` and trace
+`99c98002…`. Factory calls are 4 training + 2 baseline + 4 stressed = 10;
+starts and finishes are 10 each.
+
+Ranking-reversal control (maximize final equity, then minimize deferrals):
+
+- Retraining independently at $1 makes both candidates tie at $100 in each
+  training window. The inactive candidate wins with zero deferrals.
+- The frozen experiment keeps the active candidate under $1, with six deferrals.
+
+**Case B** (VALIDATION-011 account fixture), comparing the baseline at $1 +
+100 bps with zero costs.
+
+Baseline releases: 100, 98.60, 138.60, 130.60, 130.60, 130.60, 106.60, 105.36,
+97.36, 99.36.
+
+- Final cash 81.36, basis 20.70, realized 2.06, unrealized −2.70.
+- Fees 2.00, slippage 0.40 + 0.24, two boundary cancellations.
+- Release drawdown 41.24/138.60; session drawdown 31.24/130.60.
+
+Zero-cost releases: 100, 100, 140, 132, 132, 132, 108, 108, 100, 102.
+
+- Buy 4 A at $10 (cash 60). B at $100 is refused. Both targets retire.
+- Fold 2 sells 2 A at $12: cash 84, released basis 20, realized 4.
+- Mark 2 A at $9: unrealized −2, equity 102, which is +2.64 versus the baseline.
+- Release drawdown 40/140; session drawdown 30/132.
+
+**Case C** (account-aware variant with distinct provenance
+`cash-sized-ownership`: three shares at the second-fold A sizing release if
+scenario cash ≥ $60, otherwise two).
+
+| Scenario | Fold-1 exit | Cash at sizing | Target | Cash | Basis | Realized | Unrealized | Fees | Equity |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1: zero | 132.00 | 60.00 | 3 | 72.00 | 30.00 | 2.00 | −3.00 | 0 | 99.00 |
+| 2: $1 + 100 bps (baseline) | 130.60 | 58.60 | 2 | 81.36 | 20.70 | 2.06 | −2.70 | 2.00 | 99.36 |
+| 3: $6 | 126.00 | 54.00 | 2 | 72.00 | 23.00 | −5.00 | −5.00 | 12.00 | 90.00 |
+| 4: $95 | 100.00 | 100.00 | 3 | 100.00 | 0 | 0 | 0 | 0 | 100.00 |
+
+The $95 scenario never fills. It records six deferrals, one boundary
+cancellation and one final unresolved target. Every scenario keeps the
+missing-opening diagnostic. Higher modeled costs leave more equity than zero
+costs in two of the three costlier scenarios (baseline 99.36 and $95 at 100.00
+versus 99.00).

@@ -436,15 +436,15 @@ procedure Test_Minute_Continuous_Sensitivity is
                       not Fee.Change.Release_Sharpe.Available), "unavailable metric");
       for I in 1 .. 3 loop
          declare
-            procedure Entry_Digest (Run : Live.Result) is
+            procedure Lifecycle_Digest (Run : Live.Result) is
             begin
                for F in 1 .. Live.Count (Run) loop
                   pragma Assert (Live.Fold_At (Run, F).Entry_Stats.Releases = (F - 1) * 5 and
-                                 Live.Fold_At (Run, F).Lifecycle_ID /= (1 .. 64 => ' '), "entry digest");
+                                 Live.Fold_At (Run, F).Lifecycle_ID /= (1 .. 64 => ' '), "lifecycle digest");
                end loop;
-            end Entry_Digest;
+            end Lifecycle_Digest;
          begin
-            Cost.Visit (E, I, Entry_Digest'Access);
+            Cost.Visit (E, I, Lifecycle_Digest'Access);
          end;
       end loop;
       pragma Assert (Fee.Settings.Commission.Fixed = USD (100) and Slip.Settings.Slippage = 100 and
@@ -869,6 +869,33 @@ procedure Test_Minute_Continuous_Sensitivity is
       end;
    end Admission;
 
+   --  Entry inspections expose released-prefix coverage only and no lifecycle
+   --  digest; exits carry the completed slice digest. Drives the shared engine
+   --  exactly as the sensitivity driver does for each scenario.
+   procedure Entry_Inspections is
+      Input : constant M.Snapshot := Fixture;
+      Terms : constant P.Configuration := SC.Apply (Case_A_Costs, 1, Config);
+      Seen_Entries, Seen_Exits : Natural := 0;
+      procedure Prepare (Ordinal : Positive) is null;
+      function Fixed (Ordinal : Positive) return S.Intraday.Strategy'Class is (Create (1, Terms));
+      procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : P.Boundary;
+                         Holding : P.Position; Mark : P.Closing_Mark; Deferred : Boolean) is
+      begin
+         if Entering then
+            Seen_Entries := Seen_Entries + 1;
+            pragma Assert (Replay_ID'Length = 0 and Totals.Releases = (Ordinal - 1) * 5 and
+                           Totals.Expected = Totals.Releases, "entry digest");
+         else
+            Seen_Exits := Seen_Exits + 1;
+            pragma Assert (Replay_ID'Length = 64 and Totals.Releases = Ordinal * 5, "exit digest");
+         end if;
+      end Inspect;
+      R : constant P.Result := P.Run_Segmented
+        (Input, [(6, 6, 10), (11, 11, 15)], Terms, Prepare'Access, Fixed'Access, null, Inspect'Access);
+   begin
+      pragma Assert (Seen_Entries = 2 and Seen_Exits = 2 and P.Summary (R).Cash_Deferrals = 6, "inspections");
+   end Entry_Inspections;
+
    --  Paired replay perturbations: identical observable prefix, later divergence.
    procedure Perturbations is
       Reference : constant Cost.Experiment := Run_A;
@@ -1054,6 +1081,7 @@ begin
    Identities;
    Admission;
    Perturbations;
+   Entry_Inspections;
    Failures;
    Account_Mode := True;
    Case_B;
