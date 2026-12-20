@@ -152,7 +152,22 @@ begin
       Analysis : constant Duration := To_Duration (Clock - Started);
       X : constant Cost.Statistics := Cost.Profile (E);
       pragma Unreferenced (D, Pairs);
+      --  Per-result workload: stress results train nothing.
+      Stress_Training, Stress_Live : Long_Long_Integer := 0;
+      procedure Charge (Run : Live.Result) is
+      begin
+         Stress_Training := Stress_Training + Long_Long_Integer (Live.Workload (Run).Training);
+         Stress_Live := Stress_Live + Long_Long_Integer (Live.Workload (Run).Live);
+      end Charge;
    begin
+      for I in 2 .. Cost.Count (E) loop
+         Cost.Visit (E, I, Charge'Access);
+      end loop;
+      if Stress_Training /= 0 or else Stress_Live /= Long_Long_Integer (X.Live) * Long_Long_Integer (Count - 1)
+        / Long_Long_Integer (Count)
+      then
+         raise Program_Error with "stress workload";
+      end if;
       Put_Line (X.Admission_Seconds'Image & X.Training_Seconds'Image & X.Baseline_Seconds'Image &
                 X.Stress_Seconds'Image & X.Evidence_Seconds'Image & Analysis'Image &
                 X.Training_Bytes'Image & X.Financial_Bytes'Image & Cost.Factory_Calls (E)'Image &

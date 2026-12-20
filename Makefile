@@ -1080,7 +1080,8 @@ test-validation-minute-continuous-sensitivity:
 	  diff -u validation/tests/minute_continuous_sensitivity_golden.txt build/v12-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_continuous_sensitivity_identity.py build/v12-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_continuous_sensitivity_oracle.py ./build/bin/$$dir/test_minute_continuous_sensitivity; \
-	done
+	done; \
+	$(PYTHON) -B validation/tests/test_minute_continuous_sensitivity_detection.py
 
 test-external-validation-minute-continuous-sensitivity:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \

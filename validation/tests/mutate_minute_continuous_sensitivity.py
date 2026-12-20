@@ -1,12 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-"""VALIDATION-012 mutation campaign: each single edit must compile and fail
-for its named reason (an assertion message, a golden or an oracle mismatch).
-Every anchor must occur exactly once; clean controls run before and after.
+"""VALIDATION-012 mutation campaign.
+
+Each fault (one or more edits) must compile and be detected for its named
+reason, as judged by minute_continuous_sensitivity_detection: the exact
+assertion or failure message; a golden plus independent identity mismatch;
+or an actual exact-value oracle discrepancy (case, field, expected, observed)
+over the complete deterministic campaign of at least 1,000 executions.
+Timeouts, build failures and unrelated failures abort the campaign. Every
+anchor must occur exactly once. Before the campaign and after every fault, a
+clean control checks the golden, the identity reconstruction and the
+identical full oracle. Usage: [NAME_SUBSTRING ...] restricts the faults run.
 """
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from minute_continuous_sensitivity_detection import (  # noqa: E402
+    NotDetected, assertion, message_of, oracle_clean, oracle_detection)
 
 ROOT = Path(__file__).resolve().parents[2]
 S = 'validation/src/market-validation-intraday-holdouts-continuous-sensitivity.adb'
@@ -14,15 +27,20 @@ C = 'validation/src/market-validation-intraday-holdouts-continuous.adb'
 P = 'backtest/src/market-backtest-intraday-portfolios.adb'
 K = 'backtest/src/market-backtest-costs.adb'
 X = 'validation/src/market-validation-sensitivity-scenarios.adb'
+A = 'validation/src/market-validation-intraday-holdouts-continuous-sensitivity-analysis.adb'
 GOLDEN = 'golden'
 ORACLE = 'oracle'
+# Judged by the supplemental two-instrument account-aware campaign.
+ORACLE_V2 = 'oracle-v2'
 FAULTS = [
     ('retraining a stressed scenario', S,
      '(Input, Split, Values, Effective (I), Rate, Rules, By, Cap, Policy, null, Fixed, Aware,\n                        Original.Frozen, Measure));',
      '(Input, Split, Values, Effective (I), Rate, Rules, By, Cap, Policy, Train, Fixed, Aware,\n                        null, Measure));',
      'scenario=1 phase=evidence unshared_schedule'),
+    # The rerun replaces the result that carried baseline training, so the
+    # per-result workload no longer reconciles (training charged zero times).
     ('rerunning the baseline', S, '                  if I /= Base then\n', '                  if True then\n',
-     'factory accounting'),
+     'scenario=2 phase=evidence unreconciled_workload'),
     ('wrong baseline ordinal', S, 'Base : constant Positive := Scenarios.Baseline_Of (Costs);',
      'Base : constant Positive := 1;', 'baseline ordinal'),
     # Wrong frozen winner: the schedule stores the ranking's last eligible
@@ -36,9 +54,32 @@ FAULTS = [
      'Costs : constant Policy := Item.Data (Ordinal).Costs;\n   begin\n      return (Settings with delta Commission => Costs.Commission, Slippage => Costs.Slippage);\n   end Apply;\n   function Identity',
      'Costs : constant Policy := Item.Data (Ordinal).Costs;\n   begin\n      return (Settings with delta Commission => Costs.Commission);\n   end Apply;\n   function Identity',
      'expensive slippage'),
-    ('reused account state', P, 'Stats.Final := Initial (Data.Settings.Starting_Capital);',
-     'Stats.Final := Initial (Data.Settings.Starting_Capital); if Data.Settings.Commission.Fixed > 0 then '
-     'Stats.Final.Cash := Stats.Final.Cash + 1; end if;', 'scenario=1 phase=stress fold 1 SETTLEMENT'),
+]
+FAULTS += [
+    # Genuine cross-scenario contamination: package state survives between
+    # funded ledgers. Training clears it, so each baseline is clean; every
+    # stress run's account feedback then shows the final cash of the previous
+    # scenario instead of its own. Case C's cash-dependent sizing in scenario
+    # 3 ($6) sees scenario 1's $72 and buys three shares instead of two.
+    ('reused account state (cross-scenario contamination)', P,
+     ['   Absent : constant Strategies.Quantity := -1.0;\n',
+      '                           Account.Ledger := Stats.Final;\n',
+      '                        Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;\n',
+      '            Data.Segmented := Segmented;\n'],
+     ['   Absent : constant Strategies.Quantity := -1.0;\n   Leaked : Money.Amount := 0;\n',
+      '                           Account.Ledger := Stats.Final;\n'
+      '                           if Segmented and Leaked > 0 then Account.Ledger.Cash := Leaked; end if;\n',
+      '                        Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;\n'
+      '                        if Segmented then Leaked := Stats.Final.Cash; end if;\n',
+      '            Data.Segmented := Segmented;\n            if not Segmented then Leaked := 0; end if;\n'],
+     'case c scenario'),
+    # Later stress failure swallowed: the failure must occur only after the
+    # baseline and scenario 1 completed, in scenario 3's second fold.
+    ('later scenario failure swallowed', S,
+     '            when Fault : Backtest.Execution_Failure =>\n',
+     '            when Fault : Backtest.Execution_Failure =>\n'
+     '               if Phase = Stress_Run and then Active = S and then Active /= Base then return; end if;\n',
+     'unexpected success LATER_CONSTRUCTION'),
 ]
 FAULTS += [
     ('capital reset at boundary', P, 'Capture (True);',
@@ -76,36 +117,74 @@ FAULTS += [
      '(if Left.Available and Right.Available then (True, Left.Value - Right.Value) else (Available => False));',
      '(if Left.Available and Right.Available then (True, Left.Value - Right.Value) else (True, 0.0));',
      'unavailable metric'),
-    ('scenario ignored in admission', S, '      R.Lifecycles := Mul (F, S);', '      R.Lifecycles := F;', 'reservation'),
+    # Now caught by the driver's own reconciliation of per-result workload
+    # (S F lifecycles reported) before the test's reservation assertion.
+    ('scenario ignored in admission', S, '      R.Lifecycles := Mul (F, S);', '      R.Lifecycles := F;',
+     'scenario=2 phase=evidence unreconciled_workload'),
     ('premature replay identity', P, 'Capture (True);', 'Capture (True, M.Digest (Input.all));', 'entry digest'),
     ('scenario evidence omitted from identity', S, '                        Frame (Hash, Item.Data (I).Summary.ID);\n',
      '', GOLDEN),
     ('costs omitted from scenario identity', S,
      '      Frame (Hash, Backtest.Money.Image (Effective.Commission.Fixed));\n', '', GOLDEN),
-    ('later scenario failure swallowed', S,
-     '            when Fault : Backtest.Execution_Failure =>\n',
-     '            when Fault : Backtest.Execution_Failure =>\n               if Phase = Stress_Run then return; end if;\n',
-     'unexpected success'),
+]
+
+FAULTS += [
+    # R1: stress results charged zero live work (the pre-R1 defect).
+    ('stress workload omitted', C,
+     'Used : constant Ceilings := Admit (Input, Geometry, Schedule, Cap, Settings, N, Policy, Frozen = null);',
+     "Used : constant Ceilings := (if Frozen = null then Admit (Input, Geometry, Schedule, Cap, Settings, N, "
+     "Policy) else (Per_Fold => (others => 0), others => 0));",
+     'scenario=1 phase=evidence unreconciled_workload'),
+    # R1: stress results charged as if they had trained.
+    ('stress training charged', C,
+     'Raw : constant Natural := (if Training then N else 0);', 'Raw : constant Natural := N;',
+     'scenario=1 phase=evidence unreconciled_workload'),
+    # R1: singleton and out-of-range ordinals no longer validated.
+    ('adjacent ordinal unchecked', A, '            if X > Total then\n', '            if False then\n',
+     'adjacent diagnostic: market-validation-intraday-holdouts-continuous-sensitivity-analysis.adb:96 index check failed'),
+    ('adjacent length unchecked', A, '      if Ordered\'Length > Total then\n', '      if False then\n',
+     'adjacent diagnostic: minute_cost_adjacent_repeated'),
+    # R1: alignment pair budget not checked before copying.
+    ('alignment pairs unchecked', A, '             Long_Long_Integer (Limits.Pairs)\n', '             Long_Long_Integer\'Last\n',
+     'alignment diagnostic: minute comparison rows'),
+    # R1 oracle v2: purchases processed before sales at one opening.
+    ('purchases before sales', P, 'type Pass_Kind is (Gap, Sale, Purchase);', 'type Pass_Kind is (Gap, Purchase, Sale);',
+     ORACLE_V2),
 ]
 
 BIN = 'build/bin/test_minute_continuous_sensitivity'
+TIMEOUT = 300
+
+
+def edits(old, new):
+    """Normalize a fault to parallel lists of anchors and replacements."""
+    return ([old], [new]) if isinstance(old, str) else (old, new)
 
 
 def build(work):
+    """Compile; a build failure is never a detection (CalledProcessError propagates)."""
     subprocess.run(['gprbuild', '-q', '-p', '-m2', '-j8', '-P', 'validation/tests/minute_continuous_sensitivity_tests.gpr',
                     '-cargs:Ada', '-O0', '-gnata', '-gnato'], cwd=work, check=True)
-    return subprocess.run([work / BIN], cwd=work, capture_output=True, text=True, timeout=300)
+    # A timeout raises TimeoutExpired and aborts the campaign: never a detection.
+    return subprocess.run([work / BIN], cwd=work, capture_output=True, text=True, timeout=TIMEOUT)
 
 
-def oracle(work, count=300):
+def oracle(work):
+    """The complete deterministic campaign: 700 v1 cases plus the 400-case v2 supplement."""
     return subprocess.run(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_oracle.py', work / BIN,
-                           str(count)], cwd=work, capture_output=True, text=True, timeout=600)
+                           '700', '400'], cwd=work, capture_output=True, text=True, timeout=600)
 
 
 def invalidate(work, path):
     for obj in [*(work / 'build/obj').rglob(path.stem + '.o'), *(work / 'build/lib').glob('*.a')]:
         obj.unlink()
     (work / BIN).unlink(missing_ok=True)
+
+
+def identity(work, stdout):
+    (work / 'build/mutant.out').write_text(stdout)
+    return subprocess.run(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_identity.py',
+                           work / 'build/mutant.out'], cwd=work, capture_output=True, text=True, timeout=60)
 
 
 def main():
@@ -117,48 +196,67 @@ def main():
         golden = (work / 'validation/tests/minute_continuous_sensitivity_golden.txt').read_text()
 
         def control():
+            """Clean source: golden, identity reconstruction and the identical full oracle."""
             run = build(work)
             run.check_returncode()
             assert run.stdout == golden, 'clean control output'
+            assert identity(work, run.stdout).returncode == 0, 'clean identity reconstruction'
+            checked = oracle(work)
+            records = oracle_clean(checked.returncode, checked.stdout)
+            return ', '.join(f"{r['campaign']} {r['executions']} executions {r['exact']} exact" for r in records)
 
         # Validate every anchor before spending time on builds.
-        for name, unit, old, _, _ in FAULTS:
-            count = (work / unit).read_text().count(old)
-            assert count == 1, (name, count)
-        assert len(FAULTS) >= 20
-        control()
-        for name, unit, old, new, reason in FAULTS:
+        names = set()
+        for name, unit, old, new, _ in FAULTS:
+            assert name not in names, name
+            names.add(name)
+            olds, news = edits(old, new)
+            assert len(olds) == len(news), name
+            source = (work / unit).read_text()
+            for anchor in olds:
+                assert source.count(anchor) == 1, (name, anchor, source.count(anchor))
+        assert len(FAULTS) >= 24
+        print('clean control:', control(), flush=True)
+        selected = [f for f in FAULTS if not sys.argv[1:] or any(k in f[0] for k in sys.argv[1:])]
+        for name, unit, old, new, reason in selected:
             path = work / unit
             source = path.read_text()
-            path.write_text(source.replace(old, new, 1))
+            mutated = source
+            for anchor, replacement in zip(*edits(old, new)):
+                mutated = mutated.replace(anchor, replacement, 1)
+            assert mutated != source, name
+            path.write_text(mutated)
             invalidate(work, path)
             result = build(work)
-            if reason == GOLDEN:
-                # The program still passes its own assertions; the recorded
-                # golden and the independent Python identity reconstruction fail.
-                assert result.returncode == 0, (name, result.stderr)
-                assert result.stdout != golden, name
-                (work / 'build/mutant.out').write_text(result.stdout)
-                rebuilt = subprocess.run(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_identity.py',
-                                          work / 'build/mutant.out'], cwd=work, capture_output=True, text=True)
-                assert rebuilt.returncode != 0 and 'identity' in rebuilt.stderr, (name, rebuilt.stderr)
-                detail = 'golden and independent identity reconstruction mismatch'
-            elif reason == ORACLE:
-                assert result.returncode == 0, (name, result.stderr)
-                checked = oracle(work)
-                assert checked.returncode != 0 and 'exact' in checked.stderr, (name, checked.stderr[-400:])
-                detail = 'oracle mismatch'
-            else:
-                detail = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else ''
-                message = detail.split(' : ', 1)[1] if ' : ' in detail else ''
-                assert result.returncode != 0 and (message == reason or message.startswith(reason + ' ')
-                                                   or message.endswith(' ' + reason)
-                                                   or message.startswith(reason + ':')), (name, reason, detail)
+            try:
+                if reason == GOLDEN:
+                    # The program passes its own assertions; the recorded golden
+                    # and the independent identity reconstruction both fail.
+                    if result.returncode != 0:
+                        raise NotDetected('golden mutant failed unrelatedly: ' + (message_of(result.stderr) or ''))
+                    if result.stdout == golden:
+                        raise NotDetected('golden unchanged')
+                    rebuilt = identity(work, result.stdout)
+                    if rebuilt.returncode == 0 or 'identity' not in rebuilt.stderr:
+                        raise NotDetected('identity reconstruction passed')
+                    detail = 'golden and independent identity reconstruction mismatch: ' + \
+                        rebuilt.stderr.strip().splitlines()[-1]
+                elif reason in (ORACLE, ORACLE_V2):
+                    if result.returncode != 0 or result.stdout != golden:
+                        raise NotDetected('oracle mutant failed directed checks first: ' +
+                                          (message_of(result.stderr) or 'golden'))
+                    checked = oracle(work)
+                    campaign = 'v2' if reason == ORACLE_V2 else 'v1'
+                    detail = f'oracle {campaign} ' + oracle_detection(checked.returncode, checked.stdout, campaign)
+                else:
+                    detail = 'raised: ' + assertion(result.returncode, result.stderr, reason)
+            except NotDetected as error:
+                raise SystemExit(f'{name}: NOT DETECTED ({error})') from error
             print(f'{name}: detected ({detail})', flush=True)
             path.write_text(source)
             invalidate(work, path)
             control()
-        print(len(FAULTS), 'mutations detected; clean controls passed')
+        print(len(selected), 'mutations detected; clean controls (golden, identity and full oracle) passed')
 
 
 if __name__ == '__main__':

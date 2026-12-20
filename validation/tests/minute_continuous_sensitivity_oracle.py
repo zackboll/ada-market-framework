@@ -5,9 +5,15 @@ Each generated case is simulated here from first principles: chronological
 plan, baseline training at the baseline costs, frozen winners, and one funded
 minute ledger per scenario with exact half-even commissions, adverse
 price-grid slippage, cash refusal, retirement at boundaries and EOF retention.
+
+Two deterministic campaigns: v1 (seed 120012, 700 cases, unchanged) and the
+supplemental v2 (seed 120013, 400 cases) combining account-aware strategies
+with two traded instruments. Every value is compared; one ORACLE-RESULT JSON
+line per campaign reports counts and the first mismatch (case, field,
+expected, observed). Exit status 1 on any mismatch or under 1,000 executions.
 """
 from fractions import Fraction
-from itertools import accumulate
+import json
 from pathlib import Path
 from random import Random
 import subprocess
@@ -230,33 +236,329 @@ def encode(case):
     return ' '.join(map(str, fields))
 
 
-def main(binary, total):
-    rng = Random(120012)
-    cases = [generate(rng, i) for i in range(total)]
-    coverage(cases)
-    result = subprocess.run([binary, 'generated'], input='\n'.join(map(encode, cases)) + '\n',
-                            stdout=subprocess.PIPE, text=True, check=True, timeout=600)
-    lines = result.stdout.splitlines()
+# Supplemental campaign (generated-v2): account-aware strategies on two traded
+# instruments, micro-dollar prices off the cent grid, competing purchases from
+# one cash snapshot, accepted decisions per release, and unavailable returns
+# after zero prior equity. The v1 model and campaign above are unchanged.
+MICRO = 100           # USD ticks per micro-dollar
+
+
+class Ledger2:
+    """One funded account; both slots trade. Openings: gaps, sales, purchases."""
+
+    def __init__(self, fixed, rate, slip):
+        self.fixed, self.rate, self.slip = fixed * TICK, rate, slip
+        self.cash = CAPITAL
+        self.shares, self.basis, self.pending = [0, 0], [0, 0], [None, None]
+        self.realized = self.fees = self.slips = self.buys = self.sells = self.deferrals = self.missing = 0
+        self.held = self.flat = 0
+        self.marks = [(0, 0), (0, 0)]
+        self.rows, self.events, self.sessions = [], [], []
+        self.prior, self.undefined_releases, self.undefined_sessions = CAPITAL, 0, 0
+        self.n = self.competing = self.offgrid = 0
+
+    def settle(self, seq, slot, price):
+        target = self.pending[slot]
+        buy = target > self.shares[slot]
+        qty = abs(target - self.shares[slot])
+        raw = price * MICRO
+        exe = execution_price(raw, buy, self.slip)
+        notional = exe * qty
+        cost = fee(self.fixed, self.rate, notional)
+        flow = (-notional if buy else notional) - cost
+        if flow < -self.cash:
+            self.deferrals += 1
+            self.events.append((seq, slot + 1, 1, notional, 0))
+            return False
+        self.offgrid += exe % TICK != 0
+        self.cash += flow
+        self.fees += cost
+        self.slips += abs(notional - raw * qty)
+        if buy:
+            self.basis[slot] += notional + cost
+            self.buys += 1
+        else:
+            held = self.shares[slot]
+            released = self.basis[slot] if qty == held else half_even(self.basis[slot] * qty, held)
+            self.realized += flow - released
+            self.basis[slot] -= released
+            self.sells += 1
+        self.shares[slot], self.pending[slot] = target, None
+        self.events.append((seq, slot + 1, 2, notional, cost))
+        return True
+
+    def opening(self, seq, prices):
+        for slot in (0, 1):
+            if not prices[slot]:
+                self.events.append((seq, slot + 1, 0, 0, 0))
+                self.missing += 1
+        for sale in (True, False):
+            outcomes = []
+            for slot in (0, 1):
+                target = self.pending[slot]
+                if prices[slot] and target is not None and (target < self.shares[slot]) == sale:
+                    outcomes.append(self.settle(seq, slot, prices[slot]))
+            # Two purchases competing for one balance, exactly one funded.
+            self.competing += not sale and outcomes == [True, False]
+
+    def release(self, prices, wants, active, threshold):
+        self.n += 1
+        for slot in (0, 1):
+            if prices[slot]:
+                self.marks[slot] = (prices[slot] * MICRO, self.n)
+        for slot in (0, 1):
+            if 0 < self.marks[slot][1] < self.n:
+                if self.shares[slot]:
+                    self.held += 1
+                else:
+                    self.flat += 1
+        equity = self.cash + sum(self.marks[s][0] * self.shares[s] for s in (0, 1))
+        self.undefined_releases += self.prior == 0
+        self.prior = equity
+        decisions = [-1, -1]
+        if active:
+            cash = self.cash          # one snapshot for both instruments
+            for slot in (0, 1):
+                want = wants[slot]
+                if want >= 0 and prices[slot]:
+                    target = want // 2 if cash < threshold * TICK and want > 0 else want
+                    decisions[slot] = target
+                    self.pending[slot] = target if target != self.shares[slot] else None
+        self.rows.append((self.cash, sum(self.basis), equity, *decisions))
+        return equity
+
+    def play(self, days, lag, active, threshold):
+        self.pending = [None, None]
+        for day in days:
+            start = self.n + 1
+            agenda = sorted((60 * (i + phase) + phase * lag, phase, i) for i in range(len(day)) for phase in (0, 1))
+            for _, phase, i in agenda:
+                ta, tb, a, b = day[i]
+                if phase == 0:
+                    self.opening(start + i, (a, b))
+                else:
+                    equity = self.release((a, b), (ta, tb), active, threshold)
+            self.undefined_sessions += (self.sessions[-1] if self.sessions else CAPITAL) == 0
+            self.sessions.append(equity)
+        return self.rows[-1][2] if self.rows else CAPITAL
+
+
+def simulate_v2(case):
+    """Return (winners, results) or a string outcome; results hold one book per scenario."""
+    (kind, train, test, warm, short, lag, _, _, threshold, minimum, scenarios, base, days) = case
+    if warm > train:
+        return 'invalid'
+    folds = plan(days, kind, train, test, short)
+    if folds is None:
+        return 'invalid'
+    winners = []
+    for left, first, _ in folds:
+        profits = [Ledger2(*scenarios[base - 1]).play(days[left:first], lag, c == 1, threshold) - CAPITAL
+                   for c in (1, 2)]
+        eligible = [c for c in (1, 2) if profits[c - 1] >= minimum * UNIT]
+        if not eligible:
+            return 'selection'
+        winners.append(max(eligible, key=lambda c: (profits[c - 1], -c)))
+    results = []
+    for point in scenarios:
+        book = Ledger2(*point)
+        cancelled, available = [], []
+        for n, ((_, first, end), winner) in enumerate(zip(folds, winners), 1):
+            available.append(int((book.rows[-1][2] if book.rows else CAPITAL) != 0))
+            book.play(days[first:end], lag, winner == 1, threshold)
+            cancelled.append(sum(p is not None for p in book.pending) if n < len(folds) else 0)
+        results.append((book, cancelled, available))
+    return winners, results
+
+
+def predict_v2(case):
+    simulated = simulate_v2(case)
+    if isinstance(simulated, str):
+        return [simulated]
+    winners, results = simulated
+    out = [len(winners), *winners]
+    reference = results[case[11] - 1][0].rows[-1][2]
+    for book, cancelled, available in results:
+        equity = book.rows[-1][2]
+        out += [equity, book.cash, sum(book.basis), book.realized, book.fees, book.slips,
+                book.buys, book.sells, book.deferrals, book.missing, sum(cancelled),
+                sum(p is not None for p in book.pending), book.held, book.flat, equity - reference]
+        out += [v for row in book.rows for v in row]
+        out.append(len(book.events))
+        out += [v for event in book.events for v in event]
+        out += cancelled
+        out += [drawdown(row[2] for row in book.rows), drawdown(book.sessions)]
+        out += [book.undefined_releases, book.undefined_sessions, *available]
+    return out
+
+
+def generate_v2(rng, i):
+    test = rng.randint(1, 2)
+    count = rng.randint(2, 4)
+    scenarios = [(0, 0, 0)]
+    while len(scenarios) < count:
+        point = (rng.choice([0, 1, 25, 600, 9500]), rng.choice([0, 3, 50]), rng.choice([0, 7, 100, 333]))
+        if point not in scenarios:
+            scenarios.append(point)
+    rng.shuffle(scenarios)
+    days = []
+    for _ in range(6):
+        day = []
+        for _ in range(rng.randint(2, 6)):
+            ta = rng.choice([-1, -1, 0, 2, 4, 6])
+            tb = rng.choice([-1, -1, 0, 1, 3, 5])
+            a = rng.choice([0, 9_999_999, 10_000_001, 12_345_678, 7_654_321])
+            b = rng.choice([0, 9_876_543, 11_111_111, 15_000_007])
+            day.append((ta, tb, a, b))
+        days.append(day)
+    train = rng.randint(1, 3)
+    base = rng.randint(1, count)
+    threshold = rng.choice([3000, 6000, 9000, 20000])
+    if i % 5 == 0:
+        # Exact zero equity. Baseline $10 fixed fee. Training days buy 10 A at
+        # $9 and sell at $12 (+$10 net), so the active candidate wins. The
+        # first live day buys 10 at $9 + $10 = $100 (all cash) and sells at
+        # $1 - $10 = $0: equity is exactly zero, so every later release,
+        # session and fold return is unavailable.
+        # Six minutes: with or without lag both orders settle at the intended price.
+        def day(exit_price):
+            return [(10, -1, 9_000_000, 5_000_000), (-1, -1, 9_000_000, 5_000_000), (0, -1, 9_000_000, 5_000_000),
+                    *[(-1, -1, exit_price, 5_000_000)] * 3]
+        good, bad = day(12_000_000), day(1_000_000)
+        days = [good] * train + [bad] * (6 - train)
+        scenarios[base - 1] = (1000, 0, 0)
+        if len(set(scenarios)) < len(scenarios):
+            scenarios = [(1000, 0, 0) if j == base - 1 else (0, 0, j) for j in range(count)]
+        threshold = 3000
+    return (i % 3, train, test, rng.choice([0, 0, 1]), rng.randrange(3), rng.choice([0, 60]),
+            1, 2, threshold, -100, scenarios, base, days)
+
+
+def campaign_v2(total):
+    rng = Random(120013)
+    return [generate_v2(rng, i) for i in range(total)]
+
+
+def encode_v2(case):
+    (kind, train, test, warm, short, lag, aware, width, threshold, minimum, scenarios, base, days) = case
+    fields = [kind, train, test, warm, short, lag, aware, width, threshold, minimum, len(days), len(scenarios), base]
+    for point in scenarios:
+        fields += point
+    for day in days:
+        fields.append(len(day))
+        for row in day:
+            fields += row
+    return ' '.join(map(str, fields))
+
+
+def encoder(mode):
+    return encode_v2 if mode == 'generated-v2' else encode
+
+
+def coverage_v2(cases):
+    seen = set()
+    for case in cases:
+        simulated = simulate_v2(case)
+        if isinstance(simulated, str):
+            continue
+        seen.update({('kind', case[0]), ('warm', case[3] > 0), ('lag', case[5] > 0)})
+        for book, _, available in simulated[1]:
+            seen.update(('event', e[2]) for e in book.events)
+            if book.competing:
+                seen.add('competing')
+            if book.offgrid:
+                seen.add('off-grid-slippage')
+            if book.undefined_releases:
+                seen.add('undefined-release')
+            if 0 in available:
+                seen.add('undefined-fold')
+            if any(e[1] == 2 and e[2] == 2 for e in book.events) and any(e[1] == 1 and e[2] == 2 for e in book.events):
+                seen.add('both-traded')
+        rows = [tuple(r[3:] for r in b.rows) for b, _, _ in simulated[1]]
+        if len(set(rows)) > 1:
+            seen.add('decisions-differ')
+    required = {'competing', 'off-grid-slippage', 'undefined-release', 'undefined-fold', 'both-traded',
+                'decisions-differ', ('event', 0), ('event', 1), ('event', 2), ('kind', 0), ('kind', 1), ('kind', 2),
+                ('warm', True), ('lag', True)}
+    missing = required - seen
+    assert not missing, missing
+
+
+MINIMUM_EXECUTIONS = 1000
+
+
+def compare(lines, cases, predictor):
+    """Compare every case; never stop at the first difference.
+
+    Returns counts and a list of mismatches (campaign-relative case, field,
+    kind, expected, observed). Structural differences (line count, field
+    count, unparsable values) are reported as kind 'shape' or 'format'.
+    """
     counts = {'executions': 0, 'exact': 0, 'ratios': 0, 'invalid': 0, 'selection': 0, 'experiments': 0}
-    for i, (line, case) in enumerate(zip(lines, cases, strict=True)):
-        want = predict(case)
+    mismatches = []
+    if len(lines) != len(cases):
+        mismatches.append((None, None, 'shape', len(cases), len(lines)))
+    for i, (line, case) in enumerate(zip(lines, cases)):
+        want = predictor(case)
         fields = line.split()
         if isinstance(want[0], str):
-            assert fields == want, (i, line, want)
-            counts[want[0]] += 1
+            if fields != want:
+                mismatches.append((i, 0, 'shape', ' '.join(want), line))
+            else:
+                counts[want[0]] += 1
             continue
         counts['experiments'] += 1
         counts['executions'] += len(case[10])
-        assert len(fields) == len(want), (i, len(fields), len(want), encode(case))
+        if len(fields) != len(want):
+            mismatches.append((i, None, 'shape', len(want), len(fields)))
+            continue
         for j, (got, value) in enumerate(zip(fields, want)):
-            if isinstance(value, float):
-                assert abs(float(got) - value) < 1e-12, ('ratio', i, j, got, value)
-                counts['ratios'] += 1
-            else:
-                assert int(got) == value, ('exact', i, j, got, value, encode(case))
-                counts['exact'] += 1
-    assert counts['executions'] >= 1000, counts
-    print('minute cost sensitivity oracle:', counts, 'zero mismatches')
+            try:
+                if isinstance(value, float):
+                    counts['ratios'] += 1
+                    if abs(float(got) - value) >= 1e-12:
+                        mismatches.append((i, j, 'ratio', value, got))
+                else:
+                    counts['exact'] += 1
+                    if int(got) != value:
+                        mismatches.append((i, j, 'exact', value, int(got)))
+            except ValueError:
+                mismatches.append((i, j, 'format', value, got))
+    return counts, mismatches
+
+
+def run_campaign(binary, mode, cases, predictor):
+    result = subprocess.run([binary, mode], input='\n'.join(map(encoder(mode), cases)) + '\n',
+                            stdout=subprocess.PIPE, text=True, check=True, timeout=600)
+    return compare(result.stdout.splitlines(), cases, predictor)
+
+
+def report(campaign, counts, mismatches):
+    """One machine-readable line; the mutation harness parses it."""
+    first = mismatches[0] if mismatches else None
+    record = {'campaign': campaign, **counts, 'mismatches': len(mismatches),
+              'differing_cases': len({m[0] for m in mismatches}),
+              'first': None if first is None else dict(zip(('case', 'field', 'kind', 'expected', 'observed'),
+                                                          map(lambda v: v if isinstance(v, (int, type(None))) else
+                                                              str(v), first)))}
+    print('ORACLE-RESULT', json.dumps(record, sort_keys=True), flush=True)
+    return not mismatches and counts['executions'] >= MINIMUM_EXECUTIONS
+
+
+def main(binary, total, extra):
+    rng = Random(120012)
+    cases = [generate(rng, i) for i in range(total)]
+    coverage(cases)
+    counts, mismatches = run_campaign(binary, 'generated', cases, predict)
+    clean = report('v1', counts, mismatches)
+    print('minute cost sensitivity oracle:', counts, f'{len(mismatches)} mismatches')
+    if extra:
+        cases2 = campaign_v2(extra)
+        coverage_v2(cases2)
+        counts2, mismatches2 = run_campaign(binary, 'generated-v2', cases2, predict_v2)
+        clean = report('v2', counts2, mismatches2) and clean
+        print('minute cost sensitivity oracle v2:', counts2, f'{len(mismatches2)} mismatches')
+    return 0 if clean else 1
 
 
 
@@ -298,4 +600,6 @@ def coverage(cases):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 700)
+    # Usage: oracle.py BINARY [V1_CASES [V2_CASES]]; V2_CASES=0 skips the supplement.
+    sys.exit(main(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 700,
+                  int(sys.argv[3]) if len(sys.argv) > 3 else 400))
