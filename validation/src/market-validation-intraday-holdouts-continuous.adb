@@ -3,6 +3,8 @@ with Ada.Unchecked_Deallocation;
 with Market.Validation.Windows;
 with Ada.Containers.Ordered_Maps;
 with Market.Backtest.Money;
+with Ada.Real_Time;
+with Ada.Containers;
 
 with GNAT.SHA256;
 with Market.Validation.Training; use Market.Validation.Training;
@@ -16,10 +18,20 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
    package H renames GNAT.SHA256;
 
    use type Backtest.Money.Amount, P.Balances;
+   use Ada.Real_Time;
    procedure Free is new Ada.Unchecked_Deallocation (P.Result, Ledger_Access);
+   procedure Free is new Ada.Unchecked_Deallocation (Frozen_Schedule, Schedule_Access);
    overriding procedure Finalize (Item : in out Result) is
    begin
       Free (Item.Ledger);
+      if Item.Frozen /= null then
+         if Item.Frozen.Owners = 1 then
+            Free (Item.Frozen);
+         else
+            Item.Frozen.Owners := Item.Frozen.Owners - 1;
+            Item.Frozen := null;
+         end if;
+      end if;
    end Finalize;
 
    function Count (Item : Result) return Positive is (Item.Data.Last_Index);
@@ -27,15 +39,25 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
    function Identity (Item : Result) return O.Digest is (Item.ID);
    function Trace_ID (Item : Result) return O.Digest is (Item.Trace);
    function Cancellations (Item : Result) return Natural is (Item.Cancelled);
-   function Fold_At (Item : Result; Ordinal : Positive) return Fold is (Item.Data.Element (Ordinal));
-   function Raw_Count (Item : Result; Ordinal : Positive) return Natural is (Item.Data (Ordinal).Raw);
+
+   --  Compose the unchanged public row from shared training and owned financial evidence.
+   function Fold_At (Item : Result; Ordinal : Positive) return Fold is
+      L : Lifecycle renames Item.Data (Ordinal);
+      S : Selection renames Item.Frozen.Data (Ordinal);
+   begin
+      return (Ordinal, S.Geometry, S.Ranking, S.Winner, S.Raw, S.Executed, S.Excluded, S.Eligible, S.Workers,
+              S.Training_ID, L.Lifecycle_ID, S.Selection_ID, L.Entry_Stats, L.Exit_Stats, L.Opening, L.Closing,
+              L.Incoming, L.Outgoing, L.Changes, L.Period_Return, L.Cancelled, L.Completed);
+   end Fold_At;
+   function Raw_Count (Item : Result; Ordinal : Positive) return Natural is
+     (if Ordinal > Count (Item) then raise Constraint_Error else Item.Frozen.Data (Ordinal).Raw);
    function Cancelled_At (Item : Result; Ordinal : Positive; Slot : Positive) return Boolean is
      (Item.Data (Ordinal).Outgoing (Slot).Holding.Unresolved.Present and Ordinal < Count (Item));
 
    function Fold_Of (Item : Result; Sequence : Positive) return Positive is
       L : Positive := 1;
       R : Positive := Count (Item);
-      Origin : constant Positive := Item.Data (1).Geometry.Bounds.Holdout_First;
+      Origin : constant Positive := Item.Frozen.Data (1).Geometry.Bounds.Holdout_First;
    begin
       if Sequence > P.Valuation_Count (Item.Ledger.all) then
          raise Constraint_Error;
@@ -44,7 +66,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
          declare
             Mid : constant Positive := (L + R) / 2;
          begin
-            if Item.Data (Mid).Geometry.Bounds.Holdout_Last < Origin + Sequence - 1 then
+            if Item.Frozen.Data (Mid).Geometry.Bounds.Holdout_Last < Origin + Sequence - 1 then
                L := Mid + 1;
             else
                R := Mid;
@@ -68,18 +90,22 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
       Field ("market-continuous-minute-trace-v1");
       Field ("fund-once/retire-before-replacement/isolated-warm-up/keep-eof");
       Field (Count (Item)'Image);
-      for F of Item.Data loop
-         Field (F.Ordinal'Image);
-         Field (F.Geometry.Bounds.Holdout_First'Image);
-         Field (F.Geometry.Bounds.Holdout_Last'Image);
+      for I in 1 .. Count (Item) loop
+         declare
+            F : Lifecycle renames Item.Data (I);
+            S : Selection renames Item.Frozen.Data (I);
+         begin
+         Field (I'Image);
+         Field (S.Geometry.Bounds.Holdout_First'Image);
+         Field (S.Geometry.Bounds.Holdout_Last'Image);
          Field (F.Lifecycle_ID);
-         Field (F.Selection_ID);
-         Field (F.Winner.Ordinal'Image);
-         Field (F.Winner.Parameter_ID);
-         Field (F.Winner.Configuration_ID);
+         Field (S.Selection_ID);
+         Field (S.Winner.Ordinal'Image);
+         Field (S.Winner.Parameter_ID);
+         Field (S.Winner.Configuration_ID);
          Field (F.Cancelled'Image);
          for K in 1 .. F.Outgoing.Last_Index loop
-            if Cancelled_At (Item, F.Ordinal, K) then
+            if Cancelled_At (Item, I, K) then
                declare
                   X : State renames F.Outgoing (K);
                   T : Backtest.Intraday.Pending_Target renames X.Holding.Unresolved;
@@ -94,6 +120,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
                end;
             end if;
          end loop;
+         end;
       end loop;
       P.Write_Trace (Item.Ledger.all, Write);
    end Write_Trace;
@@ -173,7 +200,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
    function Frequency (Item : Result; Parameter_ID : O.Digest) return Natural is
       Total : Natural := 0;
    begin
-      for F of Item.Data loop
+      for F of Item.Frozen.Data loop
          if F.Winner.Parameter_ID = Parameter_ID then
             Total := Total + 1;
          end if;
@@ -184,7 +211,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
    function Describe (Item : Result) return Summary is
       package Counts is new Ada.Containers.Ordered_Maps (O.Digest, Natural);
       Seen : Counts.Map;
-      Prior : O.Digest := Item.Data (1).Winner.Parameter_ID;
+      Prior : O.Digest := Item.Frozen.Data (1).Winner.Parameter_ID;
       Balance : P.Balances := P.Initial_Balances (Item.Ledger.all);
       Total : Activity;
       Final : constant P.Statistics := P.Summary (Item.Ledger.all);
@@ -197,15 +224,19 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
          Info.Performance := Perf.Summarize (Item.Ledger.all, Item.Rate);
          Info.Financial := Final;
          Info.Cancelled := Item.Cancelled;
-         for F of Item.Data loop
+         for I in 1 .. Count (Item) loop
+            declare
+               F : Lifecycle renames Item.Data (I);
+               Pick : O.Digest renames Item.Frozen.Data (I).Winner.Parameter_ID;
+            begin
             if F.Opening /= Balance or not F.Completed then
                raise Backtest.Execution_Failure with "boundary";
             end if;
             Balance := F.Closing;
-            if F.Winner.Parameter_ID /= Prior then
+            if Pick /= Prior then
                Info.Parameter_Changes := Info.Parameter_Changes + 1;
             end if;
-            Prior := F.Winner.Parameter_ID;
+            Prior := Pick;
             Seen.Include (Prior, 1);
             if F.Period_Return.Available then
                Info.Return_Coverage := Info.Return_Coverage + 1;
@@ -229,6 +260,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
             Total.Intentions := Total.Intentions + F.Changes.Intentions;
             Total.Stale_Held := Total.Stale_Held + F.Changes.Stale_Held;
             Total.Stale_Flat := Total.Stale_Flat + F.Changes.Stale_Flat;
+            end;
          end loop;
          Info.Distinct := Natural (Seen.Length);
          if Total /= Expected or Balance /= Final.Final or
@@ -242,23 +274,49 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
    function Run
      (Input : M.Snapshot; Split : Windows.Configuration; Values : Sweep.Axes; Settings : P.Configuration;
       Rate : Perf.Frequency; Rules : A.Filters; By : A.Objectives; Limits : Ceilings; Policy : O.Execution_Policy;
-      Train : not null access function
+      Train : access function
         (Data : not null access constant M.Snapshot; Cap : O.Budget) return Sweep.Experiment;
       Fixed : access function (Item : Sweep.Parameters; Finance : P.Configuration) return Strategies.Intraday.Strategy'Class;
-      Aware : access function (Item : Sweep.Parameters; Finance : P.Configuration) return P.Account_Strategy'Class)
-      return Result
+      Aware : access function (Item : Sweep.Parameters; Finance : P.Configuration) return P.Account_Strategy'Class;
+      Frozen : Schedule_Access := null; Measure : Boolean := False) return Result
    is
       Criteria : constant A.Filters := Rules;
       Goals : constant A.Objectives := By;
-      Empty : A.Summary_Set;
-      Checked : constant A.Selection := A.Rank (A.Evaluate (Empty, Criteria), Goals);
-      pragma Unreferenced (Checked);
       Cap : constant Ceilings := Limits;
       Geometry : constant Windows.Configuration := Split;
-      Schedule : constant Windows.Plan := Windows.Generate (Input, Geometry, Cap.Folds);
-      N : constant Natural := Sweep.Candidate_Count (Values);
+      Started : constant Time := (if Measure then Clock else Time_First);
+      function Validated_Policy return Boolean is
+         Empty : A.Summary_Set;
+      begin
+         if Frozen = null then
+            declare
+               Checked : constant A.Selection := A.Rank (A.Evaluate (Empty, Criteria), Goals);
+               pragma Unreferenced (Checked);
+            begin
+               null;
+            end;
+         end if;
+         return True;
+      end Validated_Policy;
+      Checked : constant Boolean := Validated_Policy;
+      pragma Unreferenced (Checked);
+      function Chronology return Windows.Plan is
+      begin
+         if Frozen = null then
+            return Windows.Generate (Input, Geometry, Cap.Folds);
+         end if;
+         return Plan : Windows.Plan (1 .. Frozen.Data.Last_Index) do
+            for I in Plan'Range loop
+               Plan (I) := Frozen.Data (I).Geometry;
+            end loop;
+         end return;
+      end Chronology;
+      Schedule : constant Windows.Plan := Chronology;
+      N : constant Natural := (if Frozen = null then Sweep.Candidate_Count (Values) else Frozen.Data (1).Raw);
       Width : constant Positive := M.Series_Count (Input);
-      Used : constant Ceilings := Admit (Input, Geometry, Schedule, Cap, Settings, N, Policy);
+      Used : constant Ceilings :=
+        (if Frozen = null then Admit (Input, Geometry, Schedule, Cap, Settings, N, Policy)
+         else (Per_Fold => (others => 0), others => 0));
       Plan : P.Segments (Schedule'Range);
       Hash, Trace : H.Context := H.Initial_Context;
       procedure Feed (Bytes : String) is
@@ -266,6 +324,10 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
          H.Update (Trace, Bytes);
       end Feed;
    begin
+      if Frozen /= null and then Frozen.Replay_ID /= M.Digest (Input) then
+         --  Only the sensitivity driver supplies Frozen, with exactly one factory.
+         raise Program_Error with "frozen_schedule_misuse";
+      end if;
       for I in Schedule'Range loop
          declare
             W : Window renames Schedule (I).Bounds;
@@ -277,6 +339,15 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
          Output.Rate := Rate;
          Output.Charge := Used;
          Output.Data.Reserve_Capacity (Ada.Containers.Count_Type (Schedule'Length));
+         if Frozen = null then
+            Output.Frozen := new Frozen_Schedule;
+            Output.Frozen.Data.Reserve_Capacity (Ada.Containers.Count_Type (Schedule'Length));
+            Output.Frozen.Replay_ID := M.Digest (Input);
+            Output.Frozen.Plan_ID := Windows.Identity (Geometry, Schedule);
+         else
+            Frozen.Owners := Frozen.Owners + 1;
+            Output.Frozen := Frozen;
+         end if;
          declare
             procedure Prepare (Ordinal : Positive) is
                F : Windows.Fold renames Schedule (Ordinal);
@@ -287,10 +358,15 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
                     F.First'Image & " .." & W.Training_Last'Image & " raw" & N'Image & " excluded" & Excluded'Image;
                end Reject;
             begin
+               Output.Data.Append (Lifecycle'(others => <>));
+               if Frozen /= null then
+                  return;
+               end if;
                if N = 0 then
                   Reject ("empty", 0);
                end if;
                declare
+                  Begun : constant Time := (if Measure then Clock else Time_First);
                   History : aliased constant M.Snapshot := M.Slice (Input, F.First, W.Training_First, W.Training_Last);
                   E : constant Sweep.Experiment := Train (History'Access, (N, N * M.Totals (History).Expected));
                   Ranked : constant A.Selection := Training_Rank (E, Criteria, Goals);
@@ -301,10 +377,13 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
                   elsif A.Count (Ranked) = 0 then
                      Reject ((if Excluded = N then "all-excluded" else "no-eligible"), Excluded);
                   end if;
-                  Output.Data.Append (Fold'
-                    (Ordinal, F, Ranked, Sweep.Candidate_At (E, A.Ordinal_At (Ranked, 1)),
+                  Output.Frozen.Data.Append (Selection'
+                    (F, Ranked, Sweep.Candidate_At (E, A.Ordinal_At (Ranked, 1)),
                      N, N - Excluded, Excluded, A.Count (Ranked), Sweep.Worker_Statistics (E).Effective_Workers,
-                     M.Digest (History), (others => ' '), Selected_ID (Ranked), others => <>));
+                     M.Digest (History), Selected_ID (Ranked)));
+                  if Measure then
+                     Output.Training_Time := Output.Training_Time + To_Duration (Clock - Begun);
+                  end if;
                end;
             exception
                when Selection_Failure => raise;
@@ -313,16 +392,16 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
 
             function New_Fixed (Ordinal : Positive) return Strategies.Intraday.Strategy'Class is
             begin
-               return Fixed (Output.Data (Ordinal).Winner.Settings, Settings);
+               return Fixed (Output.Frozen.Data (Ordinal).Winner.Settings, Settings);
             end New_Fixed;
             function New_Account (Ordinal : Positive) return P.Account_Strategy'Class is
             begin
-               return Aware (Output.Data (Ordinal).Winner.Settings, Settings);
+               return Aware (Output.Frozen.Data (Ordinal).Winner.Settings, Settings);
             end New_Account;
 
             procedure Inspect (Ordinal, Slot : Positive; Entering : Boolean; Replay_ID : String; Totals : P.Boundary;
                                Holding : P.Position; Mark : P.Closing_Mark; Deferred : Boolean) is
-               F : Fold renames Output.Data (Ordinal);
+               F : Lifecycle renames Output.Data (Ordinal);
                X : constant State := (Holding, Mark, Deferred);
             begin
                if Entering then
@@ -372,12 +451,46 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
          Write_Trace (Output, Feed'Access);
          Output.Trace := H.Digest (Trace);
          Frame (Hash, "market-validation-minute-continuous-v1");
-         Frame (Hash, M.Digest (Input));
-         Frame (Hash, Windows.Identity (Geometry, Schedule));
+         Frame (Hash, Output.Frozen.Replay_ID);
+         Frame (Hash, Output.Frozen.Plan_ID);
          Frame (Hash, Output.Trace);
          Output.ID := H.Digest (Hash);
+         if Measure then
+            Output.Total_Time := To_Duration (Clock - Started);
+         end if;
       end return;
    end Run;
+
+   function Schedule_Digest (Item : Result) return O.Digest is
+      Hash : H.Context := H.Initial_Context;
+   begin
+      Frame (Hash, "market-validation-minute-frozen-schedule-v1");
+      Frame (Hash, Item.Frozen.Replay_ID);
+      Frame (Hash, Item.Frozen.Plan_ID);
+      Frame (Hash, Item.Frozen.Data.Last_Index'Image);
+      for I in 1 .. Item.Frozen.Data.Last_Index loop
+         declare
+            S : Selection renames Item.Frozen.Data (I);
+            W : Window renames S.Geometry.Bounds;
+         begin
+            Frame (Hash, I'Image);
+            Frame (Hash, S.Geometry.First'Image);
+            Frame (Hash, W.Training_First'Image);
+            Frame (Hash, W.Training_Last'Image);
+            Frame (Hash, W.Replay_First'Image);
+            Frame (Hash, W.Holdout_First'Image);
+            Frame (Hash, W.Holdout_Last'Image);
+            Frame (Hash, S.Training_ID);
+            Frame (Hash, S.Selection_ID);
+            Frame (Hash, S.Raw'Image);
+            Frame (Hash, S.Excluded'Image);
+            Frame (Hash, S.Winner.Ordinal'Image);
+            Frame (Hash, S.Winner.Parameter_ID);
+            Frame (Hash, S.Winner.Configuration_ID);
+         end;
+      end loop;
+      return H.Digest (Hash);
+   end Schedule_Digest;
 
    function Run_Fixed
      (Input : Replay.Intraday.Snapshot; Split : Windows.Configuration;

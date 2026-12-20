@@ -107,3 +107,5 @@ Run `make test-validation-continuous-sensitivity test-external-validation-contin
 for the offline oracle and public project probe; run
 `make benchmark-validation-continuous-sensitivity` for bounded synthetic Linux
 timings and peak RSS. No CLI, HTTP, browser workflow, or broker API is added.
+The minute counterpart is
+[continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md).

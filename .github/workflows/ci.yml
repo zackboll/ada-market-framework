@@ -123,3 +123,58 @@ jobs:
           alr -n exec -- make test-data-access
           alr -n exec -- make test-export-import
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"
+
+  # VALIDATION-012 runs beside the existing jobs instead of lengthening the
+  # serial Alire step, which already approaches its 30-minute budget.
+  minute-cost-sensitivity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out public framework
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Alire 2.1.1
+        shell: bash
+        run: |
+          alire_archive="$RUNNER_TEMP/alr-2.1.1-bin-x86_64-linux.zip"
+          curl --fail --location --retry 3 --connect-timeout 15 --max-time 180 \
+            --output "$alire_archive" \
+            https://github.com/alire-project/alire/releases/download/v2.1.1/alr-2.1.1-bin-x86_64-linux.zip
+          printf '%s  %s\n' \
+            09c66bcd8c35dd4b97b72c3d9b76e44caa6964a2db35aba069f396f00f1f64c7 \
+            "$alire_archive" | sha256sum --check
+          unzip -q "$alire_archive" -d "$RUNNER_TEMP/alire"
+          echo "$RUNNER_TEMP/alire/bin" >> "$GITHUB_PATH"
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates libc6-dev libcurl4-openssl-dev libsqlite3-dev libssl-dev openssl python3
+      - name: Select tested toolchain
+        run: |
+          alr --version
+          alr -n toolchain --select gnat_native=14.2.1 gprbuild=25.0.1
+          alr -n toolchain --select --local gnat_native=14.2.1 gprbuild=25.0.1
+          alr -n update
+          alr -n exec -- sh -ec 'command -v gnat | grep -F /gnat_native_14.2.1_; command -v gprbuild | grep -F /gprbuild_25.0.1_'
+          alr -n exec -- gnat --version
+      - name: Continuous intraday cost sensitivity
+        run: |
+          alr -n exec -- make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
+          alr -n exec -- make test-validation-minute-continuous-sensitivity-sqlite
+
+  minute-cost-sensitivity-debian:
+    runs-on: ubuntu-24.04
+    container: debian:13-slim
+    timeout-minutes: 20
+    steps:
+      - name: Install Debian toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates gcc git gnat gprbuild libc6-dev make python3
+      - name: Check out public framework
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Continuous intraday cost sensitivity
+        run: make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity

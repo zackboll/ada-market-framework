@@ -3,6 +3,7 @@
 private with Ada.Containers.Vectors;
 private with Ada.Strings.Bounded;
 with Market.Backtest.Costs;
+with Market.Backtest.Intraday.Portfolios;
 with Market.Optimization;
 
 package Market.Validation.Sensitivity.Scenarios is
@@ -115,6 +116,18 @@ package Market.Validation.Sensitivity.Scenarios is
    function Apply
      (Item : Scenario_Set; Ordinal : Positive; Settings : Backtest.Portfolios.Configuration)
       return Backtest.Portfolios.Configuration;
+
+   --  Replace only the two cost settings in a minute portfolio configuration.
+   --  Funding, target ceiling and execution model are copied unchanged; no
+   --  daily execution setting is involved.
+   --  @param Item Admitted set.
+   --  @param Ordinal One-based scenario position.
+   --  @param Settings Common minute portfolio assumptions, whose cost values are ignored.
+   --  @return Independent effective minute configuration.
+   --  @exception Constraint_Error Ordinal exceeds Count (Item).
+   function Apply
+     (Item : Scenario_Set; Ordinal : Positive; Settings : Backtest.Intraday.Portfolios.Configuration)
+      return Backtest.Intraday.Portfolios.Configuration;
 
    --  Identify the ordered effective definitions and baseline designation.
    --  @param Item Admitted set.

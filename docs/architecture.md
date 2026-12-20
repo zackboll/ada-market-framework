@@ -148,6 +148,9 @@ analysis without retaining the source replay or any execution journals.
 [Continuous intraday validation](intraday-continuous.md) instead retains one
 minute journal, replacing strategies but not financial ownership. Both share
 the training ranker and selection encoder.
+[Continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md)
+shares one immutable frozen schedule among scenario results; each scenario owns
+its own minute journal.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada

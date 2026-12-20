@@ -1,0 +1,6 @@
+fixed $1: equity 100.00000000, buys 0, deferrals 6, cancelled 0, change -21.00000000
+zero (baseline): equity 121.00000000, buys 1, deferrals 0, cancelled 1, change 0.00000000
+100 bps slippage: equity 100.00000000, buys 0, deferrals 6, cancelled 0, change -21.00000000
+Fold 1 frozen winner 1, fixed-fee profit change -10.00000000
+Fold 2 frozen winner 1, fixed-fee profit change -11.00000000
+Best 2, worst 1, factory calls 10

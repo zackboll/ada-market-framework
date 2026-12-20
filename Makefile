@@ -1069,3 +1069,41 @@ mutate-validation-minute-continuous:
 .PHONY: benchmark-validation-minute-continuous
 benchmark-validation-minute-continuous:
 	$(PYTHON) -B validation/tests/benchmark_minute_continuous.py
+
+.PHONY: test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
+
+test-validation-minute-continuous-sensitivity:
+	@set -eu; for opt in 0 2; do \
+	  dir=v12-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_continuous_sensitivity_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  ./build/bin/$$dir/test_minute_continuous_sensitivity > build/v12-$$opt.out; \
+	  diff -u validation/tests/minute_continuous_sensitivity_golden.txt build/v12-$$opt.out; \
+	  $(PYTHON) -B validation/tests/minute_continuous_sensitivity_identity.py build/v12-$$opt.out; \
+	  $(PYTHON) -B validation/tests/minute_continuous_sensitivity_oracle.py ./build/bin/$$dir/test_minute_continuous_sensitivity; \
+	done
+
+test-external-validation-minute-continuous-sensitivity:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_minute_continuous_sensitivity.gpr examples/ada/example_minute_continuous_sensitivity.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_continuous_sensitivity.gpr" --subdirs=v12-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v12-O$$opt/example_minute_continuous_sensitivity" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_continuous_sensitivity.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-validation-minute-continuous-sensitivity-sqlite
+test-validation-minute-continuous-sensitivity-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_continuous_sensitivity_sqlite.py
+
+.PHONY: demo-validation-minute-continuous-sensitivity
+demo-validation-minute-continuous-sensitivity: test-external-validation-minute-continuous-sensitivity
+	@cat examples/ada/expected/example_minute_continuous_sensitivity.txt
+
+.PHONY: mutate-validation-minute-continuous-sensitivity
+mutate-validation-minute-continuous-sensitivity:
+	$(PYTHON) -B validation/tests/mutate_minute_continuous_sensitivity.py
+
+.PHONY: benchmark-validation-minute-continuous-sensitivity
+benchmark-validation-minute-continuous-sensitivity:
+	$(PYTHON) -B validation/tests/benchmark_minute_continuous_sensitivity.py
