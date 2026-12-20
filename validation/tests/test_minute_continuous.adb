@@ -193,7 +193,7 @@ procedure Test_Minute_Continuous is
    type Batches is array (1 .. 10) of M.Batch;
    type Proposals is array (1 .. 10, 1 .. 2) of Market.Backtest.Intraday.Target_Intent;
    type Log is record
-      Calls, Prepared, Created, Visits : Natural := 0;
+      Calls, Prepared, Created, Visits, Begun, Completed : Natural := 0;
       Steps, Arguments : Ordinals;
       Views : Observations;
       Inputs : Batches;
@@ -204,6 +204,22 @@ procedure Test_Minute_Continuous is
    Recording : Boolean := False;
    Journal_Log : Log;
 
+   procedure Log_Start is
+   begin
+      if Recording then
+         Journal_Log.Begun := Journal_Log.Begun + 1;
+         pragma Assert (Journal_Log.Created = Journal_Log.Begun and
+                        Journal_Log.Completed + 1 = Journal_Log.Begun, "start order");
+      end if;
+   end Log_Start;
+   procedure Log_Finish (Outcome : S.Run_Outcome) is
+   begin
+      if Recording then
+         Journal_Log.Completed := Journal_Log.Completed + 1;
+         pragma Assert (Outcome = S.Completed and Journal_Log.Calls = 5 * Journal_Log.Completed, "finish order");
+      end if;
+   end Log_Finish;
+
    type Rule is limited new S.Intraday.Strategy with record
       Active : Boolean;
    end record;
@@ -212,6 +228,7 @@ procedure Test_Minute_Continuous is
      (Self : in out Rule; Batch : M.Batch; Decisions : in out S.Intraday.Decision_Set);
    overriding procedure Start (Self : in out Rule) is
    begin
+      Log_Start;
       Monitor.Add (Starts);
       if Injection = Startup and Monitor.Snapshot (Factories) = 3 then
          raise Program_Error with "secret";
@@ -219,6 +236,7 @@ procedure Test_Minute_Continuous is
    end Start;
    overriding procedure Finish (Self : in out Rule; Outcome : S.Run_Outcome) is
    begin
+      Log_Finish (Outcome);
       Monitor.Add (Finishes);
       if Outcome = S.Failed then
          Monitor.Add (Failed);
@@ -380,8 +398,17 @@ procedure Test_Minute_Continuous is
          raise;
    end Case_A;
    type Planner is new P.Account_Strategy with null record;
-   overriding procedure Start (Self : in out Planner) is null;
-   overriding procedure Finish (Self : in out Planner; Outcome : S.Run_Outcome) is null;
+   overriding procedure Finish (Self : in out Planner; Outcome : S.Run_Outcome);
+   overriding procedure On_Account_Release
+     (Self : in out Planner; Batch : M.Batch; Account : P.Account_Snapshot; Decisions : in out S.Intraday.Decision_Set);
+   overriding procedure Start (Self : in out Planner) is
+   begin
+      Log_Start;
+   end Start;
+   overriding procedure Finish (Self : in out Planner; Outcome : S.Run_Outcome) is
+   begin
+      Log_Finish (Outcome);
+   end Finish;
    overriding procedure On_Account_Release
      (Self : in out Planner; Batch : M.Batch; Account : P.Account_Snapshot; Decisions : in out S.Intraday.Decision_Set) is
       T : constant M.Release := M.Information (Batch);
@@ -641,6 +668,7 @@ procedure Test_Minute_Continuous is
       begin
          J.Visits := J.Visits + 1;
          J.Views (J.Visits) := (Ordinal, Slot, Entering, To_Unbounded_String (Replay_ID), Totals, State);
+         pragma Assert (J.Completed = (if Entering then Ordinal - 1 else Ordinal), "inspection order");
          pragma Assert (Replay_ID'Length = (if Entering then 0 else 64), "exit digest only");
          pragma Assert (J.Calls = Totals.Releases and Totals.Expected = Width * J.Calls and
                         Totals.Present + Totals.Missing_Openings = Totals.Expected, "prefix coverage");
@@ -714,6 +742,8 @@ procedure Test_Minute_Continuous is
          Change := Variant;
          J.Calls := 0;
          J.Prepared := 0;
+         J.Begun := 0;
+         J.Completed := 0;
          J.Created := 0;
          J.Visits := 0;
          J.Feedback.Clear;
@@ -956,8 +986,6 @@ begin
       Monitor.Reset;
       Case_A;
    end loop;
-   Direct (False);
-   Direct (True);
    Isolation;
    Transition (0, False, False); --  initial equality, live equality
    Transition (1, False, True);  --  initial overlap
@@ -1004,6 +1032,8 @@ begin
       pragma Assert (Stale_Observed, "no warm mark import");
    end;
    Cold_Start := False;
+   Direct (False);
+   Direct (True);
    Random_Mode := True;
    while not End_Of_File loop
       Generated;
