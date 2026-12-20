@@ -1,0 +1,30 @@
+retraining a stressed scenario: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=1 phase=evidence unshared_schedule)
+rerunning the baseline: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : factory accounting)
+wrong baseline ordinal: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : baseline ordinal)
+wrong frozen winner: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : baseline identity)
+baseline costs in stress: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : expensive fixed)
+intraday apply drops slippage: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : expensive slippage)
+reused account state: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=1 phase=stress fold 1 SETTLEMENT)
+capital reset at boundary: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
+lost carried basis: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
+lost closing mark: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
+retained retired target: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline boundary fold 2)
+retained refusal flag: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : account failure: scenario=2 phase=baseline boundary fold 2)
+fixed fee doubled: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : account baseline identity)
+proportional fee truncated: detected (oracle mismatch)
+slippage double-counted: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : account failure: scenario=2 phase=baseline fold 1 SETTLEMENT)
+missing observation as zero: detected (raised TEST_MINUTE_CONTINUOUS_SENSITIVITY.COST.SCENARIO_FAILURE : scenario=2 phase=baseline fold 2 SETTLEMENT)
+release versus session drawdown: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : release drawdown change)
+difference direction: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : difference direction fixed)
+unavailable metric as zero: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : unavailable metric)
+scenario ignored in admission: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : reservation)
+premature replay identity: detected (raised ADA.ASSERTIONS.ASSERTION_ERROR : entry digest)
+scenario evidence omitted from identity: detected (golden and independent identity reconstruction mismatch)
+costs omitted from scenario identity: detected (golden and independent identity reconstruction mismatch)
+later scenario failure swallowed: detected (raised PROGRAM_ERROR : unexpected success CONSTRUCTION)
+24 mutations detected; clean controls passed
+
+VALIDATION-011 campaign rerun after the private storage refactor:
+22 mutations detected; clean controls passed
+SETTLEMENT failure cleanup, reuse and restoration passed
+RECONCILIATION failure cleanup, reuse and restoration passed

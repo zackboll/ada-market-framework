@@ -83,9 +83,9 @@ FAULTS += [
     ('costs omitted from scenario identity', S,
      '      Frame (Hash, Backtest.Money.Image (Effective.Commission.Fixed));\n', '', GOLDEN),
     ('later scenario failure swallowed', S,
-     '            when Fault : others =>\n               raise Scenario_Failure with Label & " cause="',
-     '            when Fault : others =>\n               if Phase = Stress_Run then return; end if;\n'
-     '               raise Scenario_Failure with Label & " cause="', 'failure diagnostic'),
+     '            when Fault : Backtest.Execution_Failure =>\n',
+     '            when Fault : Backtest.Execution_Failure =>\n               if Phase = Stress_Run then return; end if;\n',
+     'unexpected success'),
 ]
 
 BIN = 'build/bin/test_minute_continuous_sensitivity'
