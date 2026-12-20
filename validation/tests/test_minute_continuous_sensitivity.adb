@@ -83,7 +83,11 @@ procedure Test_Minute_Continuous_Sensitivity is
    Gen_Days : Positive := 6;
    Gen_Length : array (1 .. 8) of Positive := [others => 5];
 
-   function Cents (Value : Natural) return Market.Bars.Price is (Market.Bars.Price (Value) / 100);
+   --  Supplemental campaign (generated-v2): two instruments, account-aware,
+   --  prices in micro-dollars so adverse slippage rounds off the cent grid.
+   Gen_V2 : Boolean := False;
+   function Cents (Value : Natural) return Market.Bars.Price is
+     (if Gen_V2 then Market.Bars.Price (Value) / 1_000_000 else Market.Bars.Price (Value) / 100);
 
    procedure Read
      (Series : Market.Storage.Series; First, Last : Market.Collection.Timestamp; Limit : Positive;
@@ -171,6 +175,8 @@ procedure Test_Minute_Continuous_Sensitivity is
    --  Gen_Aware switches to an account-aware rule that halves requests below cash.
    type Target_Table is array (1 .. 8, 30 .. 37) of Integer;
    Gen_Targets : Target_Table := [others => [others => -1]];
+   --  Second-instrument targets, used only by the supplemental campaign.
+   Gen_Targets_B : Target_Table := [others => [others => -1]];
    Gen_Threshold : Natural := 0;
 
    function Shape (Size : Natural) return O.Extents is ([Size]);
@@ -189,13 +195,14 @@ procedure Test_Minute_Continuous_Sensitivity is
    package Cost is new Live.Sensitivity;
    package Study is new Cost.Analysis;
 
-   --  Callback observation log, to prove each scenario sees its own account.
-   type Seen is record
-      Scenario_Cash : Money.Amount := 0;
-      Sized : S.Quantity := 0.0;
-   end record;
-   Last_Seen : Seen;
-   Factory_Finance : P.Configuration;
+   --  Concurrency audit. Training workers may run factories, Start, Finish
+   --  and callbacks concurrently. They only read the fixture switches above
+   --  and below, which the main task writes strictly between runs; Monitor
+   --  is protected. Each strategy instance stores the financial settings its
+   --  factory received, and callbacks use local variables only.
+   --  Finance_Sized: the fixed rule buys 9 instead of 10 shares unless its
+   --  own settings are cost-free, so decisions reveal which settings arrived.
+   Finance_Sized : Boolean := False;
 
    procedure Lifecycle_Start is
    begin
@@ -226,6 +233,8 @@ procedure Test_Minute_Continuous_Sensitivity is
 
    type Rule is limited new S.Intraday.Strategy with record
       Active : Boolean;
+      --  Effective settings received by this instance's factory call.
+      Finance : P.Configuration;
    end record;
    overriding procedure On_Release
      (Self : in out Rule; Batch : M.Batch; Decisions : in out S.Intraday.Decision_Set);
@@ -257,14 +266,19 @@ procedure Test_Minute_Continuous_Sensitivity is
             end if;
          end;
       elsif Minute in 30 | 34 then
-         S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), (if Minute = 30 then 10.0 else 0.0));
+         declare
+            Free : constant Boolean := Self.Finance.Commission.Fixed = 0 and Self.Finance.Commission.Rate = 0 and
+              Self.Finance.Slippage = 0;
+            Size : constant S.Quantity := (if Finance_Sized and not Free then 9.0 else 10.0);
+         begin
+            S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), (if Minute = 30 then Size else 0.0));
+         end;
       end if;
    end On_Release;
 
    function Create (Item : Positive; Finance : P.Configuration) return S.Intraday.Strategy'Class is
    begin
       Monitor.Add (Factories);
-      Factory_Finance := Finance;
       if Injection = Construction and Monitor.Snapshot (Factories) = Fail_At then
          raise Program_Error with "secret factory";
       elsif Injection = Later_Construction and Monitor.Snapshot (Factories) = Fail_At then
@@ -274,6 +288,7 @@ procedure Test_Minute_Continuous_Sensitivity is
       end if;
       return R : Rule do
          R.Active := Item = 1;
+         R.Finance := Finance;
       end return;
    end Create;
 
@@ -281,6 +296,8 @@ procedure Test_Minute_Continuous_Sensitivity is
    Sizing : Boolean := False;
    type Planner is new P.Account_Strategy with record
       Active : Boolean := True;
+      --  Effective settings received by this instance's factory call.
+      Finance : P.Configuration;
    end record;
    overriding procedure Start (Self : in out Planner);
    overriding procedure Finish (Self : in out Planner; Outcome : S.Run_Outcome);
@@ -307,7 +324,29 @@ procedure Test_Minute_Continuous_Sensitivity is
       if Injection = Feedback_Fault and Monitor.Snapshot (Factories) = Fail_At and T.Stage = Market.Replay.Evaluation then
          raise Program_Error with "secret feedback";
       end if;
-      if Random_Mode then
+      if Random_Mode and Gen_V2 then
+         --  Supplemental campaign: both instruments trade from one cash snapshot.
+         if Self.Active and T.Stage = Market.Replay.Evaluation then
+            declare
+               Day : constant Positive := Positive'Value (T.Day (9 .. 10));
+               Minute : constant Natural := Natural'Value (T.Label (15 .. 16));
+               Cash : constant Money.Amount := P.Balances_Of (Account).Cash;
+            begin
+               for Slot in 1 .. M.Series_Count (Batch) loop
+                  declare
+                     Want : constant Integer :=
+                       (if Slot = 1 then Gen_Targets (Day, Minute) else Gen_Targets_B (Day, Minute));
+                  begin
+                     if Want >= 0 and M.Available (Batch, Slot) then
+                        Request (Slot, S.Quantity (if Cash < USD (Gen_Threshold) and Want > 0 then Want / 2
+                                                   else Want));
+                     end if;
+                  end;
+               end loop;
+            end;
+         end if;
+         return;
+      elsif Random_Mode then
          if Self.Active and T.Stage = Market.Replay.Evaluation and M.Available (Batch, 1) then
             declare
                Want : constant Integer := Gen_Targets (Positive'Value (T.Day (9 .. 10)),
@@ -337,26 +376,24 @@ procedure Test_Minute_Continuous_Sensitivity is
          pragma Assert (P.Mark_At (Account, 1).Stale and not P.Cash_Deferred (Account, 2) and
                         not P.Position_At (Account, 2).Desired.Present, "clear refused origin");
       elsif T.Label = Stamp (3, 31) then
-         Last_Seen.Scenario_Cash := P.Balances_Of (Account).Cash;
-         pragma Assert (P.Settings_Of (Account) = Factory_Finance, "own scenario settings");
-         if Sizing then
-            Last_Seen.Sized := (if Last_Seen.Scenario_Cash >= USD (6000) then 3.0 else 2.0);
-         else
-            Last_Seen.Sized := 2.0;
-         end if;
-         Request (1, Last_Seen.Sized);
+         declare
+            Cash : constant Money.Amount := P.Balances_Of (Account).Cash;
+         begin
+            pragma Assert (P.Settings_Of (Account) = Self.Finance, "own scenario settings");
+            Request (1, (if Sizing and then Cash >= USD (6000) then 3.0 else 2.0));
+         end;
       end if;
    end On_Account_Release;
 
    function Account_Factory (Item : Positive; Finance : P.Configuration) return P.Account_Strategy'Class is
    begin
       Monitor.Add (Factories);
-      Factory_Finance := Finance;
       if Injection = Construction and Monitor.Snapshot (Factories) = Fail_At then
          raise Program_Error with "secret factory";
       end if;
       return Self : Planner do
          Self.Active := Item = 1;
+         Self.Finance := Finance;
       end return;
    end Account_Factory;
 
@@ -484,10 +521,12 @@ procedure Test_Minute_Continuous_Sensitivity is
 
    V11_Account : constant String := "28a4e58c5010e12f6ac30cd10087a6c1ee5c73e101d6bb98b17c528c2a6f5a67";
 
-   function Run_B (Costs : SC.Scenario_Set; Version : Sweep.Provenance := Source) return Cost.Experiment is
+   function Run_B (Costs : SC.Scenario_Set; Version : Sweep.Provenance := Source;
+                   Execution : O.Execution_Policy := O.Sequential; Grid : Natural := 1) return Cost.Experiment is
       Input : constant M.Snapshot := Fixture;
    begin
-      return Cost.Run_Account (Input, Split, 1, Version, Config, 250, Rules, Goals, Costs, Account_Factory'Access);
+      return Cost.Run_Account (Input, Split, Grid, Version, Config, 250, Rules, Goals, Costs, Account_Factory'Access,
+                               Execution => Execution);
    end Run_B;
 
    procedure Case_B is
@@ -784,6 +823,8 @@ procedure Test_Minute_Continuous_Sensitivity is
       end;
    end Failures;
 
+   type Shape_List is array (Positive range <>) of Cost.Shape;
+
    procedure Admission is
       E : constant Cost.Experiment := Run_A;
       Used : constant Cost.Statistics := Cost.Profile (E);
@@ -856,18 +897,275 @@ procedure Test_Minute_Continuous_Sensitivity is
          Reject (B);
       end;
       Split.Warm_Up := 0;
-      --  Overflow-scale estimate rejects without allocation.
+      --  Checked arithmetic. Both shapes pass the preliminary shape, scenario
+      --  and fold checks (S = F = 1 within default limits); the first then
+      --  overflows W max(1, N) T = 2 Last in multiplication, the second
+      --  F (N + S) = Last + 1 in addition. Reserve is pure: no factory, Build
+      --  or allocation can run, which the monitor confirms.
+      for Overflow of Shape_List'
+        [(1, 2, 1, 1, Cost.Work_Count'Last, 0, 1), (1, Cost.Work_Count'Last, 1, 1, 0, 0, 1)]
+      loop
+         Monitor.Reset;
+         begin
+            declare
+               R : constant Cost.Statistics := Cost.Reserve (Overflow, (others => <>));
+            begin
+               raise Program_Error with "overflow accepted";
+            end;
+         exception
+            when Error : Market.Validation.Limit_Exceeded =>
+               pragma Assert (Ada.Exceptions.Exception_Message (Error) = "minute_cost_sensitivity_overflow" and
+                              Monitor.Snapshot (Factories) = 0 and Monitor.Snapshot (Built) = 0,
+                              "overflow diagnostic: " & Ada.Exceptions.Exception_Message (Error));
+         end;
+      end loop;
+      --  Controls: just below each overflow, the ordinary ceiling diagnostic.
+      for Item of Shape_List'
+        [(1, 1, 1, 1, Cost.Work_Count'Last, 0, 1), (1, Cost.Work_Count'Last - 10, 1, 1, 0, 0, 1)]
+      loop
+         begin
+            declare
+               R : constant Cost.Statistics := Cost.Reserve (Item, (others => <>));
+            begin
+               raise Program_Error with "ceiling accepted";
+            end;
+         exception
+            when Error : Market.Validation.Limit_Exceeded =>
+               pragma Assert (Ada.Exceptions.Exception_Message (Error) /= "minute_cost_sensitivity_overflow",
+                              "ceiling, not overflow");
+         end;
+      end loop;
+   end Admission;
+
+   --  Per-result Workload from fold geometry, reconciled with Profile.
+   --  Baseline: its own training plus live work. Stress: zero training,
+   --  one live evaluation and one lifecycle row per fold.
+   procedure Check_Workload (E : Cost.Experiment; Name : String) is
+      Total : constant Cost.Statistics := Cost.Profile (E);
+      Lives, Rows, Records, Valuations, Warm, Evaluations, Candidates, Training : Cost.Work_Count := 0;
+   begin
+      for I in 1 .. Cost.Count (E) loop
+         declare
+            procedure Inspect (Run : Live.Result) is
+               U : constant Live.Ceilings := Live.Workload (Run);
+               F : constant Positive := Live.Count (Run);
+               Stress : constant Boolean := I /= Cost.Baseline (E);
+               --  One incoming state per canonical instrument.
+               W : constant Natural := Live.Fold_At (Run, 1).Incoming.Last_Index;
+               Sum_L, Sum_H, Peak : Natural := 0;
+            begin
+               for K in 1 .. F loop
+                  declare
+                     B : constant Market.Validation.Intraday.Window := Live.Fold_At (Run, K).Geometry.Bounds;
+                     L : constant Natural := B.Holdout_Last - B.Holdout_First + 1;
+                     H : constant Natural := B.Holdout_First - B.Replay_First;
+                  begin
+                     Sum_L := Sum_L + L;
+                     Sum_H := Sum_H + H;
+                     Peak := Natural'Max (Peak, W * (L + H));
+                  end;
+               end loop;
+               pragma Assert (U.Folds = F and U.Live = W * Sum_L and U.Valuations = Sum_L and
+                              U.Warm_Up = W * Sum_H and U.Records = 2 * W * Sum_L + W * (3 * F - 1),
+                              "live workload " & Name & I'Image);
+               if Stress then
+                  pragma Assert (U.Candidates = 0 and U.Training = 0 and U.Evaluations = F and
+                                 U.Retained_Rows = F and U.Slot_Releases = W * (Sum_L + Sum_H) and
+                                 U.Per_Fold.Evaluations = 1 and U.Per_Fold.Retained_Rows = 1 and
+                                 U.Per_Fold.Slot_Releases = Peak, "stress workload " & Name & I'Image);
+               else
+                  pragma Assert (U.Candidates > 0 and U.Training > 0 and U.Evaluations = U.Candidates + F and
+                                 U.Per_Fold.Slot_Releases >= Peak, "baseline workload " & Name);
+               end if;
+               Lives := Lives + Cost.Work_Count (U.Live);
+               Rows := Rows + Cost.Work_Count (U.Retained_Rows);
+               Records := Records + Cost.Work_Count (U.Records);
+               Valuations := Valuations + Cost.Work_Count (U.Valuations);
+               Warm := Warm + Cost.Work_Count (U.Warm_Up);
+               Evaluations := Evaluations + Cost.Work_Count (U.Evaluations);
+               Candidates := Candidates + Cost.Work_Count (U.Candidates);
+               Training := Training + Cost.Work_Count (U.Training);
+            end Inspect;
+         begin
+            Cost.Visit (E, I, Inspect'Access);
+         end;
+      end loop;
+      pragma Assert (Lives = Total.Live and Records = Total.Records and Valuations = Total.Valuations and
+                     Warm = Total.Warm_Up and Evaluations = Total.Simulations and
+                     Candidates = Total.Candidates and Training = Total.Training and
+                     Rows + Cost.Work_Count (Total.Folds + Total.Scenarios) = Total.Retained_Rows,
+                     "aggregate reconciliation " & Name);
+   end Check_Workload;
+
+   procedure Workload_Accounting is
+      E : constant Cost.Experiment := Run_A;
+      procedure Exact_Case_A (Run : Live.Result) is
+         U : constant Live.Ceilings := Live.Workload (Run);
+      begin
+         pragma Assert (U.Folds = 2 and U.Candidates = 0 and U.Training = 0 and U.Evaluations = 2 and
+                        U.Retained_Rows = 2 and U.Live = 10 and U.Valuations = 10 and U.Records = 25 and
+                        U.Warm_Up = 0 and U.Slot_Releases = 10 and U.Per_Fold.Evaluations = 1 and U.Per_Fold.Retained_Rows = 1 and
+                        U.Per_Fold.Slot_Releases = 5, "case a stress workload");
+      end Exact_Case_A;
+      procedure Exact_Baseline (Run : Live.Result) is
+         U : constant Live.Ceilings := Live.Workload (Run);
+      begin
+         pragma Assert (U.Folds = 2 and U.Candidates = 4 and U.Training = 20 and U.Evaluations = 6 and
+                        U.Retained_Rows = 6 and U.Live = 10 and U.Valuations = 10 and U.Records = 25 and
+                        U.Warm_Up = 0 and U.Slot_Releases = 30 and U.Per_Fold.Evaluations = 3 and U.Per_Fold.Retained_Rows = 3 and
+                        U.Per_Fold.Slot_Releases = 15, "case a baseline workload");
+      end Exact_Baseline;
+   begin
+      Cost.Visit (E, 1, Exact_Case_A'Access);
+      Cost.Visit (E, 3, Exact_Case_A'Access);
+      Cost.Visit (E, 2, Exact_Baseline'Access);
+      Check_Workload (E, "case a");
+      --  Final-ordinal baseline, warm-up, expanding and fixed plans, two instruments.
+      Check_Workload (Run_A (SC.Create_Set ([Policy (100, 0, 0), Policy (0, 0, 100), Policy (0, 0, 0)], 3, 3)),
+                      "final baseline");
+      Split.Warm_Up := 1;
+      Check_Workload (Run_A, "warm-up");
+      Split.Kind := Expanding;
+      Check_Workload (Run_A, "expanding warm-up");
+      Split.Warm_Up := 0;
+      Check_Workload (Run_A, "expanding");
+      Split.Kind := Fixed_Holdout;
+      Check_Workload (Run_A, "fixed");
+      Split.Kind := Rolling;
+      Account_Mode := True;
+      Split.Warm_Up := 1;
+      Check_Workload (Run_B (SC.Create_Set ([Policy (0, 0, 0), Policy (100, 0, 100), Policy (600, 0, 0)], 2, 3)),
+                      "two instruments warm-up");
+      Split.Warm_Up := 0;
+      Account_Mode := False;
+   end Workload_Accounting;
+
+   --  Analysis admission: Adjacent validates every ordinal before allocating;
+   --  Align checks every Relative budget before copying either curve.
+   type Study_Budgets is array (Positive range <>) of Study.Relative.Budget;
+   procedure Analysis_Admission is
+      E : constant Cost.Experiment := Run_A;
+      procedure Reject (Ordered : Study.Ordinals; Reason : String) is
       begin
          declare
-            R : constant Cost.Statistics := Cost.Reserve
-              ((4096, 4096, 4096, 64, Long_Long_Integer'Last / 2, 1, 1), (others => <>));
+            R : constant Study.Neighbors := Study.Adjacent (E, Ordered);
          begin
-            raise Program_Error with "overflow accepted";
+            raise Program_Error with "adjacent accepted " & Reason;
          end;
       exception
-         when Market.Validation.Limit_Exceeded => null;
+         when Error : Constraint_Error =>
+            pragma Assert (Ada.Exceptions.Exception_Message (Error) = Reason,
+                           "adjacent diagnostic: " & Ada.Exceptions.Exception_Message (Error));
+      end Reject;
+      Shifted : constant Study.Ordinals (7 .. 9) := [3, 1, 2];
+      Empty : constant Study.Ordinals (5 .. 4) := [];
+      Single : constant Study.Ordinals (9 .. 9) := [2];
+   begin
+      pragma Assert (Study.Adjacent (E, Empty)'Length = 0 and Study.Adjacent (E, Single)'Length = 0, "small");
+      declare
+         Steps : constant Study.Neighbors := Study.Adjacent (E, Shifted);
+      begin
+         pragma Assert (Steps'First = 1 and Steps'Length = 2 and Steps (1).Before = 3 and Steps (1).After = 1 and
+                        Steps (2).Before = 1 and Steps (2).After = 2 and
+                        Steps (2).Equity_Change = Market.Validation.Sensitivity.Exact_Change (USD (2100)),
+                        "non-one-based input");
       end;
-   end Admission;
+      Reject (Study.Ordinals'(9 .. 9 => 4), "minute_cost_adjacent_ordinal");
+      Reject ([4, 1, 2], "minute_cost_adjacent_ordinal");
+      Reject ([1, 4, 2], "minute_cost_adjacent_ordinal");
+      Reject ([1, 2, 4], "minute_cost_adjacent_ordinal");
+      Reject ([1, 2, 1], "minute_cost_adjacent_repeated");
+      Reject ([2, 2], "minute_cost_adjacent_repeated");
+      Reject ([1, 2, 3, 1], "minute_cost_adjacent_length");
+      Reject (Study.Ordinals'(1 .. 100_000 => 1), "minute_cost_adjacent_length");
+      --  Align: exact budget passes; each component below it is rejected.
+      declare
+         Exact : constant Study.Relative.Budget := (10, 2, 12);
+         R : constant Study.Relative.Result := Study.Align (E, 1, Exact);
+         pragma Unreferenced (R);
+      begin
+         for B of Study_Budgets'[(9, 2, 12), (10, 1, 12), (10, 2, 11), (0, 0, 0)] loop
+            begin
+               declare
+                  X : constant Study.Relative.Result := Study.Align (E, 1, B);
+                  pragma Unreferenced (X);
+               begin
+                  raise Program_Error with "alignment accepted";
+               end;
+            exception
+               when Error : Study.Relative.Limit_Exceeded =>
+                  pragma Assert (Ada.Exceptions.Exception_Message (Error) = "minute_cost_alignment_rows",
+                                 "alignment diagnostic: " & Ada.Exceptions.Exception_Message (Error));
+            end;
+         end loop;
+      end;
+   end Analysis_Admission;
+
+   --  Concurrent fixed and account-aware workers: identical decisions,
+   --  evidence and identities; each scenario's settings reach its strategy.
+   procedure Parallel_Isolation is
+      use type Cost.Evidence;
+      Policies : constant array (1 .. 6) of O.Execution_Policy :=
+        [O.Sequential, O.Parallel (1), O.Parallel (2), O.Parallel (4), O.Parallel (32), O.Parallel (4, 10)];
+      procedure Same (A, B : Cost.Experiment; Name : String) is
+      begin
+         pragma Assert (Cost.Identity (A) = Cost.Identity (B) and Cost.Schedule_ID (A) = Cost.Schedule_ID (B) and
+                        Cost.Count (A) = Cost.Count (B), "parallel identity " & Name);
+         for I in 1 .. Cost.Count (A) loop
+            pragma Assert (Cost.At_Ordinal (A, I).Observed = Cost.At_Ordinal (B, I).Observed and
+                           Cost.At_Ordinal (A, I).Trace = Cost.At_Ordinal (B, I).Trace, "parallel evidence " & Name);
+         end loop;
+      end Same;
+      --  Accepted target at a ledger sequence (1 = first live release of fold 1).
+      procedure Sized (E : Cost.Experiment; Ordinal, Sequence, Slot : Positive; Shares : S.Quantity) is
+         procedure Ledger (L : P.Result) is
+         begin
+            pragma Assert (P.Decision_At (L, Sequence, Slot).Present and then
+                           P.Decision_At (L, Sequence, Slot).Target = Shares,
+                           "scenario settings reach strategy" & Ordinal'Image);
+         end Ledger;
+         procedure Run (R : Live.Result) is
+         begin
+            Live.Visit_Portfolio (R, Ledger'Access);
+         end Run;
+      begin
+         Cost.Visit (E, Ordinal, Run'Access);
+      end Sized;
+      Costs : constant SC.Scenario_Set := SC.Create_Set
+        ([Policy (100, 0, 0), Policy (0, 0, 0), Policy (0, 0, 100), Policy (0, 3, 0)], 2, 4);
+   begin
+      Finance_Sized := True;
+      declare
+         Reference : constant Cost.Experiment := Run_A (Costs);
+      begin
+         --  Zero costs request 10 shares; each costly scenario's own settings request 9.
+         Sized (Reference, 1, 1, 1, 9.0);
+         Sized (Reference, 2, 1, 1, 10.0);
+         Sized (Reference, 3, 1, 1, 9.0);
+         Sized (Reference, 4, 1, 1, 9.0);
+         for X of Policies loop
+            Same (Reference, Run_A (Costs, Execution => X), "fixed");
+         end loop;
+      end;
+      Finance_Sized := False;
+      Account_Mode := True;
+      Sizing := True;
+      declare
+         Set : constant SC.Scenario_Set := SC.Create_Set
+           ([Policy (0, 0, 0), Policy (100, 0, 100), Policy (600, 0, 0), Policy (9500, 0, 0)], 2, 4);
+         Reference : constant Cost.Experiment := Run_B (Set, Sizing_Source, Grid => 2);
+         Expected : constant array (1 .. 4) of S.Quantity := [3.0, 2.0, 2.0, 3.0];
+      begin
+         for I in Expected'Range loop
+            Sized (Reference, I, 7, 1, Expected (I));
+         end loop;
+         for X of Policies loop
+            Same (Reference, Run_B (Set, Sizing_Source, X, Grid => 2), "account");
+         end loop;
+      end;
+      Sizing := False;
+      Account_Mode := False;
+   end Parallel_Isolation;
 
    --  Entry inspections expose released-prefix coverage only and no lifecycle
    --  digest; exits carry the completed slice digest. Drives the shared engine
@@ -928,6 +1226,53 @@ procedure Test_Minute_Continuous_Sensitivity is
                end;
             end loop;
             pragma Assert (Cost.Identity (Other) /= Cost.Identity (Reference), "experiment divergence");
+            --  Live evidence strictly before the modified observation is
+            --  unchanged in every scenario. First is its ledger sequence; the
+            --  opening at First settles before valuation First - 1 publishes,
+            --  so valuations and decisions through First - 2 and opening events
+            --  before First must be identical.
+            declare
+               First : constant Positive := (if V in Last_Close | Last_Gap then 10 else 8);
+            begin
+               for I in 1 .. 3 loop
+                  declare
+                     procedure Compare (A : P.Result; B : P.Result) is
+                        use type Market.Backtest.Intraday.Target_Intent, P.Balances, P.Opening_Event;
+                        K : Positive := 1;
+                     begin
+                        for R in 1 .. First - 2 loop
+                           pragma Assert (P.Valuation_At (A, R).Account = P.Valuation_At (B, R).Account and
+                                          P.Decision_At (A, R, 1) = P.Decision_At (B, R, 1), "unchanged prefix");
+                        end loop;
+                        while K <= P.Event_Count (A) and then P.Event_At (A, K).Sequence < First loop
+                           pragma Assert (K <= P.Event_Count (B) and then P.Event_At (A, K) = P.Event_At (B, K),
+                                          "unchanged openings");
+                           K := K + 1;
+                        end loop;
+                        pragma Assert (K > P.Event_Count (B) or else P.Event_At (B, K).Sequence >= First,
+                                       "no extra early opening");
+                     end Compare;
+                     procedure Outer (Run_A : Live.Result) is
+                        procedure Inner (Run_B : Live.Result) is
+                           procedure Left (A : P.Result) is
+                              procedure Right (B : P.Result) is
+                              begin
+                                 Compare (A, B);
+                              end Right;
+                           begin
+                              Live.Visit_Portfolio (Run_B, Right'Access);
+                           end Left;
+                        begin
+                           Live.Visit_Portfolio (Run_A, Left'Access);
+                        end Inner;
+                     begin
+                        Cost.Visit (Other, I, Inner'Access);
+                     end Outer;
+                  begin
+                     Cost.Visit (Reference, I, Outer'Access);
+                  end;
+               end loop;
+            end;
          end;
       end loop;
       Change := Baseline;
@@ -986,6 +1331,9 @@ procedure Test_Minute_Continuous_Sensitivity is
             Total := Total + Gen_Length (D);
             for I in 30 .. 29 + Gen_Length (D) loop
                Gen_Targets (D, I) := Get;
+               if Gen_V2 then
+                  Gen_Targets_B (D, I) := Get;
+               end if;
                Gen_Prices (D, 1, I) := Get;
                Gen_Prices (D, 2, I) := Get;
             end loop;
@@ -1023,6 +1371,17 @@ procedure Test_Minute_Continuous_Sensitivity is
                                  Emit (B.Basis);
                                  Emit (B.Equity);
                               end;
+                              --  v2 also compares every accepted decision.
+                              if Gen_V2 then
+                                 for K in 1 .. Width_Mode loop
+                                    declare
+                                       T : constant Market.Backtest.Intraday.Target_Intent := P.Decision_At (L, P.Release_Count
+                                         (L, Market.Replay.Warm_Up) + R, K);
+                                    begin
+                                       Put (if T.Present then Integer (T.Target)'Image else " -1");
+                                    end;
+                                 end loop;
+                              end if;
                            end loop;
                            Put (P.Event_Count (L)'Image);
                            for K in 1 .. P.Event_Count (L) loop
@@ -1055,6 +1414,13 @@ procedure Test_Minute_Continuous_Sensitivity is
                      Cost.Visit (E, I, Journal'Access);
                      Put (" " & Ob.Performance.Releases.Maximum_Drawdown.Magnitude'Image & " " &
                           Ob.Performance.Sessions.Maximum_Drawdown.Magnitude'Image);
+                     if Gen_V2 then
+                        --  Unavailable returns after zero prior equity, by clock and by fold.
+                        Put (Ob.Performance.Releases.Undefined'Image & Ob.Performance.Sessions.Undefined'Image);
+                        for F in 1 .. Cost.Folds (E) loop
+                           Put (Boolean'Pos (Cost.Compare_Fold (E, I, F).Observed.Period_Return.Available)'Image);
+                        end loop;
+                     end if;
                   end;
                end loop;
                New_Line;
@@ -1067,8 +1433,9 @@ procedure Test_Minute_Continuous_Sensitivity is
    end Generated;
 
 begin
-   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "generated" then
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) in "generated" | "generated-v2" then
       Random_Mode := True;
+      Gen_V2 := Ada.Command_Line.Argument (1) = "generated-v2";
       while not End_Of_File loop
          Generated;
          Skip_Line;
@@ -1089,5 +1456,10 @@ begin
    Case_C;
    Sizing := False;
    Account_Mode := False;
+   --  R1: workload, analysis admission and concurrent isolation, after Case C
+   --  so that Case C is the first cash-sensitive account experiment.
+   Workload_Accounting;
+   Analysis_Admission;
+   Parallel_Isolation;
    Put_Line ("minute continuous sensitivity: all checks passed");
 end Test_Minute_Continuous_Sensitivity;

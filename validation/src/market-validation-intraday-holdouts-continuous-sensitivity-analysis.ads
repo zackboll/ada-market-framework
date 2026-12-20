@@ -78,11 +78,15 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis is
    --  Adjacent pairs in the supplied order.
    type Neighbors is array (Positive range <>) of Neighbor;
 
-   --  Compare consecutive tested points without interpolation.
+   --  Compare consecutive tested points without interpolation. Every ordinal
+   --  is validated before the result is allocated, including a singleton.
    --  @param Item Completed experiment.
-   --  @param Ordered Scenario ordinals, typically from Line.
-   --  @return Pairs indexed from one; empty below two points.
-   --  @exception Constraint_Error An ordinal exceeds Count.
+   --  @param Ordered Distinct scenario ordinals with any index bounds,
+   --  typically from Line; at most Count entries, a bound fixed by the
+   --  admitted scenario count rather than by the caller.
+   --  @return Pairs indexed from one; empty for zero or one valid point.
+   --  @exception Constraint_Error Longer than Count, an ordinal exceeds
+   --  Count, or an ordinal repeats; nothing is allocated.
    function Adjacent (Item : Experiment; Ordered : Ordinals) return Neighbors;
 
    --  One tested point in a sparse two-axis slice.
@@ -117,9 +121,11 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis is
    --  @param Item Completed experiment.
    --  @param Scenario One-based ordinal; the baseline compares to itself.
    --  @param Limits Ceilings on evaluations, sessions and retained pairs.
+   --  Both sides' completed release and session counts are checked against
+   --  all three before either observation array is copied.
    --  @return Owned aligned comparison.
    --  @exception Relative.Incompatible Funding, frequency or clocks differ.
-   --  @exception Relative.Limit_Exceeded Geometry exceeds Limits.
+   --  @exception Relative.Limit_Exceeded Geometry exceeds Limits; nothing is copied.
    --  @exception Constraint_Error Scenario exceeds Count.
    function Align (Item : Experiment; Scenario : Positive; Limits : Relative.Budget) return Relative.Result;
 

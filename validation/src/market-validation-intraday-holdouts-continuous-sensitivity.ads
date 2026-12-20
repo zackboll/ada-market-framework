@@ -94,7 +94,9 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
    --  @param Item Geometry, possibly far beyond any replay.
    --  @param Bounds Ceilings to enforce.
    --  @return Reservation with zero byte and timing fields.
-   --  @exception Limit_Exceeded A product or sum overflows or exceeds its ceiling.
+   --  @exception Limit_Exceeded A product or sum overflows (message
+   --  minute_cost_sensitivity_overflow) or exceeds its ceiling (message
+   --  minute_cost_sensitivity_ followed by the field name).
    function Reserve (Item : Shape; Bounds : Limits) return Statistics;
 
    --  Sanitized failure after admission. The message names the scenario
@@ -126,7 +128,9 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
    --  @exception Invalid_Plan Unsupported geometry.
    --  @exception Limit_Exceeded Admission would exceed a ceiling.
    --  @exception Selection_Failure (Continuous) A baseline fold has no eligible winner.
-   --  @exception Scenario_Failure Training, execution or evidence failed; no partial result.
+   --  @exception Scenario_Failure Training, execution or evidence failed,
+   --  including per-result workload that does not reconcile with the
+   --  reservation (unreconciled_workload); no partial result.
    --  @exception Invalid_Configuration (Optimization.Intraday_Analysis) Invalid ranking.
    --  @exception Invalid_Configuration (Market.Backtest) Invalid finance for some scenario.
    function Run_Fixed
@@ -160,7 +164,9 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
    --  @param Execution Baseline training policy only.
    --  @param Measure Record wall seconds outside every identity.
    --  @return Owned experiment in scenario order.
-   --  @exception Scenario_Failure Training, execution or evidence failed; no partial result.
+   --  @exception Scenario_Failure Training, execution or evidence failed,
+   --  including per-result workload that does not reconcile with the
+   --  reservation (unreconciled_workload); no partial result.
    function Run_Account
      (Input : Replay.Intraday.Snapshot; Split : Windows.Configuration;
       Values : Sweep.Axes; Source : Sweep.Provenance;
@@ -286,6 +292,10 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
 
    --  Borrow the completed continuous result of one scenario, including its
    --  folds, uninterrupted ledger, trace and Describe. Nothing executes.
+   --  Its Workload reports that result's own work: baseline training is
+   --  charged only to the baseline. Summed over every ordinal, Workload
+   --  equals Profile, except that Retained_Rows adds the F shared winners
+   --  and the S scenario rows, which belong to the experiment.
    --  @param Item Completed experiment.
    --  @param Ordinal One-based scenario ordinal.
    --  @param Process Synchronous read-only visitor; must not retain Run.

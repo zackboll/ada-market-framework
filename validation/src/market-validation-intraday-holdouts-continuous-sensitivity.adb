@@ -326,6 +326,9 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
                Active := Base;
                declare
                   Reference : constant Evidence := Extract (Original);
+                  --  Sums of per-result Workload, reconciled with the reservation.
+                  Sum : Statistics;
+                  Result_Rows, Evaluations : Work_Count := 0;
                begin
                   Frame (Hash, "market-validation-minute-cost-sensitivity-v1");
                   Frame (Hash, Identity (Original));
@@ -349,8 +352,39 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
                            Scenario_Digest (Original, Run_I, Item.Frozen_ID, Definition, Effective (I), Rate));
                         Item.Charge.Financial_Bytes := Item.Charge.Financial_Bytes + Financial_Bytes (Run_I);
                         Frame (Hash, Item.Data (I).Summary.ID);
+                        declare
+                           U : constant Ceilings := Run_I.Charge;
+                        begin
+                           if (I /= Base and then (U.Candidates /= 0 or U.Training /= 0)) or else
+                             U.Folds /= Plan'Length
+                           then
+                              raise Backtest.Execution_Failure with "unreconciled_workload";
+                           end if;
+                           Sum.Lifecycles := Sum.Lifecycles + Work_Count (U.Folds);
+                           Sum.Candidates := Sum.Candidates + Work_Count (U.Candidates);
+                           Sum.Training := Sum.Training + Work_Count (U.Training);
+                           Sum.Warm_Up := Sum.Warm_Up + Work_Count (U.Warm_Up);
+                           Sum.Live := Sum.Live + Work_Count (U.Live);
+                           Sum.Valuations := Sum.Valuations + Work_Count (U.Valuations);
+                           Sum.Records := Sum.Records + Work_Count (U.Records);
+                           Result_Rows := Result_Rows + Work_Count (U.Retained_Rows);
+                           Evaluations := Evaluations + Work_Count (U.Evaluations);
+                        end;
                      end;
                   end loop;
+                  --  Each completed result reports only its own work: the
+                  --  baseline F N ranking rows plus F lifecycle rows, each stress
+                  --  result F lifecycle rows. The aggregate adds F shared winner
+                  --  records and S scenario rows: Retained_Rows = results + F + S.
+                  Active := Base;
+                  if Sum.Lifecycles /= Reserved.Lifecycles or Sum.Candidates /= Reserved.Candidates or
+                    Sum.Training /= Reserved.Training or Sum.Warm_Up /= Reserved.Warm_Up or
+                    Sum.Live /= Reserved.Live or Sum.Valuations /= Reserved.Valuations or
+                    Sum.Records /= Reserved.Records or Evaluations /= Reserved.Simulations or
+                    Result_Rows + Work_Count (Plan'Length) + Work_Count (S) /= Reserved.Retained_Rows
+                  then
+                     raise Backtest.Execution_Failure with "unreconciled_workload";
+                  end if;
                end;
             end;
             Item.ID := H.Digest (Hash);

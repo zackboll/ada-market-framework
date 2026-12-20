@@ -126,9 +126,12 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
    end Write_Trace;
 
    function Admit (Input : M.Snapshot; Split : Windows.Configuration; Schedule : Windows.Plan;
-                   Cap : Ceilings; Finance : P.Configuration; N : Natural; Policy : O.Execution_Policy) return Ceilings is
+                   Cap : Ceilings; Finance : P.Configuration; N : Natural; Policy : O.Execution_Policy;
+                   Training : Boolean := True) return Ceilings is
       use type Validation.Windows.Mode, Validation.Windows.Session_Count;
       Width : constant Positive := M.Series_Count (Input);
+      --  A frozen replay trains nothing: no candidates, rows or training slots.
+      Raw : constant Natural := (if Training then N else 0);
       Used : Ceilings := (Per_Fold => (others => 0), others => 0);
       procedure Charge (Total : in out Natural; Limit, Units : Natural; Copies : Natural := 1) is
       begin
@@ -146,7 +149,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
          declare
             F : Windows.Fold renames Schedule (I);
             W : Window renames F.Bounds;
-            Cost : constant Positive := Width * (W.Training_Last - F.First + 1);
+            Cost : constant Natural := (if Training then Width * (W.Training_Last - F.First + 1) else 0);
             Warm : constant Natural := Width * (W.Holdout_First - W.Replay_First);
             Length : constant Positive := W.Holdout_Last - W.Holdout_First + 1;
             Live : constant Positive := Width * Length;
@@ -157,17 +160,17 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
             then
                raise Invalid_Plan;
             end if;
-            if N >= Cap.Per_Fold.Evaluations or else N >= Cap.Per_Fold.Retained_Rows or else
+            if Raw >= Cap.Per_Fold.Evaluations or else Raw >= Cap.Per_Fold.Retained_Rows or else
               Local > Cap.Per_Fold.Slot_Releases
             then
                raise Limit_Exceeded;
             end if;
             Charge (Local, Cap.Per_Fold.Slot_Releases, Cost, Positive'Max (1, N));
-            Used.Per_Fold := (N + 1, N + 1, Natural'Max (Local, Used.Per_Fold.Slot_Releases));
+            Used.Per_Fold := (Raw + 1, Raw + 1, Natural'Max (Local, Used.Per_Fold.Slot_Releases));
             Charge (Used.Folds, Cap.Folds, 1);
-            Charge (Used.Candidates, Cap.Candidates, N);
-            Charge (Used.Evaluations, Cap.Evaluations, N + 1);
-            Charge (Used.Retained_Rows, Cap.Retained_Rows, N + 1);
+            Charge (Used.Candidates, Cap.Candidates, Raw);
+            Charge (Used.Evaluations, Cap.Evaluations, Raw + 1);
+            Charge (Used.Retained_Rows, Cap.Retained_Rows, Raw + 1);
             Charge (Used.Training, Cap.Training, Local - Live - Warm);
             Charge (Used.Warm_Up, Cap.Warm_Up, Warm);
             Charge (Used.Live, Cap.Live, Live);
@@ -175,7 +178,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
             Charge (Used.Records, Cap.Records, Live, 2);
             Charge (Used.Records, Cap.Records, Width, (if I = 1 then 2 else 3));
             Charge (Used.Slot_Releases, Cap.Slot_Releases, Local);
-            if N > 0 then
+            if Training and then N > 0 then
                O.Check_Capacity (Policy, Cost);
             end if;
          end;
@@ -314,9 +317,9 @@ package body Market.Validation.Intraday.Holdouts.Continuous is
       Schedule : constant Windows.Plan := Chronology;
       N : constant Natural := (if Frozen = null then Sweep.Candidate_Count (Values) else Frozen.Data (1).Raw);
       Width : constant Positive := M.Series_Count (Input);
-      Used : constant Ceilings :=
-        (if Frozen = null then Admit (Input, Geometry, Schedule, Cap, Settings, N, Policy)
-         else (Per_Fold => (others => 0), others => 0));
+      --  A frozen replay reports its own live work only; the sensitivity
+      --  driver has already admitted the aggregate before any factory.
+      Used : constant Ceilings := Admit (Input, Geometry, Schedule, Cap, Settings, N, Policy, Frozen = null);
       Plan : P.Segments (Schedule'Range);
       Hash, Trace : H.Context := H.Initial_Context;
       procedure Feed (Bytes : String) is

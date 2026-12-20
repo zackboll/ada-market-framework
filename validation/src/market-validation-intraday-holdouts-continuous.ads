@@ -211,7 +211,10 @@ package Market.Validation.Intraday.Holdouts.Continuous is
 
    --  Inspect completed evidence.
    --  @param Item Completed validation.
-   --  @return Actual reservations; Per_Fold contains component maxima.
+   --  @return Actual reservations of this result; Per_Fold contains
+   --  component maxima. A frozen cost-sensitivity replay reports zero
+   --  candidates and training slots and one evaluation and retained row
+   --  per fold, plus its own live, warm-up, valuation and record work.
    function Workload (Item : Result) return Ceilings;
 
    --  Inspect completed evidence.
@@ -381,7 +384,10 @@ private
 
    --  Shared validation driver. Without Frozen, train every fold and create a
    --  new schedule. With Frozen, perform no training or ranking: reuse its
-   --  winners and geometry and share ownership. Admission is the caller's duty.
+   --  winners and geometry and share ownership. Cumulative admission of the
+   --  whole experiment is the caller's duty; a frozen run still records its
+   --  own Workload (no candidates or training slots, one evaluation and one
+   --  retained row per fold, plus its live, warm-up, valuation and record work).
    --  @param Input Immutable admitted source borrowed until return.
    --  @param Split Geometry, ignored when Frozen is present.
    --  @param Values Typed axes, never enumerated when Frozen is present.
@@ -389,7 +395,8 @@ private
    --  @param Rate Trading sessions per year.
    --  @param Rules Training filters, ignored when Frozen is present.
    --  @param By Training objectives, ignored when Frozen is present.
-   --  @param Limits Cumulative ceilings, enforced only when training.
+   --  @param Limits Cumulative ceilings; a frozen run charges only live work,
+   --  which the baseline admission already covered.
    --  @param Policy Training execution policy.
    --  @param Train Training sweep; required unless Frozen is present.
    --  @param Fixed Fixed-share factory, exclusive with Aware.
@@ -418,12 +425,14 @@ private
    --  @param Finance Effective portfolio settings.
    --  @param N Raw candidates per fold.
    --  @param Policy Training execution policy, checked per sweep.
+   --  @param Training False for a frozen replay: charge zero candidates and
+   --  training slots and skip the capacity check; live work is unchanged.
    --  @return Exact reservation.
    --  @exception Limit_Exceeded A ceiling would be exceeded.
    --  @exception Invalid_Plan Gap, step or live tie at a transition.
    function Admit (Input : Replay.Intraday.Snapshot; Split : Windows.Configuration; Schedule : Windows.Plan;
                    Cap : Ceilings; Finance : Backtest.Intraday.Portfolios.Configuration; N : Natural;
-                   Policy : Optimization.Execution_Policy) return Ceilings;
+                   Policy : Optimization.Execution_Policy; Training : Boolean := True) return Ceilings;
 
    --  Identify a frozen schedule without any financial outcome.
    --  @param Item Completed baseline or frozen result.

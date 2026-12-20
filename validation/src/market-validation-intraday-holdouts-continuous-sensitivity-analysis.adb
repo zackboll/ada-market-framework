@@ -80,8 +80,31 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis
       return Found (1 .. Last);
    end Line;
 
+   --  Reject before allocating: at most Count distinct ordinals, each in range.
+   function Admitted (Item : Experiment; Ordered : Ordinals) return Natural is
+      Total : constant Positive := Count (Item);
+   begin
+      if Ordered'Length > Total then
+         raise Constraint_Error with "minute_cost_adjacent_length";
+      end if;
+      declare
+         Used : array (1 .. Total) of Boolean := [others => False];
+      begin
+         for X of Ordered loop
+            if X > Total then
+               raise Constraint_Error with "minute_cost_adjacent_ordinal";
+            elsif Used (X) then
+               raise Constraint_Error with "minute_cost_adjacent_repeated";
+            end if;
+            Used (X) := True;
+         end loop;
+      end;
+      return Ordered'Length;
+   end Admitted;
+
    function Adjacent (Item : Experiment; Ordered : Ordinals) return Neighbors is
-      Result : Neighbors (1 .. Natural'Max (0, Ordered'Length - 1));
+      Length : constant Natural := Admitted (Item, Ordered);
+      Result : Neighbors (1 .. Natural'Max (0, Length - 1));
    begin
       for K in Result'Range loop
          declare
@@ -155,11 +178,30 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis
          raise;
    end Curve;
 
+   --  Check every Relative budget from completed summaries, before copying.
+   function Admit (X, Y : Outcome; Limits : Relative.Budget) return Boolean is
+      procedure Check (Side : Perf.Summary) is
+      begin
+         if Side.Releases.Count > Limits.Evaluations or else Side.Sessions.Count > Limits.Sessions
+           or else Long_Long_Integer (Side.Releases.Count) + Long_Long_Integer (Side.Sessions.Count) >
+             Long_Long_Integer (Limits.Pairs)
+         then
+            raise Relative.Limit_Exceeded with "minute_cost_alignment_rows";
+         end if;
+      end Check;
+   begin
+      Check (X.Observed.Performance);
+      Check (Y.Observed.Performance);
+      return True;
+   end Admit;
+
    function Align (Item : Experiment; Scenario : Positive; Limits : Relative.Budget) return Relative.Result is
-      Left : Series_Access := Curve (Item, Scenario, Limits.Evaluations);
-      Right : Series_Access;
       X : constant Outcome := At_Ordinal (Item, Scenario);
       Y : constant Outcome := At_Ordinal (Item, Baseline (Item));
+      Checked : constant Boolean := Admit (X, Y, Limits);
+      pragma Unreferenced (Checked);
+      Left : Series_Access := Curve (Item, Scenario, Limits.Evaluations);
+      Right : Series_Access;
    begin
       Right := Curve (Item, Baseline (Item), Limits.Evaluations);
       declare
