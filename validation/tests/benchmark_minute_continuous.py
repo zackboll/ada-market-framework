@@ -49,6 +49,9 @@ def compile_probe(work):
     portfolio.write_text(source)
     example = ROOT / 'examples/ada/example_minute_continuous.adb'
     text = 'with Ada.Command_Line; with Ada.Real_Time; use Ada.Real_Time;\n' + example.read_text()
+    for anchor in ('   function Date', '   function Stamp', '   Split :', "Positive'Value (First (9 .. 10))",
+                   'Stamp (3, 34)', 'Stamp (3, 35)', 'Date (3)', '1 .. 3 loop', 'Create ("A", Stamp', '[Key ("A")], Read'):
+        assert text.count(anchor) == 1, anchor
     text = text[:text.index('   function Date')] + '''   F : constant Positive := Positive'Value (Ada.Command_Line.Argument (1));
    N : constant Positive := Positive'Value (Ada.Command_Line.Argument (2));
    Workers : constant Natural := Natural'Value (Ada.Command_Line.Argument (3));
@@ -62,7 +65,9 @@ def compile_probe(work):
    end Date;
 ''' + text[text.index('   function Stamp'):]
     text = text.replace("Positive'Value (First (9 .. 10))", "Positive'Value (First (9 .. 10)) + 28 * (Positive'Value (First (6 .. 7)) - 1)")
-    text = text.replace('Stamp (3,', 'Stamp (F + 2,').replace('Date (3)', 'Date (F + 2)').replace('1 .. 3 loop', '1 .. F + 2 loop')
+    for minute in (34, 35):
+        text = text.replace(f'Stamp (3, {minute})', f'Stamp (F + 2, {minute})')
+    text = text.replace('Date (3)', 'Date (F + 2)').replace('1 .. 3 loop', '1 .. F + 2 loop')
     text = text.replace('Create ("A", Stamp', 'Create (To_String (Series.Symbol), Stamp')
     text = text.replace('[Key ("A")], Read', '(if Width = 1 then [Key ("A")] else [Key ("A"), Key ("B")]), Read')
     text = text[:text.index('   Split :')] + '''   Split : constant Configuration := (Kind, 1, (F + 2) * 5, 2, 1, 1, 0, 1, Reject);
@@ -97,7 +102,12 @@ end Example_Minute_Continuous;
     tests = work / 'validation/tests'
     (tests / example.name).write_text(text)
     project = tests / 'minute_continuous_tests.gpr'
-    project.write_text(project.read_text().replace('test_minute_continuous.adb', example.name))
+    config = project.read_text()
+    for field in ('Source_Files', 'Main'):
+        anchor = f'for {field} use ("test_minute_continuous.adb");'
+        assert config.count(anchor) == 1, anchor
+        config = config.replace(anchor, f'for {field} use ("{example.name}");')
+    project.write_text(config)
     subprocess.run(['gprbuild', '-q', '-p', '-j6', '-P', project, '-cargs:Ada', '-O2', '-gnata', '-gnato'],
                    cwd=work, check=True)
     return work / 'build/bin' / example.stem

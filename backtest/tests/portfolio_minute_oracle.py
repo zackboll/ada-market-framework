@@ -48,6 +48,10 @@ def audit_settings(source):
         if name == 'execute':
             check = 'check_configuration (input.all, settings);'
             assert scope.index(check) < scope.index(forwarding) < scope.index('prepare (i);')
+            # Calls inside declarations are nested in Lifetime/Capture. No
+            # dispatch may be inserted in the outer body before admission.
+            assert 'end lifetime; begin ' + forwarding in scope
+            assert 'begin ' + check + ' return item : result do' in scope
             scope = once(scope, check, '')
             for owned in ('account.config := data.settings;', 'intent.target > data.settings.ceiling',
                           'stats.final.equity - data.settings.starting_capital',
@@ -69,6 +73,8 @@ def check_settings_ownership():
                    'Active : S.Strategy\'Class := Fixed (Current);',
                    'Active : Account_Strategy\'Class := Aware (Current);',
                    'Account.Config := Data.Settings;', 'Warm.Config := Data.Settings;',
+                   'S.Start (Self);', 'S.Finish (Self, Outcome);', 'Single (Play\'Access);',
+                   'On_Account_Release (Active, Batch, Account, Decisions);',
                    'Prepare (I);', 'Stats.Net_Profit := Stats.Final.Equity - Data.Settings.Starting_Capital;'):
         if anchor.startswith('Standalone'):
             fault = anchor.replace('Settings', '(if Settings.Ceiling > 0.0 then Settings else Settings)')
@@ -660,8 +666,8 @@ def benchmark(f, feedback=False):
             if (ROOT / folder).exists():
                 shutil.copytree(ROOT / folder, dest / folder)
         body = dest / 'backtest/src/market-backtest-intraday-portfolios.adb'
-        source = once(body.read_text(), 'Data : Result_Data renames Item.Data.all;',
-                      'Elapsed : Time_Span := Time_Span_Zero; Data : Result_Data renames Item.Data.all;')
+        local = '            Data : Result_Data renames Item.Data.all;'
+        source = once(body.read_text(), local, '            Elapsed : Time_Span := Time_Span_Zero;\n' + local)
         if feedback:
             # Measure declaration and population only, never client dispatch.
             start = 'Account : Account_Snapshot (Width);'

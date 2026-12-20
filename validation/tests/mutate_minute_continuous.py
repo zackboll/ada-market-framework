@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory() as directory:
         path.write_text(source)
         invalidate(work, path)
         control()
-    print('17 mutations detected; clean controls passed')
+    print(len(FAULTS), 'mutations detected; clean controls passed')
 
     # Faults that valid market data cannot normally force. Exercise the real
     # runner's failed-Finish boundary and then reuse the same generic instance.
