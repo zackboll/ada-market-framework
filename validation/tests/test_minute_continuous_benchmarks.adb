@@ -22,6 +22,7 @@ with Market.Optimization.Intraday_Analysis;
 with Market.Backtest.Intraday.Performance;
 with Market.Backtest.Intraday.Portfolios;
 with Market.Backtest.Money;
+with Market.Backtest.Costs;
 with Market.Strategies.Intraday;
 with Market.Storage;
 with Market.Bars;
@@ -106,6 +107,19 @@ procedure Test_Minute_Continuous_Benchmarks is
    begin
       --  Case C passive-only instrument P: closes $10 throughout; day 2
       --  openings 3 .. 5 at $11, day 3 opening 1 at $9, otherwise $10.
+      --  Poisoned passive instrument X: a maximal close makes the slipped
+      --  allocation reference price invalid during passive execution.
+      if Symbol = "X" then
+         for I in 30 .. 34 loop
+            if Stamp (D, I) >= First and Stamp (D, I) <= Last then
+               Visit (Series, Market.Bars.Create (Symbol, Stamp (D, I), 10.0, Market.Bars.Price'Last, 1.0,
+                      Market.Bars.Price'Last, 1.0, Series.Provider, Series.Feed, Series.Adjustment));
+               Sent := Sent + 1;
+               exit when Sent = Limit;
+            end if;
+         end loop;
+         return;
+      end if;
       if Symbol = "P" and not Random_Mode then
          for I in 30 .. 34 loop
             if Stamp (D, I) >= First and Stamp (D, I) <= Last then
@@ -951,8 +965,34 @@ procedure Test_Minute_Continuous_Benchmarks is
          Check_Reconciled (X, "gap");
       end;
       Change := Baseline;
-      --  Failure during passive execution (off-grid slipped price) leaves no
-      --  result; then the same inputs succeed.
+      --  Failure during passive execution leaves no result and no partial
+      --  evidence; the same validation is then reused successfully.
+      declare
+         Odd : constant P.Configuration := (Config with delta Slippage => 1);
+         Run : constant Live.Result :=
+           Live.Run_Fixed (Fixture, Split, 2, Source, Odd, 250, Rules, Goals, Create'Access);
+         Bad : aliased constant M.Snapshot := Passive_Fixture ([Key ("X")]);
+         Good : aliased constant M.Snapshot := Passive_Fixture (A_Only);
+         Started : constant Bench.Work_Count := Bench.Passive_Executions;
+      begin
+         begin
+            declare
+               X : constant Bench.Comparison :=
+                 Bench.Compare (Run, Bad'Access, (B.Allocated_Capital, Key ("X"), 10_000), Odd, 250);
+            begin
+               raise Program_Error with "poisoned passive accepted";
+            end;
+         exception
+            when Market.Backtest.Costs.Invalid_Execution_Price => null;
+         end;
+         pragma Assert (Bench.Passive_Executions = Started + 1, "failed run counted once");
+         declare
+            X : constant Bench.Comparison := Bench.Compare (Run, Good'Access, Shares (1.0), Odd, 250);
+         begin
+            pragma Assert (Bench.Execution (X).Passive_Runs = 1, "reuse after failure");
+         end;
+      end;
+      --  An on-grid 1 bps slippage fills normally.
       declare
          Odd : constant P.Configuration := (Config with delta Slippage => 1);
          Run : constant Live.Result :=
@@ -985,8 +1025,273 @@ procedure Test_Minute_Continuous_Benchmarks is
       Put_Line ("edges ok");
    end Edges;
 
+   --  Generated-mode record: folds and winners; whole-run relative evidence;
+   --  passive execution; per release equities and passive staleness; per
+   --  fold attribution; diagnostics. Layout documented in the oracle.
+   procedure Emit_Comparison (V : Live.Result; Choice : B.Definition; Terms : P.Configuration;
+                              Passive_Warm, Passive_Lag : Natural) is
+      function Day_Of (Last : Boolean) return Positive is
+         Day : Positive := 1;
+         procedure Ledger (L : P.Result) is
+         begin
+            Day := Positive'Value (P.Valuation_At (L, (if Last then P.Valuation_Count (L) else 1)).Timing.Day (9 .. 10));
+         end Ledger;
+      begin
+         Live.Visit_Portfolio (V, Ledger'Access);
+         return Day;
+      end Day_Of;
+      First_Day : constant Positive := Day_Of (False);
+      Input : aliased constant M.Snapshot := Passive_Fixture
+        ([Key ("P"), Key ("A")], First_Day, Natural'Min (Passive_Warm, First_Day - 1), Passive_Lag, Day_Of (True));
+      procedure Int (Value : Long_Long_Integer) is
+      begin
+         Put (" " & Value'Image);
+      end Int;
+      procedure Num (Value : Natural) is
+      begin
+         Int (Long_Long_Integer (Value));
+      end Num;
+      procedure Cash (Value : Money.Amount) is
+      begin
+         Put (" " & Value'Image);
+      end Cash;
+      procedure Ratio (Value : Perf.Ratio) is
+      begin
+         Put (" " & Value'Image);
+      end Ratio;
+      procedure Metric (Value : Perf.Metric) is
+      begin
+         if Value.Available then
+            Put (" 1");
+            Ratio (Value.Value);
+         else
+            Put (" 0 0.0");
+         end if;
+      end Metric;
+      procedure Shares (Value : S.Quantity) is
+      begin
+         Cash (Money.Amount'Integer_Value (Value));
+      end Shares;
+      procedure View (X : R.View) is
+      begin
+         Num (X.Count);
+         Num (X.Undefined);
+         Num (X.Wins);
+         Num (X.Losses);
+         Num (X.Ties);
+         Num (X.Winning_Streak);
+         Num (X.Losing_Streak);
+         Metric (X.Maximum_Drawdown.Magnitude);
+         Num (X.Maximum_Drawdown.Peak);
+         Num (X.Maximum_Drawdown.Trough);
+         Num (X.Maximum_Drawdown.Recovery);
+      end View;
+      procedure Side_Of (X : Bench.Side) is
+      begin
+         Cash (X.Entry_Equity);
+         Cash (X.Exit_Equity);
+         Cash (X.Net_Profit);
+         Cash (X.Commissions);
+         Cash (X.Slippage);
+         Num (X.Buys);
+         Num (X.Sells);
+         Num (X.Cash_Deferrals);
+         Num (X.Missing_Openings);
+         Num (X.Stale_Held);
+         Num (X.Stale_Flat);
+         Metric (X.Period_Return);
+      end Side_Of;
+   begin
+      declare
+         X : constant Bench.Comparison := Bench.Compare (V, Input'Access, Choice, Terms, 250);
+         W : constant R.Comparison := Bench.Summary_Of (X);
+         Log : constant B.Evidence := Bench.Execution (X);
+         D : constant Bench.Diagnostics := Bench.Diagnostics_Of (X);
+      begin
+         Num (Bench.Count (X));
+         for F in 1 .. Bench.Count (X) loop
+            Num (Bench.Fold_At (X, F).Candidate);
+         end loop;
+         Cash (W.Strategy.Ending_Equity);
+         Cash (W.Benchmark.Ending_Equity);
+         Cash (W.Excess_Profit);
+         Ratio (W.Excess_Return);
+         Metric (W.Terminal_Wealth);
+         Metric (W.Cumulative_Return);
+         View (W.Releases);
+         View (W.Sessions);
+         --  Passive execution.
+         Num (Boolean'Pos (Log.Desired.Present));
+         if Log.Desired.Present then
+            Num (Log.Desired.Origin.Sequence);
+            Shares (Log.Desired.Target);
+         end if;
+         Num (Boolean'Pos (Log.Fill.Present));
+         if Log.Fill.Present then
+            Num (Log.Fill.Event.Sequence);
+            Num (Log.Fill.Event.Pending.Origin.Sequence);
+            Shares (Log.Fill.Event.Quantity);
+            Cash (Money.Amount'Integer_Value (Log.Fill.Event.Execution_Price));
+            Cash (Log.Fill.Event.Notional);
+            Cash (Log.Fill.Event.Commission);
+            Cash (Log.Fill.Event.Slippage);
+         end if;
+         Num (Boolean'Pos (Log.Unresolved.Present));
+         Shares (Log.Held);
+         Cash (Log.Account.Final.Cash);
+         Cash (Log.Account.Final.Commissions);
+         Cash (Log.Account.Final.Slippage);
+         Num (Log.Account.Buys);
+         Num (Log.Account.Sells);
+         Num (Log.Account.Cash_Deferrals);
+         Num (Log.Account.Missing_Openings);
+         Num (Log.Passive_Runs);
+         --  Release pairs: active and passive equity, passive staleness.
+         for I in 1 .. W.Releases.Count loop
+            declare
+               Pair : constant R.Pair := Bench.Release_At (X, I);
+            begin
+               Cash (Pair.Strategy.Last.Equity);
+               Cash (Pair.Benchmark.Last.Equity);
+               Num (Pair.Benchmark.Stale_Held);
+               Num (Pair.Benchmark.Stale_Flat);
+            end;
+         end loop;
+         for I in 1 .. W.Sessions.Count loop
+            Num (Bench.Session_At (X, I).Strategy.Last.Evaluation);
+         end loop;
+         for F in 1 .. Bench.Count (X) loop
+            declare
+               Row : constant Bench.Fold_Report := Bench.Fold_At (X, F);
+            begin
+               Num (Row.First_Evaluation);
+               Num (Row.Last_Evaluation);
+               Num (Row.Sessions);
+               Side_Of (Row.Active);
+               Side_Of (Row.Passive);
+               Int (Long_Long_Integer (Row.Excess_Profit));
+               Metric (Row.Excess_Return);
+               Num (Row.Cancelled);
+               Num (Boolean'Pos (Row.Passive_Decided));
+               Num (Boolean'Pos (Row.Passive_Acquired));
+               Num (Boolean'Pos (Row.Pending_At_Entry));
+               Num (Boolean'Pos (Row.Pending_At_Exit));
+            end;
+         end loop;
+         Num (D.Warm_Up_Releases);
+         Num (D.Warm_Up_Missing);
+         Num (D.Decision_Fold);
+         Num (D.Acquisition_Fold);
+         New_Line;
+      end;
+   exception
+      when R.Incompatible => Put_Line ("clock");
+   end Emit_Comparison;
+
+   --  One generated comparison per input line (all integers):
+   --  kind train test warm short lag aware width threshold minimum days
+   --  fixed_cents rate slip mode value passive_warm passive_lag, then per
+   --  day: length (target price_A price_B price_P)*. Mode 0 cash, 1 fixed
+   --  shares, 2 allocated basis points. Output one line of exact values.
+   procedure Generated is
+      function Get return Integer is
+         Value : Integer;
+      begin
+         Ada.Integer_Text_IO.Get (Value);
+         return Value;
+      end Get;
+      Kind : constant Market.Validation.Windows.Mode := Market.Validation.Windows.Mode'Val (Get);
+      Training : constant Session_Length := Session_Length (Get);
+      Testing : constant Session_Length := Session_Length (Get);
+      Warm : constant Session_Count := Session_Count (Get);
+      Short : constant Incomplete_Policy := Incomplete_Policy'Val (Get);
+      Aware : Boolean;
+      Minimum : Integer;
+      Total : Natural := 0;
+      procedure Emit (Value : Money.Amount) is
+      begin
+         Put (" " & Value'Image);
+      end Emit;
+      procedure Emit (Value : Bench.Exact_Change) is
+      begin
+         Put (" " & Value'Image);
+      end Emit;
+      procedure Emit (Value : Natural) is
+      begin
+         Put (" " & Value'Image);
+      end Emit;
+      procedure Emit (Value : Perf.Metric) is
+      begin
+         if Value.Available then
+            Put (" 1 " & Value.Value'Image);
+         else
+            Put (" 0 0.0");
+         end if;
+      end Emit;
+   begin
+      Gen_Lag := Get;
+      Aware := Get = 1;
+      Width_Mode := Get;
+      Gen_Threshold := Get;
+      Minimum := Get;
+      Gen_Days := Get;
+      declare
+         Fee : constant Natural := Get;
+         Rate : constant Natural := Get;
+         Slip : constant Natural := Get;
+         Mode : constant Natural := Get;
+         Value : constant Natural := Get;
+         Passive_Warm : constant Natural := Get;
+         Passive_Lag : constant Natural := Get;
+         Terms : constant P.Configuration :=
+           (Config with delta Commission => (Money.Amount (Fee) * (Money.Scale / 100), Rate), Slippage => Slip,
+                              Ceiling => 1000.0);
+         Choice : constant B.Definition :=
+           (case Mode is when 0 => (Mode => B.Cash), when 1 => (B.Fixed_Shares, Key ("P"), S.Quantity (Value)),
+                         when others => (B.Allocated_Capital, Key ("P"), Value));
+      begin
+         for D in 1 .. Gen_Days loop
+            Gen_Length (D) := Get;
+            Total := Total + Gen_Length (D);
+            for I in 30 .. 29 + Gen_Length (D) loop
+               Gen_Targets (D, I) := Get;
+               Gen_Prices (D, 1, I) := Get;
+               Gen_Prices (D, 2, I) := Get;
+               Gen_Prices (D, 3, I) := Get;
+            end loop;
+         end loop;
+         Split := (Kind, 1, Total, Training, Testing, Testing, 0, Warm, Short);
+         declare
+            Input : constant M.Snapshot := Fixture;
+            Criteria : Filters := Rules;
+            function Run return Live.Result is
+              (if Aware then Live.Run_Account (Input, Split, 2, Source, Terms, 250, Criteria, Goals,
+                                               Account_Factory'Access)
+               else Live.Run_Fixed (Input, Split, 2, Source, Terms, 250, Criteria, Goals, Create'Access));
+         begin
+            Criteria (Net_Profit) := (Maximize, (Monetary, Exact_Money (Minimum) * Money.Scale));
+            declare
+               V : constant Live.Result := Run;
+            begin
+               Emit_Comparison (V, Choice, Terms, Passive_Warm, Passive_Lag);
+            end;
+         end;
+      end;
+   exception
+      when Market.Validation.Invalid_Plan => Put_Line ("invalid");
+      when Live.Selection_Failure => Put_Line ("selection");
+   end Generated;
+
    V11_Rolling_Check : constant Boolean := V11_Rolling'Length = 64;
 begin
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "generated" then
+      Random_Mode := True;
+      while not End_Of_File loop
+         Generated;
+         Skip_Line;
+      end loop;
+      return;
+   end if;
    pragma Assert (V11_Rolling_Check);
    Case_A;
    Admission;
