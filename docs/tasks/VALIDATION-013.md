@@ -1,0 +1,223 @@
+# VALIDATION-013 — Continuous intraday passive benchmarks and fold-level relative performance
+
+## Preflight
+
+- Base: `origin/main` at `4437ab43de2ba674ce167222651bc8ef3711cb63`
+  (tree `6f025acee0429c9beab85c35ca9d803ab5bb4eb0`), the merge of PR #80
+  (VALIDATION-012-R2), matching the expected commit and tree. There were no
+  open PRs with overlapping work. Isolated worktree `/tmp/v013` on branch
+  `feature/validation-013-intraday-benchmarks`. The primary checkout and
+  unrelated worktrees were left untouched.
+- Baseline qualification before any change: `make test-benchmarks-minute-core
+  test-validation-minute-continuous test-validation-minute-continuous-sensitivity`
+  passed in 1m37s under system GNAT 14.2.0.
+- Read `AGENTS.md`, `docs/documentation-standard.md` and the VALIDATION-004,
+  VALIDATION-011, VALIDATION-012 and PORTFOLIO-007 records. Studied
+  `Market.Validation.Benchmarks`, `Holdouts.Continuous`,
+  `Continuous.Sensitivity`, `Market.Backtest.Intraday.Benchmarks`,
+  `Performance.Relative`, `Intraday.Portfolios` and `Market.Backtest.Sizing`.
+- CI: PR #80's original Alire job took 25m30s of its 30-minute budget, while
+  the focused minute-sensitivity jobs finished in 5m26s or less.
+
+## Reuse (recorded before coding)
+
+Reused unchanged:
+
+- **Settlement, sizing and costs.** `Intraday.Portfolios.Run` with the
+  existing `Passive` strategy inside `Intraday.Benchmarks.Compare`; cash
+  budget sizing; adverse rounding; fixed and proportional fees.
+- **Whole-run analysis.** `Performance.Relative.Analyze` through the same
+  `Compare`: relative wealth, drawdown, tracking error, information ratio,
+  streaks, undefined counts and both clocks.
+- **Identities.** `market-passive-benchmark-minute-v1`,
+  `market-benchmark-comparison-minute-v1`, `market-relative-minute-v1`, the
+  VALIDATION-011 validation identity and the frozen schedule digest.
+- **Active evidence.** The completed ledger through `Visit_Portfolio`, the
+  frozen selections, and the lifecycle rows already in `Continuous`.
+
+The one internal extension, justified: `Benchmarks.Compare` keeps the passive
+ledger as a local and discards it before return. Fold attribution needs that
+ledger's events and valuations, so `Compare` gained an optional trailing
+`Inspect : access procedure (Ledger : Portfolios.Result) := null`. It is
+called once, synchronously, after the analysis and every identity are
+complete, and before `Profile` is written. It cannot change evidence or
+identities, and every existing caller compiles and behaves identically. Two
+alternatives were rejected:
+
+- retaining a second copy of the passive journal in the result, which
+  contradicts the "no unnecessary journal" requirement;
+- reimplementing passive settlement, which would be a second engine.
+
+## Implementation risks
+
+- **Child-package access.** The child reads the continuous result's private
+  ledger, frozen schedule and lifecycle rows. This is a read-only view inside
+  the generic hierarchy; nothing is mutated.
+- **Warm-up openings.** Passive openings during warm-up appear in the engine's
+  event log and `Missing_Openings` counter. They are skipped and counted
+  separately in `Diagnostics.Warm_Up_Missing`.
+- **Delayed publication.** With a lag, an opening can settle before the
+  previous release publishes. Openings are attributed by their scheduled
+  opening sequence, matching the active lifecycle evidence; reconciliation
+  against the original lifecycle rows checks this.
+- **CI budget.** New coverage runs in the existing parallel minute
+  cost-sensitivity jobs, not the serial Alire step.
+
+## Design
+
+- `Market.Validation.Intraday.Holdouts.Continuous.Benchmarks`, a generic child
+  without formals. `Compare` takes the completed `Result`, an admitted passive
+  replay, a `Definition`, the effective passive `Configuration`, sessions per
+  year, `Limits` and `Measure`.
+- **Admission** happens before any passive start:
+  - completed folds;
+  - finance (capital, commission, slippage, model);
+  - frequency equal to the validation's own `Rate`;
+  - `Reserve`, with checked multiplication and addition;
+  - the existing `Check_Configuration`;
+  - the complete key and share ceiling;
+  - a full walk of the passive clock (day, label and `Available_At` against
+    every active valuation, in order, with equal counts).
+- **Execution.** Exactly one `Benchmarks.Compare` call. Its `Inspect` visitor
+  runs `Attribute`, one forward pass over each ledger's events and valuations.
+  `Fold_Report` holds the exact side evidence, carried-entry returns, excess
+  profit and passive pending flags.
+- **Reconciliation.**
+  - Active side: each fold matches the lifecycle row (equities, profit,
+    costs, fills, deferrals, missing, stale).
+  - Both sides: event costs equal the change in cumulative balances; every
+    evaluation is covered once; both event cursors reach the end.
+  - Totals: increments sum to the whole-run net profits; passive counters
+    plus warm-up missing equal `Execution.Account`.
+  - After construction: profits and excess against the unchanged
+    `Relative.Comparison`, one passive run, and the fill sequence.
+- **Identity:** `market-validation-minute-benchmark-comparison-v1`. The
+  framing is documented in `docs/intraday-continuous-benchmarks.md` and
+  reconstructed independently by `minute_continuous_benchmarks_identity.py`.
+
+## Financial acceptance (actual simulations)
+
+Every expected value was derived independently with Python `fractions`
+before the Ada assertion was written. All money is in exact USD ticks. The
+VALIDATION-011 and VALIDATION-012 fixtures are reused byte-for-byte (copied
+into the driver, not edited), and both identities are asserted:
+`8d8ed296…f38f` (rolling) and `28a4e58c…6a67` (account).
+
+**Case A** — ten-share strategy, $100, zero costs, two five-release folds.
+The active side ends at $121 (fold exits $110 and $121).
+
+| Passive | Final | Excess | Arith. excess | Rel. wealth | Cum. relative | Folds (excess) |
+|---|---|---|---|---|---|---|
+| A1 cash | $100 | $21 | 21% | 1.21 | 0.21 | $10, $11 |
+| A2 10 A | $121 | $0 | 0% | 1 | 0 | $0, $0 |
+| A3 5 A | $110.50 | $10.50 | 10.5% | 242/221 | 21/221 | $5, $5.50 |
+
+More A-case evidence:
+
+- **A1.** Active fold returns are 10% and 10%, with no passive fills.
+- **A2.** One buy, no sale and zero relative drawdown. There are ten
+  release ties and two session ties. Tracking error is 0 on both clocks, so
+  the information ratio is unavailable. The active side still shows one
+  boundary cancellation (its order evidence differs).
+- **A3.** Passive cash after the buy is $50, and the passive fold exits are
+  $105 and $110.50. Session active returns are 1/20 and 1/21.
+
+**Case B** — VALIDATION-011 account fixture, $1 fixed fee plus 100 bps,
+against four passive shares of A under the same costs.
+
+- **Purchase.** Four shares fill at $10.10 with a $1 commission, leaving
+  $58.60 in cash. Nothing is sold.
+- **Equity.** The fold 1 exit is $130.60 and the final equity is $94.60; the
+  active side ends at $99.36.
+- **Passive release equities:** 100.00, 98.60, 138.60, 130.60, 130.60,
+  130.60, 106.60, 106.60, 90.60, 94.60 (asserted one by one).
+- **Excess.** Excess profit is $4.76 (4.76% arithmetic) and the cumulative
+  relative return is 119/2365. Fold excess is $0 and then $4.76.
+- **Relative drawdown.** The release drawdown is 13015/575641, with the peak
+  at evaluation 9, the trough at 10 and no recovery. The session drawdown is
+  0. The test also asserts that this value differs from the difference
+  between the absolute drawdowns.
+
+**Case C** — pending acquisition across a fold boundary. Case A's active
+strategy is compared with ten shares of a passive-only instrument P.
+
+- **Prices.** P closes at $10 throughout. Openings 3–5 are $11 and opening 6
+  (the first of fold 2) is $9.
+- **Fold 1.** The target is accepted at release 1. Opening 2 ties with its
+  availability, so it is ineligible. Openings 3–5 give exactly three cash
+  deferrals and no purchase.
+- **Boundary.** The target is still pending at the fold 1 exit and at the
+  fold 2 entry; the boundary does not retire it.
+- **Purchase.** It fills at opening 6 at $9, with origin sequence 1, leaving
+  cash of $10 and ten shares.
+- **Result.**
+  - Passive fold exits are $100 and $110; the active side ends at $121.
+  - Excess is $11 and terminal relative wealth is 1.10.
+  - The release drawdown is 1/11 (peak 5, trough 6, recovery 10); the
+    session drawdown is 0.
+- **Both policies.** Results are identical for `Fixed_Shares` (10.0) and
+  `Allocated_Capital` (10000 bps). Their passive traces match and their
+  definitions and identities differ.
+
+**Case D** — the four VALIDATION-012 Case C scenarios, each visited with
+`Sensitivity.Visit` and compared with four passive A shares at that
+scenario's own `Settings`:
+
+| Scenario | Active | Passive | Excess |
+|---|---|---|---|
+| Zero costs | $99.00 | $96.00 | $3.00 |
+| $1 + 100 bps | $99.36 | $94.60 | $4.76 |
+| $6 fixed | $90.00 | $90.00 | $0.00 |
+| $95 fixed | $100.00 | $100.00 | $0.00 |
+
+At $95 the target stays unresolved, with no buy and zero commission. Factory
+calls, the monitored activity counts and the experiment identity are
+unchanged across all four comparisons, and every validation identity is the
+scenario's own.
+
+Every comparison also passes the driver's reconciliation:
+
+- each fold starts at the previous fold's exit;
+- active, passive and excess increments sum to the whole-run summary;
+- folds partition the evaluations.
+
+## Edge cases
+
+Covered by real simulations:
+
+- **Plans.** Fixed (one fold, with a full-length passive clock rejected as
+  truncation), rolling and expanding plans; single-fold and multi-fold runs.
+- **Warm-up and universe.** A passive replay with five warm-up releases gives
+  identical fold evidence. A three-instrument passive universe holds an
+  instrument outside the active universe.
+- **Missing data.**
+  - An absent instrument produces five missing warm-up openings, reported
+    apart from the five missing openings in each fold.
+  - The missing-acquisition-opening fixture (`Later_Gap`) is attributed to
+    fold 2 on both sides.
+- **Sizing.** Fractional shares (2.5); zero allocation (target 0 with no
+  pending exit); 3333 bps sizing to 3.333 shares.
+- **Unaffordable target.** Fifty shares never become affordable: eight
+  deferrals (opening 2 ties with the decision's availability), unresolved at
+  EOF.
+- **Rejections.** Each rejection checks its exact diagnostic and zero
+  passive starts:
+  - incompatible commission, slippage or capital;
+  - a frequency of 252;
+  - shares above the ceiling, an unknown symbol, or a different `Asof`;
+  - shorter, longer and lagged clocks.
+- **Indexes.** Invalid fold, session and release indexes raise
+  `Constraint_Error`.
+- **Failure and reuse.** A poisoned passive instrument makes the allocation
+  reference price invalid during passive execution. The comparison raises
+  `Invalid_Execution_Price`, counts one started execution and publishes no
+  result. The same validation then compares successfully.
+- **Execution policies.** Sequential, `Parallel` with 1, 2, 4 and 32 workers,
+  and capacity-limited (4, 10) training all give identical identities and an
+  unchanged active validation and trace.
+- **Generated campaign.** It covers zero active entry equity (unavailable
+  fold returns), stale-held and stale-flat marks, delayed publication and
+  short final folds. Zero passive equity is unreachable: the passive
+  investment never sells and closes are positive. The relative analyzer's
+  own suite covers that state, and it is not fabricated here.
+--@@QUAL@@

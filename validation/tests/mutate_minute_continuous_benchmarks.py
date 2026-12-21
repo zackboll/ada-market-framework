@@ -72,7 +72,7 @@ FAULTS = [
     ('missing opening treated as a fill', V,
      '               when P.Missing_Opening =>\n                  Result.Missing_Openings := Result.Missing_Openings + 1;',
      '               when P.Missing_Opening =>\n                  Result.Buys := Result.Buys + 1;',
-     'minute_benchmark_active_fold'),
+     'minute_benchmark_reconciliation'),
 ]
 FAULTS += [
     # Attribution and analysis.
