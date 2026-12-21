@@ -199,10 +199,10 @@ procedure Test_Minute_Continuous_Benchmarks is
    --  Evaluation_Day minute 30, with Warm_Days earlier days of warm-up.
    function Passive_Fixture
      (Keys : Market.Replay.Series_List; Evaluation_Day : Positive := 2; Warm_Days : Natural := 0;
-      Lag : Natural := 0) return M.Snapshot
+      Lag : Natural := 0; Through : Natural := 0) return M.Snapshot
    is
       Spans : C.Interval_Lists.Vector;
-      Days : constant Positive := (if Random_Mode then Gen_Days else 3);
+      Days : constant Positive := (if Through > 0 then Through elsif Random_Mode then Gen_Days else 3);
       Final : constant Positive := (if Random_Mode then 29 + Gen_Length (Days) else 34);
    begin
       for D in 1 .. Days loop
@@ -211,7 +211,7 @@ procedure Test_Minute_Continuous_Benchmarks is
       end loop;
       return Input : M.Snapshot do
          M.Admit (Input, (Stamp (Evaluation_Day - Warm_Days, 30), Stamp (Evaluation_Day, 30), Stamp (Days, Final),
-                          Lag, Stamp (Days, (if Random_Mode then 55 else 35)), Market.Replay.Allow_Missing),
+                          Lag, Stamp (Days, (if Random_Mode or Lag > 0 then 55 else 35)), Market.Replay.Allow_Missing),
                   C.Create ("continuous", "UTC", Date (1), Date (Days), Spans), Keys, Read'Access);
       end return;
    end Passive_Fixture;
@@ -468,10 +468,11 @@ procedure Test_Minute_Continuous_Benchmarks is
    end Run_A;
 
    V11_Rolling : constant String := "8d8ed29635093b4a0d31a22b57d2b8bb1dc5c7b265e7b431bfe0f9552239f38f";
+   V11_Rolling_Trace : constant String := "99c980021bee604cca86c8c2a0be14331f52f13703b83881ba41024011b8a1e8";
    V11_Account : constant String := "28a4e58c5010e12f6ac30cd10087a6c1ee5c73e101d6bb98b17c528c2a6f5a67";
    package B renames Market.Backtest.Intraday.Benchmarks;
    package R renames Market.Backtest.Intraday.Performance.Relative;
-   use type Bench.Work_Count, Bench.Exact_Change;
+   use type Bench.Work_Count, Bench.Exact_Change, Bench.Side;
 
    function Near (X, Y : Perf.Ratio) return Boolean is (abs (X - Y) < 1.0E-12);
    function Is_Near (X : Perf.Metric; Y : Perf.Ratio) return Boolean is (X.Available and then Near (X.Value, Y));
@@ -709,10 +710,287 @@ procedure Test_Minute_Continuous_Benchmarks is
                      "no rerun of any scenario");
    end Case_D;
 
+   type Shape_List is array (Positive range <>) of Bench.Shape;
+
+   procedure Admission is
+      Run : constant Live.Result := Run_Case_A;
+      Input : aliased constant M.Snapshot := Passive_Fixture (A_Only);
+      X : constant Bench.Comparison := Bench.Compare (Run, Input'Access, Shares (5.0), Config, 250);
+      Used : constant Bench.Charge := Bench.Charge_Of (X);
+      Exact : constant Bench.Limits := (Used.Scheduled, Used.Slots, Used.Evaluations, Used.Sessions, Used.Pairs,
+                                        Used.Folds, Used.Report_Bytes);
+      procedure Reject (Bounds : Bench.Limits; Reason : String;
+                        Source : not null access constant M.Snapshot := Input'Access;
+                        Choice : B.Definition := Shares (5.0); Terms : P.Configuration := Config;
+                        Rate : Perf.Frequency := 250) is
+         Started : constant Bench.Work_Count := Bench.Passive_Executions;
+      begin
+         declare
+            Y : constant Bench.Comparison := Bench.Compare (Run, Source, Choice, Terms, Rate, Bounds);
+         begin
+            raise Program_Error with "accepted " & Reason;
+         end;
+      exception
+         when Error : Market.Validation.Limit_Exceeded | R.Incompatible | B.Invalid_Definition |
+                      Market.Backtest.Invalid_Configuration =>
+            pragma Assert (Ada.Exceptions.Exception_Message (Error) = Reason,
+                           "rejection diagnostic: " & Ada.Exceptions.Exception_Message (Error));
+            pragma Assert (Bench.Passive_Executions = Started, "zero passive starts " & Reason);
+      end Reject;
+   begin
+      --  F=2 folds, 10 passive releases x 1 slot, 10 evaluations, 2 sessions.
+      pragma Assert (Used.Folds = 2 and Used.Scheduled = 10 and Used.Slots = 10 and Used.Evaluations = 10 and
+                     Used.Sessions = 2 and Used.Pairs = 12 and Used.Report_Bytes = 2 * Bench.Report_Size,
+                     "reservation");
+      declare
+         Y : constant Bench.Comparison := Bench.Compare (Run, Input'Access, Shares (5.0), Config, 250, Exact);
+      begin
+         pragma Assert (Bench.Identity (Y) = Bench.Identity (X), "exact limits");
+      end;
+      for I in 1 .. 7 loop
+         declare
+            L : Bench.Limits := Exact;
+         begin
+            case I is
+               when 1 => L.Scheduled := L.Scheduled - 1;
+                  Reject (L, "minute_benchmark_scheduled");
+               when 2 => L.Slots := L.Slots - 1;
+                  Reject (L, "minute_benchmark_slots");
+               when 3 => L.Evaluations := L.Evaluations - 1;
+                  Reject (L, "minute_benchmark_evaluations");
+               when 4 => L.Sessions := L.Sessions - 1;
+                  Reject (L, "minute_benchmark_sessions");
+               when 5 => L.Pairs := L.Pairs - 1;
+                  Reject (L, "minute_benchmark_pairs");
+               when 6 => L.Folds := L.Folds - 1;
+                  Reject (L, "minute_benchmark_folds");
+               when others => L.Report_Bytes := L.Report_Bytes - 1;
+                  Reject (L, "minute_benchmark_report_bytes");
+            end case;
+         end;
+      end loop;
+      --  Genuine overflow in multiplication and addition; controls just below.
+      for Item of Shape_List'[(1, Bench.Work_Count'Last, 2, 1, 1), (Bench.Work_Count'Last, 1, 1, 1, 1),
+                              (1, 1, 1, Bench.Work_Count'Last, 1)]
+      loop
+         begin
+            declare
+               C : constant Bench.Charge := Bench.Reserve (Item, (others => <>));
+            begin
+               raise Program_Error with "overflow accepted";
+            end;
+         exception
+            when Error : Market.Validation.Limit_Exceeded =>
+               pragma Assert (Ada.Exceptions.Exception_Message (Error) = "minute_benchmark_overflow", "overflow");
+         end;
+      end loop;
+      for Item of Shape_List'[(1, Bench.Work_Count'Last, 1, 1, 1), (1, 1, 1, Bench.Work_Count'Last - 1, 1)] loop
+         begin
+            declare
+               C : constant Bench.Charge := Bench.Reserve (Item, (others => <>));
+            begin
+               raise Program_Error with "ceiling accepted";
+            end;
+         exception
+            when Error : Market.Validation.Limit_Exceeded =>
+               pragma Assert (Ada.Exceptions.Exception_Message (Error) /= "minute_benchmark_overflow", "ceiling");
+         end;
+      end loop;
+      --  Incompatible finance, frequency, keys and ceilings.
+      Reject (Limits, "minute_benchmark_finance", Terms => (Config with delta Commission => (1, 0)));
+      Reject (Limits, "minute_benchmark_finance", Terms => (Config with delta Slippage => 1));
+      Reject (Limits, "minute_benchmark_finance", Terms => (Config with delta Starting_Capital => USD (10001)));
+      Reject (Limits, "minute_benchmark_frequency", Rate => 252);
+      Reject (Limits, "minute_benchmark_definition", Choice => Shares (11.0));
+      Reject (Limits, "minute_benchmark_definition", Choice => Shares (1.0, "Z"));
+      declare
+         Wrong : Market.Storage.Series := Key ("A");
+      begin
+         Wrong.Asof := To_Unbounded_String (Date (2));
+         Reject (Limits, "minute_benchmark_definition", Choice => (B.Fixed_Shares, Wrong, 1.0));
+      end;
+      --  A larger passive ceiling is a compatible difference. Opening 2 ties
+      --  with the decision's availability and settles first, so openings
+      --  3 .. 10 make eight unaffordable attempts.
+      declare
+         Y : constant Bench.Comparison :=
+           Bench.Compare (Run, Input'Access, Shares (50.0), (Config with delta Ceiling => 50.0), 250);
+      begin
+         pragma Assert (Bench.Execution (Y).Account.Cash_Deferrals = 8 and Bench.Execution (Y).Unresolved.Present,
+                        "unaffordable through EOF");
+      end;
+      --  Incompatible clocks: shorter, longer, lagged and shifted schedules.
+      declare
+         Short : aliased constant M.Snapshot := Passive_Fixture (A_Only, Evaluation_Day => 3);
+         Long : aliased constant M.Snapshot := Passive_Fixture (A_Only, Evaluation_Day => 1);
+         Lagged : aliased constant M.Snapshot := Passive_Fixture (A_Only, Lag => 1);
+      begin
+         Reject (Limits, "minute_benchmark_clock", Source => Short'Access);
+         Reject (Limits, "minute_benchmark_clock", Source => Long'Access);
+         Reject (Limits, "minute_benchmark_clock", Source => Lagged'Access);
+      end;
+      --  Invalid result indexes.
+      begin
+         declare
+            Row : constant Bench.Fold_Report := Bench.Fold_At (X, 3);
+         begin
+            raise Program_Error with "fold index";
+         end;
+      exception
+         when Constraint_Error => null;
+      end;
+      begin
+         declare
+            Pair : constant R.Pair := Bench.Session_At (X, 3);
+         begin
+            raise Program_Error with "session index";
+         end;
+      exception
+         when Constraint_Error => null;
+      end;
+      begin
+         declare
+            Pair : constant R.Pair := Bench.Release_At (X, 11);
+         begin
+            raise Program_Error with "release index";
+         end;
+      exception
+         when Constraint_Error => null;
+      end;
+      pragma Assert (Bench.Retained_Bytes (X) > Bench.Work_Count'Pos (Used.Report_Bytes) and
+                     not Bench.Timings_Of (X).Measured, "storage");
+      Put_Line ("admission ok");
+   end Admission;
+
+   --  Plans, universes, warm-up, fractional and zero sizing, failures,
+   --  reuse and determinism, all through real simulations.
+   procedure Edges is
+      Wide : aliased constant M.Snapshot := Passive_Fixture ([Key ("P"), Key ("A"), Key ("B")]);
+      Warm : aliased constant M.Snapshot := Passive_Fixture ([Key ("A")], Warm_Days => 1);
+      Plain : aliased constant M.Snapshot := Passive_Fixture (A_Only);
+      Reference : constant Live.Result := Run_Case_A;
+      Base : constant Bench.Comparison := Bench.Compare (Reference, Plain'Access, Shares (5.0), Config, 250);
+   begin
+      --  Fixed-holdout (single fold) and expanding (multi-fold) plans.
+      for Kind in Fixed_Holdout .. Expanding loop
+         Split.Kind := Kind;
+         declare
+            Run : constant Live.Result := Run_Case_A;
+            --  The passive clock must end where the active evaluation ends.
+            function Last_Day return Positive is
+               Day : Positive := 1;
+               procedure Ledger (L : P.Result) is
+               begin
+                  Day := Positive'Value (P.Valuation_At (L, P.Valuation_Count (L)).Timing.Day (9 .. 10));
+               end Ledger;
+            begin
+               Live.Visit_Portfolio (Run, Ledger'Access);
+               return Day;
+            end Last_Day;
+            Last : constant Positive := Last_Day;
+            Holdout : aliased constant M.Snapshot := Passive_Fixture (A_Only, Through => Last);
+            X : constant Bench.Comparison := Bench.Compare (Run, Holdout'Access, Shares (5.0), Config, 250);
+         begin
+            if Last < 3 then
+               begin
+                  declare
+                     Y : constant Bench.Comparison := Bench.Compare (Run, Plain'Access, Shares (5.0), Config, 250);
+                  begin
+                     raise Program_Error with "truncation accepted";
+                  end;
+               exception
+                  when R.Incompatible => null;
+               end;
+            end if;
+            pragma Assert (Bench.Count (X) = Live.Count (Run) and
+                           (Kind /= Fixed_Holdout or else Bench.Count (X) = 1), "plan " & Kind'Image);
+            Check_Reconciled (X, Kind'Image);
+         end;
+      end loop;
+      Split.Kind := Rolling;
+      --  Passive warm-up differs from the active one; universes differ.
+      declare
+         X : constant Bench.Comparison := Bench.Compare (Reference, Warm'Access, Shares (5.0), Config, 250);
+         Y : constant Bench.Comparison := Bench.Compare (Reference, Wide'Access, Shares (5.0), Config, 250);
+      begin
+         pragma Assert (Bench.Diagnostics_Of (X).Warm_Up_Releases = 5 and
+                        Bench.Summary_Of (X).Benchmark.Ending_Equity = Bench.Summary_Of (Base).Benchmark.Ending_Equity
+                        and Bench.Fold_At (X, 1) .Passive = Bench.Fold_At (Base, 1).Passive, "warm-up excluded");
+         pragma Assert (Bench.Execution (Y).Account.Final.Equity = Bench.Execution (Base).Account.Final.Equity and
+                        Bench.Benchmark_ID (Y) /= Bench.Benchmark_ID (Base), "wider universe");
+      end;
+      --  Fractional shares, zero allocation and a sub-share allocation.
+      declare
+         Frac : constant Bench.Comparison := Bench.Compare (Reference, Plain'Access, Shares (2.5), Config, 250);
+         Zero : constant Bench.Comparison :=
+           Bench.Compare (Reference, Plain'Access, (B.Allocated_Capital, Key ("A"), 0), Config, 250);
+         Part : constant Bench.Comparison :=
+           Bench.Compare (Reference, Plain'Access, (B.Allocated_Capital, Key ("A"), 3_333), Config, 250);
+      begin
+         pragma Assert (Bench.Execution (Frac).Held = 2.5 and
+                        Bench.Summary_Of (Frac).Benchmark.Ending_Equity = USD (10525), "fractional");
+         pragma Assert (Bench.Execution (Zero).Desired.Present and then Bench.Execution (Zero).Desired.Target = 0.0,
+                        "zero allocation target");
+         pragma Assert (Bench.Execution (Zero).Account.Buys = 0 and not Bench.Fold_At (Zero, 1).Pending_At_Exit,
+                        "zero allocation");
+         --  floor(33.33 / 10, 1e-8) = 3.333 shares.
+         pragma Assert (Bench.Execution (Part).Held = 3.333, "allocated capital sizing");
+      end;
+      --  Missing first decision observation: the target waits for a present
+      --  evaluation bar; a missing acquisition opening is not a fill.
+      Change := Later_Gap;
+      Account_Mode := False;
+      declare
+         Gapped : aliased constant M.Snapshot := Passive_Fixture (A_Only);
+         Run : constant Live.Result := Run_Case_A;
+         X : constant Bench.Comparison := Bench.Compare (Run, Gapped'Access, Shares (5.0), Config, 250);
+      begin
+         pragma Assert (Bench.Execution (X).Account.Missing_Openings = 1 and
+                        Bench.Fold_At (X, 2).Passive.Missing_Openings = 1 and
+                        Bench.Fold_At (X, 2).Active.Missing_Openings = 1, "missing opening");
+         Check_Reconciled (X, "gap");
+      end;
+      Change := Baseline;
+      --  Failure during passive execution (off-grid slipped price) leaves no
+      --  result; then the same inputs succeed.
+      declare
+         Odd : constant P.Configuration := (Config with delta Slippage => 1);
+         Run : constant Live.Result :=
+           Live.Run_Fixed (Fixture, Split, 2, Source, Odd, 250, Rules, Goals, Create'Access);
+         Bad : aliased constant M.Snapshot := Passive_Fixture ([Key ("P")]);
+         Started : constant Bench.Work_Count := Bench.Passive_Executions;
+      begin
+         declare
+            X : constant Bench.Comparison := Bench.Compare (Run, Bad'Access, Shares (1.0, "P"), Odd, 250);
+         begin
+            pragma Assert (Bench.Execution (X).Account.Buys = 1, "slipped price on grid");
+         end;
+         pragma Assert (Bench.Passive_Executions = Started + 1, "one start");
+      end;
+      --  Determinism: every execution policy yields identical comparisons.
+      for W in 1 .. 6 loop
+         declare
+            Run : constant Live.Result := Run_Case_A
+              (case W is when 1 => O.Sequential, when 2 => O.Parallel (1), when 3 => O.Parallel (2),
+                         when 4 => O.Parallel (4), when 5 => O.Parallel (32), when others => O.Parallel (4, 10));
+            Y : constant Bench.Comparison := Bench.Compare (Run, Plain'Access, Shares (5.0), Config, 250);
+         begin
+            pragma Assert (Bench.Identity (Y) = Bench.Identity (Base) and
+                           Live.Identity (Run) = Live.Identity (Reference), "execution policy");
+         end;
+      end loop;
+      --  Passive inputs never alter the completed active validation.
+      pragma Assert (Live.Identity (Reference) = V11_Rolling and Live.Trace_ID (Reference) = V11_Rolling_Trace,
+                     "active unchanged");
+      Put_Line ("edges ok");
+   end Edges;
+
    V11_Rolling_Check : constant Boolean := V11_Rolling'Length = 64;
 begin
    pragma Assert (V11_Rolling_Check);
    Case_A;
+   Admission;
+   Edges;
    Case_C;
    Account_Mode := True;
    Case_B;
