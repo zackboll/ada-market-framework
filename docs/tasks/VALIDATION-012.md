@@ -238,9 +238,34 @@ For each case it compares every release's cash, basis and equity, every
 opening event and fee, per-fold cancellations, the final statistics,
 baseline differences, and both drawdowns.
 
+Evidence is validated before it is compared (R2). Each output record is read
+by its declared layout:
+
+- the fold count must match the plan;
+- the declared opening-event count of each scenario decides how many
+  five-field events follow;
+- integers, ordinals, slots, dispositions, counts and flags must lie in their
+  domains;
+- every ratio, expected or observed, must be finite;
+- no field may be missing or surplus.
+
+A changed event count in a complete record is a financial discrepancy, so
+legitimate variable-length output is compared field by field. A record with
+any invalid value is reported as invalid evidence and contributes no
+comparisons or executions.
+
+Missing and surplus lines, malformed, truncated, surplus, nonfinite and
+out-of-domain values, and a failed, signalled or timed-out program are
+counted separately from discrepancies. Executions are credited only for
+validated experiments. The oracle exits with 0 when the evidence is clean, 3
+when complete, valid evidence contains a discrepancy, and 4 when any
+evidence is invalid or a campaign has fewer than 1,000 validated executions.
+It closes its report with one `ORACLE-COMPLETE` line.
+
 Per optimization level, 700 seeded cases yield 623 experiments, 1,574 scenario
 executions, 124,670 exact and 3,148 ratio comparisons, 39 invalid plans and 38
-selection failures, with zero mismatches. A coverage guard asserts that the
+selection failures, with zero mismatches. All 623 experiments and 1,574
+executions are validated, with no evidence errors. A coverage guard asserts that the
 simulated cases include each of:
 
 - missing, refused and filled events, sales and zero-trade outcomes;
@@ -254,20 +279,35 @@ The v1 generator couples two instruments to even case numbers and
 account-aware strategies to odd ones, so it never combines them. A
 supplemental campaign (`generated-v2`, seed 120013, 400 cases) covers that
 combination. Both instruments trade, account-aware strategies size each
-target from one cash snapshot, and prices are micro-dollars so adverse
-slippage rounds off the cent grid. Every fifth case drives equity to exactly
-zero. For each release v2 also compares the accepted decision per instrument,
-plus the undefined release and session counts and per-fold return
-availability. It yields 376 experiments, 1,120 executions, 142,163 exact and
-2,240 ratio comparisons, with zero mismatches. Its coverage guard requires
-the following, with counts per execution:
+target from one cash snapshot, and prices are micro-dollars, so execution
+prices fall off the cent grid. Every fifth case (80 of 400) selects a
+special fixture designed to drive equity to exactly zero. Plan validity, lag
+and the generated parameters decide the actual result: 76 of those cases are
+valid experiments, and 44 ledgers reach zero equity. For each release v2 also
+compares the accepted decision per instrument, plus the undefined release and
+session counts and per-fold return availability. The 400 cases yield 376
+valid experiments, 1,120 executions, 142,163 exact and 2,240 ratio
+comparisons, with zero mismatches.
+
+The coverage guard requires each behavior below to occur. The R2 counts were
+reproduced independently from the unchanged generator and the actual Ada
+output (2,050 successful fills, cross-checked fill by fill against the
+reported notionals):
 
 - 22 competing purchases where one is funded and the other refused;
-- 489 off-grid adverse executions;
+- 489 ledgers with at least one off-cent execution price, from 1,636
+  off-cent fills. 841 of those fills carry positive slippage; the others
+  are zero-slippage fills at off-cent micro-dollar opens;
+- 518 fills whose adverse price needed rounding to the 1e-8 grid: 340
+  purchases rounded up and 178 sales truncated;
 - 44 zero-equity ledgers and 27 with an unavailable fold return;
-- 273 with fills on both instruments;
+- 273 ledgers with fills on both instruments;
 - 56 experiments whose decisions differ between scenarios;
 - all plan kinds, warm-up and lag.
+
+R1 described the 489 ledgers as "off-grid adverse executions" and stated that
+every fifth case reaches zero equity. Both statements were wrong. The
+numbers and the generator are unchanged.
 
 The v1 matrix includes 689 cancellation-bearing executions, 33 exact half-even
 fee ties and 48 account-aware experiments whose fills differ across scenarios.
@@ -283,19 +323,53 @@ an isolated copy and must compile. Detection is decided by
 `minute_continuous_sensitivity_detection.py`, from positive evidence only:
 
 - the exact named failure message;
-- for golden-only faults, both a changed golden and a failed independent
-  identity reconstruction;
-- for oracle faults, an actual exact-value discrepancy over the complete
-  700-case v1 campaign (at least 1,000 executions), naming its case, field,
-  expected and observed values.
+- for golden-only faults, a changed golden and a structured identity result
+  (R2) over well-formed Case A records. It must name exactly the expected
+  disagreeing identities: `experiment` for omitted scenario evidence, and
+  scenarios 1 to 3 for omitted costs;
+- for oracle faults, an actual exact-value discrepancy in the intended
+  campaign (v1 or v2), naming its case, field, expected and observed values.
 
-Timeouts, build failures, malformed output, insufficient executions and
-unrelated failures abort the campaign; none counts as detection. A clean
-control runs before the campaign and after every fault: golden, identity
-reconstruction and the identical full v1 and v2 oracle.
-`test_minute_continuous_sensitivity_detection.py` holds the negative
-controls. Perfectly matching output that contains the word `exact`, and a
-680-execution run with real mismatches, are both classified as not detected.
+Since R2, oracle detection also requires all of the following:
+
+- the documented oracle mismatch exit status, 3;
+- both complete campaign records (700 and 400 cases), each exactly once,
+  followed by the closing record;
+- every output line, zero evidence errors in either campaign, and every
+  expected execution validated, at least 1,000 per campaign.
+
+Invalid evidence anywhere rejects the run, even after a genuine
+discrepancy. The identity reconstruction validates the Case A records
+before comparing digests. It exits 3 for identity disagreements and 4 for
+malformed records. A traceback, a parse error or any other failure is never
+an identity result.
+
+Timeouts, build failures, crashes, signals, unexpected exit statuses,
+malformed output, insufficient executions and unrelated failures abort the
+campaign; none counts as detection. A clean control runs before the
+campaign and after every fault. It checks the golden, the structured
+identity reconstruction and the identical full v1 and v2 oracle.
+
+`test_minute_continuous_sensitivity_detection.py` holds 28 negative and
+positive controls (the 7 R1 classifier controls plus 21 added in R2). The
+end-to-end controls run the real oracle as a subprocess against a stand-in
+program. That program replays the oracle's own prediction in the Ada output
+format, a fault model of it, or a corruption of it. They cover:
+
+- NaN and both infinities, expected and observed, including the complete
+  all-NaN campaigns;
+- perfectly matching output;
+- insufficient executions;
+- a genuine discrepancy followed by malformed experiments;
+- a valid v1 mismatch with missing, truncated, failed, signalled or surplus
+  v2 output;
+- duplicate campaign records;
+- termination after a valid-looking record;
+- missing, extra and out-of-domain numeric fields;
+- identity tracebacks that contain the word `identity`;
+- the genuine event-count changes of v2 cases 61 and 237 under purchases
+  before sales.
+
 Results: [VALIDATION-012-mutations.txt](VALIDATION-012-mutations.txt).
 
 ### R1 corrections
@@ -329,6 +403,41 @@ Results: [VALIDATION-012-mutations.txt](VALIDATION-012-mutations.txt).
     field 151 (expected 1, observed 2).
 
   The campaign now has 30 faults; every earlier category is preserved.
+
+### R2 corrections
+
+Independent review found that R1 oracle and classifier evidence could pass
+without being valid. R2 changes only the Python qualification and these
+records; production Ada, goldens, generators, seeds and identities are
+unchanged.
+
+- **Nonfinite ratios.** `abs(float(got) - value) >= 1e-12` is false for NaN.
+  With every expected ratio replaced by NaN, R1 reported 3,148 + 2,240 ratio
+  comparisons, zero mismatches and exit 0. Expected and observed ratios must
+  now be finite. That reproducer reports 3,148 + 2,240 `expected-nonfinite`
+  errors, zero credited executions and exit 4. The 1e-12 tolerance for
+  finite values is unchanged.
+- **Credit before validation.** R1 credited executions before reading the
+  record and considered only the first mismatch. The review reproducer
+  kept case 1's genuine field-84 discrepancy, replaced the 622 other v1
+  experiments with malformed text and kept a clean v2. R1 reported 1,574
+  executions and 623 mismatches, and the classifier accepted detection;
+  return code -9 was accepted too. R2 reports 622 `malformed` errors, 3 of
+  1,574 executions validated and one exact discrepancy, exits 4, and the
+  classifier rejects it. Return code -9, or stdout cut after the v1 record,
+  is rejected for a signal or a missing v2 campaign.
+- **Variable-length output.** Purchases before sales legitimately changes
+  the opening-event counts of v2 cases 61 (14 14 14 14 to 13 13 14 14) and
+  237 (12 12 13 18 to 12 12 14 18). R1 reduced each to one `shape` entry.
+  R2 follows the declared counts, accepts both records as complete and
+  compares them: 824 discrepancies in 36 cases instead of 685. The first
+  discrepancy is unchanged (case 2, field 151, expected 1, observed 2).
+- **Identity classification.** R1 accepted any failure whose stderr
+  contained `identity`, which the traceback filename always does. An extra
+  field in a scenario record raised `ValueError` and was accepted as
+  detection. The reconstruction now reports malformed records (exit 4)
+  separately from identity disagreements (exit 3). The classifier requires
+  the exact expected disagreements.
 
 Faults detected, covering:
 
