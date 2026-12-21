@@ -113,7 +113,8 @@ package body Market.Backtest.Intraday.Benchmarks is
    function Compare
      (Strategy : P.Result; Input : not null access constant M.Snapshot;
       Choice : Definition; Settings : P.Configuration; Strategy_Rate, Benchmark_Rate : Performance.Frequency;
-      Limits : Budget; Profile : access Timings := null) return Result
+      Limits : Budget; Profile : access Timings := null;
+      Inspect : access procedure (Ledger : P.Result) := null) return Result
    is
       Started : constant Time := Clock;
       Active : constant P.Configuration := P.Settings_Of (Strategy);
@@ -223,8 +224,13 @@ package body Market.Backtest.Intraday.Benchmarks is
             Frame (Hash, Log.Benchmark_ID);
             Frame (Hash, R.Summary_Of (Item.Curve.all).Identity);
             Item.Log.Comparison_ID := H.Digest (Hash);
+            Times.Identity := To_Duration (Clock - Encoded) - Times.Construction - Times.Analytics;
+            --  Borrowed ledger, complete evidence; failure discards Item and
+            --  leaves Profile untouched. Its time is excluded from Profile.
+            if Inspect /= null then
+               Inspect (Ledger);
+            end if;
             if Profile /= null then
-               Times.Identity := To_Duration (Clock - Encoded) - Times.Construction - Times.Analytics;
                Profile.all := (To_Duration (Admitted - Started), To_Duration (Ran - Admitted), Times);
             end if;
          end return;
