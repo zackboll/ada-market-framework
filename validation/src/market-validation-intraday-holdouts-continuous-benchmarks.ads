@@ -241,8 +241,9 @@ package Market.Validation.Intraday.Holdouts.Continuous.Benchmarks is
       Rate : Backtest.Intraday.Performance.Frequency; Bounds : Limits := (others => <>);
       Measure : Boolean := False) return Comparison;
 
-   --  Count passive portfolio executions started by Compare of this
-   --  instance across all tasks. Rejected admissions never increment it.
+   --  Count comparisons of this instance, across all tasks, that passed
+   --  admission and began the single passive execution (including ones
+   --  that later failed). Admission rejections never increment it.
    --  @return Count since elaboration.
    function Passive_Executions return Work_Count;
 

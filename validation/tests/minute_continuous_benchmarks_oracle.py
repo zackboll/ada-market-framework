@@ -31,13 +31,25 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
+import minute_continuous_sensitivity_oracle as v12  # noqa: E402
 from minute_continuous_sensitivity_oracle import (  # noqa: E402
-    BPS, CAPITAL, TICK, UNIT, Ledger, Reader, Stop, execution_price, fee, plan, rule)
+    BPS, TICK, UNIT, Ledger, Reader, Stop, execution_price, fee, plan, rule)
 from minute_continuous_sensitivity_oracle import (  # noqa: E402
     CLEAN_STATUS, INVALID_STATUS, MINIMUM_EXECUTIONS, MISMATCH_STATUS, TOLERANCE, exit_status, finding)
 
 SHARE = 10**8         # share ticks per share
 CEILING = 1000        # passive and active share ceiling in generated cases
+MICRO = 100           # USD ticks per micro-dollar (capital and passive P prices)
+FUNDING = [100 * 10**8]
+
+
+def funding():
+    """Starting capital of the case being simulated (the V12 Ledger reads v12.CAPITAL)."""
+    return FUNDING[0]
+
+
+def fund(micro):
+    FUNDING[0] = v12.CAPITAL = micro * MICRO
 
 
 def cash_budget(budget, price, fixed, rate, limit):
@@ -65,7 +77,7 @@ def half_even(numerator, denominator):
 class Passive:
     """One passive account over slots (A, P), trading only P, funded once.
 
-    Prices are in cents, quantities in share ticks. Sequences are evaluation
+    A prices are in cents, P prices in micro-dollars, quantities in share ticks. Sequences are evaluation
     release ordinals (warm-up openings use sequences <= 0). Events are
     (sequence, outcome, commission, slippage), outcome 0 missing, 1
     deferred, 2 filled, one per absent slot and per settlement attempt.
@@ -73,7 +85,7 @@ class Passive:
 
     def __init__(self, fixed, rate, slip, mode, value):
         self.fixed, self.rate, self.slip, self.mode, self.value = fixed * TICK, rate, slip, mode, value
-        self.cash, self.shares = CAPITAL, 0
+        self.cash, self.shares = funding(), 0
         self.marks = [None, None]
         self.desired = self.pending = self.fill = None
         self.fees = self.slips = self.buys = self.deferrals = self.missing = self.warm_missing = 0
@@ -91,7 +103,7 @@ class Passive:
         if not price or self.pending is None:
             return
         origin, target = self.pending
-        raw = price * TICK
+        raw = price * MICRO
         exe = execution_price(raw, True, self.slip)
         qty = target - self.shares
         notional = half_even(exe * qty, SHARE)
@@ -122,14 +134,14 @@ class Passive:
                     flat += 1
         if seq <= 0:
             return
-        value = half_even(self.marks[1] * TICK * self.shares, SHARE) if self.shares else 0
+        value = half_even(self.marks[1] * MICRO * self.shares, SHARE) if self.shares else 0
         self.rows.append((self.cash + value, held, flat))
         if self.mode and self.desired is None and prices[1]:
             if self.mode == 1:
                 target = self.value * SHARE
             else:
-                budget = CAPITAL // BPS * self.value + CAPITAL % BPS * self.value // BPS
-                close = execution_price(prices[1] * TICK, True, self.slip)
+                budget = funding() // BPS * self.value + funding() % BPS * self.value // BPS
+                close = execution_price(prices[1] * MICRO, True, self.slip)
                 target = cash_budget(budget, close, self.fixed, self.rate, CEILING)
             self.desired = (seq, target)
             self.pending = (seq, target) if target != self.shares else None
@@ -158,9 +170,9 @@ def view(points):
     Relative wealth is active/passive equity (common funding cancels); its
     drawdown tracks the running relative high, never absolute drawdowns.
     """
-    a_prev = p_prev = CAPITAL
+    a_prev = p_prev = funding()
     wins = losses = ties = undefined = streak_w = streak_l = run_w = run_l = 0
-    peak_a = peak_p = CAPITAL
+    peak_a = peak_p = funding()
     peak = best_peak = trough = recovery = 0
     worst = Fraction(0)
     available = True
@@ -228,7 +240,8 @@ def warm_releases(days, live_first, passive_warm):
 def simulate(case):
     """(folds, winners, active ledger, per-fold (first, last, sessions, delta, cancelled), passive) or a string."""
     (kind, train, test, warm, short, lag, aware, width, threshold, minimum, cost, policy, passive_warm,
-     passive_lag, days) = case
+     passive_lag, days, capital) = case
+    fund(capital)
     if warm > train:
         return 'invalid'
     folds = plan(days, kind, train, test, short)
@@ -237,7 +250,7 @@ def simulate(case):
     a_days = [[(t, a, b) for t, a, b, _ in day] for day in days]
     winners = []
     for left, first, _ in folds:
-        profits = [Ledger(*cost, width).play(a_days[left:first], lag, rule(c == 1, aware, threshold)) - CAPITAL
+        profits = [Ledger(*cost, width).play(a_days[left:first], lag, rule(c == 1, aware, threshold)) - funding()
                    for c in (1, 2)]
         eligible = [c for c in (1, 2) if profits[c - 1] >= minimum * UNIT]
         if not eligible:
@@ -272,7 +285,7 @@ def predict(case):
     active = [row[2] for row in book.rows]
     passive = [r[0] for r in pas.rows]
     final_a, final_p = active[-1], passive[-1]
-    out = [len(folds), *winners, final_a, final_p, final_a - final_p, float(Fraction(final_a - final_p, CAPITAL)),
+    out = [len(folds), *winners, final_a, final_p, final_a - final_p, float(Fraction(final_a - final_p, funding())),
            *metric(final_a, final_p), *metric(final_a - final_p, final_p)]
     out += view([(i + 1, a, p) for i, (a, p) in enumerate(zip(active, passive))])
     out += view([(e, active[e - 1], passive[e - 1]) for e in ends])
@@ -288,7 +301,7 @@ def predict(case):
     for a, (p, held, flat) in zip(active, pas.rows):
         out += [a, p, held, flat]
     out += ends
-    entry_a = entry_p = CAPITAL
+    entry_a = entry_p = funding()
     decided = pas.desired[0] if pas.desired else 0
     bought = pas.fill[0] if pas.fill else 0
     wanted = pas.desired is not None and pas.desired[1] != 0
@@ -314,9 +327,9 @@ def predict(case):
 
 def encode(case):
     (kind, train, test, warm, short, lag, aware, width, threshold, minimum, cost, policy, passive_warm,
-     passive_lag, days) = case
+     passive_lag, days, capital) = case
     fields = [kind, train, test, warm, short, lag, aware, width, threshold, minimum, len(days), *cost, *policy,
-              passive_warm, passive_lag]
+              passive_warm, passive_lag, capital]
     for day in days:
         fields.append(len(day))
         for row in day:
@@ -337,17 +350,27 @@ def generate(rng, i):
             target = rng.choice([-1, -1, 0, 1, 2, 4, 8, 10])
             a = rng.choice([0, 500, 801, 999, 1000, 1333, 1800])
             b = rng.choice([0, 2500, 10000]) if width == 2 else 0
-            p = rng.choice([0, 0, 900, 1000, 1001, 1100, 1250, 4999])
+            p = rng.choice([0, 0, 9_000_000, 10_000_000, 10_010_000, 9_999_999, 12_345_678, 49_990_003])
             day.append((target, a, b, p))
         days.append(day)
     if i % 13 == 0:
         days[3] = [(-1, 0, 0, 0)] * 3
+    if i % 11 == 5:
+        # Exact zero active equity: a $10 fee, ten A bought at $9 and sold at
+        # $1 leaves nothing, so later active fold returns are unavailable.
+        def day(exit_price):
+            p = rng.choice([9_000_000, 10_000_000])
+            return [(10, 900, 2500, p), (-1, 900, 2500, p), (0, 900, 2500, p), *[(-1, exit_price, 2500, p)] * 3]
+        train = rng.randint(1, 2)
+        days = [day(1200)] * train + [day(100)] * (6 - train)
+        cost = (1000, 0, 0)
     lag = rng.choice([0, 0, 60, 120])
     # Mostly matching clocks; a few deliberate mismatches must be rejected.
     passive_lag = lag if i % 29 else (lag + 60) % 180
     return (i % 3, rng.randint(1, 3), rng.randint(1, 2), rng.choice([0, 0, 1]), rng.randrange(3), lag,
             int(i % 2 == 1), width, rng.choice([0, 3000, 6000, 9000]), 1000 if i % 17 == 0 else -100,
-            cost, (mode, value), rng.choice([0, 0, 1, 2]), passive_lag, days)
+            cost, (mode, value), rng.choice([0, 0, 1, 2]), passive_lag, days,
+            100_000_000 if i % 4 else rng.choice([100_003_700, 99_999_999, 123_456_789]))
 
 
 
@@ -474,6 +497,11 @@ def compare(lines, cases):
     return counts, mismatches, errors
 
 
+def folds_entries(book, parts):
+    equity = [row[2] for row in book.rows]
+    return [(first, funding() if first == 1 else equity[first - 2]) for first, *_ in parts]
+
+
 def coverage(cases):
     """Classify simulated behavior so the generated matrix cannot silently narrow."""
     seen = set()
@@ -494,6 +522,8 @@ def coverage(cases):
             seen.add('unresolved-eof')
         if pas.fill and pas.fill[3] % TICK:
             seen.add('off-cent-price')
+        if case[11][0] == 2 and (funding() % BPS) * case[11][1] % BPS:
+            seen.add('non-round-budget')
         if pas.fill and pas.fill[2] % SHARE:
             seen.add('fractional')
         if any(r[1] for r in pas.rows):
@@ -506,13 +536,13 @@ def coverage(cases):
             seen.add('commission')
         if case[10][2]:
             seen.add('slippage')
-        if any(row[2] == 0 for row in book.rows):
-            seen.add('zero-active-equity')
+        if any(row[2] == 0 for row in book.rows[:-1]) and any(not entry for *_, entry in folds_entries(book, parts)):
+            seen.add('zero-active-entry')
     required = {'invalid', 'selection', 'clock', 'cross-boundary', 'unresolved-eof', 'fractional', 'stale-held',
                 'stale-flat', 'zero-target', 'commission', 'slippage', 'warm-missing', ('passive-event', 0),
                 ('passive-event', 1), ('passive-event', 2), ('mode', 0), ('mode', 1), ('mode', 2), ('kind', 0),
                 ('kind', 1), ('kind', 2), ('aware', 1), ('width', 2), ('lag', True), ('passive-warm', True),
-                ('folds', 1), ('folds', 2)}
+                ('folds', 1), ('folds', 2), 'zero-active-entry', 'off-cent-price', 'non-round-budget'}
     missing = required - seen
     assert not missing, missing
     return seen

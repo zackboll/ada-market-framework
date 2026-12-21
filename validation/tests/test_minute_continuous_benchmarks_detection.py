@@ -54,6 +54,14 @@ def first_ok():
     return next(i for i, case in enumerate(CASES) if not isinstance(oracle.predict(case)[0], str))
 
 
+def bump_equity(line):
+    """Add one tick to the active final equity, the field after the fold winners."""
+    fields = line.split()
+    k = 1 + int(fields[0])
+    fields[k] = str(int(fields[k]) + 1)
+    return ' '.join(fields)
+
+
 class EndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -66,9 +74,7 @@ class EndToEnd(unittest.TestCase):
     def test_value_change_is_exact_discrepancy(self):
         lines = list(self.lines)
         i = first_ok()
-        fields = lines[i].split()
-        fields[3] = str(int(fields[3]) + 1)
-        lines[i] = ' '.join(fields)
+        lines[i] = bump_equity(lines[i])
         self.assertIn('expected', oracle_detection(*run_oracle(lines)))
         with self.assertRaises(NotDetected):
             oracle_clean(*run_oracle(lines))
@@ -93,9 +99,7 @@ class EndToEnd(unittest.TestCase):
                 # A genuine difference elsewhere must not rescue invalid evidence.
                 if len(lines) > i + 3 and name != 'empty':
                     j = next(k for k in range(i + 1, len(lines)) if not isinstance(oracle.predict(CASES[k])[0], str))
-                    fields = lines[j].split()
-                    fields[3] = str(int(fields[3]) + 1)
-                    lines[j] = ' '.join(fields)
+                    lines[j] = bump_equity(lines[j])
                 code, stdout = run_oracle(lines)
                 self.assertEqual(code, oracle.INVALID_STATUS, name)
                 with self.assertRaises(NotDetected):

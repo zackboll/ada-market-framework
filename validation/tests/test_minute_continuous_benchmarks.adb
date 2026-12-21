@@ -120,6 +120,9 @@ procedure Test_Minute_Continuous_Benchmarks is
          end loop;
          return;
       end if;
+      if Symbol = "Q" then
+         return;
+      end if;
       if Symbol = "P" and not Random_Mode then
          for I in 30 .. 34 loop
             if Stamp (D, I) >= First and Stamp (D, I) <= Last then
@@ -144,8 +147,14 @@ procedure Test_Minute_Continuous_Benchmarks is
                Value : constant Natural := Gen_Prices (D, Slot, I);
             begin
                if Value > 0 and Stamp (D, I) >= First and Stamp (D, I) <= Last then
-                  Visit (Series, Market.Bars.Create (Symbol, Stamp (D, I), Cents (Value), Cents (Value),
-                         Cents (Value), Cents (Value), 1.0, Series.Provider, Series.Feed, Series.Adjustment));
+                  declare
+                     --  Passive-only P uses micro-dollars, so slipped prices leave the cent grid.
+                     X : constant Market.Bars.Price :=
+                       (if Slot = 3 then Market.Bars.Price (Value) / 1_000_000 else Cents (Value));
+                  begin
+                     Visit (Series, Market.Bars.Create (Symbol, Stamp (D, I), X, X, X, X, 1.0, Series.Provider,
+                            Series.Feed, Series.Adjustment));
+                  end;
                   Sent := Sent + 1;
                   exit when Sent = Limit;
                end if;
@@ -758,9 +767,9 @@ procedure Test_Minute_Continuous_Benchmarks is
       exception
          when Error : Market.Validation.Limit_Exceeded | R.Incompatible | B.Invalid_Definition |
                       Market.Backtest.Invalid_Configuration =>
+            pragma Assert (Bench.Passive_Executions = Started, "zero passive starts " & Reason);
             pragma Assert (Ada.Exceptions.Exception_Message (Error) = Reason,
                            "rejection diagnostic: " & Ada.Exceptions.Exception_Message (Error));
-            pragma Assert (Bench.Passive_Executions = Started, "zero passive starts " & Reason);
       end Reject;
    begin
       --  F=2 folds, 10 passive releases x 1 slot, 10 evaluations, 2 sessions.
@@ -943,6 +952,15 @@ procedure Test_Minute_Continuous_Benchmarks is
                         and Bench.Fold_At (X, 1) .Passive = Bench.Fold_At (Base, 1).Passive, "warm-up excluded");
          pragma Assert (Bench.Execution (Y).Account.Final.Equity = Bench.Execution (Base).Account.Final.Equity and
                         Bench.Benchmark_ID (Y) /= Bench.Benchmark_ID (Base), "wider universe");
+      end;
+      --  Absent warm-up openings stay out of every fold and are reported apart.
+      declare
+         Absent : aliased constant M.Snapshot := Passive_Fixture ([Key ("A"), Key ("Q")], Warm_Days => 1);
+         X : constant Bench.Comparison := Bench.Compare (Reference, Absent'Access, Shares (5.0), Config, 250);
+      begin
+         pragma Assert (Bench.Diagnostics_Of (X).Warm_Up_Missing = 5 and Bench.Fold_At (X, 1).Passive.Missing_Openings = 5
+                        and Bench.Fold_At (X, 2).Passive.Missing_Openings = 5 and
+                        Bench.Execution (X).Account.Missing_Openings = 15, "warm-up missing excluded");
       end;
       --  Fractional shares, zero allocation and a sub-share allocation.
       declare
@@ -1201,7 +1219,7 @@ procedure Test_Minute_Continuous_Benchmarks is
 
    --  One generated comparison per input line (all integers):
    --  kind train test warm short lag aware width threshold minimum days
-   --  fixed_cents rate slip mode value passive_warm passive_lag, then per
+   --  fixed_cents rate slip mode value passive_warm passive_lag capital_micro, then per
    --  day: length (target price_A price_B price_P)*. Mode 0 cash, 1 fixed
    --  shares, 2 allocated basis points. Output one line of exact values.
    procedure Generated is
@@ -1254,9 +1272,10 @@ procedure Test_Minute_Continuous_Benchmarks is
          Value : constant Natural := Get;
          Passive_Warm : constant Natural := Get;
          Passive_Lag : constant Natural := Get;
+         Capital : constant Natural := Get;
          Terms : constant P.Configuration :=
            (Config with delta Commission => (Money.Amount (Fee) * (Money.Scale / 100), Rate), Slippage => Slip,
-                              Ceiling => 1000.0);
+                              Ceiling => 1000.0, Starting_Capital => Money.Amount (Capital) * 100);
          Choice : constant B.Definition :=
            (case Mode is when 0 => (Mode => B.Cash), when 1 => (B.Fixed_Shares, Key ("P"), S.Quantity (Value)),
                          when others => (B.Allocated_Capital, Key ("P"), Value));
