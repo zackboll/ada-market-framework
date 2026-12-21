@@ -423,7 +423,7 @@ def compare(lines, cases):
     contributes no discrepancy at all.
     """
     counts = {'executions': 0, 'expected_executions': 0, 'exact': 0, 'ratios': 0, 'invalid': 0, 'selection': 0,
-              'clock': 0}
+              'clock': 0, 'experiments': 0, 'validated_experiments': 0}
     mismatches, errors = [], []
     for i, case in enumerate(cases):
         want = predict(case)
@@ -440,6 +440,7 @@ def compare(lines, cases):
                 errors.append((i, 0, 'malformed', want[0], line[:80]))
             continue
         counts['expected_executions'] += 1
+        counts['experiments'] += 1
         expected = Reader(want, observed=False)
         wanted = layout(expected, case)
         found = [(i, field, kind, raw, None) for field, kind, raw in expected.errors]
@@ -467,6 +468,7 @@ def compare(lines, cases):
                     if observed != value:
                         mismatches.append((i, field, 'exact', value, observed))
         counts['executions'] += 1
+        counts['validated_experiments'] += 1
     for i in range(len(cases), len(lines)):
         errors.append((i, None, 'surplus', None, lines[i][:80]))
     return counts, mismatches, errors

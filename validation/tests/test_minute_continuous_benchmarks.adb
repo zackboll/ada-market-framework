@@ -593,6 +593,17 @@ procedure Test_Minute_Continuous_Benchmarks is
                      Bench.Identity (A1) /= Bench.Identity (A2) and
                      Bench.Fold_At (A1, 1).Selection_ID = Live.Fold_At (Run, 1).Selection_ID, "provenance");
       Put_Line ("case-a " & Bench.Identity (A1) & " " & Bench.Identity (A2) & " " & Bench.Identity (A3));
+      --  Opaque upstream digests for the independent A3 reconstruction.
+      Put_Line ("identity-head " & Bench.Validation_ID (A3) & " " & Bench.Schedule_ID (A3) & " " &
+                Bench.Financial_ID (A3) & " " & Bench.Benchmark_ID (A3));
+      for F in 1 .. 2 loop
+         declare
+            Row : constant Bench.Fold_Report := Bench.Fold_At (A3, F);
+         begin
+            Put_Line ("identity-fold" & F'Image & " " & Row.Training_ID & " " & Row.Selection_ID & " " &
+                      Row.Parameter_ID & " " & Row.Configuration_ID & " " & Row.Lifecycle_ID);
+         end;
+      end loop;
    end Case_A;
 
    Costly : constant P.Configuration := (Config with delta Commission => (USD (100), 0), Slippage => 100);
