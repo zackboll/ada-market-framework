@@ -2,6 +2,8 @@
 
 To replay frozen winners under other commission and slippage assumptions, see
 [continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md).
+To compare a completed validation with cash or a passive investment, see
+[continuous intraday passive benchmarks](intraday-continuous-benchmarks.md).
 
 Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
 with a typed minute sweep, then its `Continuous` child. Use `Run_Fixed` for

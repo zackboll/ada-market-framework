@@ -16,7 +16,9 @@ runs an active strategy, trains parameters or places orders.
   portfolio from fixed shares, account feedback or allocation and an admitted
   passive replay. The [compiled example](example-minute-benchmarks.md) shows
   a second investment in the same series. You can instead supply a different
-  universe, warm-up and target ceiling.
+  universe, warm-up and target ceiling. An optional synchronous `Inspect`
+  visitor receives the completed passive ledger once, after every identity
+  is complete; it never changes the result.
 - `Market.Backtest.Intraday.Performance.Relative.Analyze` accepts two completed
   ledgers or two typed [observation arrays](intraday-performance.md). Arrays
   must satisfy the absolute analyzer's chronology and nonnegative equity
@@ -150,4 +152,6 @@ ASCII decimal byte length, colon and bytes. No padding or newline.
 Run `make test-benchmarks-minute-core test-external-benchmarks-minute` or
 `alr -n exec -- make test-benchmarks-minute` for SQLite parity too. See the
 [qualification ledger](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/PORTFOLIO-007.md)
-for compiled mutations and Linux measurements.
+for compiled mutations and Linux measurements. To compare a completed
+walk-forward validation fold by fold with one continuously funded passive
+investment, see [continuous intraday passive benchmarks](intraday-continuous-benchmarks.md).

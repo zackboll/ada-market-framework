@@ -387,7 +387,10 @@ For continuously funded portfolios, [continuous cost sensitivity](docs/continuou
 trains at an explicitly selected baseline and executes frozen parameters on
 independent ledgers that react to their own execution costs.
 [Continuous intraday cost sensitivity](docs/intraday-continuous-cost-sensitivity.md)
-does the same over minute replay.
+does the same over minute replay, and
+[continuous intraday passive benchmarks](docs/intraday-continuous-benchmarks.md)
+compare a completed minute validation or cost scenario with cash or an
+executable passive investment funded once across every fold.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects

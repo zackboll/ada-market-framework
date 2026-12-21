@@ -151,6 +151,10 @@ the training ranker and selection encoder.
 [Continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md)
 shares one immutable frozen schedule among scenario results; each scenario owns
 its own minute journal.
+[Continuous intraday passive benchmarks](intraday-continuous-benchmarks.md)
+borrow a completed journal, run one passive portfolio through
+`Market.Backtest.Intraday.Benchmarks`, inspect its ledger synchronously for
+fold attribution and retain only the relative analysis and compact fold reports.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada

@@ -143,7 +143,8 @@ procedure Bench is
      (case Policy is when 0 => (Mode => B.Cash), when 1 => (B.Fixed_Shares, Key ("A"), 100.0),
                      when others => (B.Allocated_Capital, Key ("A"), 10_000));
    Started : constant Bench.Work_Count := Bench.Passive_Executions;
-   X : constant Bench.Comparison := Bench.Compare (Run, Passive_Input'Access, Choice, Config, 250, Measure => True);
+   X : constant Bench.Comparison :=
+     Bench.Compare (Run, Passive_Input'Access, Choice, (Config with delta Ceiling => 1000.0), 250, Measure => True);
    T : constant Bench.Timings := Bench.Timings_Of (X);
    U : constant Bench.Charge := Bench.Charge_Of (X);
 begin
