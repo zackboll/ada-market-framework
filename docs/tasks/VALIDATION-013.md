@@ -220,4 +220,90 @@ Covered by real simulations:
   short final folds. Zero passive equity is unreachable: the passive
   investment never sells and closes are positive. The relative analyzer's
   own suite covers that state, and it is not fabricated here.
---@@QUAL@@
+
+## Identity and determinism
+
+The new identity, `market-validation-minute-benchmark-comparison-v1`, is
+reconstructed from its documented framing by
+`minute_continuous_benchmarks_identity.py`. It rebuilds Case A3 from the
+fixture's exact fold equities, costs, fills and flags. Only these opaque
+upstream digests are taken from program output:
+
+- the VALIDATION-011 validation identity and the schedule digest, each
+  checked against its known value;
+- `Financial_ID` and `Benchmark_ID`;
+- the per-fold training, selection, parameter, configuration and lifecycle
+  digests.
+
+Identities are equal under these conditions:
+
+- repeated runs;
+- every execution policy above;
+- O0 and O2 (`test-validation-minute-benchmarks` compares both builds with
+  the same golden output);
+- memory and SQLite replays at O0 and O2 (`minute_continuous_benchmarks_sqlite.py`:
+  three identical comparison identities, active and passive replays both
+  admitted from SQLite);
+- every benchmark row across three fresh processes.
+
+Passive inputs never alter the active validation's identity or trace. All
+existing goldens (VALIDATION-011, VALIDATION-012, PORTFOLIO-007) are
+unchanged.
+
+## Independent oracle
+
+`minute_continuous_benchmarks_oracle.py` uses seed 130013 and 1,300
+generated cases. It reuses the VALIDATION-012 active ledger model (itself
+independently qualified). Everything else is first-principles Python
+integer arithmetic:
+
+- the passive ledger and the passive warm-up prefix with independent
+  publication lag;
+- the micro-dollar off-cent passive prices and non-round capital;
+- all three policies, including all-in `Cash_Budget` sizing on the slipped
+  close;
+- the relative path statistics and fold attribution.
+
+Each case's record (folds, winners, whole-run values, both views, the
+passive decision and fill, every release pair, session endpoints, every fold
+report and the diagnostics) is structurally validated from its declared
+layout before any comparison. Exact money and counts are compared as
+integers; ratios must be finite and within an absolute tolerance of 1e-12.
+
+Clean result, identical at O0 and O2:
+
+- **Records:** 1,111 validated comparison executions (expected 1,111), with
+  204,970 exact and 13,469 ratio comparisons.
+- **Outcomes:** 77 invalid plans, 75 selection failures and 37 clock
+  rejections, each checked as an exact outcome.
+- **Findings:** 0 mismatches and 0 evidence errors.
+
+The coverage guard requires every behavior below in the generated set:
+
+- all three passive policies and all three plan kinds;
+- account-aware strategies, two active instruments, lag and passive warm-up;
+- missing, deferred and filled passive events, including missing warm-up
+  openings;
+- cross-boundary acquisition and unresolved-at-EOF targets;
+- fractional fills, off-cent execution prices and non-round allocation
+  budgets;
+- stale-held and stale-flat marks, zero targets, commission and slippage;
+- zero active entry equity;
+- invalid, selection and clock outcomes;
+- single-fold and multi-fold runs.
+
+Negative controls (`test_minute_continuous_benchmarks_detection.py`, 10
+tests) run the real oracle against a stand-in program printing the oracle's
+own rendered prediction:
+
+- the clean prediction is certified;
+- a one-tick change is an exact discrepancy;
+- these are always `INVALID` and never a detection, even beside a genuine
+  difference: truncated records, surplus fields, missing or surplus lines,
+  malformed or nonfinite values, empty output, exit statuses 1, 2 and 139,
+  and fewer than 1,000 executions;
+- an outcome-only mismatch is not an exact discrepancy;
+- a one-tick passive valuation fault model is detected;
+- identity reconstruction matches the golden output, names exactly the
+  disagreeing component, and rejects malformed records.
+--@@MUT@@

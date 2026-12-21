@@ -85,10 +85,9 @@ FAULTS += [
     ('excess-profit direction reversed', V,
      '            R.Excess_Profit := Wide (R.Active.Net_Profit) - Wide (R.Passive.Net_Profit);',
      '            R.Excess_Profit := Wide (R.Passive.Net_Profit) - Wide (R.Active.Net_Profit);', 'a1 folds'),
-    ('relative return confused with arithmetic excess', V,
-     '               then (True, R.Active.Period_Return.Value - R.Passive.Period_Return.Value)',
-     '               then (True, (1.0 + R.Active.Period_Return.Value) / (1.0 + R.Passive.Period_Return.Value)'
-     ' - 1.0)', ORACLE),
+    ('relative return confused with arithmetic excess', 'backtest/src/market-backtest-intraday-performance-relative.adb',
+     '      T.Excess_Return := Ratio (T.Excess_Profit) / Ratio (T.Strategy.Baseline.Equity);',
+     '      T.Excess_Return := Ratio (T.Excess_Profit) / Ratio (T.Benchmark.Ending_Equity);', 'a3 whole run'),
     ('unavailable fold return converted to zero', V,
      '               else (Available => False));\n            R.Passive_Decided',
      '               else (True, 0.0));\n            R.Passive_Decided', ORACLE),

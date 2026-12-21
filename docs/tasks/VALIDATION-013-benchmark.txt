@@ -1,0 +1,42 @@
+VALIDATION-013 benchmark (make benchmark-validation-minute-benchmarks)
+Host: Linux x86_64, 32 hardware threads; system GNAT 14.2.0; probe at -O2 -gnata -gnato.
+Three fresh processes per row; medians of the comparison's own measured Timings
+(outside every identity); peak RSS is the maximum over the three processes
+(wait4, includes the active validation that is compared). Timings are
+hardware-dependent observations; no CI threshold is derived from them.
+Retained bytes and the admission charge are deterministic and were asserted
+identical across the three processes of every row.
+
+Columns: folds, minutes per day, passive instrument width, passive policy
+(0 cash, 1 fixed 100 shares, 2 allocated 10000 bps) | admission, passive
+execution (standalone admission plus one portfolio), analysis (relative
+construction, analytics and identities), attribution (fold scan,
+reconciliation and comparison identity) in ms | retained bytes, charged fold
+reports, passive slots, paired rows, fold report bytes | peak KiB.
+
+folds minutes width policy | admit_ms passive_ms analysis_ms attribution_ms | retained_B folds slots pairs report_B | peak_KiB
+4 5 1 0 | 0.010 0.039 0.625 0.031 | 39080 4 30 24 2880 | 13456
+4 5 1 1 | 0.009 0.040 0.664 0.030 | 39176 4 30 24 2880 | 13456
+4 5 1 2 | 0.010 0.041 0.703 0.032 | 39176 4 30 24 2880 | 13456
+16 5 1 1 | 0.023 0.095 1.743 0.095 | 133064 16 90 96 11520 | 13456
+64 5 1 1 | 0.067 0.322 6.374 0.363 | 508616 64 330 384 46080 | 13456
+250 5 1 1 | 0.249 1.190 23.984 1.411 | 1963880 250 1260 1500 180000 | 14068
+16 60 1 1 | 0.291 1.009 18.126 0.353 | 1372104 16 1080 976 11520 | 13456
+16 240 1 1 | 0.843 4.061 71.072 1.202 | 5427144 16 4320 3856 11520 | 19140
+16 60 4 1 | 0.997 2.554 19.124 0.364 | 1372104 16 4320 976 11520 | 13956
+16 60 8 2 | 1.877 4.596 21.284 0.361 | 1372104 16 8640 976 11520 | 13956
+64 60 4 2 | 2.381 9.403 78.034 1.438 | 5464776 64 15840 3904 46080 | 22724
+250 30 2 2 | 2.442 10.622 145.678 3.251 | 8476392 250 15120 7750 180000 | 31368
+identities and storage identical across three fresh processes per row
+
+Observations:
+- Attribution grows linearly with folds and evaluations (0.03 ms at 4 folds,
+  1.4 ms at 250 folds x 5 minutes; 1.2 ms at 16 folds x 240 minutes), with no
+  per-fold passive replay.
+- Passive execution grows with passive slots (width 1 -> 8 at 60 minutes:
+  1.0 -> 4.6 ms) and is a small fraction of the total.
+- Analysis (the unchanged relative engine, including both financial trace
+  hashes) dominates and is linear in evaluations.
+- Retained bytes are the relative analysis plus 720 bytes per fold report;
+  the passive ledger is not retained (it is inspected and released inside
+  Compare).
