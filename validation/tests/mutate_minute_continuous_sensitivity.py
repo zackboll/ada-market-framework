@@ -3,13 +3,16 @@
 
 Each fault (one or more edits) must compile and be detected for its named
 reason, as judged by minute_continuous_sensitivity_detection: the exact
-assertion or failure message; a golden plus independent identity mismatch;
-or an actual exact-value oracle discrepancy (case, field, expected, observed)
-over the complete deterministic campaign of at least 1,000 executions.
-Timeouts, build failures and unrelated failures abort the campaign. Every
-anchor must occur exactly once. Before the campaign and after every fault, a
-clean control checks the golden, the identity reconstruction and the
-identical full oracle. Usage: [NAME_SUBSTRING ...] restricts the faults run.
+assertion or failure message; a changed golden plus a structured identity
+result naming exactly the expected identity disagreements; or an actual
+exact-value oracle discrepancy (case, field, expected, observed) in the
+intended campaign, with both complete campaigns present once, every record
+structurally valid and at least 1,000 validated executions per campaign.
+Timeouts, build failures, invalid evidence and unrelated failures abort the
+campaign. Every anchor must occur exactly once. Before the campaign and after
+every fault, a clean control checks the golden, the identity reconstruction
+and the identical full oracle. Usage: [NAME_SUBSTRING ...] restricts the
+faults run.
 """
 import shutil
 import subprocess
@@ -19,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from minute_continuous_sensitivity_detection import (  # noqa: E402
-    NotDetected, assertion, message_of, oracle_clean, oracle_detection)
+    NotDetected, assertion, identity_clean, identity_detection, message_of, oracle_clean, oracle_detection)
 
 ROOT = Path(__file__).resolve().parents[2]
 S = 'validation/src/market-validation-intraday-holdouts-continuous-sensitivity.adb'
@@ -29,6 +32,9 @@ K = 'backtest/src/market-backtest-costs.adb'
 X = 'validation/src/market-validation-sensitivity-scenarios.adb'
 A = 'validation/src/market-validation-intraday-holdouts-continuous-sensitivity-analysis.adb'
 GOLDEN = 'golden'
+# Golden-only faults name the exact identities whose reconstruction must disagree.
+GOLDEN_EXPERIMENT = (GOLDEN, ('experiment',))
+GOLDEN_SCENARIOS = (GOLDEN, ('scenario 1', 'scenario 2', 'scenario 3'))
 ORACLE = 'oracle'
 # Judged by the supplemental two-instrument account-aware campaign.
 ORACLE_V2 = 'oracle-v2'
@@ -123,9 +129,9 @@ FAULTS += [
      'scenario=2 phase=evidence unreconciled_workload'),
     ('premature replay identity', P, 'Capture (True);', 'Capture (True, M.Digest (Input.all));', 'entry digest'),
     ('scenario evidence omitted from identity', S, '                        Frame (Hash, Item.Data (I).Summary.ID);\n',
-     '', GOLDEN),
+     '', GOLDEN_EXPERIMENT),
     ('costs omitted from scenario identity', S,
-     '      Frame (Hash, Backtest.Money.Image (Effective.Commission.Fixed));\n', '', GOLDEN),
+     '      Frame (Hash, Backtest.Money.Image (Effective.Commission.Fixed));\n', '', GOLDEN_SCENARIOS),
 ]
 
 FAULTS += [
@@ -169,10 +175,19 @@ def build(work):
     return subprocess.run([work / BIN], cwd=work, capture_output=True, text=True, timeout=TIMEOUT)
 
 
+def checked(command, work, timeout):
+    """(return code or 'timeout', stdout, stderr); the classifier rejects a timeout, never a detection."""
+    try:
+        run = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 'timeout', '', ''
+    return run.returncode, run.stdout, run.stderr
+
+
 def oracle(work):
     """The complete deterministic campaign: 700 v1 cases plus the 400-case v2 supplement."""
-    return subprocess.run(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_oracle.py', work / BIN,
-                           '700', '400'], cwd=work, capture_output=True, text=True, timeout=600)
+    return checked(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_oracle.py', work / BIN,
+                    '700', '400'], work, 600)
 
 
 def invalidate(work, path):
@@ -183,8 +198,8 @@ def invalidate(work, path):
 
 def identity(work, stdout):
     (work / 'build/mutant.out').write_text(stdout)
-    return subprocess.run(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_identity.py',
-                           work / 'build/mutant.out'], cwd=work, capture_output=True, text=True, timeout=60)
+    return checked(['python3', '-B', 'validation/tests/minute_continuous_sensitivity_identity.py',
+                    work / 'build/mutant.out'], work, 60)
 
 
 def main():
@@ -200,10 +215,11 @@ def main():
             run = build(work)
             run.check_returncode()
             assert run.stdout == golden, 'clean control output'
-            assert identity(work, run.stdout).returncode == 0, 'clean identity reconstruction'
-            checked = oracle(work)
-            records = oracle_clean(checked.returncode, checked.stdout)
-            return ', '.join(f"{r['campaign']} {r['executions']} executions {r['exact']} exact" for r in records)
+            identity_clean(*identity(work, run.stdout))
+            code, stdout, _ = oracle(work)
+            records = oracle_clean(code, stdout)
+            return ', '.join(f"{r['campaign']} {r['executions']} validated executions {r['exact']} exact "
+                             f"{r['ratios']} ratios" for r in records)
 
         # Validate every anchor before spending time on builds.
         names = set()
@@ -229,25 +245,23 @@ def main():
             invalidate(work, path)
             result = build(work)
             try:
-                if reason == GOLDEN:
+                if isinstance(reason, tuple) and reason[0] == GOLDEN:
                     # The program passes its own assertions; the recorded golden
-                    # and the independent identity reconstruction both fail.
+                    # changes and the independent reconstruction, over
+                    # well-formed records, names exactly the expected identities.
                     if result.returncode != 0:
                         raise NotDetected('golden mutant failed unrelatedly: ' + (message_of(result.stderr) or ''))
                     if result.stdout == golden:
                         raise NotDetected('golden unchanged')
-                    rebuilt = identity(work, result.stdout)
-                    if rebuilt.returncode == 0 or 'identity' not in rebuilt.stderr:
-                        raise NotDetected('identity reconstruction passed')
-                    detail = 'golden and independent identity reconstruction mismatch: ' + \
-                        rebuilt.stderr.strip().splitlines()[-1]
+                    detail = 'golden changed and independent ' + identity_detection(*identity(work, result.stdout),
+                                                                                      reason[1])
                 elif reason in (ORACLE, ORACLE_V2):
                     if result.returncode != 0 or result.stdout != golden:
                         raise NotDetected('oracle mutant failed directed checks first: ' +
                                           (message_of(result.stderr) or 'golden'))
-                    checked = oracle(work)
+                    code, stdout, _ = oracle(work)
                     campaign = 'v2' if reason == ORACLE_V2 else 'v1'
-                    detail = f'oracle {campaign} ' + oracle_detection(checked.returncode, checked.stdout, campaign)
+                    detail = f'oracle {campaign} ' + oracle_detection(code, stdout, campaign)
                 else:
                     detail = 'raised: ' + assertion(result.returncode, result.stderr, reason)
             except NotDetected as error:

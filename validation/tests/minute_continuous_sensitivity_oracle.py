@@ -8,14 +8,22 @@ price-grid slippage, cash refusal, retirement at boundaries and EOF retention.
 
 Two deterministic campaigns: v1 (seed 120012, 700 cases, unchanged) and the
 supplemental v2 (seed 120013, 400 cases) combining account-aware strategies
-with two traded instruments. Every value is compared; one ORACLE-RESULT JSON
-line per campaign reports counts and the first mismatch (case, field,
-expected, observed). Exit status 1 on any mismatch or under 1,000 executions.
+with two traded instruments. Each output record is first validated against
+its declared layout (fold and opening-event counts, value types, domains and
+finite ratios); only then is every value compared. One ORACLE-RESULT JSON line
+per campaign reports validated counts, discrepancies and invalid evidence
+separately, and a final ORACLE-COMPLETE line closes the report. Exit status:
+0 clean, 3 (MISMATCH_STATUS) complete valid evidence with a discrepancy, 4
+(INVALID_STATUS) any invalid or incomplete evidence or under 1,000 validated
+executions in a campaign.
 """
+from collections import Counter
 from fractions import Fraction
 import json
+import math
 from pathlib import Path
 from random import Random
+import re
 import subprocess
 import sys
 
@@ -485,80 +493,266 @@ def coverage_v2(cases):
 
 
 MINIMUM_EXECUTIONS = 1000
+# Exit statuses. An uncaught Python error exits 1 and argument errors exit 2,
+# so neither can be mistaken for a result.
+CLEAN_STATUS = 0       # complete, valid evidence; every value matches
+MISMATCH_STATUS = 3    # complete, valid evidence with at least one discrepancy
+INVALID_STATUS = 4     # invalid or incomplete evidence, or too few validated executions
+TOLERANCE = 1e-12      # absolute, finite ratios only
+INTEGER = re.compile(r'-?[0-9]+')
+DECIMAL = re.compile(r'-?[0-9]+(\.[0-9]+)?([Ee][+-]?[0-9]+)?')
+OUTCOMES = (['invalid'], ['selection'])
+# Discrepancies (kinds 'exact', 'ratio', 'outcome') are differences between
+# valid values. Every other finding is invalid evidence, reported separately
+# and never counted as a discrepancy or credited as a comparison:
+#   missing / surplus     no output line for a case, or lines beyond the last case
+#   truncated / surplus   fewer or more fields than the record's declared layout
+#   malformed             an unparsable value or unrecognized line
+#   nonfinite             NaN or an infinity where a finite ratio is required
+#   domain / schema       a count, ordinal, slot, disposition or flag outside its
+#                         domain; a fold count that disagrees with the plan
+#   expected-nonfinite / expected-malformed   an invalid oracle prediction
+#   process / timeout     the program under test failed, was signalled or hung
+# Lower bounds of the 15 per-scenario statistics (see predict): equity, cash,
+# basis, realized profit and the baseline difference are unbounded financial
+# evidence; commissions, slippage and the eight counts are nonnegative.
+STATISTICS = (None,) * 4 + (0,) * 10 + (None,)
 
 
-def compare(lines, cases, predictor):
-    """Compare every case; never stop at the first difference.
+class Stop(Exception):
+    """The record's declared layout cannot be followed any further."""
 
-    Returns counts and a list of mismatches (campaign-relative case, field,
-    kind, expected, observed). Structural differences (line count, field
-    count, unparsable values) are reported as kind 'shape' or 'format'.
+
+def observed_value(token, ratio):
+    """(error kind or None, value) of one output token."""
+    if not ratio:
+        return (None, int(token)) if INTEGER.fullmatch(token) else ('malformed', None)
+    if not DECIMAL.fullmatch(token):
+        # Ada and Python spellings of NaN and the infinities, signed or not.
+        nonfinite = token.lower().lstrip('+-').rstrip('*') in ('nan', 'inf', 'infinity')
+        return ('nonfinite' if nonfinite else 'malformed'), None
+    number = float(token)
+    return (None, number) if math.isfinite(number) else ('nonfinite', None)
+
+
+def expected_value(value, ratio):
+    """(error kind or None, value) of one predicted value."""
+    if ratio:
+        if type(value) is not float:
+            return 'expected-malformed', None
+        return (None, value) if math.isfinite(value) else ('expected-nonfinite', None)
+    return (None, value) if type(value) is int else ('expected-malformed', None)
+
+
+class Reader:
+    """Cursor over one record: predicted values or observed output tokens.
+
+    Collects (field, kind, raw) for every invalid value. An invalid value
+    that the layout depends on (a declared count) stops reading; any other is
+    recorded and reading continues, so every nonfinite ratio is reported.
     """
-    counts = {'executions': 0, 'exact': 0, 'ratios': 0, 'invalid': 0, 'selection': 0, 'experiments': 0}
-    mismatches = []
-    if len(lines) != len(cases):
-        mismatches.append((None, None, 'shape', len(cases), len(lines)))
-    for i, (line, case) in enumerate(zip(lines, cases)):
+
+    def __init__(self, values, observed):
+        self.values, self.convert = values, observed_value if observed else expected_value
+        self.at, self.errors = 0, []
+
+    def item(self, ratio=False, low=None, high=None, count=False, kind='domain'):
+        if self.at >= len(self.values):
+            self.errors.append((self.at, 'truncated', f'{len(self.values)} fields'))
+            raise Stop
+        field, raw = self.at, self.values[self.at]
+        self.at += 1
+        error, value = self.convert(raw, ratio)
+        if error is None and ((low is not None and value < low) or (high is not None and value > high)):
+            error = kind
+        if error is not None:
+            self.errors.append((field, error, raw))
+            if count:
+                raise Stop
+        return field, value, ratio
+
+
+def releases(case):
+    """Live valuation rows per scenario implied by the plan."""
+    days = case[12]
+    return sum(len(days[d]) for _, first, end in plan(days, *case[0:3], case[4]) for d in range(first, end))
+
+
+def layout(reader, case, v2):
+    """Read one record of the generated output schema, driven by its declared counts.
+
+    Record: fold count and one winner per fold; then per scenario the 15
+    statistics, every live release row (cash, basis, equity; v2 adds one
+    accepted decision per instrument), the declared opening-event count and
+    that many events (sequence, slot, disposition, notional, commission), one
+    cancellation count per fold and both drawdown ratios; v2 then adds the
+    undefined release and session counts and one return availability flag per
+    fold. Returns segments of (field, value, ratio) items, or None when the
+    layout stops. Only event segments may legitimately differ in length from
+    the prediction: a fault may change how many opening events occur.
+    """
+    folds, rows, width = len(plan(case[12], *case[0:3], case[4])), releases(case), case[7]
+    decisions = width if v2 else 0
+    try:
+        count = reader.item(low=folds, high=folds, count=True, kind='schema')
+        segments = [[count] + [reader.item(low=1, high=2) for _ in range(folds)]]
+        for _ in case[10]:
+            body = [reader.item(low=low) for low in STATISTICS]
+            for _ in range(rows):
+                body += [reader.item() for _ in range(3)] + [reader.item(low=-1) for _ in range(decisions)]
+            # At most one event per instrument per opening, one opening per release.
+            events = reader.item(low=0, high=width * rows, count=True)
+            listed = []
+            for _ in range(events[1]):
+                listed += [reader.item(low=1), reader.item(low=1, high=width), reader.item(low=0, high=2),
+                           reader.item(low=0), reader.item(low=0)]
+            tail = [reader.item(low=0) for _ in range(folds)] + [reader.item(True), reader.item(True)]
+            if v2:
+                tail += [reader.item(low=0), reader.item(low=0)] + [reader.item(low=0, high=1) for _ in range(folds)]
+            segments += [body, [events], listed, tail]
+    except Stop:
+        return None
+    if reader.at < len(reader.values):
+        reader.errors.append((reader.at, 'surplus', f'{len(reader.values) - reader.at} extra fields'))
+    return segments
+
+
+def compare(lines, cases, predictor, v2=False):
+    """Validate and compare every case; never stop at the first difference.
+
+    Returns counts, discrepancies and evidence errors, each a tuple (case,
+    field, kind, expected, observed) with campaign-relative case numbers and
+    observed field positions. Executions and comparisons are credited only
+    for records whose prediction and output are both completely valid; a
+    record with any invalid value contributes no discrepancy at all.
+    """
+    counts = {'executions': 0, 'expected_executions': 0, 'exact': 0, 'ratios': 0, 'invalid': 0, 'selection': 0,
+              'experiments': 0, 'validated_experiments': 0}
+    mismatches, errors = [], []
+    for i, case in enumerate(cases):
         want = predictor(case)
-        fields = line.split()
+        line = lines[i] if i < len(lines) else None
+        fields = None if line is None else line.split()
         if isinstance(want[0], str):
-            if fields != want:
-                mismatches.append((i, 0, 'shape', ' '.join(want), line))
-            else:
+            if fields is None:
+                errors.append((i, None, 'missing', want[0], None))
+            elif fields == want:
                 counts[want[0]] += 1
+            elif fields in OUTCOMES:
+                mismatches.append((i, 0, 'outcome', want[0], fields[0]))
+            else:
+                errors.append((i, 0, 'malformed', want[0], line[:80]))
             continue
         counts['experiments'] += 1
-        counts['executions'] += len(case[10])
-        if len(fields) != len(want):
-            mismatches.append((i, None, 'shape', len(want), len(fields)))
+        counts['expected_executions'] += len(case[10])
+        expected = Reader(want, observed=False)
+        wanted = layout(expected, case, v2)
+        found = [(i, field, kind, raw, None) for field, kind, raw in expected.errors]
+        if fields is None:
+            errors += found + [(i, None, 'missing', 'experiment', None)]
             continue
-        for j, (got, value) in enumerate(zip(fields, want)):
-            try:
-                if isinstance(value, float):
+        if fields in OUTCOMES:
+            errors += found
+            mismatches.append((i, 0, 'outcome', 'experiment', fields[0]))
+            continue
+        reader = Reader(fields, observed=True)
+        got = layout(reader, case, v2)
+        found += [(i, field, kind, None, raw) for field, kind, raw in reader.errors]
+        if found or wanted is None or got is None:
+            errors += found
+            continue
+        for want_segment, got_segment in zip(wanted, got):
+            # A changed event count compares the common prefix; the count
+            # itself is an exact comparison and records the difference.
+            for (_, value, ratio), (field, observed, _) in zip(want_segment, got_segment):
+                if ratio:
                     counts['ratios'] += 1
-                    if abs(float(got) - value) >= 1e-12:
-                        mismatches.append((i, j, 'ratio', value, got))
+                    if not abs(observed - value) < TOLERANCE:
+                        mismatches.append((i, field, 'ratio', value, observed))
                 else:
                     counts['exact'] += 1
-                    if int(got) != value:
-                        mismatches.append((i, j, 'exact', value, int(got)))
-            except ValueError:
-                mismatches.append((i, j, 'format', value, got))
-    return counts, mismatches
+                    if observed != value:
+                        mismatches.append((i, field, 'exact', value, observed))
+        counts['validated_experiments'] += 1
+        counts['executions'] += len(case[10])
+    for i in range(len(cases), len(lines)):
+        errors.append((i, None, 'surplus', None, lines[i][:80]))
+    return counts, mismatches, errors
 
 
-def run_campaign(binary, mode, cases, predictor):
-    result = subprocess.run([binary, mode], input='\n'.join(map(encoder(mode), cases)) + '\n',
-                            stdout=subprocess.PIPE, text=True, check=True, timeout=600)
-    return compare(result.stdout.splitlines(), cases, predictor)
+def run_campaign(binary, mode, cases):
+    """Output lines and process status (return code, or 'timeout')."""
+    try:
+        result = subprocess.run([binary, mode], input='\n'.join(map(encoder(mode), cases)) + '\n',
+                                stdout=subprocess.PIPE, encoding='ascii', errors='replace', timeout=600)
+    except subprocess.TimeoutExpired:
+        return [], 'timeout'
+    return result.stdout.splitlines(), result.returncode
 
 
-def report(campaign, counts, mismatches):
-    """One machine-readable line; the mutation harness parses it."""
-    first = mismatches[0] if mismatches else None
-    record = {'campaign': campaign, **counts, 'mismatches': len(mismatches),
-              'differing_cases': len({m[0] for m in mismatches}),
-              'first': None if first is None else dict(zip(('case', 'field', 'kind', 'expected', 'observed'),
-                                                          map(lambda v: v if isinstance(v, (int, type(None))) else
-                                                              str(v), first)))}
+def finding(item):
+    """JSON form of one finding; values other than integers and None become strings."""
+    if item is None:
+        return None
+    return dict(zip(('case', 'field', 'kind', 'expected', 'observed'),
+                    (v if v is None or type(v) is int else str(v) for v in item)))
+
+
+def status_of(counts, mismatches, errors):
+    """Campaign status: invalid, insufficient, mismatch or clean."""
+    if errors:
+        return 'invalid'
+    if counts['executions'] < MINIMUM_EXECUTIONS or counts['executions'] != counts['expected_executions']:
+        return 'insufficient'
+    return 'mismatch' if mismatches else 'clean'
+
+
+def report(campaign, cases, lines, counts, mismatches, errors):
+    """Print and return one machine-readable ORACLE-RESULT record; the mutation harness parses it."""
+    exact = [m for m in mismatches if m[2] == 'exact']
+    record = {'campaign': campaign, 'cases': len(cases), 'lines': len(lines), **counts,
+              'mismatches': len(mismatches), 'differing_cases': len({m[0] for m in mismatches}),
+              'first': finding(mismatches[0] if mismatches else None),
+              'first_exact': finding(exact[0] if exact else None),
+              'evidence_errors': len(errors), 'evidence': dict(sorted(Counter(e[2] for e in errors).items())),
+              'invalid_cases': len({e[0] for e in errors if e[0] is not None}),
+              'first_error': finding(errors[0] if errors else None),
+              'status': status_of(counts, mismatches, errors)}
     print('ORACLE-RESULT', json.dumps(record, sort_keys=True), flush=True)
-    return not mismatches and counts['executions'] >= MINIMUM_EXECUTIONS
+    return record
+
+
+def exit_status(statuses):
+    """Overall status and exit code from the per-campaign statuses."""
+    if any(s in ('invalid', 'insufficient') for s in statuses):
+        return 'invalid', INVALID_STATUS
+    if 'mismatch' in statuses:
+        return 'mismatch', MISMATCH_STATUS
+    return 'clean', CLEAN_STATUS
 
 
 def main(binary, total, extra):
+    """Run each campaign, print its record and one closing ORACLE-COMPLETE line; return the exit status."""
     rng = Random(120012)
-    cases = [generate(rng, i) for i in range(total)]
-    coverage(cases)
-    counts, mismatches = run_campaign(binary, 'generated', cases, predict)
-    clean = report('v1', counts, mismatches)
-    print('minute cost sensitivity oracle:', counts, f'{len(mismatches)} mismatches')
+    campaigns = [('v1', 'generated', [generate(rng, i) for i in range(total)], predict, coverage)]
     if extra:
-        cases2 = campaign_v2(extra)
-        coverage_v2(cases2)
-        counts2, mismatches2 = run_campaign(binary, 'generated-v2', cases2, predict_v2)
-        clean = report('v2', counts2, mismatches2) and clean
-        print('minute cost sensitivity oracle v2:', counts2, f'{len(mismatches2)} mismatches')
-    return 0 if clean else 1
+        campaigns.append(('v2', 'generated-v2', campaign_v2(extra), predict_v2, coverage_v2))
+    statuses = []
+    for name, mode, cases, predictor, guard in campaigns:
+        guard(cases)
+        lines, process = run_campaign(binary, mode, cases)
+        counts, mismatches, errors = compare(lines, cases, predictor, mode == 'generated-v2')
+        if process != 0:
+            errors.append((None, None, 'timeout' if process == 'timeout' else 'process', 0, process))
+        record = report(name, cases, lines, counts, mismatches, errors)
+        statuses.append(record['status'])
+        print(f'minute cost sensitivity oracle {name}:', counts, f'{len(mismatches)} mismatches,',
+              f'{len(errors)} evidence errors', record['evidence'])
+    overall, code = exit_status(statuses)
+    print('ORACLE-COMPLETE', json.dumps({'campaigns': [c[0] for c in campaigns], 'status': overall, 'exit': code},
+                                         sort_keys=True), flush=True)
+    return code
+
 
 
 
