@@ -1,0 +1,19 @@
+python3 -B validation/tests/benchmark_minute_continuous_sensitivity.py
+folds grid scenarios width kind workers | admit_ms train_ms base_ms stress_ms evidence_ms analysis_ms | training_B financial_B factories live_slots training_slots | peak_KiB
+4 4 1 1 Rolling 0 | 0.031 3.212 0.318 0.000 0.094 0.231 | 39072 18064 20 20 160 | 13512
+4 4 4 1 Rolling 0 | 0.027 3.191 0.311 0.719 0.199 0.506 | 39072 72256 32 80 160 | 13512
+4 4 16 1 Rolling 0 | 0.029 3.063 0.326 3.965 0.629 0.539 | 39072 289024 80 320 160 | 13512
+4 4 36 1 Rolling 0 | 0.058 3.042 0.308 9.161 1.363 0.590 | 39072 650304 160 720 160 | 13512
+16 4 4 1 Rolling 0 | 0.061 10.909 1.046 2.820 0.306 1.384 | 156288 280768 128 320 640 | 13512
+64 4 4 1 Rolling 0 | 0.059 42.588 4.081 10.963 0.665 4.959 | 625152 1114816 512 1280 2560 | 13512
+16 64 1 1 Rolling 0 | 0.055 151.962 1.188 0.000 0.151 0.765 | 1394688 70192 1040 80 10240 | 13512
+16 64 16 1 Rolling 0 | 0.057 161.251 1.318 15.349 0.961 2.198 | 1394688 1123072 1280 1280 10240 | 13512
+16 64 16 1 Rolling 4 | 0.062 98.239 1.501 15.207 1.065 1.542 | 1394688 1123072 1280 1280 10240 | 13512
+16 64 16 1 Expanding 4 | 0.080 756.001 3.437 66.567 6.039 6.855 | 1394688 1123072 1280 1280 48640 | 13512
+16 4 16 4 Rolling 0 | 0.108 85.715 17.047 153.390 1.983 3.442 | 156288 2679040 320 5120 2560 | 13512
+64 64 36 2 Expanding 4 | 0.091 2831.985 10.913 203.753 4.742 5.049 | 5578752 14670144 6400 23040 1372160 | 27832
+training evidence and training slot work independent of scenario count
+
+R1 rerun (system GNAT 14.2.0, 32 CPUs, three fresh processes per row). Every row also
+asserted zero training slots and live = Profile.Live x (S-1)/S over the stress results Workload.
+Exact columns are identical to the pre-R1 record; timings are host observations only.

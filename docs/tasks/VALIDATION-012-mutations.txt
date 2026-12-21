@@ -1,0 +1,74 @@
+clean control: v1 1574 validated executions 124670 exact 3148 ratios, v2 1120 validated executions 142163 exact 2240 ratios
+retraining a stressed scenario: detected (raised: scenario=1 phase=evidence unshared_schedule)
+rerunning the baseline: detected (raised: scenario=2 phase=evidence unreconciled_workload)
+wrong baseline ordinal: detected (raised: baseline ordinal)
+wrong frozen winner: detected (raised: baseline identity)
+baseline costs in stress: detected (raised: expensive fixed)
+intraday apply drops slippage: detected (raised: expensive slippage)
+reused account state (cross-scenario contamination): detected (raised: case c scenario 3)
+later scenario failure swallowed: detected (raised: unexpected success LATER_CONSTRUCTION)
+capital reset at boundary: detected (raised: scenario=2 phase=baseline boundary fold 2)
+lost carried basis: detected (raised: scenario=2 phase=baseline boundary fold 2)
+lost closing mark: detected (raised: scenario=2 phase=baseline boundary fold 2)
+retained retired target: detected (raised: scenario=2 phase=baseline boundary fold 2)
+retained refusal flag: detected (raised: account failure: scenario=2 phase=baseline boundary fold 2)
+fixed fee doubled: detected (raised: account baseline identity)
+proportional fee truncated: detected (oracle v1 1547 mismatched values in 40 cases over 1574 validated executions; first case 1 field 84 expected 9343795537 observed 9343795538; other campaigns: v2 4982 in 98 cases)
+slippage double-counted: detected (raised: account failure: scenario=2 phase=baseline fold 1 SETTLEMENT)
+missing observation as zero: detected (raised: scenario=2 phase=baseline fold 2 SETTLEMENT)
+release versus session drawdown: detected (raised: release drawdown change)
+difference direction: detected (raised: difference direction fixed)
+unavailable metric as zero: detected (raised: unavailable metric)
+scenario ignored in admission: detected (raised: scenario=2 phase=evidence unreconciled_workload)
+premature replay identity: detected (raised: entry digest)
+scenario evidence omitted from identity: detected (golden changed and independent identity mismatch: experiment)
+costs omitted from scenario identity: detected (golden changed and independent identity mismatch: scenario 1, scenario 2, scenario 3)
+stress workload omitted: detected (raised: scenario=1 phase=evidence unreconciled_workload)
+stress training charged: detected (raised: scenario=1 phase=evidence unreconciled_workload)
+adjacent ordinal unchecked: detected (raised: adjacent diagnostic: market-validation-intraday-holdouts-continuous-sensitivity-analysis.adb:96 index check failed)
+adjacent length unchecked: detected (raised: adjacent diagnostic: minute_cost_adjacent_repeated)
+alignment pairs unchecked: detected (raised: alignment diagnostic: minute comparison rows)
+purchases before sales: detected (oracle v2 824 mismatched values in 36 cases over 1120 validated executions; first case 2 field 151 expected 1 observed 2; other campaigns: v1 0 in 0 cases)
+30 mutations detected; clean controls (golden, identity and full oracle) passed
+
+R2 campaign (system GNAT 14.2.0): one full run of the R2 harness, exit status 0.
+Oracle detection requires oracle exit status 3, both complete campaign records
+(v1 700 cases, v2 400 cases) exactly once plus ORACLE-COMPLETE, zero evidence
+errors in either campaign and every expected execution validated. Golden-only
+faults require a well-formed structured identity result naming exactly the
+expected identities. Every clean control validated all 1,574 + 1,120 executions.
+
+Aggregate mismatch counts versus R1 (first discrepancies unchanged):
+- proportional fee truncated: v1 1547 values in 40 cases, as in R1. The other
+  campaign is now reported; v2 also differs (4982 values in 98 cases).
+- purchases before sales: 824 values in 36 cases, previously 685. R1 reported
+  each of v2 cases 61 and 237 as a single 'shape' mismatch because their flat
+  field counts differ (839 to 829 and 585 to 590 fields), and skipped every
+  value in them. R2 follows each declared opening-event count (61: 14 14 14 14
+  to 13 13 14 14; 237: 12 12 13 18 to 12 12 14 18), finds both records
+  structurally complete, and compares their fields: 141 discrepancies (140
+  exact, 1 ratio) replace the 2 shape entries. The other 34 cases give the
+  same 683 discrepancies, at the same case, field and kind, as R1.
+  (Breakdown from the Python fault model of this mutant, whose 36-case,
+  first-discrepancy and 824-value totals match the compiled mutant.)
+- scenario evidence omitted from identity: R1 reported 'AssertionError:
+  experiment identity'; R2 reports the structured mismatch [experiment].
+- costs omitted from scenario identity: R1 stopped at the first failing
+  assertion ('scenario identity', '1'); R2 reconstructs every identity and
+  reports [scenario 1, scenario 2, scenario 3]. The experiment identity
+  frames the reported rows, so it does not cascade.
+
+Oracle and classifier controls (test_minute_continuous_sensitivity_detection.py):
+28 tests OK in the core target: the 7 R1 classifier tests plus 21 R2 controls
+covering NaN and both infinities (expected and observed, including the
+complete all-NaN campaigns), perfect output, insufficient executions, a genuine
+discrepancy followed by 622 malformed experiments, a v1 mismatch with missing,
+truncated, failed, signalled or surplus v2 output, duplicate campaign records,
+termination after a valid-looking record, missing, extra and out-of-domain
+fields, identity tracebacks containing 'identity', and the legitimate event-count
+changes of v2 cases 61 and 237.
+
+VALIDATION-011 campaign rerun after R1 (system GNAT 14.2.0 and pinned gnat_native 14.2.1):
+22 mutations detected; clean controls passed
+SETTLEMENT failure cleanup, reuse and restoration passed
+RECONCILIATION failure cleanup, reuse and restoration passed

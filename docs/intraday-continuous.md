@@ -1,5 +1,8 @@
 # Continuous intraday validation
 
+To replay frozen winners under other commission and slippage assumptions, see
+[continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md).
+
 Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
 with a typed minute sweep, then its `Continuous` child. Use `Run_Fixed` for
 absolute shares or `Run_Account` for strategies using feedback. This is an

@@ -211,7 +211,10 @@ package Market.Validation.Intraday.Holdouts.Continuous is
 
    --  Inspect completed evidence.
    --  @param Item Completed validation.
-   --  @return Actual reservations; Per_Fold contains component maxima.
+   --  @return Actual reservations of this result; Per_Fold contains
+   --  component maxima. A frozen cost-sensitivity replay reports zero
+   --  candidates and training slots and one evaluation and retained row
+   --  per fold, plus its own live, warm-up, valuation and record work.
    function Workload (Item : Result) return Ceilings;
 
    --  Inspect completed evidence.
@@ -304,21 +307,135 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  @exception Execution_Failure Inconsistent financial evidence.
    function Describe (Item : Result) return Summary;
 private
-   --  Owned chronological evidence, indexed by fold ordinal.
-   package Rows is new Ada.Containers.Vectors (Positive, Fold);
+   --  Training-only evidence for one fold. No replay, ledger or strategy survives.
+   type Selection is record
+      --  Inclusive source coordinates, including both histories.
+      Geometry : Windows.Fold;
+      --  All metrics, exclusions, reasons, policy and experiment identities.
+      Ranking : Optimization.Intraday_Analysis.Selection;
+      --  First eligible row in objective and raw ordinal order.
+      Winner : Sweep.Candidate;
+      --  Raw, simulated, excluded and ranked candidates, and effective workers.
+      Raw, Executed, Excluded, Eligible, Workers : Natural;
+      --  Training slice and selection-v2 digests, respectively.
+      Training_ID, Selection_ID : Optimization.Digest;
+   end record;
+   --  Chronological selections indexed by fold ordinal.
+   package Selections is new Ada.Containers.Vectors (Positive, Selection);
+   --  Manually reference-counted immutable schedule. Owners are acquired and
+   --  released only on the calling task; training workers never see it.
+   type Frozen_Schedule is record
+      --  Number of results holding this schedule.
+      Owners : Positive := 1;
+      --  Baseline selections in chronological order.
+      Data : Selections.Vector;
+      --  Admitted source replay and minute plan digests, respectively.
+      Replay_ID, Plan_ID : Optimization.Digest;
+   end record;
+   --  Shared by the baseline and every frozen replay of it.
+   type Schedule_Access is access Frozen_Schedule;
+
+   --  Placeholder prefix replaced by the first inspection of each lifecycle.
+   No_Boundary : constant Backtest.Intraday.Portfolios.Boundary :=
+     (Releases | Expected | Present | Missing_Openings | Intentions | Buys | Sells | Cash_Deferrals |
+      Unresolved | Stale_Held | Stale_Flat => 0, Final => (others => <>), Net_Profit => 0);
+
+   --  Financial evidence of one lifecycle, owned by exactly one result.
+   type Lifecycle is record
+      --  Warm-up plus evaluation slice digest, set after successful Finish.
+      Lifecycle_ID : Optimization.Digest := (others => ' ');
+      --  Cumulative prefix after prior retirement and before this retirement.
+      Entry_Stats, Exit_Stats : Backtest.Intraday.Portfolios.Boundary := No_Boundary;
+      --  Opening and closing balances in USD ticks.
+      Opening, Closing : Backtest.Intraday.Portfolios.Balances;
+      --  Positions after prior retirement and before this retirement.
+      Incoming, Outgoing : States.Vector;
+      --  Fold differences, not cumulative counts.
+      Changes : Activity;
+      --  Net equity change divided by entry equity; absent at zero.
+      Period_Return : Backtest.Performance.Metric;
+      --  Unresolved outgoing origins retired before the next strategy.
+      Cancelled : Natural := 0;
+      --  True only after successful Finish.
+      Completed : Boolean := False;
+   end record;
+   --  Owned lifecycle evidence, indexed by fold ordinal.
+   package Rows is new Ada.Containers.Vectors (Positive, Lifecycle);
    --  Sole owning pointer to the limited portfolio.
    type Ledger_Access is access Backtest.Intraday.Portfolios.Result;
-   --  Data owns rankings and snapshots; Ledger owns the journal.
-   --  Trace and ID cache financial and validation digests. Charge records
-   --  admission, Rate is sessions/year and Cancelled counts retirements.
+   --  Data owns lifecycle snapshots, Frozen references shared selections and
+   --  Ledger owns the journal. Trace and ID cache financial and validation
+   --  digests. Charge records admission, Rate is sessions/year, Cancelled
+   --  counts retirements. Training_Time and Total_Time are optional measured
+   --  wall seconds for training and for the whole run; never hashed.
    type Result is new Ada.Finalization.Limited_Controlled with record
       Data : Rows.Vector;
+      Frozen : Schedule_Access;
       Ledger : Ledger_Access;
       Trace, ID : Optimization.Digest;
       Charge : Ceilings := (Per_Fold => (others => 0), others => 0);
       Rate : Backtest.Intraday.Performance.Frequency;
       Cancelled : Natural := 0;
+      Training_Time, Total_Time : Duration := 0.0;
    end record;
-   --  Release the portfolio of Item even after incomplete construction.
+   --  Release the portfolio and schedule reference even after incomplete construction.
+   --  @param Item Result at end of lifetime.
    overriding procedure Finalize (Item : in out Result);
+
+   --  Shared validation driver. Without Frozen, train every fold and create a
+   --  new schedule. With Frozen, perform no training or ranking: reuse its
+   --  winners and geometry and share ownership. Cumulative admission of the
+   --  whole experiment is the caller's duty; a frozen run still records its
+   --  own Workload (no candidates or training slots, one evaluation and one
+   --  retained row per fold, plus its live, warm-up, valuation and record work).
+   --  @param Input Immutable admitted source borrowed until return.
+   --  @param Split Geometry, ignored when Frozen is present.
+   --  @param Values Typed axes, never enumerated when Frozen is present.
+   --  @param Settings Effective portfolio settings passed to every factory.
+   --  @param Rate Trading sessions per year.
+   --  @param Rules Training filters, ignored when Frozen is present.
+   --  @param By Training objectives, ignored when Frozen is present.
+   --  @param Limits Cumulative ceilings; a frozen run charges only live work,
+   --  which the baseline admission already covered.
+   --  @param Policy Training execution policy.
+   --  @param Train Training sweep; required unless Frozen is present.
+   --  @param Fixed Fixed-share factory, exclusive with Aware.
+   --  @param Aware Account-aware factory, exclusive with Fixed.
+   --  @param Frozen Completed baseline schedule, or null.
+   --  @param Measure Record wall durations outside identities.
+   --  @return Owned result; no partial result on failure.
+   function Run
+     (Input : Replay.Intraday.Snapshot; Split : Windows.Configuration; Values : Sweep.Axes;
+      Settings : Backtest.Intraday.Portfolios.Configuration; Rate : Backtest.Intraday.Performance.Frequency;
+      Rules : Optimization.Intraday_Analysis.Filters; By : Optimization.Intraday_Analysis.Objectives;
+      Limits : Ceilings; Policy : Optimization.Execution_Policy;
+      Train : access function
+        (Data : not null access constant Replay.Intraday.Snapshot; Cap : Optimization.Budget) return Sweep.Experiment;
+      Fixed : access function (Item : Sweep.Parameters; Finance : Backtest.Intraday.Portfolios.Configuration)
+        return Strategies.Intraday.Strategy'Class;
+      Aware : access function (Item : Sweep.Parameters; Finance : Backtest.Intraday.Portfolios.Configuration)
+        return Backtest.Intraday.Portfolios.Account_Strategy'Class;
+      Frozen : Schedule_Access := null; Measure : Boolean := False) return Result;
+
+   --  Validate adjacency and charge one training campaign and one lifecycle per fold.
+   --  @param Input Admitted source.
+   --  @param Split Effective geometry.
+   --  @param Schedule Plan generated from Split.
+   --  @param Cap Ceilings to enforce.
+   --  @param Finance Effective portfolio settings.
+   --  @param N Raw candidates per fold.
+   --  @param Policy Training execution policy, checked per sweep.
+   --  @param Training False for a frozen replay: charge zero candidates and
+   --  training slots and skip the capacity check; live work is unchanged.
+   --  @return Exact reservation.
+   --  @exception Limit_Exceeded A ceiling would be exceeded.
+   --  @exception Invalid_Plan Gap, step or live tie at a transition.
+   function Admit (Input : Replay.Intraday.Snapshot; Split : Windows.Configuration; Schedule : Windows.Plan;
+                   Cap : Ceilings; Finance : Backtest.Intraday.Portfolios.Configuration; N : Natural;
+                   Policy : Optimization.Execution_Policy; Training : Boolean := True) return Ceilings;
+
+   --  Identify a frozen schedule without any financial outcome.
+   --  @param Item Completed baseline or frozen result.
+   --  @return market-validation-minute-frozen-schedule-v1 digest.
+   function Schedule_Digest (Item : Result) return Optimization.Digest;
 end Market.Validation.Intraday.Holdouts.Continuous;

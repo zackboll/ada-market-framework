@@ -386,6 +386,8 @@ The same library provides [transaction-cost sensitivity](docs/cost-sensitivity.m
 For continuously funded portfolios, [continuous cost sensitivity](docs/continuous-cost-sensitivity.md)
 trains at an explicitly selected baseline and executes frozen parameters on
 independent ledgers that react to their own execution costs.
+[Continuous intraday cost sensitivity](docs/intraday-continuous-cost-sensitivity.md)
+does the same over minute replay.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects

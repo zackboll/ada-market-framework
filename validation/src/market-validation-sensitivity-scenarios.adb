@@ -127,5 +127,11 @@ package body Market.Validation.Sensitivity.Scenarios is
    begin
       return (Settings with delta Commission => Costs.Commission, Slippage => Costs.Slippage);
    end Apply;
+   function Apply (Item : Scenario_Set; Ordinal : Positive; Settings : Backtest.Intraday.Portfolios.Configuration)
+                   return Backtest.Intraday.Portfolios.Configuration is
+      Costs : constant Policy := Item.Data (Ordinal).Costs;
+   begin
+      return (Settings with delta Commission => Costs.Commission, Slippage => Costs.Slippage);
+   end Apply;
    function Identity (Item : Scenario_Set) return Optimization.Digest is (Item.ID);
 end Market.Validation.Sensitivity.Scenarios;

@@ -47,6 +47,7 @@ EXAMPLES = {
         "example_minute_optimization_analysis": [],
         "example_minute_validation": [],
         "example_minute_continuous": [],
+        "example_minute_continuous_sensitivity": [],
         "example_minute_walk": [],
         "example_strategy": [],
         "example_account_feedback": [],
