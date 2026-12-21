@@ -306,4 +306,154 @@ own rendered prediction:
 - a one-tick passive valuation fault model is detected;
 - identity reconstruction matches the golden output, names exactly the
   disagreeing component, and rejects malformed records.
---@@MUT@@
+
+## Mutation qualification
+
+`make mutate-validation-minute-benchmarks` compiled and detected all 29
+faults, in 4m40s. It reuses the VALIDATION-012 classifier unchanged. Before
+the campaign and after every fault, a clean control rebuilt the tree and
+checked the golden output, the identity reconstruction and the full
+1,300-case oracle.
+
+Detection modes:
+
+- **23 by exact named assertions.** Examples:
+  - `no active work, one passive run each` (passive execution repeated per
+    fold);
+  - `minute_benchmark_reconciliation` (passive capital reset);
+  - `case c boundary` (pending acquisition retired at the boundary);
+  - `WARM_UP_TARGET` (warm-up purchase);
+  - `zero passive starts minute_benchmark_{definition,finance,frequency,clock}`
+    (wrong key and accepted mismatches);
+  - `minute_benchmark_fold_costs` (ignored commission, double slippage);
+  - `a3 whole run` (relative return confused with arithmetic excess);
+  - `case b drawdown` (relative drawdown from absolute drawdowns);
+  - `case d 2` (sensitivity scenario costs);
+  - `poisoned passive accepted` (failure swallowed);
+  - `training fold 1` (an equal-time opening settles after publication);
+  - `unaffordable through EOF` (a pending target lost after its first
+    refusal).
+- **3 by exact oracle discrepancies in valid evidence:**
+  - allocated-capital sizing: 1,458 values in 39 cases;
+  - adverse rounding: 2,470 values in 72 cases;
+  - an unavailable fold return converted to zero: 23 values in 8 cases.
+- **3 by a changed golden plus an independent identity mismatch on
+  `comparison`:** provenance omitted, passive fold evidence omitted, and the
+  release and session clocks confused.
+
+The full list is in `VALIDATION-013-mutations.txt`. One prescribed fault,
+"active strategy rerun", is not expressible as a compiling mutation (see
+Limitations); its guarantee is asserted directly by the monitor counts.
+
+## Performance
+
+See `VALIDATION-013-benchmark.txt` (12 representative rows, O2, three
+fresh processes each). Storage assertions are deterministic; the timings are
+observations only.
+
+- Attribution is linear in folds and evaluations: 0.03 ms at 4 folds and
+  1.4 ms at 250 folds.
+- Passive execution grows with passive slots.
+- The unchanged relative analysis dominates.
+- Retained storage is the relative analysis plus 720 bytes per fold report.
+- Peak RSS stayed at or below 31 MiB, including the compared validation.
+
+## Toolchains and regressions
+
+- **System GNAT 14.2.0** (`/usr/bin/gnat`, GPRBUILD Pro 18.0w). All 29
+  targets passed:
+  - `test-validation-minute-benchmarks` (O0 and O2: golden, identity, oracle
+    and detection controls) and `test-external-validation-minute-benchmarks`;
+  - portfolio, account, performance and benchmark minute core and external;
+  - validation minute core and external; minute walk and its external;
+  - VALIDATION-011 and VALIDATION-012 with their externals;
+  - daily `test-validation`, `test-validation-sensitivity`,
+    `test-validation-continuous`, `test-validation-benchmarks` and
+    `test-validation-continuous-sensitivity`, each with its external;
+  - `test-examples`.
+- **CI-pinned Alire toolchain.** After `alr -n update`, `gnat_native` 14.2.1
+  (`.../toolchains/gnat_native_14.2.1_06bb3def/bin/gnat`, reporting GNAT
+  14.2.0) and `gprbuild` 25.0.1 (`.../gprbuild_25.0.1_9a2e6cfb`, reporting
+  GPRBUILD 25.0.0). Passed:
+  - `test-validation-minute-benchmarks` and its external and `-sqlite`
+    targets;
+  - the VALIDATION-012 minute targets and their SQLite target;
+  - `test-benchmarks-minute` (with SQLite);
+  - `test-validation-minute-continuous-sqlite` and `test-minute-walk-sqlite`.
+- All assertions and overflow checks (`-gnata -gnato`) are enabled at O0 and
+  O2.
+
+## CI
+
+The new focused checks were added as one extra step to the existing parallel
+`minute-cost-sensitivity` (Alire) and `minute-cost-sensitivity-debian` jobs.
+Those jobs took 5m26s or less for PR #80. The new targets took 42 s, 18 s
+and 25 s locally under Alire. The serial `alire` job, at 25m30s of its 30
+minutes, is unchanged. Checks, timeouts, permissions and toolchain pins are
+unchanged. The mutation and benchmark campaigns stay local:
+`make mutate-validation-minute-benchmarks` and
+`make benchmark-validation-minute-benchmarks`.
+
+## Documentation
+
+New pages:
+
+- `docs/intraday-continuous-benchmarks.md`, the guide. It covers the
+  policies, continuous funding, choosing the benchmark first, costs and
+  eligibility, alignment, whole-run versus fold statistics, release versus
+  session drawdown, staleness and unavailability, cost-sensitivity
+  integration, the identity framing, admission and limitations.
+- `docs/example-minute-continuous-benchmarks.md`, the example page.
+
+Updated:
+
+- `README.md` and `docs/architecture.md`;
+- `docs/intraday-continuous.md`, `docs/intraday-continuous-cost-sensitivity.md`,
+  `docs/intraday-benchmarks.md` (the `Inspect` visitor) and
+  `docs/validation.md`;
+- `docs/index.html`;
+- `docs/gnatdoc/api-scope.json`, `authored.json`, `enhance.toml`,
+  `source-native-bodies.json` and `docs/gnatdoc/tests/test_docs.py`.
+
+The example `examples/ada/example_minute_continuous_benchmarks.adb` has its
+expected output and is registered in `api_examples.gpr` and
+`run_examples.py`.
+
+Publication pins were refreshed with `make docs-source-pin-adopt` using
+GNATdoc 26.0.0 (20260415), the Alire `gnatdoc_bin` release:
+
+- newly authorized: `docs/example-minute-continuous-benchmarks.md`,
+  `docs/intraday-continuous-benchmarks.md`,
+  `examples/ada/example_minute_continuous_benchmarks.adb`;
+- changed: `docs/architecture.md`, `docs/index.html`,
+  `docs/intraday-benchmarks.md`, `docs/intraday-continuous-cost-sensitivity.md`,
+  `docs/intraday-continuous.md`, `docs/validation.md`.
+
+Gate results:
+
+- `make test-docs`: 113 tests OK.
+- `make docs-guard`: no regressions; 4 new declarations checked; authored
+  evidence and policy files listed for review.
+- `make docs-check`: 10 packages, 115 files, regeneration byte-identical.
+- `make docs-inventory`: 158 specifications classified.
+- `alr -n exec -- make docs-coverage`: 0 gaps (113/113).
+- `make docs-browser` (Chromium, with `PLAYWRIGHT_MODULE` pointing at the
+  primary checkout's installed `@playwright/test`; nothing installed in
+  the worktree): 141 source links, 75 guides and 38 highlighted examples
+  verified, with no request leaving loopback.
+
+## Limitations and deferred work
+
+- The passive investment is the existing price-return simulation: one
+  instrument and one decision; no dividends, interest, corporate actions,
+  liquidity or partial fills; no EOF liquidation.
+- Zero passive equity cannot be reached through real simulations of this
+  policy set. The relative analyzer's own suite covers its unavailable-wealth
+  handling.
+- An active strategy rerun cannot be expressed as a compiling mutation:
+  `Compare` has no factory or strategy in scope. Non-reexecution is asserted
+  instead, by unchanged monitored factory, start, finish and build counts and
+  by unchanged `Cost.Factory_Calls`.
+- Fold attribution is descriptive, not a statistical test. Bootstrap,
+  confidence intervals, multiple-testing corrections, PBO/CSCV and regime
+  attribution of benchmark comparisons are deferred to later tasks.

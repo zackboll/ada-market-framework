@@ -1,0 +1,48 @@
+VALIDATION-013 mutation campaign (make mutate-validation-minute-benchmarks)
+System GNAT 14.2.0, -O0 -gnata -gnato, isolated copy of the source tree.
+Detection rules: validation/tests/minute_continuous_benchmarks_detection.py (VALIDATION-012 rules):
+an exact named assertion or failure message; a changed golden plus an independent identity
+reconstruction naming exactly the expected disagreement; or an exact-value oracle discrepancy
+inside complete, valid evidence with every expected execution (>= 1,000) validated.
+Build failures, timeouts, malformed or incomplete evidence and unrelated failures abort the
+campaign and are never counted. Before the campaign and after every fault a clean control
+rebuilt and checked the golden, the identity reconstruction and the full 1,300-case oracle.
+
+clean control: 1111 validated executions 204970 exact 13469 ratios
+passive execution repeated per fold: detected (raised: no active work, one passive run each)
+passive capital reset at fold boundary: detected (raised: minute_benchmark_reconciliation)
+pending acquisition retired at active boundary: detected (raised: case c boundary)
+early acquisition at equal-time opening: detected (raised: training fold 1)
+warm-up purchase: detected (raised: WARM_UP_TARGET)
+wrong passive key: detected (raised: zero passive starts minute_benchmark_definition)
+incorrect allocated-capital sizing: detected (oracle 1458 mismatched values in 39 cases over 1111 validated executions; first case 32 field 4 expected 10964432543 observed 10964431562; other campaigns: )
+ignored commission: detected (raised: minute_benchmark_fold_costs)
+incorrect adverse rounding: detected (oracle 2470 mismatched values in 72 cases over 1111 validated executions; first case 11 field 5 expected 486856917 observed 486856918; other campaigns: )
+slippage charged twice: detected (raised: minute_benchmark_fold_costs)
+missing opening treated as a fill: detected (raised: minute_benchmark_reconciliation)
+incorrect fold attribution: detected (raised: minute_benchmark_event_order)
+incorrect carried return denominator: detected (raised: a1 folds)
+excess-profit direction reversed: detected (raised: a1 folds)
+relative return confused with arithmetic excess: detected (raised: a3 whole run)
+unavailable fold return converted to zero: detected (oracle 23 mismatched values in 8 cases over 1111 validated executions; first case 82 field 225 expected 0 observed 1; other campaigns: )
+stale diagnostics dropped: detected (raised: minute_benchmark_active_fold)
+mismatched financial settings accepted: detected (raised: zero passive starts minute_benchmark_finance)
+frequency mismatch accepted: detected (raised: zero passive starts minute_benchmark_frequency)
+schedule mismatch accepted: detected (raised: zero passive starts minute_benchmark_clock)
+fold retention omitted from admission: detected (raised: accepted minute_benchmark_report_bytes)
+comparison identity omits provenance: detected (golden changed and independent identity mismatch: comparison)
+comparison identity omits passive fold evidence: detected (golden changed and independent identity mismatch: comparison)
+incorrect sensitivity scenario settings: detected (raised: case d 2)
+passive execution failure swallowed: detected (raised: poisoned passive accepted)
+relative drawdown from absolute drawdowns: detected (raised: case b drawdown)
+release and session clocks confused: detected (golden changed and independent identity mismatch: comparison)
+passive warm-up counted in fold diagnostics: detected (raised: minute_benchmark_event_order)
+pending target lost after refusal: detected (raised: unaffordable through EOF)
+29 mutations detected; clean controls (golden, identity and full oracle) passed
+
+Wall time:
+real	4m39.982s
+
+Not expressible as a compiling fault: an active strategy rerun (Compare has no factory or
+strategy in scope). Non-reexecution is asserted by unchanged monitored factory, start, finish
+and build counts and unchanged Cost.Factory_Calls in Case A and Case D.
