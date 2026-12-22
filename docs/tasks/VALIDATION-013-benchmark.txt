@@ -40,3 +40,24 @@ Observations:
 - Retained bytes are the relative analysis plus 720 bytes per fold report;
   the passive ledger is not retained (it is inspected and released inside
   Compare).
+
+R1 rerun (d57a137; the measured Ada sources and this benchmark are unchanged since)
+Same command, host and columns. All 12 rows have the same retained bytes, admission charge
+and report bytes as above: R1 retains nothing more. These timings are not comparable with
+the table above: other qualification and unrelated jobs kept the host's load average above
+40 on 32 threads, and every phase slowed, including the unchanged relative analysis.
+
+folds minutes width policy | admit_ms passive_ms analysis_ms attribution_ms | retained_B folds slots pairs report_B | peak_KiB
+4 5 1 0 | 0.022 0.085 1.381 0.072 | 39080 4 30 24 2880 | 13776
+4 5 1 1 | 0.023 0.090 1.759 0.071 | 39176 4 30 24 2880 | 13776
+4 5 1 2 | 0.027 0.098 1.498 0.076 | 39176 4 30 24 2880 | 13776
+16 5 1 1 | 0.057 0.244 8.495 0.269 | 133064 16 90 96 11520 | 13776
+64 5 1 1 | 0.178 0.804 16.138 1.006 | 508616 64 330 384 46080 | 13776
+250 5 1 1 | 0.813 3.225 64.461 3.814 | 1963880 250 1260 1500 180000 | 14016
+16 60 1 1 | 0.698 2.726 49.606 0.964 | 1372104 16 1080 976 11520 | 13776
+16 240 1 1 | 2.469 11.294 191.619 2.801 | 5427144 16 4320 3856 11520 | 19504
+16 60 4 1 | 1.890 6.983 54.605 1.008 | 1372104 16 4320 976 11520 | 13776
+16 60 8 2 | 3.314 16.661 72.152 1.033 | 1372104 16 8640 976 11520 | 13776
+64 60 4 2 | 24.010 93.304 563.826 3.482 | 5464776 64 15840 3904 46080 | 21248
+250 30 2 2 | 7.943 45.360 931.302 7.771 | 8476392 250 15120 7750 180000 | 29440
+identities and storage identical across three fresh processes per row

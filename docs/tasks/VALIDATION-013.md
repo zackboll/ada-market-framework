@@ -1,5 +1,10 @@
 # VALIDATION-013 — Continuous intraday passive benchmarks and fold-level relative performance
 
+Independent review of `a939c02` found errors in this record and in its
+qualification. Wrong statements below are corrected in place and marked (R1);
+counts and timings describe the original revision unless marked. See
+[R1](#r1--corrective-review).
+
 ## Preflight
 
 - Base: `origin/main` at `4437ab43de2ba674ce167222651bc8ef3711cb63`
@@ -32,8 +37,9 @@ Reused unchanged:
 - **Identities.** `market-passive-benchmark-minute-v1`,
   `market-benchmark-comparison-minute-v1`, `market-relative-minute-v1`, the
   VALIDATION-011 validation identity and the frozen schedule digest.
-- **Active evidence.** The completed ledger through `Visit_Portfolio`, the
-  frozen selections, and the lifecycle rows already in `Continuous`.
+- **Active evidence.** The completed ledger, read directly from the parent
+  package's private `Result` (R1: not through `Visit_Portfolio`), the frozen
+  selections, and the lifecycle rows already in `Continuous`.
 
 The one internal extension, justified: `Benchmarks.Compare` keeps the passive
 ledger as a local and discards it before return. Fold attribution needs that
@@ -217,9 +223,10 @@ Covered by real simulations:
   unchanged active validation and trace.
 - **Generated campaign.** It covers zero active entry equity (unavailable
   fold returns), stale-held and stale-flat marks, delayed publication and
-  short final folds. Zero passive equity is unreachable: the passive
-  investment never sells and closes are positive. The relative analyzer's
-  own suite covers that state, and it is not fabricated here.
+  short final folds. (R1) The original text called zero passive equity
+  unreachable because the investment never sells and closes are positive.
+  That was wrong: a small holding's value can round to zero ticks. R1 adds
+  real executions of it.
 
 ## Identity and determinism
 
@@ -345,6 +352,10 @@ The full list is in `VALIDATION-013-mutations.txt`. One prescribed fault,
 "active strategy rerun", is not expressible as a compiling mutation (see
 Limitations); its guarantee is asserted directly by the monitor counts.
 
+(R1) Two of these descriptions were untrue. The "passive execution repeated"
+fault only incremented a counter, and the equal-time fault was caught during
+active training, not by a passive opening. R1 replaces both.
+
 ## Performance
 
 See `VALIDATION-013-benchmark.txt` (12 representative rows, O2, three
@@ -447,9 +458,10 @@ Gate results:
 - The passive investment is the existing price-return simulation: one
   instrument and one decision; no dividends, interest, corporate actions,
   liquidity or partial fills; no EOF liquidation.
-- Zero passive equity cannot be reached through real simulations of this
-  policy set. The relative analyzer's own suite covers its unavailable-wealth
-  handling.
+- (R1) Zero passive equity is reachable through tick rounding, although the
+  investment never sells. It makes that clock's relative drawdown, mean,
+  tracking error and information ratio unavailable for the whole run, even if
+  the price recovers.
 - An active strategy rerun cannot be expressed as a compiling mutation:
   `Compare` has no factory or strategy in scope. Non-reexecution is asserted
   instead, by unchanged monitored factory, start, finish and build counts and
@@ -457,3 +469,177 @@ Gate results:
 - Fold attribution is descriptive, not a statistical test. Bootstrap,
   confidence intervals, multiple-testing corrections, PBO/CSCV and regime
   attribution of benchmark comparisons are deferred to later tasks.
+## R1 — corrective review
+
+Reviewed `a939c02c8d6c491ef83790bc1b96625b2b50a35c` (tree
+`4edb3ec30b2fe64597d530c302f361f1df3ee4ee`). R1 adds follow-up commits only.
+All previously accepted goldens, identities and financial values are unchanged.
+Every reviewer reproducer was first repeated on the reviewed revision.
+
+### 1. Zero passive equity is reachable
+
+- **Failure.** The record and the PR said it was not. The reviewer's case ran
+  on the reviewed Ada binary with the predicted path, so the engine was right
+  and only the claim and the coverage were wrong.
+- **Evidence.** 100 ticks buy ten share quanta at $10 at opening 3 (decision at
+  evaluation 1, cash 0, no sale). At $0.000001 they round to zero ticks.
+
+| Scenario | Passive equity, ticks | Undefined release / session | Drawdown release / session | Terminal wealth, cumulative | Fold excess, ticks |
+|---|---|---|---|---|---|
+| Recovers | 100 100 100 0 0 100 100 100 100 100 | 2 / 1 | none / none | 1, 0 | +100, -100 |
+| Terminal zero | 100 100 100 0 0 0 0 0 0 0 | 6 / 1 | none / none | none, none | +100, 0 |
+| Interior zero | 100 100 100 0 100 100 100 100 100 100 | 1 / 0 | none / 0 | 1, 0 | 0, 0 |
+
+  In the first two, fold 1 exits and fold 2 enters at zero, and fold 2 has no
+  passive or excess return. Active returns stay defined. Terminal zero keeps
+  exact endings (100 and 0 ticks) and an arithmetic excess of 100%.
+- **Fixed shares.** The VALIDATION-011 one-quantum prices with `Fixed_Shares`
+  give 1 0 0 0 0 1 1 1 1 1 ticks: opening 3 ties with release 2 and settles
+  first. Four release returns and one session return are undefined.
+- **Regression.** `Zero_Passive` and `Zero_Fixed_Shares` in the Ada driver,
+  literal hand-derived checks of the oracle, and 18 cases in the v2 campaign.
+
+### 2. Invalid executions are rejected
+
+- **Assertions.** The classifier accepted signal -9 and a `STORAGE_ERROR` with a
+  matching prefix. It now requires exit status 1, standard error holding one
+  GNAT report, and the exact exception name and whole message. No expected
+  message has a variable field.
+- **Identity.** `identity-head-INVALID` was accepted. The whole output must now
+  match 13 record patterns in order; anything else exits 4.
+- **Counts.** 10**25 undefined releases earned exit 3 and credit for 1,111
+  executions. Each record is now checked against the admitted geometry, the Ada
+  type ranges and its own count identities before any comparison. Impossible
+  records exit 4. Possible wrong values are still discrepancies.
+- **Regression.** The detection suite grew from 10 to 23 tests. The identity and
+  count reproducers run end to end, alone and beside a genuine discrepancy; the
+  assertion reproducers run against the classifier. 39 impossible values and 8
+  possible wrong ones are checked on one real record. The original controls
+  remain.
+- **VALIDATION-012.** Its classifier, oracle and identity files are unchanged, so
+  its mutation campaign was not rerun; its classifier tests were. Its own
+  assertion rule still has the weakness described above.
+
+### 3. A real repeated execution
+
+- **Failure.** The fault only incremented `Starts` more than once.
+- **Correction.** The engine's `Portfolio_Starts` counts at the runner's `Start`
+  call for each passive portfolio. It is a protected, process-wide public
+  counter outside every identity. The fault now runs a complete extra passive
+  portfolio per later fold while `Compare`'s own counter advances once.
+- **Evidence.** Three clean comparisons start 3 portfolios, the mutant 6. The
+  mutant's full oracle output is clean, so financial output cannot reveal it.
+  Every admission rejection is asserted to start none.
+- **Equal-time opening.** The new `Eligibility` check has an active side that
+  never trades, so only the passive purchase can fail it. The fault also relaxes
+  the ledger's causality guard, which otherwise stops the run first.
+- **Names.** Twelve other fault names now say what the edit does.
+- **Changed reasons.** The first R1 campaign stopped at allocated-capital sizing:
+  the new zero-passive check failed before the oracle ran, and the harness
+  refused to count it. Four faults are now caught earlier, by a new directed
+  check or by the excess check, and expect that message: allocated-capital
+  sizing, unavailable return as zero, reversed excess and the lost pending
+  target. The complete campaign was then rerun from the start.
+- **Limitation.** An active rerun still cannot be written as a compiling fault.
+
+### 4. Reported excess is reconciled
+
+The published `Excess_Profit` values were never summed. `Attribute` now reads
+them back, requires each to equal its two sides' difference and requires the sum
+to equal both the accumulated sides and the whole-run excess. The sum uses
+`Exact_Change` (38 digits). The driver repeats this from equities. One fault
+corrupts a single stored value and is caught as `minute_benchmark_fold_excess`;
+a second also removes the engine checks and is caught by the driver.
+
+### 5. Supplemental campaign
+
+v1 is unchanged: seed 130013, 1,300 cases, and the SHA-256 of all encoded inputs
+and predictions equals the reviewed revision's. v2 (seed 130113) has 1,296
+generated cases, nine for each combination of plan kind, policy, strategy mode,
+width, lag and passive warm-up, plus the 18 zero-equity cases. Both use the same
+validation. A cell counts only when the program's own validated record shows it,
+and an empty cell is an evidence error.
+
+| Campaign | Cases | Successful | Invalid / selection / clock | Exact | Ratios | Mismatches, errors |
+|---|---|---|---|---|---|---|
+| v1 | 1,300 | 1,111 | 77 / 75 / 37 | 204,970 | 13,469 | 0, 0 |
+| v2 | 1,314 | 1,314 | 0 / 0 / 0 | 248,971 | 15,693 | 0, 0 |
+
+Successful v2 comparisons:
+
+| Plan | Cash | Fixed shares | Allocated |
+|---|---|---|---|
+| Fixed | 144 | 144 | 150 |
+| Rolling | 144 | 144 | 150 |
+| Expanding | 144 | 144 | 150 |
+
+| Strategy | Width 1 | Width 2 |
+|---|---|---|
+| Fixed rule | 342 | 324 |
+| Account-aware | 324 | 324 |
+
+| Behavior | Count |
+|---|---|
+| Immediate / lagged publication | 657 / 657 |
+| Without / with passive warm-up | 666 / 648 |
+| Account-aware with fills on both instruments | 134 |
+| Deferred acquisition across a fold boundary | 56 |
+| Fractional purchase | 413 |
+| Zero passive equity / recovery from it | 18 / 10 |
+| Full cross: cells covered / fewest per cell | 144 of 144 / 9 |
+
+### 6–8. Bytecode, documentation and Inspect
+
+- The eight `.pyc` files are removed and `__pycache__/` and `*.py[cod]` are
+  ignored. Qualification ran in fresh worktrees with `python3 -B`.
+- The example, its page, the guide and the Case A3 comments are corrected. Both
+  Case A3 purchases fill at opening 3, now asserted by the driver.
+- `Inspect` has direct tests in `test_benchmarks_minute.adb`: omitted and null,
+  one call with the completed ledger, exception and message unchanged, no
+  result, `Profile` untouched, success afterward, and equal evidence,
+  identities and pairs with and without it.
+
+### 9. Qualification
+
+Every command ran in a clean detached worktree and left it clean. All exit
+statuses are 0 except the first mutation run explained above. `d57a137` is the
+first R1 commit. `fba7a91` later changed only the driver, its Python controls
+and the mutation list, so the focused targets were repeated there. The host was
+shared with unrelated jobs, so durations are not performance evidence.
+
+- **System** (`/usr/bin/gnat` 14.2.0, `/usr/bin/gprbuild` Pro 18.0w), `d57a137`:
+  `test-validation-minute-benchmarks`, `test-benchmarks-minute-core`,
+  `test-performance-minute-core`, `test-validation-minute-continuous`,
+  `test-validation-minute-continuous-sensitivity`,
+  `test-validation-minute-core`, `test-minute-walk`,
+  `test-validation-benchmarks`, each with its external consumer;
+  `test-portfolio-minute-core`; `test-examples`; `mutate-benchmarks-minute`;
+  `benchmark-validation-minute-benchmarks`.
+- **System**, `fba7a91`: `test-validation-minute-benchmarks`, its external
+  consumer, `test-benchmarks-minute-core` and the complete
+  `mutate-validation-minute-benchmarks`.
+- **CI-pinned Alire** (after `alr -n toolchain --select --local` and `alr -n
+  update`: `gnat_native_14.2.1_06bb3def/bin/gnat`, reporting GNAT 14.2.0, and
+  `gprbuild_25.0.1_9a2e6cfb/bin/gprbuild`, reporting GPRBUILD 25.0.0),
+  `d57a137`: `test-validation-minute-benchmarks`,
+  `test-validation-minute-continuous` and
+  `test-validation-minute-continuous-sensitivity`, each with its external and
+  `-sqlite` targets; `test-benchmarks-minute`; `test-examples`.
+- **CI-pinned Alire**, `fba7a91`: the three focused targets again.
+- O0 and O2 run with assertions and overflow checks, and each minute validation
+  golden is compared at both.
+- **Documentation**, GNATdoc 26.0.0 (20260415), `d57a137`: `test-docs` (113
+  tests), `docs-guard` (no regressions), `docs-check` (115 files, byte-identical
+  regeneration), `docs-inventory` (158 specifications, 288 bodies),
+  `docs-coverage` through Alire (0 gaps), `docs-browser` (75 guides, 141 source
+  links). No later commit changes a published input.
+- **Publication inputs.** R1 newly authorizes none. Changed:
+  `docs/example-minute-continuous-benchmarks.md`, `docs/intraday-benchmarks.md`,
+  `docs/intraday-continuous-benchmarks.md` and
+  `examples/ada/example_minute_continuous_benchmarks.adb`. `authored.json` and
+  `enhance.toml` were refreshed with `make docs-source-pin-adopt`.
+- **Mutations.** All 32 faults were detected, and clean controls passed before
+  the first and after every fault. See
+  [VALIDATION-013-mutations.txt](VALIDATION-013-mutations.txt).
+- **Benchmark.** Retained bytes and charges are unchanged. See
+  [VALIDATION-013-benchmark.txt](VALIDATION-013-benchmark.txt).
