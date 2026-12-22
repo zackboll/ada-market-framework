@@ -229,8 +229,13 @@ provider's authorized TLS connections. PrivateTmp/Devices and read-only system
 and hidden home leave the systemd runtime/state exceptions writable.
 
 For rotation: revoke immediately at Alpaca if compromise is suspected, stop
-the unit, replace both files atomically under administrator control, and
-restart to take a new systemd snapshot. No live reload. Confirm status and
+the unit, replace both files as one verified generation under administrator
+control, and restart to take a new systemd snapshot. Two file renames are not a
+transaction: prepare a complete directory beside the live one and exchange the
+two (`mv --exchange -T` on Debian 13). The
+[provisioning example](../../deploy/examples/openbao/README.md#rotation-as-a-pair)
+tests this with invented data and compares systemd alone with central OpenBao
+storage; it is not an installed tool. No live reload. Confirm status and
 perform the separately authorized operator check before removing known-good
 previous configuration. If disabling permanently: stop/disable the unit,
 revoke the keys at Alpaca, remove the provisioning material and client-group

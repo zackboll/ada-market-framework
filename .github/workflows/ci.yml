@@ -121,6 +121,7 @@ jobs:
           alr -n exec -- make test-https
           alr -n exec -- make test-filesystem
           alr -n exec -- make test-data-access
+          alr -n exec -- make test-openbao-provisioning
           alr -n exec -- make test-export-import
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"
 
