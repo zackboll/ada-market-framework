@@ -6,7 +6,9 @@ IPC and normalized import. `market-server`, `market-terminal`,
 `market-history-server` and `market-history-terminal` expose no collection
 operations; the two historical executables remain read-only and do not link the
 IPC client. The new executable does not link provider HTTPS, credentials, or
-the service worker. It cannot configure, restart or elevate the service.
+the service worker. It cannot configure, restart or elevate the service. It
+never enables the [one-minute history](historical-terminal.md#one-minute-series)
+disclosure of the historical terminal and has no option for it.
 
 The shared [indicator controls](indicator-terminal.md) use only the history
 token, even here. Successful imports and synchronization settlement use the

@@ -6,9 +6,11 @@ browser UI, filesystem download route, or installed market-data service client.
 `market-server` and `market-terminal` still serve invented data only.
 The optional [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md) serves this same API
 and a same-origin `/history` dashboard from one executable.
-The database may also contain [minute series](intraday-market-data.md), but
-observation, availability and indicator endpoints only serve `1Day`; they
-reject a `1Min` key rather than aggregating it.
+The database may also contain [minute series](intraday-market-data.md). The
+daily observation, availability and indicator endpoints only serve `1Day`; they
+reject a `1Min` key rather than aggregating it. Two separate
+[one-minute routes](#one-minute-history) serve `1Min` when the operator enables
+them at startup.
 
 ## Provision and run
 
@@ -51,6 +53,10 @@ validation and listener failures exit 1 with fixed diagnostics; CLI syntax
 errors exit 2. Wait for HTTP health on `127.0.0.1:<port>` after startup. The
 worker validates the DB before the public health route becomes serviceable.
 SIGINT and SIGTERM request graceful shutdown.
+
+Add `--minute-history` (no value, at most once) to also disclose stored `1Min`
+series to every holder of the token. It is off by default, applies until the
+process stops, and is not available in the collection terminal.
 
 ### Authorization and deployment boundary
 
@@ -96,6 +102,8 @@ are canonical decimal integers without signs or leading zeroes.
 | `/api/v1/history/series` | Required `symbol`; optional `limit` (1–128, default 100), `after` (exclusive series cursor) | `series` array of full identities for that symbol; `next_after` string or null. Discovery may include non-daily identities. |
 | `/api/v1/history/availability` | Exactly `provider,symbol,feed,adjustment,timeframe,currency,asof` | `series`, `observation_count`, `first_timestamp`, `last_timestamp`, `suggested_range`. |
 | `/api/v1/history/bars` | Required `provider,symbol,feed,adjustment,timeframe,currency,asof,start,end`; optional `limit` (1–1,000, default 252) | `series` is the exact requested identity. `bars` is the chronological array within the inclusive range, or an error if over limit (no partial success). |
+| `/api/v1/history/minute-availability` | Exactly the seven series fields; optional `before` **or** `after` (exclusive minute label). Opt-in. | `series`, `observation_count`, `first_timestamp`, `last_timestamp`, `window`. |
+| `/api/v1/history/minute-bars` | Exactly the seven series fields, `start` and `end` (inclusive minute labels). No `limit`. Opt-in. | `series`, `interval_seconds` (60), `bars`. |
 | `/api/v1/history/analysis` | Same required fields as bars plus `indicators`; optional `from` date, **no** `limit` | `series`, `calculation`, `bars`, `indicators` from one bounded daily snapshot. |
 
 Discovery uses binary order (ascending ASCII for valid keys). Series are ordered
@@ -110,7 +118,7 @@ statement snapshot; pages do not form a frozen catalog through external commits.
 `provider` and `feed` must be a supported pair (`alpaca` with `sip` or `iex`,
 or `synthetic` with `synthetic`). Adjustment is `raw`, `split`, `dividend` or
 `all`; symbol is up to 32 ASCII bytes per `Market.Bars`; timeframe is 1–16 ASCII
-alphanumerics; currency is three uppercase ASCII letters. Bars and availability support only
+alphanumerics; currency is three uppercase ASCII letters. Daily bars and availability support only
 `1Day`. `asof` is a Gregorian `YYYY-MM-DD` mapping date. `start` and `end` are
 canonical Gregorian UTC `YYYY-MM-DDTHH:MM:SSZ` labels, with start not after end.
 An unknown valid complete daily identity and a known identity with no rows in
@@ -185,6 +193,66 @@ to 1,000 rows; the default bars limit remains 252.
 Count, timestamps, and range share one read snapshot. The later bars request
 gets its own snapshot; a concurrent compatible commit can change the result or
 lead to `result_limit`. Narrow the requested dates and retry explicitly.
+
+### One-minute history
+
+These routes exist in every history composition but answer an authorized request
+with 403 `minute_history_disabled`, without reading its query or the database,
+unless the server was started with `--minute-history`. When enabled, each
+successful symbol page carries the response header
+`Market-History-Capabilities: minute-bars-v1`. Response bodies of the daily
+routes are unchanged, and unauthorized responses do not carry the header.
+
+Only the exact timeframe `1Min` is accepted; others are 422
+`unsupported_series`. Every label in a request or response is a canonical UTC
+whole minute, `YYYY-MM-DDTHH:MM:00Z`, up to `9999-12-31T23:58:00Z` so that its
+interval end is representable. Three times must not be confused:
+
+- `timestamp` is the label: the first instant of the interval, included.
+- The interval end is the label plus `interval_seconds`, excluded. A range
+  selects labels, so the interval of the `end` label finishes after `end`.
+- Publication time is not stored or returned. Neither the label nor the interval
+  end shows when a provider first published the observation. A
+  [replay](replay.md) models that time separately.
+
+Invented example of `minute-availability` for a series with 1,001 rows on one
+UTC date:
+
+```text
+{
+  "schema_version": 1,
+  "series": {
+    "provider": "alpaca", "symbol": "CROWDED", "feed": "sip", "adjustment": "raw",
+    "timeframe": "1Min", "currency": "USD", "asof": "2024-12-31"
+  },
+  "observation_count": "1001",
+  "first_timestamp": "2024-03-05T00:00:00Z",
+  "last_timestamp": "2024-03-05T16:40:00Z",
+  "window": { "start": "2024-03-05T00:01:00Z", "end": "2024-03-05T16:40:00Z", "observation_count": 1000 }
+}
+```
+
+The total is an exact decimal string, as for daily availability. `window`
+describes at most 1,000 stored rows: the latest ones, or with `before` or
+`after` the ones nearest to that label on its earlier or later side. Its `start`
+and `end` are stored labels, valid as an inclusive `minute-bars` range, and its
+count is a number. It is null for an empty series or when no row lies on the
+requested side. Unlike the daily recommendation it is not aligned to whole
+dates, so a crowded date stays reachable. Rows outside the window are described
+by the total and extent, not dropped silently.
+
+`minute-bars` returns the `bars` objects described above, in strictly increasing
+order. More than 1,000 matching rows is 400 `result_limit` with no partial data.
+Missing minutes are absent from the array: they are not filled, explained or
+treated as a market closure. Extended-hours rows are returned like any other. A
+stored `1Min` row that is not on a whole minute is a database defect and gives
+500 `database_failure`.
+
+One statement gives the total and the window, so both come from one snapshot;
+`minute-bars` reads its own. A commit in between can lead to `result_limit`. The
+window is an index seek of at most 1,000 entries. The exact total scans the
+covering index entries of the series inside SQLite; no rows are collected in
+memory and no prices are read, but the time grows with the series.
 
 ### Daily analysis
 
@@ -281,10 +349,11 @@ They never echo inputs, paths, headers, credentials, SQL or exception details.
 | --- | --- |
 | 400 | `invalid_authority`, `unexpected_body`, `invalid_query`, `result_limit` (display), `history_limit` (analysis prefix; use a later `from` or earlier `end`) |
 | 401 | `unauthorized` (`WWW-Authenticate: Bearer`) |
+| 403 | `minute_history_disabled` (authorized request to a minute route without the startup opt-in) |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (`Allow: GET`; no response body for HEAD) |
 | 414 | `target_too_long` |
-| 422 | `unsupported_series` (non-`1Day` bars, analysis or availability request with otherwise valid query) |
+| 422 | `unsupported_series` (non-`1Day` bars, analysis or availability request, or non-`1Min` minute request, with otherwise valid query) |
 | 500 | `database_failure` for storage/read failures; `numerical_error` for indicator numerical failure; `internal_error` for unexpected application failures |
 | 503 | `database_busy` or `worker_unavailable` for an application worker-context failure; a full Sparrow queue is a pre-handler 503 with fixed plain-text `Service Unavailable` |
 
@@ -300,10 +369,11 @@ connections under pure historical load; health is not an admission reservation.
 The request head is at most 4,096 bytes and the raw target at most 512. Even
 percent-encoding every value byte gives conservative maxima of 142 bytes for
 symbol discovery, 428 for series discovery (including the full 93-byte cursor),
-495 for bars (459 for `1Day`), and 352 for availability (316 for `1Day`). Names,
+495 for bars (459 for `1Day`), and 352 for availability (316 for `1Day`). With `1Min` the
+maxima are 447 for minute bars and 391 for minute availability. Names,
 delimiters and paths are included.
 
-The application caps availability success bodies and errors at 4 KiB, analysis at 1 MiB, and other
+The application caps both availability success bodies and errors at 4 KiB, analysis at 1 MiB, and other
 historical success bodies at 256 KiB. An availability success is at most 400
 compact ASCII bytes: at most 167 bytes for the daily identity object, 19 for
 count digits, 80 for four timestamp values, and 134 for field names, quotes and
@@ -337,6 +407,6 @@ selected index range, and disk operations can block. No hard deadlines
 or resource isolation against a hostile local peer are claimed.
 
 `alr exec -- make test-history-web` uses invented rows and temporary private
-databases only. See the [qualification record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md) for query
+databases only, including both minute routes ([WEB-007](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-007.md)). See the [qualification record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md) for query
 plans and the baseline regression matrix, and [WEB-005A](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-005A.md) for
 availability query-plan and snapshot evidence.

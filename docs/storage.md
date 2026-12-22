@@ -57,6 +57,15 @@ extent and recommendation consistent. A subsequent bar query sees an independent
 snapshot. No new schema, index, cached counters, or writes are needed. See the
 [query plan records](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-005A.md) and [WEB-003](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md).
 
+`Market.Storage.Window_Reader` is a third optional interface, also implemented
+by SQLite. `Window (Key, Limit, Position, Label)` returns the count and extent of
+the whole series and of at most `Limit` rows: the latest, or those nearest to an
+exclusive label on its earlier or later side. The bounds are stored labels, not
+whole days, so they select exactly those rows in a `Query` on the same snapshot.
+One statement on the covering index computes both parts without prices; only
+the total count visits every entry of the series. The
+[one-minute history routes](historical-api.md#one-minute-history) use it.
+
 `Market.Storage.SQLite.With_Read_Snapshot` runs synchronous bounded reads on
 one newly admitted read-only connection in a deferred transaction. The first
 database read inside the transaction establishes the snapshot; the DELETE
