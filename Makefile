@@ -675,6 +675,7 @@ history-test-build:
 
 test-history-web: history-test-build
 	python3 -B services/market_history/tests/test_history.py
+	python3 -B services/market_history/tests/test_minute_history.py
 
 test-indicator-web: history-test-build
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_history/tests/analysis_tests.gpr

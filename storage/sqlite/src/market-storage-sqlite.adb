@@ -522,6 +522,53 @@ package body Market.Storage.SQLite is
       return Result;
    end Availability;
 
+   overriding function Window
+     (DB : Connection; Key : Series; Limit : Positive;
+      Position : Window_Position := Latest_Bars; Label : String := "") return Series_Window
+   is
+      Extent : constant String := "(SELECT count(*) AS n,min(timestamp) AS lo,max(timestamp) AS hi FROM ";
+      Selected_Bars : constant String := "bars WHERE " & Schema.Series_Predicate;
+      --  The inner LIMIT stops the ordered index seek after Limit entries, in
+      --  descending order when the nearest bars are the latest ones. Both
+      --  aggregates belong to one statement and hence to one snapshot.
+      Stmt : Statement := Prepare
+        (DB, "SELECT whole.n,whole.lo,whole.hi,part.n,part.lo,part.hi FROM " &
+         Extent & Selected_Bars & ") AS whole," &
+         Extent & "(SELECT timestamp FROM " & Selected_Bars &
+         (case Position is
+             when Latest_Bars => " ORDER BY timestamp DESC",
+             when Bars_Before => " AND timestamp<?9 ORDER BY timestamp DESC",
+             when Bars_After  => " AND timestamp>?9 ORDER BY timestamp") & " LIMIT ?8)) AS part");
+
+      function Read (Slot : Natural) return Bar_Statistics is
+      begin
+         if Integer_At (Stmt, Slot) = 0 then
+            return (others => <>);
+         end if;
+         Validate_Range (Text_At (Stmt, Slot + 1), Text_At (Stmt, Slot + 2));
+         return (Integer_At (Stmt, Slot), To_Unbounded_String (Text_At (Stmt, Slot + 1)),
+                 To_Unbounded_String (Text_At (Stmt, Slot + 2)));
+      exception
+         when Invalid_Input => raise Invalid_Database with "invalid_stored_timestamp";
+      end Read;
+   begin
+      Validate (Key);
+      if Position /= Latest_Bars then
+         Validate_Range (Label, Label);
+      elsif Label /= "" then
+         raise Invalid_Input with "invalid_timestamp_range";
+      end if;
+      Bind_Key (Stmt, Key);
+      Bind (Stmt, 8, Int64 (Limit));
+      if Position /= Latest_Bars then
+         Bind (Stmt, 9, Label);
+      end if;
+      if not Next (Stmt) then
+         raise Invalid_Database with "missing_statistics";
+      end if;
+      return (Stored => Read (0), Selected => Read (3));
+   end Window;
+
    overriding procedure Provenance
      (DB : Connection; Key : Series; Timestamp : String;
       Visit : not null access procedure (Item : Dataset_Provenance))

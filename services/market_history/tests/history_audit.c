@@ -46,6 +46,10 @@ static int availability(const char *sql)
         const char bars[] = "SELECT timestamp,open,high,low,close,volume FROM bars WHERE ";
         return sql && strncmp(sql, bars, sizeof bars - 1) == 0;
     }
+    if (getenv("HISTORY_AUDIT_WINDOW")) {
+        const char window[] = "SELECT whole.n,whole.lo,whole.hi,";
+        return sql && strncmp(sql, window, sizeof window - 1) == 0;
+    }
     return sql && strncmp(sql, prefix, sizeof prefix - 1) == 0;
 }
 

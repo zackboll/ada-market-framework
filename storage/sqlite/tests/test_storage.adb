@@ -131,6 +131,33 @@ begin
       end;
    end loop;
    pragma Assert (DB.Availability (Default_Key, 1).Suggested_Start = U ("2024-01-03T00:00:00Z"));
+   declare
+      Whole : constant Bar_Statistics := DB.Statistics (Default_Key, First, Last);
+      Early : constant Bar_Statistics := (1, U (First), U (First));
+      Late : constant Bar_Statistics := (1, U (Last), U (Last));
+      None : constant Bar_Statistics := (others => <>);
+
+      procedure Reject (Position : Window_Position; Label : String) is
+         Ignored : Series_Window;
+      begin
+         Ignored := DB.Window (Default_Key, 1, Position, Label);
+         raise Program_Error with "invalid window label accepted";
+      exception
+         when Invalid_Input => null;
+      end Reject;
+   begin
+      pragma Assert (DB.Window (Default_Key, 2) = (Whole, Whole));
+      pragma Assert (DB.Window (Default_Key, 1) = (Whole, Late));
+      pragma Assert (DB.Window (Default_Key, 5, Bars_Before, Last) = (Whole, Early));
+      pragma Assert (DB.Window (Default_Key, 5, Bars_Before, First) = (Whole, None));
+      pragma Assert (DB.Window (Default_Key, 5, Bars_After, First) = (Whole, Late));
+      pragma Assert (DB.Window (Default_Key, 5, Bars_After, Last) = (Whole, None));
+      pragma Assert (DB.Window (Default_Key, 1, Bars_After, "0001-01-01T00:00:00Z") = (Whole, Early));
+      pragma Assert (DB.Window (Default_Key, 1, Bars_Before, "9999-12-31T23:59:59Z") = (Whole, Late));
+      Reject (Latest_Bars, First);
+      Reject (Bars_Before, "");
+      Reject (Bars_After, "2024-02-30T00:00:00Z");
+   end;
    pragma Assert (DB.Statistics (Keys (2), First, First).Rows = 0);
    DB.Query (Keys (2), First, First, Stop'Access); --  Must not invoke callback
    DB.List_Series (Series_Visitor'Access);

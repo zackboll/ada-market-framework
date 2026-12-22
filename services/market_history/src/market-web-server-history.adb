@@ -21,6 +21,8 @@ with Sparrow.Json.Builders; use Sparrow.Json.Builders;
 package body Market.Web.Server.History is
    Token : Token_Text := (others => ASCII.NUL);
    DB_Path : Unbounded_String;
+   --  Startup snapshot, like Token: written before the worker exists.
+   Minute_Enabled : Boolean := False;
 
    --  Written only by the sole worker, in its own startup/shutdown hooks.
    --  No reactor or caller accesses the connection; the main task does not
@@ -49,17 +51,18 @@ package body Market.Web.Server.History is
    end Close_Worker;
 
    type Field is (Provider_F, Symbol_F, Feed_F, Adjustment_F, Timeframe_F, Currency_F, Asof_F,
-                  Start_F, End_F, Limit_F, After_F, Studies_F, From_F);
+                  Start_F, End_F, Limit_F, After_F, Studies_F, From_F, Before_F);
    subtype Key_Field is Field range Provider_F .. Asof_F;
    type Fields is array (Field) of Unbounded_String;
-   Max_Length : constant array (Field) of Positive := [9, 32, 9, 8, 16, 3, 10, 20, 20, 4, 93, 64, 10];
+   Max_Length : constant array (Field) of Positive := [9, 32, 9, 8, 16, 3, 10, 20, 20, 4, 93, 64, 10, 20];
    Cursor_Separator : constant Character := '~';  --  Unreserved URI character, not present in keys.
 
    function Name (F : Field) return String is
      (case F is when Provider_F => "provider", when Symbol_F => "symbol", when Feed_F => "feed",
         when Adjustment_F => "adjustment", when Timeframe_F => "timeframe", when Currency_F => "currency",
         when Asof_F => "asof", when Start_F => "start", when End_F => "end", when Limit_F => "limit",
-        when After_F => "after", when Studies_F => "indicators", when From_F => "from");
+        when After_F => "after", when Studies_F => "indicators", when From_F => "from",
+        when Before_F => "before");
 
    function Key_Value (Key : Storage.Series; F : Key_Field) return String is
      (case F is when Provider_F => Bars.Image (Key.Provider), when Symbol_F => To_String (Key.Symbol),
@@ -127,9 +130,27 @@ package body Market.Web.Server.History is
       Limit : Positive;
       Symbol, After, Start_At, End_At : Unbounded_String;
       Studies, Calculate_From : Unbounded_String;
+      Position : Window_Position := Latest_Bars;
+      Anchor : Unbounded_String;  --  Exclusive minute label; empty for Latest_Bars.
       Key, After_Key : Storage.Series := (Bars.Synthetic, Null_Unbounded_String, Bars.Synthetic_Feed,
                                            Bars.Raw, others => <>);
    end record;
+
+   subtype Minute_Route is History_Route range Minute_Observations .. Minute_Availability;
+
+   --  One-minute bars: label rule and the two enabled minute routes.
+   package Minute is
+      --  Whether a canonical UTC timestamp can label a one-minute bar: a
+      --  whole minute whose interval end is still a four-digit year.
+      function Valid_Label (Stamp : String) return Boolean is
+        (Stamp'Length = 20 and then Stamp (Stamp'First + 17 .. Stamp'Last) = "00Z"
+         and then Stamp /= "9999-12-31T23:59:00Z");
+
+      procedure Serve_Availability
+        (Reader : Window_Reader'Class; Selection : Filter; Response : in out Responses.Response);
+      procedure Serve_Bars
+        (Reader : Bounded_Reader'Class; Selection : Filter; Response : in out Responses.Response);
+   end Minute;
 
    function Parse (Route : History_Route; Query : String; Has_Query : Boolean) return Filter is
       Maximum : constant Positive :=
@@ -137,7 +158,7 @@ package body Market.Web.Server.History is
       Values : Fields;
       Result : Filter :=
         (Limit => (case Route is when Symbols | Series => 100, when Observations => 252,
-                                when Availability | Analyze => Max_Observations), others => <>);
+                                when Availability | Analyze | Minute_Route => Max_Observations), others => <>);
 
       procedure Read_Field (Key, Value : String) is
       begin
@@ -149,7 +170,9 @@ package body Market.Web.Server.History is
                          when Series => F in Symbol_F | Limit_F | After_F,
                          when Observations => F in Provider_F .. Limit_F,
                          when Analyze => F in Provider_F .. End_F | Studies_F | From_F,
-                         when Availability => F in Key_Field)
+                         when Availability => F in Key_Field,
+                         when Minute_Observations => F in Provider_F .. End_F,
+                         when Minute_Availability => F in Key_Field | Before_F | After_F)
                then
                   raise Invalid_Query;
                end if;
@@ -190,6 +213,33 @@ package body Market.Web.Server.History is
                if Length (Values (From_F)) /= 0 then
                   Result.Calculate_From := Values (From_F) & "T00:00:00Z";
                   Validate_Range (To_String (Result.Calculate_From), To_String (Result.Start_At));
+               end if;
+            end if;
+         when Minute_Observations =>
+            Result.Key := Parse_Key (Values);
+            Result.Start_At := Values (Start_F);
+            Result.End_At := Values (End_F);
+            Validate_Range (To_String (Result.Start_At), To_String (Result.End_At));
+            if not (Minute.Valid_Label (To_String (Result.Start_At))
+                    and then Minute.Valid_Label (To_String (Result.End_At)))
+            then
+               raise Invalid_Query;
+            end if;
+         when Minute_Availability =>
+            Result.Key := Parse_Key (Values);
+            if Length (Values (Before_F)) /= 0 and then Length (Values (After_F)) /= 0 then
+               raise Invalid_Query;
+            elsif Length (Values (Before_F)) /= 0 then
+               Result.Position := Bars_Before;
+               Result.Anchor := Values (Before_F);
+            elsif Length (Values (After_F)) /= 0 then
+               Result.Position := Bars_After;
+               Result.Anchor := Values (After_F);
+            end if;
+            if Result.Position /= Latest_Bars then
+               Market.Bars.Validate_Timestamp (To_String (Result.Anchor));
+               if not Minute.Valid_Label (To_String (Result.Anchor)) then
+                  raise Invalid_Query;
                end if;
             end if;
       end case;
@@ -303,7 +353,13 @@ package body Market.Web.Server.History is
       end if;
       Json.End_Object;
       Finish (Json);
+      if Route = Symbols and then Minute_Enabled then
+         --  A header keeps the v1 body unchanged and needs no extra request.
+         Set_Header (Response, "Market-History-Capabilities", "minute-bars-v1");
+      end if;
    end Serve;
+
+   package body Minute is separate;
 
    procedure Serve_Analysis
      (Reader : Bounded_Reader'Class; Selection : Filter; Response : in out Responses.Response) is separate;
@@ -313,6 +369,8 @@ package body Market.Web.Server.History is
       if not Authorized (Req, Token) then
          Error_Response (Response, Unauthorized, "unauthorized", "A valid bearer token is required.");
          Set_Header (Response, "WWW-Authenticate", "Bearer");
+      elsif Route in Minute_Route and then not Minute_Enabled then
+         Error_Response (Response, Forbidden, "minute_history_disabled", "Minute history is not enabled.");
       elsif Worker (Req) /= 1 or else Current_Task /= Owner then
          Error_Response (Response, Service_Unavailable, "worker_unavailable", "Historical worker unavailable.");
       else
@@ -323,6 +381,12 @@ package body Market.Web.Server.History is
                Serve_Analysis (DB, Selection, Response);
             elsif Route in Observations | Availability and then To_String (Selection.Key.Timeframe) /= "1Day" then
                Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Day bars are supported.");
+            elsif Route in Minute_Route and then To_String (Selection.Key.Timeframe) /= "1Min" then
+               Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Min bars are supported.");
+            elsif Route = Minute_Availability then
+               Minute.Serve_Availability (DB, Selection, Response);
+            elsif Route = Minute_Observations then
+               Minute.Serve_Bars (DB, Selection, Response);
             elsif Route = Availability then
                Serve_Availability (DB, Selection, Response);
             else
@@ -347,23 +411,26 @@ package body Market.Web.Server.History is
 
    function Program_Name return String is (History_Program_Name);
 
-   procedure Run (Database_Path, Token_Path : String; Port : Listening_Port := Default_Port) is
+   procedure Run (Database_Path, Token_Path : String; Port : Listening_Port := Default_Port;
+                  Minute_History : Boolean := False) is
    begin
       if Database_Path = "" or else Database_Path (Database_Path'First) /= '/'
         or else Token_Path = "" or else Token_Path (Token_Path'First) /= '/'
       then
          raise Startup_Failure;
       end if;
-      Run_With_Operations (Database_Path, Read_Token (Token_Path), Port, null);
+      Run_With_Operations (Database_Path, Read_Token (Token_Path), Port, null, Minute_History);
    end Run;
 
    procedure Run_With_Operations
-     (Database_Path : String; Key : Token_Text; Port : Listening_Port; Operations : Operation_Handler) is
+     (Database_Path : String; Key : Token_Text; Port : Listening_Port; Operations : Operation_Handler;
+      Minute_History : Boolean := False) is
    begin
       if Database_Path = "" or else Database_Path (Database_Path'First) /= '/' then
          raise Startup_Failure;
       end if;
       Token := Key;
+      Minute_Enabled := Minute_History;
       DB_Path := To_Unbounded_String (Database_Path);
       Run_Server (Port, Handle'Access, (Open_Worker'Access, Close_Worker'Access), Operations);
    end Run_With_Operations;

@@ -264,6 +264,48 @@ package Market.Storage is
    function Availability (DB : Bounded_Reader; Key : Series; Limit : Positive)
       return Series_Availability is abstract;
 
+   --  Which bars of a series `Window` selects, relative to a label.
+   type Window_Position is (
+      --  The last bars of the series; no label is used.
+      Latest_Bars,
+      --  The bars nearest to the label among those strictly earlier.
+      Bars_Before,
+      --  The bars nearest to the label among those strictly later.
+      Bars_After);
+
+   --  Result of `Window`: two descriptions from one read snapshot.
+   type Series_Window is record
+      --  Number, first and last timestamp of all bars of the series.
+      Stored : Bar_Statistics;
+      --  Number, first and last timestamp of the selected bars; the default
+      --  value when no bar lies on the requested side of the label. The two
+      --  timestamps are an inclusive range for `Query` that holds exactly
+      --  these bars in this snapshot.
+      Selected : Bar_Statistics;
+   end record;
+
+   --  Optional capability for paging through a series by observation count
+   --  instead of whole days, so that a day with more bars than the limit is
+   --  still reachable. Implementations need not derive from `Database`.
+   --  Serialize access to one reader.
+   type Window_Reader is limited interface;
+
+   --  Describes the whole series and at most Limit neighbouring bars next to
+   --  a label. No bars are returned and no prices are read. Counting may
+   --  scan every stored bar of the series, but not into memory.
+   --  @param DB Reader to use.
+   --  @param Key Full series identity.
+   --  @param Limit Maximum number of bars selected.
+   --  @param Position Side of Label to select from, or `Latest_Bars`.
+   --  @param Label Exclusive canonical UTC timestamp for `Bars_Before` and
+   --    `Bars_After`; it need not be stored. Must be empty for `Latest_Bars`.
+   --  @return The whole series and the selected bars.
+   --  @exception Invalid_Input Key is invalid, or Label is not a canonical
+   --    timestamp or not empty as Position requires.
+   function Window
+     (DB : Window_Reader; Key : Series; Limit : Positive;
+      Position : Window_Position := Latest_Bars; Label : String := "") return Series_Window is abstract;
+
    --  Store-wide counts returned by `Summary`.
    --  @field Datasets Number of imported datasets (distinct manifest
    --    digests).

@@ -5,8 +5,8 @@ private with Sparrow.Sqlite;
 
 package Market.Storage.SQLite is
    --  SQLite backend of `Market.Storage`: `Connection` implements the
-   --  `Database`, `Timestamp_Reader` and `Bounded_Reader` interfaces on a schema v1 database
-   --  file, through the Sparrow 1.0.0 SQLite binding (`sparrow_sqlite`,
+   --  `Database`, `Timestamp_Reader`, `Bounded_Reader` and `Window_Reader`
+   --  interfaces on a schema v1 database file, through the Sparrow 1.0.0 SQLite binding (`sparrow_sqlite`,
    --  pinned in `alire.toml`). The shared contract of every operation, the
    --  callback rules and the exceptions are documented in `Market.Storage`;
    --  its statements marked "SQLite" apply here. The comments below add
@@ -43,7 +43,8 @@ package Market.Storage.SQLite is
    --  finalization close it. Operations other than `Open` and `Close` on a
    --  closed connection raise `Invalid_Input` (`database_not_open`, or
    --  `database_not_writable` from `Import_Dataset`).
-   type Connection is limited new Database and Bounded_Reader and Timestamp_Reader with private;
+   type Connection is limited new Database and Bounded_Reader and Timestamp_Reader
+     and Window_Reader with private;
 
    --  Streams canonical labels from the covering series index in ascending
    --  order. Releases the statement even when the callback raises.
@@ -257,6 +258,25 @@ package Market.Storage.SQLite is
    --  @exception Invalid_Database A stored timestamp is invalid.
    overriding function Availability (DB : Connection; Key : Series; Limit : Positive)
       return Series_Availability;
+   --  Describes all bars of Key and at most Limit bars next to Label. One
+   --  statement computes both from the covering series index, so they come
+   --  from one snapshot even while another connection commits. The selected
+   --  bars are found by an index seek bounded by Limit; the total count
+   --  scans the index entries of the series. No prices are read.
+   --  @param DB Open connection.
+   --  @param Key Full series identity.
+   --  @param Limit Maximum number of bars selected.
+   --  @param Position Side of Label to select from, or `Latest_Bars`.
+   --  @param Label Exclusive canonical UTC timestamp, stored or not; empty
+   --  exactly for `Latest_Bars`.
+   --  @return The whole series and the selected bars; default values when
+   --  there are none.
+   --  @exception Invalid_Input Key is invalid (`invalid_series`) or Label
+   --  does not suit Position (`invalid_timestamp_range`).
+   --  @exception Invalid_Database A reported stored timestamp is invalid.
+   overriding function Window
+     (DB : Connection; Key : Series; Limit : Positive;
+      Position : Window_Position := Latest_Bars; Label : String := "") return Series_Window;
 
 private
    --  Owning pointer to Sparrow's database object, which closes the SQLite
@@ -266,7 +286,7 @@ private
    --  @field Handle Open database, or null when closed.
    --  @field Writable The connection was opened for writing.
    type Connection is limited new Ada.Finalization.Limited_Controlled and Database and Bounded_Reader
-     and Timestamp_Reader with record
+     and Timestamp_Reader and Window_Reader with record
       Handle : Database_Owner;
       Writable : Boolean := False;
    end record;

@@ -54,12 +54,17 @@ private
    --  @enum Observations `GET /api/v1/history/bars`.
    --  @enum Availability `GET /api/v1/history/availability`.
    --  @enum Analyze `GET /api/v1/history/analysis`.
-   type History_Route is (Symbols, Series, Observations, Availability, Analyze);
+   --  @enum Minute_Observations `GET /api/v1/history/minute-bars`.
+   --  @enum Minute_Availability `GET /api/v1/history/minute-availability`.
+   type History_Route is (Symbols, Series, Observations, Availability, Analyze,
+                          Minute_Observations, Minute_Availability);
 
    --  Handles one history request after the common checks. Runs on the
    --  server's single worker task, so blocking database reads do not stall
    --  the reactor. Successful bodies may be up to 256 KiB (4 KiB for
-   --  availability, 1 MiB for analysis).
+   --  availability and minute availability, 1 MiB for analysis). The minute
+   --  routes always exist with a history handler, which refuses them unless
+   --  its composition enabled them.
    type History_Handler is access procedure
      (Route : History_Route; Request : Sparrow.Http.Requests.Request;
       Response : in out Sparrow.Http.Responses.Response);

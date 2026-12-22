@@ -147,13 +147,17 @@ export function utcRange(startDate: string, endDate: string): TimestampRange {
   return { start, end };
 }
 
+export function observationCount(value: unknown): string {
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,18})(?![\s\S])/.test(value)
+      || BigInt(value) > maxObservationCount) throw new ContractError('Invalid observation count.');
+  return value;
+}
+
 export function decodeAvailability(value: unknown, expected: SeriesIdentity): HistoricalAvailability {
   const data = envelope(value, 'series', 'observation_count', 'first_timestamp', 'last_timestamp', 'suggested_range');
   const series = decodeSeriesIdentity(data.series);
   if (!supportsChart(series) || !sameSeries(series, expected)) throw new ContractError('Unexpected historical series.');
-  const { observation_count } = data;
-  if (typeof observation_count !== 'string' || !/^(0|[1-9][0-9]{0,18})(?![\s\S])/.test(observation_count)
-      || BigInt(observation_count) > maxObservationCount) throw new ContractError('Invalid observation count.');
+  const observation_count = observationCount(data.observation_count);
   if (observation_count === '0') {
     if (data.first_timestamp !== null || data.last_timestamp !== null || data.suggested_range !== null) {
       throw new ContractError('Empty series must have null extent and range.');
