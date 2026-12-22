@@ -72,6 +72,9 @@ procedure Test_Minute_Continuous_Benchmarks is
    Injection : Fault := Normal;
    Fail_At : Natural := 0;
    Random_Mode : Boolean := False;
+   --  Inert: no candidate of the fixed rule ever requests a target.
+   --  Tiny: the VALIDATION-011 one-share-quantum prices of A.
+   Inert, Tiny : Boolean := False;
    Width_Mode : Positive := 1;
 
    function Date (D : Positive) return String is
@@ -89,8 +92,9 @@ procedure Test_Minute_Continuous_Benchmarks is
    Gen_Days : Positive := 6;
    Gen_Length : array (1 .. 8) of Positive := [others => 5];
 
-   --  Supplemental campaign (generated-v2): two instruments, account-aware,
-   --  prices in micro-dollars so adverse slippage rounds off the cent grid.
+   --  Supplemental campaign (generated-v2): fixed and account-aware rules
+   --  trade every active instrument; all prices are in micro-dollars, so
+   --  adverse slippage rounds off the cent grid.
    Gen_V2 : Boolean := False;
    function Cents (Value : Natural) return Market.Bars.Price is
      (if Gen_V2 then Market.Bars.Price (Value) / 1_000_000 else Market.Bars.Price (Value) / 100);
@@ -162,7 +166,10 @@ procedure Test_Minute_Continuous_Benchmarks is
          end loop;
          return;
       end if;
-      if not Account_Mode then
+      if Tiny then
+         Opens := [others => 1.0];
+         Closes := [others => (if D = 2 then 0.00000001 else 1.0)];
+      elsif not Account_Mode then
          if D = 3 then
             Opens := [others => 11.0];
             Closes := [11.0, 11.0, 11.0, 11.0, 12.10];
@@ -246,6 +253,9 @@ procedure Test_Minute_Continuous_Benchmarks is
    --  Second-instrument targets, used only by the supplemental campaign.
    Gen_Targets_B : Target_Table := [others => [others => -1]];
    Gen_Threshold : Natural := 0;
+   function Generated_Target (Clock : M.Release; Slot : Positive) return Integer is
+     (if Slot = 1 then Gen_Targets (Positive'Value (Clock.Day (9 .. 10)), Natural'Value (Clock.Label (15 .. 16)))
+      else Gen_Targets_B (Positive'Value (Clock.Day (9 .. 10)), Natural'Value (Clock.Label (15 .. 16))));
 
    function Shape (Size : Natural) return O.Extents is ([Size]);
    function Field (Size : Natural; Axis : Positive; Index : Natural) return String is
@@ -323,6 +333,17 @@ procedure Test_Minute_Continuous_Benchmarks is
       Minute : constant Natural := Natural'Value (Clock.Label (15 .. 16));
    begin
       Maybe_Fail (Clock);
+      if Gen_V2 then
+         if Self.Active and Clock.Stage = Market.Replay.Evaluation then
+            for Slot in 1 .. M.Series_Count (Batch) loop
+               if Generated_Target (Clock, Slot) >= 0 and M.Available (Batch, Slot) then
+                  S.Intraday.Set_Target (Decisions, Slot, M.Key_At (Batch, Slot),
+                                         S.Quantity (Generated_Target (Clock, Slot)));
+               end if;
+            end loop;
+         end if;
+         return;
+      end if;
       if not Self.Active or Clock.Stage /= Market.Replay.Evaluation or not M.Available (Batch, 1) then
          return;
       end if;
@@ -356,7 +377,7 @@ procedure Test_Minute_Continuous_Benchmarks is
          raise Program_Error with "secret training";
       end if;
       return R : Rule do
-         R.Active := Item = 1;
+         R.Active := Item = 1 and not Inert;
          R.Finance := Finance;
       end return;
    end Create;
@@ -394,17 +415,14 @@ procedure Test_Minute_Continuous_Benchmarks is
          raise Program_Error with "secret feedback";
       end if;
       if Random_Mode and Gen_V2 then
-         --  Supplemental campaign: both instruments trade from one cash snapshot.
+         --  Supplemental campaign: all instruments trade from one cash snapshot.
          if Self.Active and T.Stage = Market.Replay.Evaluation then
             declare
-               Day : constant Positive := Positive'Value (T.Day (9 .. 10));
-               Minute : constant Natural := Natural'Value (T.Label (15 .. 16));
                Cash : constant Money.Amount := P.Balances_Of (Account).Cash;
             begin
                for Slot in 1 .. M.Series_Count (Batch) loop
                   declare
-                     Want : constant Integer :=
-                       (if Slot = 1 then Gen_Targets (Day, Minute) else Gen_Targets_B (Day, Minute));
+                     Want : constant Integer := Generated_Target (T, Slot);
                   begin
                      if Want >= 0 and M.Available (Batch, Slot) then
                         Request (Slot, S.Quantity (if Cash < USD (Gen_Threshold) and Want > 0 then Want / 2
@@ -519,9 +537,10 @@ procedure Test_Minute_Continuous_Benchmarks is
    --  Activity counters that must not move during a comparison.
    function Frozen_Activity return Counts is (Monitor.Snapshot);
 
-   procedure Check_Reconciled (X : Bench.Comparison; Name : String) is
+   procedure Check_Reconciled (X : Bench.Comparison; Name : String;
+                               Capital : Money.Amount := Config.Starting_Capital) is
       Whole : constant R.Comparison := Bench.Summary_Of (X);
-      A, Q : Bench.Exact_Change := 0;
+      A, Q, Reported : Bench.Exact_Change := 0;
       Covered : Natural := 0;
    begin
       for F in 1 .. Bench.Count (X) loop
@@ -536,11 +555,17 @@ procedure Test_Minute_Continuous_Benchmarks is
             Covered := Row.Last_Evaluation;
             A := A + Bench.Exact_Change (Row.Active.Net_Profit);
             Q := Q + Bench.Exact_Change (Row.Passive.Net_Profit);
+            pragma Assert (Row.Excess_Profit = Bench.Exact_Change (Row.Active.Exit_Equity - Row.Active.Entry_Equity) -
+                             Bench.Exact_Change (Row.Passive.Exit_Equity - Row.Passive.Entry_Equity),
+                           "reported fold excess " & Name);
+            Reported := Reported + Row.Excess_Profit;
          end;
       end loop;
+      pragma Assert (Reported = Bench.Exact_Change (Whole.Excess_Profit) and Reported = A - Q,
+                     "reported excess sum " & Name);
       pragma Assert (Covered = Whole.Releases.Count and
-                     A = Bench.Exact_Change (Whole.Strategy.Ending_Equity - Config.Starting_Capital) and
-                     Q = Bench.Exact_Change (Whole.Benchmark.Ending_Equity - Config.Starting_Capital) and
+                     A = Bench.Exact_Change (Whole.Strategy.Ending_Equity - Capital) and
+                     Q = Bench.Exact_Change (Whole.Benchmark.Ending_Equity - Capital) and
                      A - Q = Bench.Exact_Change (Whole.Excess_Profit), "fold reconciliation " & Name);
    end Check_Reconciled;
 
@@ -549,6 +574,7 @@ procedure Test_Minute_Continuous_Benchmarks is
       Input : aliased constant M.Snapshot := Passive_Fixture (A_Only);
       Before : constant Counts := Frozen_Activity;
       Started : constant Bench.Work_Count := Bench.Passive_Executions;
+      Portfolios : constant Long_Long_Integer := B.Portfolio_Starts;
       A1 : constant Bench.Comparison := Bench.Compare (Run, Input'Access, Cash_Choice, Config, 250);
       A2 : constant Bench.Comparison := Bench.Compare (Run, Input'Access, Shares (10.0), Config, 250);
       A3 : constant Bench.Comparison := Bench.Compare (Run, Input'Access, Shares (5.0), Config, 250);
@@ -558,6 +584,9 @@ procedure Test_Minute_Continuous_Benchmarks is
    begin
       pragma Assert (Frozen_Activity = Before and Bench.Passive_Executions = Started + 3,
                      "no active work, one passive run each");
+      --  Counted inside the engine, where each passive portfolio starts.
+      pragma Assert (B.Portfolio_Starts = Portfolios + 3, "3 comparisons started" &
+                     Long_Long_Integer'Image (B.Portfolio_Starts - Portfolios) & " passive portfolios");
       pragma Assert (Live.Identity (Run) = V11_Rolling, "original validation");
       --  A1: cash.
       pragma Assert (S1.Benchmark.Ending_Equity = USD (10000) and S1.Excess_Profit = USD (2100) and
@@ -591,6 +620,20 @@ procedure Test_Minute_Continuous_Benchmarks is
                      S3.Excess_Profit = USD (1050) and Near (S3.Excess_Return, 0.105) and
                      Is_Near (S3.Terminal_Wealth, 242.0 / 221.0) and
                      Is_Near (S3.Cumulative_Return, 21.0 / 221.0), "a3 whole run");
+      --  The minute-30 decisions publish at opening 2's label, so both sides
+      --  first buy at opening 3.
+      declare
+         procedure Check_Active (L : P.Result) is
+         begin
+            pragma Assert ((for all J in 1 .. P.Event_Count (L) =>
+                              (P.Event_At (L, J).Outcome = P.Filled) = (P.Event_At (L, J).Sequence = 3)),
+                           "active acquisition opening");
+         end Check_Active;
+      begin
+         Live.Visit_Portfolio (Run, Check_Active'Access);
+         pragma Assert (Bench.Execution (A3).Fill.Present and then Bench.Execution (A3).Fill.Event.Sequence = 3,
+                        "a3 acquisition opening");
+      end;
       pragma Assert (Bench.Fold_At (A3, 1).Excess_Profit = Ticks (500) and
                      Bench.Fold_At (A3, 2).Excess_Profit = Ticks (550) and
                      Is_Near (Bench.Session_At (A3, 1).Active_Return, 1.0 / 20.0) and
@@ -693,6 +736,152 @@ procedure Test_Minute_Continuous_Benchmarks is
       Put_Line ("case-c " & Bench.Identity (Fixed) & " " & Bench.Identity (Sized));
    end Case_C;
 
+   --  The active side never requests a target, so only the passive decision
+   --  can meet an opening at its own publication instant. P opens at $10 at
+   --  opening 2 (equal time, ineligible) and at $11 at openings 3 .. 5.
+   procedure Eligibility is
+   begin
+      Inert := True;
+      declare
+         Run : constant Live.Result := Run_Case_A;
+         Input : aliased constant M.Snapshot := Passive_Fixture ([Key ("P")]);
+         X : constant Bench.Comparison := Bench.Compare (Run, Input'Access, Shares (10.0, "P"), Config, 250);
+         First : constant Bench.Fold_Report := Bench.Fold_At (X, 1);
+      begin
+         pragma Assert (Bench.Summary_Of (X).Strategy.Ending_Equity = Config.Starting_Capital and
+                        First.Active.Buys = 0 and First.Active.Cash_Deferrals = 0, "inert active side");
+         pragma Assert (First.Passive.Buys = 0 and First.Passive.Cash_Deferrals = 3,
+                        "passive equal-time opening is ineligible");
+         Check_Reconciled (X, "eligibility");
+      end;
+      Inert := False;
+   end Eligibility;
+
+   type Path is array (1 .. 10) of Money.Amount;
+
+   --  Passive equity of exactly zero through tick rounding, from real runs.
+   --  $0.000001 (100 ticks) buys ten share quanta at $10. A $0.000001 close
+   --  values them at 1e-5 ticks, which rounds to zero; nothing was sold.
+   procedure Zero_Passive is
+      type Scenario is (Recovers, Terminal, Interior);
+      High : constant := 10_000_000;
+      Low : constant := 1;
+      Terms : constant P.Configuration := (Config with delta Starting_Capital => 100, Ceiling => 1000.0);
+      Expect : constant array (Scenario) of Path :=
+        [Recovers => [100, 100, 100, 0, 0, 100, 100, 100, 100, 100],
+         Terminal => [100, 100, 100, 0, 0, 0, 0, 0, 0, 0],
+         Interior => [100, 100, 100, 0, 100, 100, 100, 100, 100, 100]];
+      Undefined : constant array (Scenario) of Natural := [2, 6, 1];
+   begin
+      Random_Mode := True;
+      Gen_Days := 3;
+      Gen_Length := [others => 5];
+      Gen_Targets := [others => [others => -1]];
+      for Kind in Scenario loop
+         for D in 1 .. 3 loop
+            for I in 30 .. 34 loop
+               Gen_Prices (D, 1, I) := 1000;
+               Gen_Prices (D, 3, I) :=
+                 (if (D = 2 and (I = 33 or (I = 34 and Kind /= Interior))) or (D = 3 and Kind = Terminal)
+                  then Low else High);
+            end loop;
+         end loop;
+         declare
+            Name : constant String := " " & Kind'Image;
+            Run : constant Live.Result :=
+              Live.Run_Fixed (Fixture, Split, 2, Source, Terms, 250, Rules, Goals, Create'Access);
+            Input : aliased constant M.Snapshot := Passive_Fixture ([Key ("P"), Key ("A")]);
+            X : constant Bench.Comparison :=
+              Bench.Compare (Run, Input'Access, (B.Allocated_Capital, Key ("P"), 10_000), Terms, 250);
+            W : constant R.Comparison := Bench.Summary_Of (X);
+            Log : constant B.Evidence := Bench.Execution (X);
+            F1 : constant Bench.Fold_Report := Bench.Fold_At (X, 1);
+            F2 : constant Bench.Fold_Report := Bench.Fold_At (X, 2);
+         begin
+            pragma Assert (Bench.Count (X) = 2 and then Log.Desired.Present and then
+                           Log.Desired.Origin.Sequence = 1 and then Log.Fill.Present and then
+                           (Log.Fill.Event.Sequence = 3 and Log.Fill.Event.Quantity = 0.0000001 and
+                            Log.Fill.Event.Notional = 100 and Log.Fill.Event.Cash_After = 0), "zero passive fill" & Name);
+            pragma Assert (Log.Account.Buys = 1 and Log.Account.Sells = 0 and Log.Account.Final.Cash = 0 and
+                           Log.Held = 0.0000001, "zero passive holding" & Name);
+            for I in Path'Range loop
+               declare
+                  Pair : constant R.Pair := Bench.Release_At (X, I);
+               begin
+                  pragma Assert (Pair.Strategy.Last.Equity = 100 and Pair.Benchmark.Last.Equity = Expect (Kind) (I),
+                                 "zero passive path" & Name & I'Image);
+                  pragma Assert (Pair.Relative_Wealth.Available = (Expect (Kind) (I) /= 0) and
+                                 (not Pair.Relative_Wealth.Available or else Is_Near (Pair.Relative_Wealth, 1.0)) and
+                                 Pair.Drawdown.Available = (I < 4),
+                                 "zero passive relative wealth" & Name & I'Image);
+               end;
+            end loop;
+            pragma Assert (F1.Passive.Exit_Equity = Expect (Kind) (5) and F2.Passive.Entry_Equity = Expect (Kind) (5) and
+                           F2.Passive.Exit_Equity = Expect (Kind) (10), "zero passive fold balances" & Name);
+            pragma Assert (Is_Near (F1.Active.Period_Return, 0.0) and Is_Near (F2.Active.Period_Return, 0.0) and
+                           F1.Passive.Period_Return.Available and F1.Excess_Return.Available and
+                           F2.Passive.Period_Return.Available = (Kind = Interior) and
+                           F2.Excess_Return.Available = (Kind = Interior), "zero passive fold returns" & Name);
+            pragma Assert (W.Releases.Undefined = Undefined (Kind) and
+                           W.Sessions.Undefined = (if Kind = Interior then 0 else 1), "zero passive undefined" & Name);
+            pragma Assert (not W.Releases.Maximum_Drawdown.Magnitude.Available and
+                           W.Sessions.Maximum_Drawdown.Magnitude.Available = (Kind = Interior) and
+                           (Kind /= Interior or else Is_Near (W.Sessions.Maximum_Drawdown.Magnitude, 0.0)),
+                           "zero passive drawdown" & Name);
+            pragma Assert ((if Kind = Terminal
+                            then not W.Terminal_Wealth.Available and not W.Cumulative_Return.Available and
+                              W.Strategy.Ending_Equity = 100 and W.Benchmark.Ending_Equity = 0 and
+                              W.Excess_Profit = 100 and Near (W.Excess_Return, 1.0)
+                            else Is_Near (W.Terminal_Wealth, 1.0) and Is_Near (W.Cumulative_Return, 0.0) and
+                              W.Excess_Profit = 0 and Near (W.Excess_Return, 0.0)), "zero passive terminal" & Name);
+            pragma Assert (F1.Excess_Profit = (if Kind = Interior then 0 else 100) and
+                           F2.Excess_Profit = (if Kind = Recovers then -100 else 0), "zero passive excess" & Name);
+            Check_Reconciled (X, "zero passive" & Name, 100);
+         end;
+      end loop;
+      Random_Mode := False;
+   end Zero_Passive;
+
+   --  VALIDATION-011's one-share-quantum prices with Fixed_Shares. Release 1
+   --  still holds one tick of cash. Opening 2 ties with its publication and
+   --  is ineligible. Opening 3 ties with release 2 and settles before it is
+   --  valued, buying one quantum at $1. Day 2's one-tick closes round that
+   --  quantum to zero; day 3's $1 closes restore one tick.
+   procedure Zero_Fixed_Shares is
+      Terms : constant P.Configuration := (Config with delta Starting_Capital => 1);
+      Expect : constant Path := [1, 0, 0, 0, 0, 1, 1, 1, 1, 1];
+   begin
+      Inert := True;
+      Tiny := True;
+      declare
+         Run : constant Live.Result :=
+           Live.Run_Fixed (Fixture, Split, 1, Source, Terms, 250, Rules, Goals, Create'Access);
+         Input : aliased constant M.Snapshot := Passive_Fixture (A_Only);
+         X : constant Bench.Comparison := Bench.Compare (Run, Input'Access, Shares (0.00000001), Terms, 250);
+         W : constant R.Comparison := Bench.Summary_Of (X);
+         Log : constant B.Evidence := Bench.Execution (X);
+         F1 : constant Bench.Fold_Report := Bench.Fold_At (X, 1);
+         F2 : constant Bench.Fold_Report := Bench.Fold_At (X, 2);
+      begin
+         for I in Path'Range loop
+            pragma Assert (Bench.Release_At (X, I).Benchmark.Last.Equity = Expect (I) and
+                           Bench.Release_At (X, I).Strategy.Last.Equity = 1, "one quantum path" & I'Image);
+         end loop;
+         pragma Assert (Log.Fill.Present and then
+                        (Log.Fill.Event.Sequence = 3 and Log.Fill.Event.Notional = 1 and
+                         Log.Fill.Event.Quantity = 0.00000001 and Log.Account.Sells = 0), "one quantum fill");
+         pragma Assert (F1.Passive.Exit_Equity = 0 and F2.Passive.Entry_Equity = 0 and F2.Passive.Exit_Equity = 1 and
+                        not F2.Passive.Period_Return.Available and not F2.Excess_Return.Available and
+                        F2.Active.Period_Return.Available and F1.Excess_Profit = 1 and F2.Excess_Profit = -1,
+                        "one quantum folds");
+         pragma Assert (W.Releases.Undefined = 4 and W.Sessions.Undefined = 1 and Is_Near (W.Terminal_Wealth, 1.0) and
+                        not W.Releases.Maximum_Drawdown.Magnitude.Available, "one quantum relative");
+         Check_Reconciled (X, "one quantum", 1);
+      end;
+      Tiny := False;
+      Inert := False;
+   end Zero_Fixed_Shares;
+
    function Run_B (Costs : SC.Scenario_Set; Version : Sweep.Provenance := Source) return Cost.Experiment is
       Input : constant M.Snapshot := Fixture;
    begin
@@ -758,6 +947,7 @@ procedure Test_Minute_Continuous_Benchmarks is
                         Choice : B.Definition := Shares (5.0); Terms : P.Configuration := Config;
                         Rate : Perf.Frequency := 250) is
          Started : constant Bench.Work_Count := Bench.Passive_Executions;
+         Portfolios : constant Long_Long_Integer := B.Portfolio_Starts;
       begin
          declare
             Y : constant Bench.Comparison := Bench.Compare (Run, Source, Choice, Terms, Rate, Bounds);
@@ -768,6 +958,7 @@ procedure Test_Minute_Continuous_Benchmarks is
          when Error : Market.Validation.Limit_Exceeded | R.Incompatible | B.Invalid_Definition |
                       Market.Backtest.Invalid_Configuration =>
             pragma Assert (Bench.Passive_Executions = Started, "zero passive starts " & Reason);
+            pragma Assert (B.Portfolio_Starts = Portfolios, "zero passive portfolios " & Reason);
             pragma Assert (Ada.Exceptions.Exception_Message (Error) = Reason,
                            "rejection diagnostic: " & Ada.Exceptions.Exception_Message (Error));
       end Reject;
@@ -1003,6 +1194,7 @@ procedure Test_Minute_Continuous_Benchmarks is
          Bad : aliased constant M.Snapshot := Passive_Fixture ([Key ("X")]);
          Good : aliased constant M.Snapshot := Passive_Fixture (A_Only);
          Started : constant Bench.Work_Count := Bench.Passive_Executions;
+         Portfolios : constant Long_Long_Integer := B.Portfolio_Starts;
       begin
          begin
             declare
@@ -1014,7 +1206,8 @@ procedure Test_Minute_Continuous_Benchmarks is
          exception
             when Market.Backtest.Costs.Invalid_Execution_Price => null;
          end;
-         pragma Assert (Bench.Passive_Executions = Started + 1, "failed run counted once");
+         pragma Assert (Bench.Passive_Executions = Started + 1 and B.Portfolio_Starts = Portfolios + 1,
+                        "failed run counted once");
          declare
             X : constant Bench.Comparison := Bench.Compare (Run, Good'Access, Shares (1.0), Odd, 250);
          begin
@@ -1211,6 +1404,25 @@ procedure Test_Minute_Continuous_Benchmarks is
          Num (D.Warm_Up_Missing);
          Num (D.Decision_Fold);
          Num (D.Acquisition_Fold);
+         --  Supplemental campaign: active fills per instrument.
+         if Gen_V2 then
+            declare
+               Fills : array (1 .. Width_Mode) of Natural := [others => 0];
+               procedure Ledger (L : P.Result) is
+               begin
+                  for J in 1 .. P.Event_Count (L) loop
+                     if P.Event_At (L, J).Outcome = P.Filled then
+                        Fills (P.Event_At (L, J).Slot) := Fills (P.Event_At (L, J).Slot) + 1;
+                     end if;
+                  end loop;
+               end Ledger;
+            begin
+               Live.Visit_Portfolio (V, Ledger'Access);
+               for Count of Fills loop
+                  Num (Count);
+               end loop;
+            end;
+         end if;
          New_Line;
       end;
    exception
@@ -1222,6 +1434,8 @@ procedure Test_Minute_Continuous_Benchmarks is
    --  fixed_cents rate slip mode value passive_warm passive_lag capital_micro, then per
    --  day: length (target price_A price_B price_P)*. Mode 0 cash, 1 fixed
    --  shares, 2 allocated basis points. Output one line of exact values.
+   --  generated-v2 rows are (target_A target_B price_A price_B price_P)
+   --  with micro-dollar prices; records end with active fills per instrument.
    procedure Generated is
       function Get return Integer is
          Value : Integer;
@@ -1285,6 +1499,9 @@ procedure Test_Minute_Continuous_Benchmarks is
             Total := Total + Gen_Length (D);
             for I in 30 .. 29 + Gen_Length (D) loop
                Gen_Targets (D, I) := Get;
+               if Gen_V2 then
+                  Gen_Targets_B (D, I) := Get;
+               end if;
                Gen_Prices (D, 1, I) := Get;
                Gen_Prices (D, 2, I) := Get;
                Gen_Prices (D, 3, I) := Get;
@@ -1314,8 +1531,9 @@ procedure Test_Minute_Continuous_Benchmarks is
 
    V11_Rolling_Check : constant Boolean := V11_Rolling'Length = 64;
 begin
-   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "generated" then
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) in "generated" | "generated-v2" then
       Random_Mode := True;
+      Gen_V2 := Ada.Command_Line.Argument (1) = "generated-v2";
       while not End_Of_File loop
          Generated;
          Skip_Line;
@@ -1323,9 +1541,12 @@ begin
       return;
    end if;
    pragma Assert (V11_Rolling_Check);
+   Eligibility;
    Case_A;
    Admission;
    Edges;
+   Zero_Passive;
+   Zero_Fixed_Shares;
    Case_C;
    Account_Mode := True;
    Case_B;

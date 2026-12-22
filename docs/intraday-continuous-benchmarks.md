@@ -44,8 +44,8 @@ strategy results is a hidden extra optimization.
 
 ## One continuously funded passive portfolio
 
-`Compare` borrows the completed validation's ledger through
-`Continuous.Visit_Portfolio`. It runs no training sweep, candidate evaluation,
+`Compare` is a child of `Continuous` and reads the completed validation's
+ledger in place for the duration of the call. It runs no training sweep, candidate evaluation,
 strategy factory or strategy callback. Exactly one passive portfolio executes
 over the whole held-out interval, funded once with the same starting capital.
 
@@ -112,6 +112,22 @@ The two clocks are never mixed. An unavailable metric (zero denominator, a
 single observation, zero dispersion or zero passive equity) has
 `Available = False` and is never zero.
 
+Passive equity can be exactly zero while the investment still holds shares.
+Position values round to the nearest USD tick of $0.00000001, so a very small
+holding at a very low price can be worth zero ticks, and it recovers when the
+price does. No sale is involved. While passive equity is zero:
+
+- relative wealth and the cumulative relative return of that release are
+  unavailable. They are available again at the next positive value, so the
+  terminal values are defined if the passive side ends above zero;
+- the next period's active return is undefined, and the mean, tracking error
+  and information ratio of that clock are unavailable;
+- the relative maximum drawdown of that clock becomes unavailable for the
+  whole run, because the wealth curve has a gap. The release and session
+  clocks are separate: a zero inside a session leaves session drawdown defined;
+- a fold that starts at zero has no passive return and no excess return;
+- equities, fold profits and arithmetic excess stay exact and available.
+
 ## Fold attribution
 
 `Fold_At` returns one compact owned `Fold_Report` per completed active fold.
@@ -124,7 +140,9 @@ Each report gives:
 - for each side, the actual carried entry and exit equity, exact incremental
   profit, commissions, slippage, buys, sells, cash deferrals, missing
   openings, stale-held and stale-flat counts, and the fold return;
-- the exact incremental excess profit and the difference of fold returns;
+- the exact incremental excess profit and the difference of fold returns.
+  Before `Compare` returns, every stored excess profit must equal its two
+  sides' difference and their sum must equal the whole-run excess profit;
 - active target cancellations at the fold exit;
 - passive decision, acquisition and pending-at-entry or pending-at-exit flags.
 
@@ -210,7 +228,9 @@ before any allocation. Overflow raises `Limit_Exceeded` with
 `minute_benchmark_overflow`; an exceeded ceiling names its field. Every
 admission rejection, incompatible clock or finance, and invalid key or share
 ceiling is raised before the passive portfolio starts. `Passive_Executions`
-counts comparisons that passed admission, so callers can verify this.
+counts comparisons that passed admission, so callers can verify this. It is
+not a count of portfolios: `Market.Backtest.Intraday.Benchmarks.Portfolio_Starts`
+counts every passive portfolio the engine actually starts in the process.
 
 The work is linear in passive releases times slots, plus both opening-event
 journals, plus evaluations and folds. The two ledgers are each scanned once

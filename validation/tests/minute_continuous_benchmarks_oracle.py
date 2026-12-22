@@ -15,11 +15,18 @@ Relative wealth, its drawdown, wins/losses/ties and streaks are computed in
 exact fractions; fold attribution partitions both ledgers at the active
 boundaries with carried balances as return denominators.
 
-Records are validated structurally (declared counts, value types, domains,
-finite ratios) before any value is compared. One ORACLE-RESULT JSON line per
-campaign and a closing ORACLE-COMPLETE line; exit status 0 clean, 3 complete
-valid evidence with a discrepancy, 4 invalid or incomplete evidence or fewer
-than 1,000 validated executions.
+Two deterministic campaigns: v1 (seed 130013, 1,300 cases, unchanged), whose
+plan kind and policy share one index, and v2 (seed 130113, 1,296 generated
+plus 18 zero-passive-equity cases), which crosses plan kind, policy, strategy
+mode, active width, publication lag and passive warm-up.
+
+Records are validated structurally (declared counts, value types, domains
+implied by the admitted geometry, count identities, finite ratios) before any
+value is compared; an impossible record is invalid evidence, a possible but
+wrong value is a discrepancy. One ORACLE-RESULT JSON line per campaign and a
+closing ORACLE-COMPLETE line; exit status 0 clean, 3 complete valid evidence
+with a discrepancy, 4 invalid or incomplete evidence, an uncovered v2 cell or
+fewer than 1,000 validated executions in either campaign.
 """
 from collections import Counter
 from fractions import Fraction
@@ -156,7 +163,7 @@ def play_passive(book, days, lag, warm_days):
     for day in [*warm_days, *days]:
         agenda = sorted((60 * (i + phase) + phase * lag, phase, i) for i in range(len(day)) for phase in (0, 1))
         for _, phase, i in agenda:
-            _, a, _, p = day[i]
+            a, p = day[i][-3], day[i][-1]     # same columns in both row formats
             if phase == 0:
                 book.opening(seq + i + 1, (a, p))
             else:
@@ -211,6 +218,80 @@ def view(points):
             recovery]
 
 
+class Traded:
+    """One funded active account over one or two traded instruments (v2).
+
+    Prices are micro-dollars, quantities whole shares. At each opening gaps
+    are recorded, then sales settle, then purchases, each in slot order.
+    An account-aware rule sizes every target from one cash snapshot.
+    """
+
+    def __init__(self, fixed, rate, slip, width):
+        self.fixed, self.rate, self.slip, self.width = fixed * TICK, rate, slip, width
+        self.cash, self.n, self.rows = funding(), 0, []
+        self.shares, self.marks, self.pending = [0] * width, [None] * width, [None] * width
+        self.fills = [0] * width
+        self.fees = self.slips = self.buys = self.sells = self.deferrals = self.missing = self.held = self.flat = 0
+
+    def settle(self, slot, price):
+        delta = self.pending[slot] - self.shares[slot]
+        raw, qty = price * MICRO, abs(delta)
+        notional = execution_price(raw, delta > 0, self.slip) * qty
+        cost = fee(self.fixed, self.rate, notional)
+        after = self.cash - cost + (notional if delta < 0 else -notional)
+        if after < 0:
+            self.deferrals += 1
+            return
+        self.cash = after
+        self.fees += cost
+        self.slips += abs(notional - raw * qty)
+        self.buys += delta > 0
+        self.sells += delta < 0
+        self.fills[slot] += 1
+        self.shares[slot], self.pending[slot] = self.pending[slot], None
+
+    def opening(self, prices):
+        self.missing += sum(not price for price in prices)
+        for buying in (False, True):
+            for slot, price in enumerate(prices):
+                if price and self.pending[slot] is not None and (self.pending[slot] > self.shares[slot]) == buying:
+                    self.settle(slot, price)
+
+    def release(self, prices, wants, active, floor):
+        self.n += 1
+        for slot, price in enumerate(prices):
+            if price:
+                self.marks[slot] = price
+            elif self.marks[slot] is not None:
+                self.held += self.shares[slot] > 0
+                self.flat += self.shares[slot] == 0
+        equity = self.cash + sum(m * MICRO * s for m, s in zip(self.marks, self.shares) if s)
+        self.rows.append((self.cash, None, equity))
+        cash = self.cash
+        for slot, (price, want) in enumerate(zip(prices, wants)):
+            if active and price and want >= 0:
+                target = want // 2 if floor is not None and cash < floor and want > 0 else want
+                self.pending[slot] = None if target == self.shares[slot] else target
+
+    def play(self, days, lag, active, floor):
+        """FLOOR is the account-aware cash threshold in ticks, or None for a fixed rule."""
+        self.pending = [None] * self.width
+        for day in days:
+            agenda = sorted((60 * (i + phase) + phase * lag, phase, i) for i in range(len(day)) for phase in (0, 1))
+            for _, phase, i in agenda:
+                wants, prices = day[i][:self.width], day[i][2:2 + self.width]
+                if phase:
+                    self.release(prices, wants, active, floor)
+                else:
+                    self.opening(prices)
+        return self.rows[-1][2] if self.rows else funding()
+
+
+def supplemental(case):
+    """v2 rows are (target A, target B, price A, price B, price P); v1 rows have four fields."""
+    return len(case[14][0][0]) == 5
+
+
 def metric(numerator, denominator):
     return [0, 0.0] if denominator == 0 else [1, float(Fraction(numerator, denominator))]
 
@@ -247,24 +328,36 @@ def simulate(case):
     folds = plan(days, kind, train, test, short)
     if folds is None:
         return 'invalid'
-    a_days = [[(t, a, b) for t, a, b, _ in day] for day in days]
+    if supplemental(case):
+        a_days, floor, new = days, threshold * TICK if aware else None, Traded
+
+        def play(ledger, span, active):
+            return ledger.play(span, lag, active, floor)
+    else:
+        a_days, new = [[(t, a, b) for t, a, b, _ in day] for day in days], Ledger
+
+        def play(ledger, span, active):
+            return ledger.play(span, lag, rule(active, aware, threshold))
+
+    def waiting(ledger):
+        targets = ledger.pending if isinstance(ledger.pending, list) else [ledger.pending]
+        return sum(target is not None for target in targets)
     winners = []
     for left, first, _ in folds:
-        profits = [Ledger(*cost, width).play(a_days[left:first], lag, rule(c == 1, aware, threshold)) - funding()
-                   for c in (1, 2)]
+        profits = [play(new(*cost, width), a_days[left:first], c == 1) - funding() for c in (1, 2)]
         eligible = [c for c in (1, 2) if profits[c - 1] >= minimum * UNIT]
         if not eligible:
             return 'selection'
         winners.append(max(eligible, key=lambda c: (profits[c - 1], -c)))
     if passive_lag != lag:
         return 'clock'
-    book = Ledger(*cost, width)
+    book = new(*cost, width)
     parts = []
     for n, ((_, first, end), winner) in enumerate(zip(folds, winners), 1):
         start, before = book.n + 1, counters(book)
-        book.play(a_days[first:end], lag, rule(winner == 1, aware, threshold))
+        play(book, a_days[first:end], winner == 1)
         delta = [x - y for x, y in zip(counters(book), before)]
-        parts.append((start, book.n, end - first, delta, int(n < len(folds) and book.pending is not None)))
+        parts.append((start, book.n, end - first, delta, waiting(book) if n < len(folds) else 0))
     live_first, live_last = folds[0][1], folds[-1][2]
     passive_warm = min(passive_warm, live_first)
     pas = Passive(*cost, *policy)
@@ -277,8 +370,8 @@ def simulate(case):
 
 
 
-def predict(case):
-    simulated = simulate(case)
+def predict(case, simulated=None):
+    simulated = simulate(case) if simulated is None else simulated
     if isinstance(simulated, str):
         return [simulated]
     folds, winners, book, parts, pas, ends, shift = simulated
@@ -321,6 +414,8 @@ def predict(case):
     def locate(index):
         return next((k for k, (f, l, *_) in enumerate(parts, 1) if f <= index <= l), 0)
     out += [shift, pas.warm_missing, locate(decided) if decided else 0, locate(bought)]
+    if supplemental(case):
+        out += book.fills
     return out
 
 
@@ -378,7 +473,13 @@ OUTCOMES = (['invalid'], ['selection'], ['clock'])
 EXPECTED_OUTCOMES = {'invalid', 'selection', 'clock'}
 
 
-def layout(reader, case):
+AMOUNT = 10**37 - 1       # Backtest.Money.Amount'Last
+CHANGE = 10**38 - 1       # Validation.Sensitivity.Exact_Change'Last
+PRICE = 10**18 - 1        # Bars.Price'Last in USD ticks
+PASSIVE_WIDTH = 2         # the passive replay holds P and A
+
+
+def layout(reader, case, simulated):
     """Read one record of the generated schema, driven by its declared counts.
 
     Record: fold count, winners; active and passive final equity, excess
@@ -392,54 +493,129 @@ def layout(reader, case):
     flat); per session its last evaluation; per fold (first, last,
     sessions, active side, passive side, excess profit, excess return,
     cancelled, four flags); diagnostics (warm-up releases, warm-up
-    missing, decision fold, acquisition fold). Optional segments are
-    declared by their flags, so a fault may change the layout; only the
-    flags themselves are then compared.
-    """
-    simulated = simulate(case)
-    folds, rows, sessions = len(simulated[0]), len(simulated[2].rows), len(simulated[5])
-    item, flag = reader.item, (lambda: reader.item(low=0, high=1, count=True))
+    missing, decision fold, acquisition fold); v2 only, active fills per
+    instrument. Optional segments are declared by their flags, so a fault
+    may change the layout; only the flags themselves are then compared.
 
-    def metric_item():
-        return [item(low=0, high=1), item(True)]
+    Bounds come from the admitted geometry (folds, releases, sessions,
+    warm-up, widths) and the Ada types, never from predicted results. A value
+    outside them, or counts that contradict each other, cannot come from any
+    completed comparison and is a 'domain' or 'schema' error. A possible but
+    wrong value stays a discrepancy: in particular, whether a return is
+    available and whether money adds up are compared, not assumed.
+
+    Returns (segments, facts); facts describe the record for coverage.
+    """
+    folds, rows, sessions, warm = len(simulated[0]), len(simulated[2].rows), len(simulated[5]), simulated[6]
+    width, item = case[7], reader.item
+
+    def flag(count=False):
+        return item(low=0, high=1, count=count)
+
+    def number(high, low=0):
+        return item(low=low, high=high)
+
+    def money(low=0):
+        return item(low=low, high=AMOUNT)
+
+    def require(condition, at, kind='domain'):
+        """Relation between values already read; meaningless after an invalid value."""
+        if not reader.errors and not condition():
+            reader.errors.append((at[0], kind, reader.values[at[0]]))
+
+    def metric_item(low=None, high=None):
+        available, ratio = flag(), item(True, low=low, high=high)
+        require(lambda: available[1] or ratio[1] == 0.0, ratio)
+        return [available, ratio]
 
     def view_item(count):
-        return [item(low=count, high=count, kind='schema'), *(item(low=0) for _ in range(6)), *metric_item(),
-                item(low=0), item(low=0), item(low=0)]
+        out = [item(low=count, high=count, kind='schema'), *(number(count) for _ in range(6)),
+               *metric_item(0.0, 1.0), *(number(rows) for _ in range(3))]
+        _, undefined, wins, losses, ties, up, down, available, loss, peak, trough, recovery = out
+        require(lambda: wins[1] + losses[1] + ties[1] == count - undefined[1], undefined)
+        for streak, total in ((up, wins), (down, losses)):
+            require(lambda s=streak, t=total: s[1] <= t[1] and (s[1] > 0) == (t[1] > 0), streak)
+        require(lambda: available[1] or peak[1] == trough[1] == recovery[1] == 0, trough)
+        require(lambda: (trough[1] > 0) == (loss[1] > 0.0), trough)
+        require(lambda: peak[1] < trough[1] or peak[1] == trough[1] == 0, peak)
+        require(lambda: recovery[1] == 0 or 0 < trough[1] < recovery[1], recovery)
+        return out
 
-    def side_item():
-        return [item(low=0), item(low=0), item(), item(low=0), item(low=0), *(item(low=0) for _ in range(6)),
-                *metric_item()]
+    def side_item(length, slots, passive):
+        out = [money(), money(), money(-AMOUNT), money(), money(), number(1 if passive else length * slots),
+               number(0 if passive else length * slots), *(number(length * slots) for _ in range(4)),
+               *metric_item(-1.0)]
+        buys, sells, deferrals, missing, held, flat = out[5:11]
+        require(lambda: buys[1] + sells[1] + deferrals[1] + missing[1] <= length * slots, buys)
+        require(lambda: held[1] + flat[1] <= length * slots, held)
+        return out
     try:
-        head = [item(low=folds, high=folds, count=True, kind='schema')] + [item(low=1, high=2) for _ in range(folds)]
-        head += [item(low=0), item(low=0), item(), item(True), *metric_item(), *metric_item()]
+        head = [item(low=folds, high=folds, count=True, kind='schema')] + [number(2, 1) for _ in range(folds)]
+        head += [money(), money(), item(low=-CHANGE, high=CHANGE), item(True), *metric_item(0.0), *metric_item(-1.0)]
         head += view_item(rows) + view_item(sessions)
-        decision = flag()
-        chosen = [item(low=1), item(low=0)] if decision[1] else []
-        fill = flag()
-        filled = [item(low=1), item(low=1), item(low=1), item(low=1), item(low=0), item(low=0), item(low=0)] \
-            if fill[1] else []
-        body = [item(low=0, high=1), item(low=0), item(low=0), item(low=0), item(low=0), item(low=0, high=1),
-                item(low=0, high=0), item(low=0), item(low=0), item(low=1, high=1)]
+        decision = flag(True)
+        chosen = [number(warm + rows, warm + 1), number(CEILING * SHARE)] if decision[1] else []
+        fill = flag(True)
+        require(lambda: decision[1] or not fill[1], fill)
+        filled = [number(warm + rows, warm + 2), number(warm + rows, warm + 1), number(CEILING * SHARE, 1),
+                  number(PRICE, 1), money(), money(), money()] if fill[1] else []
+        if filled:
+            require(lambda: filled[1][1] < filled[0][1], filled[0])
+        unresolved, shares, *_, buys, sells, deferrals, missing, _ = body = [
+            flag(), number(CEILING * SHARE), money(), money(), money(), number(1), number(0), number(rows),
+            number(PASSIVE_WIDTH * (warm + rows)), item(low=1, high=1)]
+        require(lambda: buys[1] == fill[1], buys)
+        require(lambda: (shares[1] > 0) == (fill[1] == 1), shares)
+        require(lambda: decision[1] and not fill[1] or not unresolved[1], unresolved)
+        equities = []
         for _ in range(rows):
-            body += [item(low=0), item(low=0), item(low=0, high=1), item(low=0, high=2)]
-        body += [item(low=1, high=rows) for _ in range(sessions)]
+            line = [money(), money(), number(1), number(PASSIVE_WIDTH)]
+            require(lambda ln=line: ln[2][1] + ln[3][1] <= PASSIVE_WIDTH, line[2])
+            equities.append(line[1][1])
+            body += line
+        ends = [number(rows, 1) for _ in range(sessions)]
+        for before, after in zip(ends, ends[1:]):
+            require(lambda b=before, a=after: b[1] < a[1], after)
+        require(lambda: ends[-1][1] == rows, ends[-1])
+        body += ends
+        covered = 0
         for _ in range(folds):
-            body += [item(low=1, high=rows), item(low=1, high=rows), item(low=1), *side_item(), *side_item(),
-                     item(), *metric_item(), item(low=0), *(item(low=0, high=1) for _ in range(4))]
-        body += [item(low=0), item(low=0), item(low=0, high=folds), item(low=0, high=folds)]
+            first, last, days = number(rows, 1), number(rows, 1), number(sessions, 1)
+            require(lambda f=first, c=covered: f[1] == c + 1, first)
+            require(lambda f=first, n=last: f[1] <= n[1], last)
+            require(lambda f=first, n=last, d=days: d[1] <= n[1] - f[1] + 1, days)
+            length = rows if reader.errors else last[1] - first[1] + 1
+            covered = last[1]
+            body += [first, last, days, *side_item(length, width, False), *side_item(length, PASSIVE_WIDTH, True),
+                     item(low=-CHANGE, high=CHANGE), *metric_item(), number(width), *(flag() for _ in range(4))]
+            final = last
+        require(lambda: covered == rows, final)
+        notes = [number(warm), number(PASSIVE_WIDTH * warm), number(folds), number(folds)]
+        require(lambda: (notes[2][1] > 0) == (decision[1] == 1), notes[2])
+        require(lambda: (notes[3][1] > 0) == (fill[1] == 1) and notes[2][1] <= (notes[3][1] or folds), notes[3])
+        body += notes
+        traded = [number(rows) for _ in range(width)] if supplemental(case) else []
+        body += traded
     except Stop:
         return None
     if reader.at < len(reader.values):
         reader.errors.append((reader.at, 'surplus', f'{len(reader.values) - reader.at} extra fields'))
+    if reader.errors:
+        return None
+    facts = {'fractional': bool(filled) and filled[2][1] % SHARE != 0,
+             'cross-boundary': bool(filled) and deferrals[1] > 0 and notes[3][1] > notes[2][1],
+             'zero-passive': 0 in equities,
+             'recovery': any(a == 0 < b for a, b in zip(equities, equities[1:])),
+             'warm-up': notes[0][1] > 0, 'fills': [n[1] for n in traded]}
     # Optional payloads may legitimately differ in length under a fault;
     # their presence flags are compared exactly, then the common prefix.
-    return [head, [decision], chosen, [fill], filled, body]
-
+    return [head, [decision], chosen, [fill], filled, body], facts
 
 
 def compare(lines, cases):
     """Validate and compare every case; never stop at the first difference.
+
+    Also returns the observed facts of each validated record, None elsewhere.
 
     Executions and comparisons are credited only for records whose prediction
     and output are both completely valid. A record with any invalid value
@@ -447,9 +623,10 @@ def compare(lines, cases):
     """
     counts = {'executions': 0, 'expected_executions': 0, 'exact': 0, 'ratios': 0, 'invalid': 0, 'selection': 0,
               'clock': 0, 'experiments': 0, 'validated_experiments': 0}
-    mismatches, errors = [], []
+    mismatches, errors, facts = [], [], [None] * len(cases)
     for i, case in enumerate(cases):
-        want = predict(case)
+        simulated = simulate(case)
+        want = predict(case, simulated)
         line = lines[i] if i < len(lines) else None
         fields = None if line is None else line.split()
         if isinstance(want[0], str):
@@ -465,7 +642,7 @@ def compare(lines, cases):
         counts['expected_executions'] += 1
         counts['experiments'] += 1
         expected = Reader(want, observed=False)
-        wanted = layout(expected, case)
+        wanted = layout(expected, case, simulated)
         found = [(i, field, kind, raw, None) for field, kind, raw in expected.errors]
         if fields is None:
             errors += found + [(i, None, 'missing', 'comparison', None)]
@@ -475,12 +652,13 @@ def compare(lines, cases):
             mismatches.append((i, 0, 'outcome', 'comparison', fields[0]))
             continue
         reader = Reader(fields, observed=True)
-        got = layout(reader, case)
+        got = layout(reader, case, simulated)
         found += [(i, field, kind, None, raw) for field, kind, raw in reader.errors]
         if found or wanted is None or got is None:
             errors += found
             continue
-        for want_segment, got_segment in zip(wanted, got):
+        facts[i] = got[1]
+        for want_segment, got_segment in zip(wanted[0], got[0]):
             for (_, value, ratio), (field, observed, _) in zip(want_segment, got_segment):
                 if ratio:
                     counts['ratios'] += 1
@@ -494,7 +672,7 @@ def compare(lines, cases):
         counts['validated_experiments'] += 1
     for i in range(len(cases), len(lines)):
         errors.append((i, None, 'surplus', None, lines[i][:80]))
-    return counts, mismatches, errors
+    return counts, mismatches, errors, facts
 
 
 def folds_entries(book, parts):
@@ -548,9 +726,9 @@ def coverage(cases):
     return seen
 
 
-def run_campaign(binary, cases):
+def run_campaign(binary, mode, cases):
     try:
-        result = subprocess.run([binary, 'generated'], input='\n'.join(map(encode, cases)) + '\n',
+        result = subprocess.run([binary, mode], input='\n'.join(map(encode, cases)) + '\n',
                                 stdout=subprocess.PIPE, encoding='ascii', errors='replace', timeout=900)
     except subprocess.TimeoutExpired:
         return [], 'timeout'
@@ -588,19 +766,115 @@ def campaign(total):
     return [generate(rng, i) for i in range(total)]
 
 
+SEED_V2 = 130113
+AXES = (3, 3, 2, 2, 2, 2)     # plan kind, policy, account-aware, width, lagged, passive warm-up
+CELLS = math.prod(AXES)
+FULL_V2 = 9 * CELLS
+KINDS = ('fixed', 'rolling', 'expanding')
+POLICIES = ('cash', 'shares', 'allocated')
+
+
+def generate_v2(rng, i):
+    """One case whose six matrix coordinates are the mixed-radix digits of i."""
+    kind, mode, aware, wide, lagged, warmed = digits(i % CELLS)
+    cost = (rng.choice([0, 0, 1, 25, 100]), rng.choice([0, 0, 3, 50]), rng.choice([0, 0, 7, 100, 333]))
+    value = rng.choice([1, 2, 5, 9, 10, 11]) if mode == 1 else rng.choice([2500, 5000, 9999, 10000, 10000])
+    days = [[(rng.choice([-1, -1, 0, 1, 2, 4, 8]), rng.choice([-1, -1, 0, 1, 2, 3]),
+              rng.choice([0, 5_000_000, 8_010_001, 9_999_999, 13_333_333, 18_000_000]),
+              rng.choice([0, 9_876_543, 11_111_111, 15_000_007]) if wide else 0,
+              rng.choice([0, 9_000_000, 9_999_999, 10_010_000, 11_000_000, 12_345_678]))
+             for _ in range(rng.randint(3, 6))] for _ in range(6)]
+    train = rng.randint(1, 3)
+    lag = rng.choice([60, 120]) * lagged
+    return (kind, train, rng.randint(1, 2), rng.choice([0, 0, 1]), rng.randrange(2), lag,
+            aware, 1 + wide, rng.choice([3000, 6000, 9000]), -100, cost, (mode, value),
+            rng.randint(1, 2) * warmed, lag, days,
+            rng.choice([100_000_000, 100_003_700, 99_999_999, 123_456_789]))
+
+
+def zero_passive(kind, lag, ending):
+    """Passive equity rounds to zero after a real purchase of ten share quanta for all cash.
+
+    A lag delays the acquisition by one opening, so its day is one minute longer.
+    """
+    def day(prices):
+        return [(-1, -1, 10_000_000, 0, p) for p in prices]
+    high, low, held = 10_000_000, 1, 3 + (lag > 0)
+    flat = [high] * (held + 2)
+    second = [high] * held + ([low, high] if ending == 'interior' else [low, low])
+    third = [low] * (held + 2) if ending == 'terminal' else flat
+    return (kind, 1, 1, 0, 0, lag, 0, 1, 0, 0, (0, 0, 0), (2, 10000), 0, lag, [day(flat), day(second), day(third)], 1)
+
+
+def digits(cell):
+    out = []
+    for size in AXES:
+        cell, digit = divmod(cell, size)
+        out.append(digit)
+    return out
+
+
+def campaign_v2(total):
+    """TOTAL generated cases, then every zero-passive-equity case."""
+    rng = Random(SEED_V2)
+    cases = [generate_v2(rng, i) for i in range(total)]
+    return cases + [zero_passive(kind, lag, ending) for kind in range(3) for lag in (0, 60)
+                    for ending in ('recovers', 'terminal', 'interior')]
+
+
+def matrix(cases, facts):
+    """Count validated successful comparisons per required v2 cell.
+
+    Coordinates are the inputs of a case; everything else is read from the
+    program's own record, so a cell is covered only by an execution that
+    completed and was validated.
+    """
+    names = [f'{k}/{p}' for k in KINDS for p in POLICIES]
+    names += [f'{s}/width {w}' for s in ('fixed rule', 'account-aware') for w in (1, 2)]
+    names += ['immediate', 'lagged', 'no passive warm-up', 'passive warm-up', 'account-aware, both instruments filled',
+              'cross-boundary deferred acquisition', 'fractional purchase', 'zero passive equity',
+              'recovery from zero passive equity']
+    counts = dict.fromkeys(names, 0)
+    crossed = Counter()
+    for case, fact in zip(cases, facts):
+        if fact is None:
+            continue
+        kind, lag, aware, width, mode = case[0], case[5], case[6], case[7], case[11][0]
+        crossed[kind, mode, aware, width, lag > 0, fact['warm-up']] += 1
+        hits = [f'{KINDS[kind]}/{POLICIES[mode]}', f"{'account-aware' if aware else 'fixed rule'}/width {width}",
+                'lagged' if lag else 'immediate', 'passive warm-up' if fact['warm-up'] else 'no passive warm-up']
+        hits += ['account-aware, both instruments filled'] * (aware and width == 2 and all(fact['fills']))
+        hits += ['cross-boundary deferred acquisition'] * fact['cross-boundary']
+        hits += ['fractional purchase'] * fact['fractional'] + ['zero passive equity'] * fact['zero-passive']
+        hits += ['recovery from zero passive equity'] * fact['recovery']
+        for name in hits:
+            counts[name] += 1
+    counts['full cross, cells covered'] = len(crossed)
+    counts['full cross, fewest per cell'] = min(crossed.values()) if len(crossed) == CELLS else 0
+    return counts
+
+
 def main(binary, total):
-    cases = campaign(total)
-    coverage(cases)
-    lines, process = run_campaign(binary, cases)
-    counts, mismatches, errors = compare(lines, cases)
-    if process != 0:
-        errors.append((None, None, 'timeout' if process == 'timeout' else 'process', 0, process))
-    record = report('v1', cases, lines, counts, mismatches, errors)
-    print('minute continuous benchmarks oracle:', counts, f'{len(mismatches)} mismatches,',
-          f'{len(errors)} evidence errors', record['evidence'])
-    overall, code = exit_status([record['status']])
-    print('ORACLE-COMPLETE', json.dumps({'campaigns': ['v1'], 'status': overall, 'exit': code}, sort_keys=True),
-          flush=True)
+    """Run both campaigns; TOTAL limits v1 (and v2 to as many) for incomplete-run controls."""
+    first, second = campaign(total), campaign_v2(min(total, FULL_V2))
+    coverage(first)
+    statuses = []
+    for name, mode, cases in (('v1', 'generated', first), ('v2', 'generated-v2', second)):
+        lines, process = run_campaign(binary, mode, cases)
+        counts, mismatches, errors, facts = compare(lines, cases)
+        if process != 0:
+            errors.append((None, None, 'timeout' if process == 'timeout' else 'process', 0, process))
+        cells = matrix(cases, facts) if name == 'v2' else {}
+        errors += [(None, None, 'coverage', cell, 0) for cell, count in cells.items() if not count]
+        record = report(name, cases, lines, counts, mismatches, errors)
+        statuses.append(record['status'])
+        print(f'minute continuous benchmarks oracle {name}:', counts, f'{len(mismatches)} mismatches,',
+              f'{len(errors)} evidence errors', record['evidence'])
+        for cell, count in cells.items():
+            print(f'  {cell}: {count}')
+    overall, code = exit_status(statuses)
+    print('ORACLE-COMPLETE', json.dumps({'campaigns': ['v1', 'v2'], 'status': overall, 'exit': code},
+                                         sort_keys=True), flush=True)
     return code
 
 

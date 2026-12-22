@@ -136,6 +136,14 @@ package Market.Backtest.Intraday.Benchmarks is
       Limits : Budget; Profile : access Timings := null;
       Inspect : access procedure (Ledger : Portfolios.Result) := null) return Result;
 
+   --  Count passive portfolios started by this package in this process,
+   --  across all tasks and callers, including runs that later failed.
+   --  Counted when the runner starts the passive strategy, so a rejected
+   --  admission adds nothing and a repeated run is always visible. Other
+   --  tasks may start runs between two calls. Never part of an identity.
+   --  @return Count since elaboration.
+   function Portfolio_Starts return Long_Long_Integer;
+
    --  Inspect the passive run.
    --  @param Item Live comparison.
    --  @return Owned execution evidence.

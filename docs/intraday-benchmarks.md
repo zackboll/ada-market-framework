@@ -18,7 +18,10 @@ runs an active strategy, trains parameters or places orders.
   a second investment in the same series. You can instead supply a different
   universe, warm-up and target ceiling. An optional synchronous `Inspect`
   visitor receives the completed passive ledger once, after every identity
-  is complete; it never changes the result.
+  is complete; it never changes the result. An exception from the visitor
+  propagates and no result is returned. `Portfolio_Starts` counts the passive
+  portfolios this package has started in the process; a rejected admission
+  adds nothing.
 - `Market.Backtest.Intraday.Performance.Relative.Analyze` accepts two completed
   ledgers or two typed [observation arrays](intraday-performance.md). Arrays
   must satisfy the absolute analyzer's chronology and nonnegative equity

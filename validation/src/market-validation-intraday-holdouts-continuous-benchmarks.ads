@@ -243,7 +243,9 @@ package Market.Validation.Intraday.Holdouts.Continuous.Benchmarks is
 
    --  Count comparisons of this instance, across all tasks, that passed
    --  admission and began the single passive execution (including ones
-   --  that later failed). Admission rejections never increment it.
+   --  that later failed). Admission rejections never increment it. This
+   --  counts comparisons, not portfolios; Passive.Portfolio_Starts counts
+   --  actual passive portfolio runs, process-wide.
    --  @return Count since elaboration.
    function Passive_Executions return Work_Count;
 

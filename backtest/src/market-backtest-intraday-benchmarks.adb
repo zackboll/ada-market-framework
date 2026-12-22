@@ -34,8 +34,26 @@ package body Market.Backtest.Intraday.Benchmarks is
    overriding procedure On_Release
      (Self : in out Passive; Batch : M.Batch; Decisions : in out I.Decision_Set);
 
+   --  Counts at the runner's Start call, not in Compare, so a portfolio run
+   --  is counted however it was requested. Shared by all tasks.
+   protected Portfolio_Runs is
+      procedure Add;
+      function Total return Long_Long_Integer;
+   private
+      Value : Long_Long_Integer := 0;
+   end Portfolio_Runs;
+   protected body Portfolio_Runs is
+      procedure Add is
+      begin
+         Value := Value + 1;
+      end Add;
+      function Total return Long_Long_Integer is (Value);
+   end Portfolio_Runs;
+   function Portfolio_Starts return Long_Long_Integer is (Portfolio_Runs.Total);
+
    overriding procedure Start (Self : in out Passive) is
    begin
+      Portfolio_Runs.Add;
       Self.Starts := Self.Starts + 1;
       Self.Chosen := False;
    end Start;

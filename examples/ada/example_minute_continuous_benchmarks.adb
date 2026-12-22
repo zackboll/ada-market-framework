@@ -40,7 +40,8 @@ procedure Example_Minute_Continuous_Benchmarks is
       Market.Bars.Raw, To_Unbounded_String ("1Min"), To_Unbounded_String ("USD"),
       To_Unbounded_String (Date (1)));
 
-   --  A opens at $10 (day 3: $11) and closes $1 higher at minute 34.
+   --  A opens at $10 and closes at $11 at minute 34. On day 3 it opens at
+   --  $11 and closes at $12.10. Every other close equals its opening.
    procedure Read
      (Series : Market.Storage.Series; First, Last : Market.Collection.Timestamp; Limit : Positive;
       Visit : not null access procedure (Actual : Market.Storage.Series; Item : Market.Bars.Bar))
@@ -90,7 +91,9 @@ procedure Example_Minute_Continuous_Benchmarks is
    package Cost is new Live.Sensitivity;
    package Bench is new Live.Benchmarks;
 
-   --  Candidate 1 buys ten shares at minute 30 and targets zero at minute 34.
+   --  Candidate 1 requests ten shares at the minute-30 release and zero at
+   --  the minute-34 release. That first request publishes at minute 31, whose
+   --  opening settles first, so the purchase fills at the minute-32 opening.
    type Rule is limited new S.Intraday.Strategy with record
       Active : Boolean;
    end record;

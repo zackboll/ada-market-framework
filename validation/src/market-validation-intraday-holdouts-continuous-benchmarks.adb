@@ -332,8 +332,9 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Benchmarks is
       and R.Active.Stale_Held = L.Changes.Stale_Held and R.Active.Stale_Flat = L.Changes.Stale_Flat);
    --  One forward pass over each ledger, then reconciliation of every fold
    --  with the original lifecycles and the unchanged whole-run analysis.
+   --  Excess sums the stored Excess_Profit values, never the two sides.
    type Totals is record
-      Active, Passive : Exact_Change := 0;
+      Active, Passive, Excess : Exact_Change := 0;
       Bought : Natural := 0;
    end record;
 
@@ -351,7 +352,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Benchmarks is
       Bought_A, Bought_P : Natural := 0;
       Decided : constant Natural := (if Desired.Present then Desired.Origin.Sequence - Warm else 0);
       Wanted : constant Boolean := Desired.Present and then Desired.Target /= 0.0;
-      Total_A, Total_P : Exact_Change := 0;
+      Total_A, Total_P, Total_X : Exact_Change := 0;
       Covered, Cancelled, Buys, Sells, Deferrals, Missing, Held, Flat : Natural := 0;
       Fees, Slips : Money.Amount := 0;
    begin
@@ -406,6 +407,18 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Benchmarks is
             Item.Folds.Append (R);
          end;
       end loop;
+      --  Read back the stored reports, so the published values themselves are
+      --  reconciled. Checking each one before adding it bounds every partial
+      --  sum by the difference of two equity changes, within Exact_Change.
+      for R of Item.Folds loop
+         if R.Excess_Profit /= Wide (R.Active.Net_Profit) - Wide (R.Passive.Net_Profit) then
+            Fail ("fold_excess");
+         end if;
+         Total_X := Total_X + R.Excess_Profit;
+      end loop;
+      if Total_X /= Total_A - Total_P then
+         Fail ("excess_sum");
+      end if;
       if Covered /= P.Valuation_Count (Active) or else Covered /= P.Valuation_Count (Ledger)
         or else Next_A /= P.Event_Count (Active) + 1 or else Next_P /= P.Event_Count (Ledger) + 1
         or else Total_A /= Wide (P.Summary (Active).Net_Profit) or else Total_P /= Wide (Log.Net_Profit)
@@ -418,7 +431,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Benchmarks is
       end if;
       Item.Notes.Decision_Fold := (if Decided = 0 then 0 else Locate (Item.Folds, Decided));
       Item.Notes.Acquisition_Fold := Locate (Item.Folds, Bought_P);
-      Sums := (Total_A, Total_P, Bought_P);
+      Sums := (Total_A, Total_P, Total_X, Bought_P);
    end Attribute;
    function Compare
      (Run : Result; Input : not null access constant Replay.Intraday.Snapshot;
@@ -473,6 +486,7 @@ package body Market.Validation.Intraday.Holdouts.Continuous.Benchmarks is
                if Sums.Active /= Wide (Whole.Strategy.Ending_Equity) - Capital
                  or else Sums.Passive /= Wide (Whole.Benchmark.Ending_Equity) - Capital
                  or else Sums.Active - Sums.Passive /= Wide (Whole.Excess_Profit)
+                 or else Sums.Excess /= Wide (Whole.Excess_Profit)
                  or else Log.Passive_Runs /= 1
                  or else Log.Fill.Present /= (Sums.Bought /= 0)
                  or else (Log.Fill.Present and then
