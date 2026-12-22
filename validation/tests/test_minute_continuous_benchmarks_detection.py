@@ -9,6 +9,8 @@ evidence; the classifier must never count invalid evidence as detection.
 
 Run: python3 -B validation/tests/test_minute_continuous_benchmarks_detection.py
 """
+from fractions import Fraction
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -178,6 +180,51 @@ class EndToEnd(unittest.TestCase):
         self.reject(self.lines, CLEAN_V2[:-1])
         self.reject(self.lines, [])
 
+    def reject_field(self, campaign, case, field, old, new):
+        """One impossible field: exit 4, no credit for its record and no use of the campaign.
+
+        Repeated beside a genuine discrepancy in another record of the same campaign.
+        """
+        clean = {'v1': self.lines, 'v2': CLEAN_V2}[campaign]
+        for genuine in (False, True):
+            with self.subTest(campaign=campaign, case=case, field=field, new=new, genuine=genuine):
+                lines = list(clean)
+                fields = lines[case].split()
+                self.assertEqual(fields[field], str(old))
+                fields[field] = str(new)
+                lines[case] = ' '.join(fields)
+                if genuine:
+                    other = next(k for k in range(case - 1, -1, -1) if 'E' in lines[k]) if campaign == 'v2' else \
+                        next(k for k in range(case + 1, len(lines)) if 'E' in lines[k])
+                    lines[other] = bump_equity(lines[other])
+                code, stdout = run_oracle(lines if campaign == 'v1' else self.lines,
+                                          v2=lines if campaign == 'v2' else None)
+                self.assertEqual(code, oracle.INVALID_STATUS)
+                record = next(r for r in map(json.loads, (line.split(' ', 1)[1] for line in stdout.splitlines()
+                                                          if line.startswith('ORACLE-RESULT')))
+                              if r['campaign'] == campaign)
+                self.assertEqual(record['executions'], record['expected_executions'] - 1)
+                self.assertEqual((record['invalid_cases'], record['mismatches']), (1, int(genuine)))
+                self.assertEqual((record['first_error']['case'], record['first_error']['field']), (case, field))
+                for name in ('v1', 'v2'):
+                    with self.assertRaisesRegex(NotDetected, 'invalid evidence'):
+                        oracle_detection(code, stdout, name)
+                with self.assertRaisesRegex(NotDetected, 'invalid evidence'):
+                    oracle_clean(code, stdout)
+
+    def test_monetary_reproducers(self):
+        """Whole-run excess is a Money.Amount; a fold excess is printed as a Long_Long_Integer."""
+        for value in (10**37, -10**37):
+            self.reject_field('v1', 1, 6, 3764432500, value)
+        for value in (2**63, -2**63 - 1):
+            self.reject_field('v2', 1302, 127, 100, value)
+
+    def test_geometry_reproducers(self):
+        """Case 1302 has sessions ending at 5 and 10, one in each fold."""
+        self.assertEqual(oracle.geometry(CASES_V2[1302]), ([5, 10], [(1, 5, 1), (6, 10, 1)]))
+        self.reject_field('v2', 1302, 100, 1, 2)
+        self.reject_field('v2', 1302, 96, 5, 6)
+
     def test_v2_discrepancy_is_detected_in_its_campaign(self):
         code, stdout = run_oracle(self.lines, v2=[bump_equity(CLEAN_V2[0]), *CLEAN_V2[1:]])
         self.assertEqual(code, oracle.MISMATCH_STATUS)
@@ -239,6 +286,7 @@ class Domains(unittest.TestCase):
             'recovery before trough': [(view + 11, v[view + 10])],
             'negative equity': [(f + 1, -1)], 'equity above Amount': [(f + 1, 10**37)],
             'excess above Exact_Change': [(f + 3, 10**38)],
+            'excess within Exact_Change but above Amount': [(f + 3, 10**38 - 1)],
             'decision flag': [(f + 33, 2)], 'decision before evaluation': [(f + 34, 0)],
             'fill beyond evaluations': [(f + 37, 10**6)], 'origin not before fill': [(f + 38, v[f + 37])],
             'zero fill quantity': [(f + 39, 0)], 'quantity above ceiling': [(f + 39, 10**12)],
@@ -271,6 +319,86 @@ class Domains(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.outcome(*changes), 'mismatch')
 
+    def test_printed_type_boundaries(self):
+        """The last value of each printed type is a possible wrong value; the next one is not."""
+        f, body, amount, int64 = self.folds, self.body, 10**37 - 1, 2**63 - 1
+        side, ceiling = self.fold + 3, 1000 * 10**8
+        limits = {
+            'active final equity': (f + 1, 0, amount), 'passive final equity': (f + 2, 0, amount),
+            'whole-run excess': (f + 3, -amount, amount),
+            'target quantity': (f + 35, 0, ceiling), 'fill quantity': (f + 39, 1, ceiling),
+            'execution price': (f + 40, 1, 10**18 - 1), 'fill notional': (f + 41, 0, amount),
+            'fill commission': (f + 42, 0, amount), 'fill slippage': (f + 43, 0, amount),
+            'cash': (body + 2, 0, amount), 'commissions': (body + 3, 0, amount), 'slippage': (body + 4, 0, amount),
+            'release equity': (self.pairs, 0, amount), 'active entry equity': (side, 0, amount),
+            'active profit': (side + 2, -amount, amount), 'active commissions': (side + 3, 0, amount),
+            'passive profit': (side + 15, -amount, amount), 'passive slippage': (side + 17, 0, amount),
+            'fold excess': (side + 26, -int64 - 1, int64),
+            'deferrals': (body + 7, 0, self.rows), 'cancellations': (side + 29, 0, self.case[7]),
+        }
+        for name, (at, low, high) in limits.items():
+            for value, wanted in ((low - 1, 'invalid'), (low, 'possible'), (high, 'possible'), (high + 1, 'invalid')):
+                with self.subTest(name, value=value):
+                    if wanted == 'possible':
+                        wanted = 'clean' if self.values[at] == value else 'mismatch'
+                    self.assertEqual(self.outcome((at, value)), wanted)
+
+
+class Geometry(unittest.TestCase):
+    """Session endpoints and folds must be the admitted partition, even when they agree with each other."""
+
+    outcome = Domains.outcome
+
+    def setUp(self):
+        # Two folds of two sessions, so sessions can move, merge or split inside and across folds.
+        for self.case in CASES_V2:
+            self.ends, self.folds = oracle.geometry(self.case)
+            if [fold[2] for fold in self.folds] == [2, 2]:
+                break
+        else:
+            self.fail('no suitable record')
+        self.values = oracle.predict(self.case)
+        simulated = oracle.simulate(self.case)
+        tail = 4 + self.case[7]
+        self.first, self.second = len(self.values) - tail - 74, len(self.values) - tail - 37
+        self.at = self.first - 4
+        self.assertEqual(self.values[self.at:self.first], self.ends)
+        self.assertEqual([tuple(self.values[k:k + 3]) for k in (self.first, self.second)], self.folds)
+        self.assertEqual((simulated[5], [part[:3] for part in simulated[3]]), (self.ends, self.folds))
+
+    def test_partition(self):
+        a, b, c, d = self.ends
+        at, first, second = self.at, self.first, self.second
+        self.assertEqual(self.outcome(), 'clean')
+        moved = {
+            'endpoint moved within its fold': [(at, a + 1)],
+            'endpoint moved into the next fold': [(at + 1, b + 1)],
+            'endpoints equal': [(at + 1, a)], 'endpoints reversed': [(at, b), (at + 1, a)],
+            'final endpoint short': [(at + 3, d - 1)], 'final endpoint beyond': [(at + 3, d + 1)],
+            'fold session omitted': [(first + 2, 1)], 'fold session added': [(second + 2, 3)],
+            'sessions exchanged, sum kept': [(first + 2, 1), (second + 2, 3)],
+            'fold boundary inside a session': [(first + 1, b - 1), (second, b)],
+            'fold gap': [(second, b + 2)], 'fold overlap': [(second, b)],
+            # Consistent with its own endpoints, but not the admitted plan.
+            'session moved to the other fold': [(first + 1, c), (first + 2, 3), (second, c + 1), (second + 2, 1)],
+            'boundary moved with its endpoint': [(at + 1, b + 1), (first + 1, b + 1), (second, b + 2)],
+        }
+        for name, changes in moved.items():
+            with self.subTest(name):
+                self.assertEqual(self.outcome(*changes), 'invalid')
+        # A genuine wrong value in the same record counts only while the partition is intact.
+        equity = (3, self.values[3] + 1)
+        self.assertEqual(self.outcome(equity), 'mismatch')
+        self.assertEqual(self.outcome(equity, (first + 2, 1)), 'invalid')
+
+    def test_drawdown_location_is_a_session_endpoint(self):
+        """The session clock can place a trough only at a session's last evaluation."""
+        trough = self.values[0] + 31
+        inside = next(k for k in range(1, self.ends[-1]) if k not in self.ends)
+        located = [(trough - 2, 0.5), (trough - 3, 1), (trough - 1, 0), (trough + 1, 0)]
+        self.assertEqual(self.outcome(*located, (trough, self.ends[0])), 'mismatch')
+        self.assertEqual(self.outcome(*located, (trough, inside)), 'invalid')
+
 
 class ZeroPassive(unittest.TestCase):
     """The reviewed cases against literal values derived by hand, not by the model.
@@ -281,7 +409,7 @@ class ZeroPassive(unittest.TestCase):
 
     HIGH, LOW = (-1, 1000, 0, 10_000_000), (-1, 1000, 0, 1)
 
-    def check(self, second, third, path, undefined, terminal, folds):
+    def check(self, second, third, path, undefined, terminal, folds, session_drawdown):
         case = (1, 1, 1, 0, 0, 0, 0, 1, 0, 0, (0, 0, 0), (2, 10000), 0, 0, [[self.HIGH] * 5, second, third], 1)
         simulated = oracle.simulate(case)
         self.assertEqual([row[0] for row in simulated[4].rows], path)
@@ -293,25 +421,85 @@ class ZeroPassive(unittest.TestCase):
         self.assertEqual(values[4:11], terminal)
         self.assertEqual((values[12], values[24]), undefined)      # release, session
         self.assertEqual(values[18], 0)                             # release drawdown unavailable
-        self.assertEqual(values[30], int(undefined[1] == 0))        # session drawdown
+        self.assertEqual(values[30], session_drawdown)              # its availability
         # Per fold: passive entry, exit, profit, return flag; excess profit, excess return flag.
         for at, wanted in zip((-78, -41), folds):     # 37 fields each, then 4 diagnostics
             fold = values[at:][:37]
             self.assertEqual((fold[3], fold[4], fold[14]), (100, 100, 1))
             self.assertEqual((*fold[16:19], fold[27], fold[29], fold[30]), wanted)
+        return values
 
     def test_recovers(self):
         self.check([self.HIGH] * 3 + [self.LOW] * 2, [self.HIGH] * 5, [100, 100, 100, 0, 0, 100, 100, 100, 100, 100],
-                   (2, 1), [100, 0, 0.0, 1, 1.0, 1, 0.0], [(100, 0, -100, 1, 100, 1), (0, 100, 100, 0, -100, 0)])
+                   (2, 1), [100, 0, 0.0, 1, 1.0, 1, 0.0], [(100, 0, -100, 1, 100, 1), (0, 100, 100, 0, -100, 0)], 0)
 
     def test_terminal(self):
         self.check([self.HIGH] * 3 + [self.LOW] * 2, [self.LOW] * 5, [100, 100, 100, 0, 0, 0, 0, 0, 0, 0],
-                   (6, 1), [0, 100, 1.0, 0, 0.0, 0, 0.0], [(100, 0, -100, 1, 100, 1), (0, 0, 0, 0, 0, 0)])
+                   (6, 1), [0, 100, 1.0, 0, 0.0, 0, 0.0], [(100, 0, -100, 1, 100, 1), (0, 0, 0, 0, 0, 0)], 0)
 
     def test_interior(self):
         self.check([self.HIGH] * 3 + [self.LOW, self.HIGH], [self.HIGH] * 5,
                    [100, 100, 100, 0, 100, 100, 100, 100, 100, 100],
-                   (1, 0), [100, 0, 0.0, 1, 1.0, 1, 0.0], [(100, 100, 0, 1, 0, 1), (100, 100, 0, 1, 0, 1)])
+                   (1, 0), [100, 0, 0.0, 1, 1.0, 1, 0.0], [(100, 100, 0, 1, 0, 1), (100, 100, 0, 1, 0, 1)], 1)
+
+    def test_final_observation(self):
+        """Zero first reached at evaluation 10: no return has a zero denominator, but the wealth curve ends open."""
+        path = [100] * 9 + [0]
+        values = self.check([self.HIGH] * 5, [self.HIGH] * 4 + [self.LOW], path, (0, 0),
+                            [0, 100, 1.0, 0, 0.0, 0, 0.0], [(100, 100, 0, 1, 0, 1), (100, 0, -100, 1, 100, 1)], 0)
+        # Count, undefined, wins, losses, ties, streaks, drawdown flag and value, locations.
+        self.assertEqual(values[11:23], [10, 0, 1, 0, 9, 1, 0, 0, 0.0, 0, 0, 0])
+        self.assertEqual(values[23:35], [2, 0, 1, 0, 1, 1, 0, 0, 0.0, 0, 0, 0])
+        # Moments, which the record does not carry, in exact fractions; the Ada
+        # driver asserts these literals on the real execution. The active path is flat.
+        for points, moment in ((range(1, 11), Fraction(1, 10)), ((5, 10), Fraction(1, 2))):
+            prior, returns = Fraction(100), []
+            for point in points:
+                passive = Fraction(path[point - 1])
+                returns.append(0 - (passive / prior - 1))
+                prior = passive
+            mean = sum(returns) / len(returns)
+            variance = sum((r - mean) ** 2 for r in returns) / (len(returns) - 1)
+            self.assertEqual((mean, variance, mean ** 2 / variance), (moment, moment, moment))
+
+
+class Boundary(unittest.TestCase):
+    """Deferral coverage read from the record, against the order of events in the ledger model."""
+
+    LATE_ONLY = [205, 634, 697, 788, 986, 998, 1157, 1255]
+
+    def test_counts(self):
+        _, _, _, facts = oracle.compare(CLEAN_V2, CASES_V2)
+        wanted = {key: [] for key in oracle.BOUNDARY}
+        for i, case in enumerate(CASES_V2):
+            _, _, _, parts, passive, _, _ = oracle.simulate(case)
+            if not passive.desired or not passive.desired[1]:
+                continue
+            exits = [last for _, last, *_ in parts[:-1]]
+            decided, filled = passive.desired[0], passive.fill[0] if passive.fill else None
+            crossed = [e for e in exits if decided <= e and (filled is None or filled > e)]
+            refusals = [event[0] for event in passive.events if event[1] == 1]
+            if crossed:
+                wanted['carried'].append(i)
+            if crossed and filled and refusals:
+                wanted['deferred-late'].append(i)
+                # Refused before the last boundary crossed, or first refused after it.
+                wanted['deferred-before' if refusals[0] <= crossed[-1] else 'deferred-after'].append(i)
+        self.assertEqual({key: [i for i, fact in enumerate(facts) if fact[key]] for key in oracle.BOUNDARY}, wanted)
+        self.assertEqual([len(wanted[key]) for key in oracle.BOUNDARY], [158, 56, 48, 8])
+        self.assertEqual(wanted['deferred-after'], self.LATE_ONLY)
+
+    def test_case_205(self):
+        """Decided at 1, boundary after 3, refused at 4, bought at 5: no deferral preceded the boundary."""
+        case = CASES_V2[205]
+        self.assertEqual(oracle.geometry(case)[1][0][1], 3)
+        passive = oracle.simulate(case)[4]
+        self.assertEqual((passive.desired[0], passive.fill[0]), (1, 5))
+        self.assertEqual([event[0] for event in passive.events if event[1] == 1], [4])
+        _, _, errors, facts = oracle.compare([CLEAN_V2[205]], [case])
+        self.assertEqual(errors, [])
+        cells = oracle.matrix([case], facts)
+        self.assertEqual([cells[name] for name in oracle.BOUNDARY.values()], [1, 1, 0, 1])
 
 
 class Assertions(unittest.TestCase):

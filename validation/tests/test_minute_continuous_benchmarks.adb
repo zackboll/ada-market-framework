@@ -763,15 +763,20 @@ procedure Test_Minute_Continuous_Benchmarks is
    --  $0.000001 (100 ticks) buys ten share quanta at $10. A $0.000001 close
    --  values them at 1e-5 ticks, which rounds to zero; nothing was sold.
    procedure Zero_Passive is
-      type Scenario is (Recovers, Terminal, Interior);
+      --  Final_Only first reaches zero at the last observation, so no period
+      --  has a zero prior equity and every return and moment stays defined.
+      type Scenario is (Recovers, Terminal, Interior, Final_Only);
       High : constant := 10_000_000;
       Low : constant := 1;
       Terms : constant P.Configuration := (Config with delta Starting_Capital => 100, Ceiling => 1000.0);
       Expect : constant array (Scenario) of Path :=
         [Recovers => [100, 100, 100, 0, 0, 100, 100, 100, 100, 100],
          Terminal => [100, 100, 100, 0, 0, 0, 0, 0, 0, 0],
-         Interior => [100, 100, 100, 0, 100, 100, 100, 100, 100, 100]];
-      Undefined : constant array (Scenario) of Natural := [2, 6, 1];
+         Interior => [100, 100, 100, 0, 100, 100, 100, 100, 100, 100],
+         Final_Only => [100, 100, 100, 100, 100, 100, 100, 100, 100, 0]];
+      Undefined : constant array (Scenario) of Natural := [2, 6, 1, 0];
+      --  First evaluation from which the running drawdown is unavailable.
+      Gap : constant array (Scenario) of Positive := [4, 4, 4, 10];
    begin
       Random_Mode := True;
       Gen_Days := 3;
@@ -782,7 +787,8 @@ procedure Test_Minute_Continuous_Benchmarks is
             for I in 30 .. 34 loop
                Gen_Prices (D, 1, I) := 1000;
                Gen_Prices (D, 3, I) :=
-                 (if (D = 2 and (I = 33 or (I = 34 and Kind /= Interior))) or (D = 3 and Kind = Terminal)
+                 (if (if Kind = Final_Only then D = 3 and I = 34
+                      else (D = 2 and (I = 33 or (I = 34 and Kind /= Interior))) or (D = 3 and Kind = Terminal))
                   then Low else High);
             end loop;
          end loop;
@@ -812,7 +818,7 @@ procedure Test_Minute_Continuous_Benchmarks is
                                  "zero passive path" & Name & I'Image);
                   pragma Assert (Pair.Relative_Wealth.Available = (Expect (Kind) (I) /= 0) and
                                  (not Pair.Relative_Wealth.Available or else Is_Near (Pair.Relative_Wealth, 1.0)) and
-                                 Pair.Drawdown.Available = (I < 4),
+                                 Pair.Drawdown.Available = (I < Gap (Kind)),
                                  "zero passive relative wealth" & Name & I'Image);
                end;
             end loop;
@@ -820,22 +826,52 @@ procedure Test_Minute_Continuous_Benchmarks is
                            F2.Passive.Exit_Equity = Expect (Kind) (10), "zero passive fold balances" & Name);
             pragma Assert (Is_Near (F1.Active.Period_Return, 0.0) and Is_Near (F2.Active.Period_Return, 0.0) and
                            F1.Passive.Period_Return.Available and F1.Excess_Return.Available and
-                           F2.Passive.Period_Return.Available = (Kind = Interior) and
-                           F2.Excess_Return.Available = (Kind = Interior), "zero passive fold returns" & Name);
+                           F2.Passive.Period_Return.Available = (Kind in Interior | Final_Only) and
+                           F2.Excess_Return.Available = (Kind in Interior | Final_Only),
+                           "zero passive fold returns" & Name);
             pragma Assert (W.Releases.Undefined = Undefined (Kind) and
-                           W.Sessions.Undefined = (if Kind = Interior then 0 else 1), "zero passive undefined" & Name);
+                           W.Sessions.Undefined = (if Kind in Interior | Final_Only then 0 else 1),
+                           "zero passive undefined" & Name);
+            pragma Assert (W.Releases.Mean.Available = (Kind = Final_Only) and
+                           W.Releases.Tracking_Error.Available = (Kind = Final_Only) and
+                           W.Releases.Information_Ratio.Available = (Kind = Final_Only) and
+                           W.Sessions.Mean.Available = (Kind in Interior | Final_Only) and
+                           W.Sessions.Tracking_Error.Available = (Kind in Interior | Final_Only) and
+                           W.Sessions.Information_Ratio.Available = (Kind = Final_Only),
+                           "zero passive moments" & Name);
             pragma Assert (not W.Releases.Maximum_Drawdown.Magnitude.Available and
                            W.Sessions.Maximum_Drawdown.Magnitude.Available = (Kind = Interior) and
                            (Kind /= Interior or else Is_Near (W.Sessions.Maximum_Drawdown.Magnitude, 0.0)),
                            "zero passive drawdown" & Name);
-            pragma Assert ((if Kind = Terminal
+            if Kind = Final_Only then
+               --  One active return of 1 after zeros: n periods give a mean
+               --  of 1/n and a sample variance of 1/n, for n = 10 and 2.
+               pragma Assert (W.Releases.Count = 10 and W.Releases.Ties = 9 and W.Releases.Wins = 1 and
+                              W.Releases.Losses = 0 and W.Sessions.Count = 2 and W.Sessions.Ties = 1 and
+                              W.Sessions.Wins = 1 and W.Sessions.Losses = 0, "final zero outcomes");
+               pragma Assert (Is_Near (Bench.Release_At (X, 10).Active_Return, 1.0) and
+                              Is_Near (Bench.Session_At (X, 2).Active_Return, 1.0) and
+                              Is_Near (F2.Passive.Period_Return, -1.0) and Is_Near (F2.Excess_Return, 1.0),
+                              "final zero returns");
+               pragma Assert (Is_Near (W.Releases.Mean, 0.1) and
+                              Is_Near (W.Releases.Tracking_Error, 0.316227766016837933) and
+                              Is_Near (W.Releases.Information_Ratio, 0.316227766016837933),
+                              "final zero release moments");
+               pragma Assert (Is_Near (W.Sessions.Mean, 0.5) and
+                              Is_Near (W.Sessions.Tracking_Error, 0.707106781186547524) and
+                              Is_Near (W.Sessions.Information_Ratio, 0.707106781186547524),
+                              "final zero session moments");
+            end if;
+            pragma Assert ((if Kind in Terminal | Final_Only
                             then not W.Terminal_Wealth.Available and not W.Cumulative_Return.Available and
                               W.Strategy.Ending_Equity = 100 and W.Benchmark.Ending_Equity = 0 and
                               W.Excess_Profit = 100 and Near (W.Excess_Return, 1.0)
                             else Is_Near (W.Terminal_Wealth, 1.0) and Is_Near (W.Cumulative_Return, 0.0) and
                               W.Excess_Profit = 0 and Near (W.Excess_Return, 0.0)), "zero passive terminal" & Name);
-            pragma Assert (F1.Excess_Profit = (if Kind = Interior then 0 else 100) and
-                           F2.Excess_Profit = (if Kind = Recovers then -100 else 0), "zero passive excess" & Name);
+            pragma Assert (F1.Excess_Profit = (if Kind in Interior | Final_Only then 0 else 100) and
+                           F2.Excess_Profit =
+                             (case Kind is when Recovers => -100, when Final_Only => 100, when others => 0),
+                           "zero passive excess" & Name);
             Check_Reconciled (X, "zero passive" & Name, 100);
          end;
       end loop;

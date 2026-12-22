@@ -115,18 +115,36 @@ single observation, zero dispersion or zero passive equity) has
 Passive equity can be exactly zero while the investment still holds shares.
 Position values round to the nearest USD tick of $0.00000001, so a very small
 holding at a very low price can be worth zero ticks, and it recovers when the
-price does. No sale is involved. While passive equity is zero:
+price does. No sale is involved. Relative wealth divides by the current
+passive equity, while a period return divides by the previous one, so a zero
+affects them at different observations:
 
-- relative wealth and the cumulative relative return of that release are
-  unavailable. They are available again at the next positive value, so the
-  terminal values are defined if the passive side ends above zero;
-- the next period's active return is undefined, and the mean, tracking error
-  and information ratio of that clock are unavailable;
-- the relative maximum drawdown of that clock becomes unavailable for the
-  whole run, because the wealth curve has a gap. The release and session
-  clocks are separate: a zero inside a session leaves session drawdown defined;
-- a fold that starts at zero has no passive return and no excess return;
-- equities, fold profits and arithmetic excess stay exact and available.
+- **At the zero itself**, relative wealth and the cumulative relative return
+  are unavailable. They are available again at the next positive value, so the
+  terminal values are defined exactly when the passive side ends above zero.
+- **Relative maximum drawdown** is unavailable for the whole run on every
+  clock that observes a zero, because the wealth curve has a gap.
+- **The next period's return** on that clock is undefined, because its
+  denominator is zero. One undefined return makes that clock's mean, tracking
+  error and information ratio unavailable. The return into the zero is defined.
+- **Equities**, fold profits, excess profit and arithmetic excess return stay
+  available.
+
+The release and session clocks observe different points, so where the zero
+falls decides what is lost:
+
+| Passive equity is zero | Release moments | Session moments | Relative drawdown |
+|---|---|---|---|
+| Only inside a session | unavailable | unaffected | unavailable for releases only |
+| At a session's last evaluation, with more to follow | unavailable | unavailable | unavailable for both |
+| First at the final observation of the run | unaffected | unaffected | unavailable for both |
+
+A fold that starts at zero, because the previous fold ended there, has no
+passive return and no excess return. In the last row no later period divides by
+the zero: undefined counts stay zero, and the final period is an ordinary
+passive loss of 100%. Terminal relative wealth and cumulative relative return
+are unavailable. "Unaffected" means that the zero removes nothing; the usual
+requirements for two observations and nonzero dispersion still apply.
 
 ## Fold attribution
 

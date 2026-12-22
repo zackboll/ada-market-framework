@@ -3,7 +3,9 @@
 Independent review of `a939c02` found errors in this record and in its
 qualification. Wrong statements below are corrected in place and marked (R1);
 counts and timings describe the original revision unless marked. See
-[R1](#r1--corrective-review).
+[R1](#r1--corrective-review). Independent review of R1 found remaining gaps in
+its evidence validation, one coverage definition and one statement about zero
+equity. See [R2](#r2--evidence-validation-and-coverage-accounting).
 
 ## Preflight
 
@@ -458,10 +460,11 @@ Gate results:
 - The passive investment is the existing price-return simulation: one
   instrument and one decision; no dividends, interest, corporate actions,
   liquidity or partial fills; no EOF liquidation.
-- (R1) Zero passive equity is reachable through tick rounding, although the
-  investment never sells. It makes that clock's relative drawdown, mean,
-  tracking error and information ratio unavailable for the whole run, even if
-  the price recovers.
+- (R1, corrected in R2) Zero passive equity is reachable through tick
+  rounding, although the investment never sells. It makes the relative drawdown
+  of every clock that observes it unavailable for the whole run, even if the
+  price recovers. It makes that clock's mean, tracking error and information
+  ratio unavailable only if another observation follows on that clock.
 - An active strategy rerun cannot be expressed as a compiling mutation:
   `Compare` has no factory or strategy in scope. Non-reexecution is asserted
   instead, by unchanged monitored factory, start, finish and build counts and
@@ -583,7 +586,7 @@ Successful v2 comparisons:
 | Immediate / lagged publication | 657 / 657 |
 | Without / with passive warm-up | 666 / 648 |
 | Account-aware with fills on both instruments | 134 |
-| Deferred acquisition across a fold boundary | 56 |
+| Acquisition in a later fold with any deferral (R2: 48 deferred before the boundary, 8 only after it) | 56 |
 | Fractional purchase | 413 |
 | Zero passive equity / recovery from it | 18 / 10 |
 | Full cross: cells covered / fewest per cell | 144 of 144 / 9 |

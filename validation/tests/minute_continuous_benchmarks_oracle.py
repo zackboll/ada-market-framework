@@ -473,10 +473,31 @@ OUTCOMES = (['invalid'], ['selection'], ['clock'])
 EXPECTED_OUTCOMES = {'invalid', 'selection', 'clock'}
 
 
-AMOUNT = 10**37 - 1       # Backtest.Money.Amount'Last
-CHANGE = 10**38 - 1       # Validation.Sensitivity.Exact_Change'Last
+# Largest values of the types the driver prints, which bound a field even where
+# the Ada component behind it is wider. Every other integer is a Natural
+# ordinal, count or flag with a tighter bound from the admitted geometry.
+AMOUNT = 10**37 - 1       # Backtest.Money.Amount'Last: all money but the fold excess
+INT64 = 2**63 - 1         # Long_Long_Integer'Last: the fold excess, an Exact_Change printed through it
 PRICE = 10**18 - 1        # Bars.Price'Last in USD ticks
 PASSIVE_WIDTH = 2         # the passive replay holds P and A
+
+
+def geometry(case):
+    """(session endpoints, fold (first, last, sessions)) in evaluation ordinals.
+
+    Derived from the admitted days and plan alone, never from a ledger. The
+    folds of a plan are adjacent runs of whole days, and each evaluated day
+    is one session.
+    """
+    days = case[14]
+    ends, folds, last = [], [], 0
+    for _, start, stop in plan(days, *case[0:3], case[4]):
+        first = last + 1
+        for day in days[start:stop]:
+            last += len(day)
+            ends.append(last)
+        folds.append((first, last, stop - start))
+    return ends, folds
 
 
 def layout(reader, case, simulated):
@@ -498,16 +519,24 @@ def layout(reader, case, simulated):
     may change the layout; only the flags themselves are then compared.
 
     Bounds come from the admitted geometry (folds, releases, sessions,
-    warm-up, widths) and the Ada types, never from predicted results. A value
-    outside them, or counts that contradict each other, cannot come from any
-    completed comparison and is a 'domain' or 'schema' error. A possible but
-    wrong value stays a discrepancy: in particular, whether a return is
-    available and whether money adds up are compared, not assumed.
+    warm-up, widths) and the printed Ada types, never from predicted results.
+    A value outside them, or counts that contradict each other, cannot come
+    from any completed comparison and is a 'domain' or 'schema' error. The
+    evaluation count, session endpoints and fold ranges and session counts
+    are fixed by the admitted plan, so they must equal it: no session can be
+    split, repeated, omitted or moved to another fold. A possible but wrong
+    value stays a discrepancy: in particular, whether a return is available
+    and whether money adds up are compared, not assumed.
 
     Returns (segments, facts); facts describe the record for coverage.
     """
-    folds, rows, sessions, warm = len(simulated[0]), len(simulated[2].rows), len(simulated[5]), simulated[6]
+    admitted_ends, admitted_folds = geometry(case)
+    folds, rows, sessions, warm = len(admitted_folds), admitted_ends[-1], len(admitted_ends), simulated[6]
     width, item = case[7], reader.item
+
+    def fixed(value):
+        """A value the admitted geometry determines completely."""
+        return item(low=value, high=value, kind='schema')
 
     def flag(count=False):
         return item(low=0, high=1, count=count)
@@ -528,8 +557,10 @@ def layout(reader, case, simulated):
         require(lambda: available[1] or ratio[1] == 0.0, ratio)
         return [available, ratio]
 
-    def view_item(count):
-        out = [item(low=count, high=count, kind='schema'), *(number(count) for _ in range(6)),
+    def view_item(points):
+        """One clock, observed at the evaluation ordinals POINTS."""
+        count = len(points)
+        out = [fixed(count), *(number(count) for _ in range(6)),
                *metric_item(0.0, 1.0), *(number(rows) for _ in range(3))]
         _, undefined, wins, losses, ties, up, down, available, loss, peak, trough, recovery = out
         require(lambda: wins[1] + losses[1] + ties[1] == count - undefined[1], undefined)
@@ -539,6 +570,8 @@ def layout(reader, case, simulated):
         require(lambda: (trough[1] > 0) == (loss[1] > 0.0), trough)
         require(lambda: peak[1] < trough[1] or peak[1] == trough[1] == 0, peak)
         require(lambda: recovery[1] == 0 or 0 < trough[1] < recovery[1], recovery)
+        for location in (peak, trough, recovery):
+            require(lambda at=location: at[1] == 0 or at[1] in points, location)
         return out
 
     def side_item(length, slots, passive):
@@ -551,8 +584,8 @@ def layout(reader, case, simulated):
         return out
     try:
         head = [item(low=folds, high=folds, count=True, kind='schema')] + [number(2, 1) for _ in range(folds)]
-        head += [money(), money(), item(low=-CHANGE, high=CHANGE), item(True), *metric_item(0.0), *metric_item(-1.0)]
-        head += view_item(rows) + view_item(sessions)
+        head += [money(), money(), money(-AMOUNT), item(True), *metric_item(0.0), *metric_item(-1.0)]
+        head += view_item(range(1, rows + 1)) + view_item(admitted_ends)
         decision = flag(True)
         chosen = [number(warm + rows, warm + 1), number(CEILING * SHARE)] if decision[1] else []
         fill = flag(True)
@@ -573,23 +606,17 @@ def layout(reader, case, simulated):
             require(lambda ln=line: ln[2][1] + ln[3][1] <= PASSIVE_WIDTH, line[2])
             equities.append(line[1][1])
             body += line
-        ends = [number(rows, 1) for _ in range(sessions)]
-        for before, after in zip(ends, ends[1:]):
-            require(lambda b=before, a=after: b[1] < a[1], after)
-        require(lambda: ends[-1][1] == rows, ends[-1])
-        body += ends
-        covered = 0
-        for _ in range(folds):
-            first, last, days = number(rows, 1), number(rows, 1), number(sessions, 1)
-            require(lambda f=first, c=covered: f[1] == c + 1, first)
-            require(lambda f=first, n=last: f[1] <= n[1], last)
-            require(lambda f=first, n=last, d=days: d[1] <= n[1] - f[1] + 1, days)
-            length = rows if reader.errors else last[1] - first[1] + 1
-            covered = last[1]
-            body += [first, last, days, *side_item(length, width, False), *side_item(length, PASSIVE_WIDTH, True),
-                     item(low=-CHANGE, high=CHANGE), *metric_item(), number(width), *(flag() for _ in range(4))]
-            final = last
-        require(lambda: covered == rows, final)
+        body += [fixed(end) for end in admitted_ends]
+        refused, entering, leaving = [], [], []       # per fold: passive deferrals, pending at entry and at exit
+        for first, last, days in admitted_folds:
+            length = last - first + 1
+            body += [fixed(first), fixed(last), fixed(days), *side_item(length, width, False)]
+            passive = side_item(length, PASSIVE_WIDTH, True)
+            flags = [item(low=-INT64 - 1, high=INT64), *metric_item(), number(width), *(flag() for _ in range(4))]
+            body += passive + flags
+            refused.append(passive[7][1])
+            entering.append(flags[-2][1])
+            leaving.append(flags[-1][1])
         notes = [number(warm), number(PASSIVE_WIDTH * warm), number(folds), number(folds)]
         require(lambda: (notes[2][1] > 0) == (decision[1] == 1), notes[2])
         require(lambda: (notes[3][1] > 0) == (fill[1] == 1) and notes[2][1] <= (notes[3][1] or folds), notes[3])
@@ -602,8 +629,14 @@ def layout(reader, case, simulated):
         reader.errors.append((reader.at, 'surplus', f'{len(reader.values) - reader.at} extra fields'))
     if reader.errors:
         return None
+    decided, bought = notes[2][1], notes[3][1]       # folds, from 1; zero if absent
+    crossed = [bool(leaving[k] and entering[k + 1]) for k in range(folds - 1)]
+    late = bool(filled) and bought > decided
+    # Refused in a fold the target then left still pending, and filled later.
+    before = late and any(refused[k] and crossed[k] for k in range(decided - 1, bought - 1))
     facts = {'fractional': bool(filled) and filled[2][1] % SHARE != 0,
-             'cross-boundary': bool(filled) and deferrals[1] > 0 and notes[3][1] > notes[2][1],
+             'carried': any(crossed), 'deferred-late': late and deferrals[1] > 0, 'deferred-before': before,
+             'deferred-after': late and refused[bought - 1] > 0 and not any(refused[:bought - 1]),
              'zero-passive': 0 in equities,
              'recovery': any(a == 0 < b for a, b in zip(equities, equities[1:])),
              'warm-up': notes[0][1] > 0, 'fills': [n[1] for n in traded]}
@@ -822,18 +855,28 @@ def campaign_v2(total):
                     for ending in ('recovers', 'terminal', 'interior')]
 
 
+# Fact name -> coverage cell. A deferral anywhere does not show that a refusal
+# preceded a boundary, so 'deferred-late' splits into the two that follow it.
+BOUNDARY = {
+    'carried': 'pending acquisition carried across a boundary',
+    'deferred-late': 'acquisition in a later fold with any deferral',
+    'deferred-before': 'cash-deferred acquisition carried across a boundary, then filled',
+    'deferred-after': 'deferred only in its later acquisition fold',
+}
+
+
 def matrix(cases, facts):
     """Count validated successful comparisons per required v2 cell.
 
     Coordinates are the inputs of a case; everything else is read from the
     program's own record, so a cell is covered only by an execution that
-    completed and was validated.
+    completed and was validated. The BOUNDARY counters read the reported
+    per-fold deferrals, pending flags and acquisition fold.
     """
     names = [f'{k}/{p}' for k in KINDS for p in POLICIES]
     names += [f'{s}/width {w}' for s in ('fixed rule', 'account-aware') for w in (1, 2)]
     names += ['immediate', 'lagged', 'no passive warm-up', 'passive warm-up', 'account-aware, both instruments filled',
-              'cross-boundary deferred acquisition', 'fractional purchase', 'zero passive equity',
-              'recovery from zero passive equity']
+              *BOUNDARY.values(), 'fractional purchase', 'zero passive equity', 'recovery from zero passive equity']
     counts = dict.fromkeys(names, 0)
     crossed = Counter()
     for case, fact in zip(cases, facts):
@@ -844,7 +887,7 @@ def matrix(cases, facts):
         hits = [f'{KINDS[kind]}/{POLICIES[mode]}', f"{'account-aware' if aware else 'fixed rule'}/width {width}",
                 'lagged' if lag else 'immediate', 'passive warm-up' if fact['warm-up'] else 'no passive warm-up']
         hits += ['account-aware, both instruments filled'] * (aware and width == 2 and all(fact['fills']))
-        hits += ['cross-boundary deferred acquisition'] * fact['cross-boundary']
+        hits += [name for key, name in BOUNDARY.items() if fact[key]]
         hits += ['fractional purchase'] * fact['fractional'] + ['zero passive equity'] * fact['zero-passive']
         hits += ['recovery from zero passive equity'] * fact['recovery']
         for name in hits:
