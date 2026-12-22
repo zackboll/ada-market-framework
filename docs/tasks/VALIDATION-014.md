@@ -118,8 +118,9 @@ prints them from the parents' own interfaces.
 | Mismatches / evidence errors | 0 / 0 |
 
 Thirty-five behaviors must each appear in the program's own validated records, or
-the run is invalid. In 748 captures the replicates exhaust the resampling space, and
-the extrema equal those of the enumerated space.
+the run is invalid. In 748 bootstraps the replicates exhaust the resampling space,
+and the extrema equal those of the enumerated space. 436 of them have one session
+and so a single path; the other 312 enumerate 2 to 64 paths.
 
 **Tolerance.** Ratios must agree within 1e-12 of the larger of one and the expected
 value. A strict event comparison can be decided by rounding when the exact value is
@@ -147,6 +148,36 @@ prescribed defects cannot be written as compiling faults:
 - **Training or active warm-up observations.** The continuous ledger holds held-out
   valuations only. The passive ledger's warm-up offset is mutated, and source
   counts and funding times are asserted.
+
+## Self-review
+
+- **Oracle model.** Its active ledger subclasses VALIDATION-013's. All 1,326
+  per-release equity paths and session endpoints equal that oracle's own results,
+  and the product of the session factors equals final over original equity wherever
+  every denominator is positive.
+- **Failure cleanup.** A temporary probe repeated captures rejected at their last
+  of 64 sessions, after 63 rows were built, alternating with accepted ones. Heap in
+  use was identical after 5, 105, 205 and 305 failures, standalone and paired.
+- **Retention check.** The benchmark first required equal heap growth at every
+  release density and failed on a 240-byte difference in a paired row; a fixed
+  512-byte allowance then failed on a 944-byte difference at 1,000 sessions.
+  `Retained_Bytes` was equal each time, and at 1,000 sessions growth went up and
+  down between 5 and 60 releases per session, which points to reused allocator
+  chunks. The check now requires equal source bytes and under one byte of heap
+  difference per added release.
+- **Mutation reasons.** The original-funding fault was first caught by a later check
+  than the one named, so the campaign refused it and the equity check was moved
+  earlier. The dropped-observation fault was first expected as a generic container
+  index error; the driver now names the missing row. Both were rerun.
+- **Guide title.** The first documentation gate failed because the new guide's
+  title differed from its registered label. It was corrected and all gates rerun.
+
+## CI
+
+The focused targets are one more step in the parallel `minute-cost-sensitivity` and
+`minute-cost-sensitivity-debian` jobs. For VALIDATION-013 those took 7m44s of 30
+minutes and 5m53s of 20. The serial `alire` job, at 24m30s of 30, is unchanged.
+Mutations and the benchmark stay local.
 
 ## Limitations
 
