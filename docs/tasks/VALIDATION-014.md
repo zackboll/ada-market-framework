@@ -262,6 +262,34 @@ standalone capture also hashes the ledger trace and takes 437 ms at 250 x 240.
 - **Guide title.** The first documentation gate failed because the new guide's
   title differed from its registered label. It was corrected and all gates rerun.
 
+## Qualification
+
+Every gate ran in a clean detached worktree and left it clean. No production source,
+project, example, `Makefile` or workflow changed after `3cc1d95`. Later commits change
+this task's own tests, its guide, the guide evidence and `docs/tasks/`. A gate that uses
+none of those files keeps its `3cc1d95` result; every other gate was rerun.
+
+| Lane | Rerun at `022c1bc` | Kept from `3cc1d95` |
+|---|---|---|
+| System GNAT 14.2.0 | 9 targets | 21 targets |
+| Pinned Alire | 7 targets | 7 targets |
+| Mutations | this task's 40 faults | daily statistics, overfitting |
+| Benchmark | none | all rows |
+
+- **Rerun, both toolchains.** `test-validation-minute-statistics` (O0 and O2: golden,
+  identities, oracle, controls) and its external consumer, `test-validation-statistics`,
+  and the VALIDATION-011, 012 and 013 minute targets. System only:
+  `test-external-validation-statistics`, `test-validation-overfitting` and
+  `test-examples`. Alire only: `test-validation-minute-statistics-sqlite`.
+- **Pinned compilers.** `gnat_native_14.2.1_06bb3def/bin/gnat`, reporting GNAT 14.2.0, and
+  `gprbuild_25.0.1_9a2e6cfb/bin/gprbuild`, reporting GPRBUILD 25.0.0.
+- **Checks.** The library and the tests are compiled with `-gnata -gnato` at O0 and O2.
+- **Failed runs.** At `3cc1d95`, `test-docs`, `docs-check` and `docs-browser` failed: the
+  guide title was wrong, so no site was built for the browser. They pass from `2174b11`
+  on. At `d4ae04a` the mutation campaign stopped as described under self-review.
+- **Documentation.** The six gates run on the final commit, which cannot contain its own
+  results. They are listed in the pull request.
+
 ## CI
 
 The focused targets are one more step in the parallel `minute-cost-sensitivity` and
