@@ -166,23 +166,43 @@ the event occurs although exact arithmetic says it does not: 111 `Negative_Alpha
 `Relative_Below_One`. The largest error among them is 5.1e-18. The oracle reports a
 difference farther than 1e-12 from its threshold as a mismatch.
 
+The number of rounded differences belongs to this processor and library. Only the
+agreement of every count with its own replicates is required.
+
 **The original discrepancy.** Case 701 has a constant strategy and passive session
 equities of 9,641,933,266 and 11,462,382,740 ticks in alternation. Paths 4, 3, 3, 4 and
 4, 3, 3, 2 undo their own changes, so relative wealth is exactly 1 and excess return
-exactly 0. The engine accumulates logarithms and computes 1 - 2^-64, the neighbor of 1,
-which 18 decimal digits print as 1. It is strictly below one, so `Relative_Below_One`
-occurs in both paths and the reported 20 of 32 is right. The engine is unchanged.
+exactly 0. The engine accumulates logarithms. Here it computes 1 - 2^-64, the neighbor of
+1, which is strictly below one, so `Relative_Below_One` occurs in both paths and 20 of 32
+is right. Where it computes 1, 18 of 32 is right. The engine is unchanged.
 
-Directed controls cover exact zero return, excess, active mean and drawdown; wealth and
-relative wealth of exactly 1 and its two neighbors; 1e-17 on either side of the 17%
-drawdown and 87% wealth thresholds; a loss of 1e-24 whose wealth rounds to 1; an active
-mean of 0 computed as -2^-65 and as 2^-65; zero strategy, benchmark and both equities;
-unavailable alpha; a negative alpha, and a relative wealth below 1, in 5 of 5 valid
-paths out of 16; and empty denominators. With constant equal equities no strict event
-occurs.
+**The supplemental region.** The campaign reaches relative wealths between 1 - 2^-60 and 1
+only through such rounding. Six synthetic fixtures reach it by construction, with and
+without retained replicates: a loss of 8 ticks in 2^64, whose relative wealth of 1 - 2^-61
+is eight representable values from either end; the same loss in one of two sessions; and a
+gain of 16 ticks. They are read, validated and reported apart from the 1,326 cases:
+
+| Supplemental fixtures | Count |
+|---|---|
+| Fixtures / replicates / replicates in the region | 6 / 96 / 42 |
+| Event classifications / independently verified / unchecked | 960 / 960 / 0 |
+
+Directed controls cover the same fixtures; exact zero return, excess and drawdown; wealth
+of exactly 1 and its two neighbors; 1e-17 on either side of the 17% drawdown and 87%
+wealth thresholds; a loss of 1e-24; an active mean that cancels to 0; all 32 paths of case
+701; zero strategy, benchmark and both equities; unavailable alpha; a negative alpha, and a
+relative wealth below 1, in 5 of 5 valid paths out of 16; and empty denominators. With
+constant equal equities no strict event occurs. A count is stated only where rounding
+cannot change it. Everywhere else it must equal the recount of the retained values.
 
 **Evidence rules.** A record is validated against the admitted plan before any
-comparison. Invalid evidence ends the reading and earns no credit.
+comparison. Invalid evidence ends the reading and earns no credit. These rules are exact
+and come before any tolerance: a ratio must be representable, including the subnormal
+range; extrema must lie in their statistic's domain and be ordered; quantiles must lie
+between them in order; coverage and extrema must equal those of the retained replicates,
+or of the retained twin; and ruin must agree with zero wealth. A summary is accepted only
+with the captures, bootstraps, replicates and classifications that the admitted plans
+require, derived without the program's output.
 `test_minute_statistics_detection.py` runs the real oracle against its own
 prediction, six possible wrong values, twenty-six corruptions, four of them again
 beside a genuine discrepancy, failing exit statuses and a short campaign. The
@@ -190,8 +210,10 @@ corruptions include nonfinite, rounded-decimal, short, out-of-range and missing
 replicates. For events it also changes an occurrence count by one each way, moves a
 replicate between valid and unavailable each way, and changes a fraction in its last
 bit. It moves a relative wealth from 1 to its lower neighbor without its count, and
-the count without the value. Each must be reported as exactly the affected fields. No
-report is accepted while a classification is unchecked.
+the count without the value. Each must be reported as exactly the affected fields.
+Sixteen impossible distributions are rejected for their named reason, alone and beside a
+genuine event discrepancy. Altered summaries are rejected as clean controls and as
+detections.
 
 ## Mutations
 
@@ -255,6 +277,21 @@ standalone capture also hashes the ledger trace and takes 437 ms at 250 x 240.
   generated program's output at `d4ae04a` with integer cross-multiplication and none of
   the oracle's reading or comparison code. At O0 and O2 it agreed on all 631,520
   classifications and all 34,180 printed frequencies.
+- **Rounding dependence (R1).** On the first hosted runs, the Debian job of the pull request
+  run and the Alire job of the push run stopped at `case 701 value`. The Debian job of the
+  push run installed the same compiler and C library versions and passed. The
+  assertion required one rounding of an exact tie. The failure was reproduced by replacing
+  the C library's `logl` and `expl` with correctly rounded results, moved by a chosen number
+  of units in the last place. That also exposed the assertions on the neighbors of 1. The
+  directed checks now pass at O0 and O2 under all 81 combinations of -4 to 4 units.
+- **Near-one fault under other roundings (R1).** With the logarithm moved up by one unit,
+  no replicate of the campaign fell in the region and the campaign alone accepted the
+  fault. The directed check and the supplemental fixtures each still detected it.
+- **Impossible evidence (R1).** Review showed that a ruin maximum of -2^-60 above a minimum
+  of 0, and a summary claiming one classification, were both accepted. Both are now
+  negative controls.
+- **Trace identity (R1).** The guide named the ordinary ledger trace for a validation. The
+  ledger is segmented, and the directed capture now asserts the trace's first field.
 - **Reuse in the controls.** To keep the negative controls short, runs inside one
   process reuse the result of a record whose lines are identical to one already judged
   clean. A test compares three of these reports, clean, wrong and truncated, with the

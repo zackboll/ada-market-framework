@@ -164,7 +164,8 @@ FAULTS += [
      [('when Drawdown_Above => V > Ratio', 'when Drawdown_Above => V >= Ratio')],
      events('event DRAWDOWN_ABOVE occurrences', COUNTED, FLAT_DRAWDOWN)),
     ('event: relative wealth just below one not counted', B, [(BELOW_ONE, BELOW_ONE.replace('1.0,', '1.0 - 2.0 ** (-60),'))],
-     events('event RELATIVE_BELOW_ONE occurrences', COUNTED, RELATIVE)),
+     #  The supplemental fixtures must show it by themselves, whatever case 701 rounds to.
+     (*events('event RELATIVE_BELOW_ONE occurrences', COUNTED, RELATIVE), events('', COUNTED, RELATIVE)[2])),
     ('event: current instead of maximum drawdown', B,
      [('when Drawdown_Above => Maximum_Drawdown', 'when Drawdown_Above => Current_Drawdown')],
      events('event DRAWDOWN_ABOVE occurrences', COUNTED, DRAWDOWN, FLAT_DRAWDOWN)),
@@ -234,7 +235,7 @@ def judge(work, result, golden, reason):
     code, stdout, stderr = result
     if reason[0] == EVENT:
         raised = assertion(code, stderr, (ASSERTION, reason[1]))
-        return f'raised: {raised}; oracle {oracle_detection(*oracle(work), reason[2])}'
+        return f'raised: {raised}; oracle {oracle_detection(*oracle(work), *reason[2:])}'
     if reason[0] not in (GOLDEN, ORACLE):
         return 'raised: ' + assertion(code, stderr, reason)
     if code != 0:

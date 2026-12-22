@@ -71,17 +71,52 @@ def render(case, design, simulated, paired):
     return [' '.join(map(str, line)) for line in [*lines, ['END']]]
 
 
+def summary(column, counted, values):
+    """One DIST line computed exactly from the replicates as printed, so that it cannot contradict them."""
+    if counted[3]:
+        return ['DIST', *counted, *map(number, values)]
+    known = sorted(oracle.native(oracle.Fraction(v)) for v in column if v is not None)
+    n, mean = len(known), sum(known) / len(known)
+    spread = oracle.root(sum((v - mean) ** 2 for v in known) / (n - 1)) if n > 1 else None
+
+    def level(p):
+        at = (n - 1) * p
+        k = at.numerator // at.denominator
+        return known[k] if at == k else known[k] + (at - k) * (known[k + 1] - known[k])
+    out = [known[0], known[-1], mean, level(oracle.Fraction(1, 2)), spread]
+    out += [level(oracle.Fraction(p, 10_000)) for p in identity.PERCENTILES]
+    out += [None if v is None else level(oracle.Fraction(10_000 + sign * identity.CONFIDENCE, 20_000))
+            for v, sign in zip(values[10:], (-1, 1))]
+    return ['DIST', *counted, *map(number, out)]
+
+
 def report(want, retain):
     historical, table, distributions = want['experiment']
     lines = [['HIST', *map(number, historical)]]
     lines += [['PATH', *map(number, row)] for row in table] if retain else []
-    lines += [['DIST', *counted, *map(number, values)] for counted, values in distributions]
+    lines += [summary(column, *expected) for column, expected in zip(zip(*table), distributions)]
     for (k, op, _), bound in zip(oracle.EVENTS, oracle.NATIVE):
         known = [oracle.native(row[k]) for row in table if row[k] is not None]
         hits = sum(oracle.matching(op, v, bound) for v in known)
         lines.append(['FREQ', hits, len(known), len(table) - len(known),
                       number(oracle.Fraction(hits, len(known)) if known else None)])
     return lines
+
+
+def predicted_supplement():
+    """The supplemental fixtures' records in the program's own layout."""
+    lines = []
+    for fixture in oracle.SUPPLEMENTAL:
+        want, retain = oracle.predict_supplemental(fixture), fixture[0]
+        lines.append(['FIXTURE', want['source'], len(want['rows'])])
+        for k, row in enumerate(want['rows']):
+            lines.append(['ROW', *row[1:3], *(x for side in want['both'] for x in (
+                *side[k], number(oracle.Fraction(side[k][1] - side[k][0], side[k][0]))))])
+        lines += [['RUN', want['index'], want['id'](want['source'])], *report(want, retain)]
+        if not retain:
+            lines += [['TWIN', want['index'], want['id'](want['source'], True)], *report(want, True)]
+        lines.append(['END'])
+    return [' '.join(map(str, line)) for line in lines] + ['COMPLETE']
 
 
 def predicted():
@@ -96,6 +131,7 @@ def predicted():
 @contextmanager
 def unchanged_records_once():
     """Reuse work that cannot differ between runs: predictions, and records with identical lines."""
+    oracle.sampling()                             # derived before anything is replaced
     names = ('simulate', 'predict', 'read', 'compare_record')
     simulate, predict, read, compare_record = originals = [getattr(oracle, name) for name in names]
     #  CASES keeps every case alive, so its identity is a stable key.
@@ -145,20 +181,28 @@ def unchanged_records_once():
             setattr(oracle, name, function)
 
 
-def run_oracle(lines):
+SUPPLEMENT = predicted_supplement()
+
+
+def joined(lines):
+    return ''.join(line + '\n' for line in lines)
+
+
+def run_oracle(lines, supplement=SUPPLEMENT, status=0):
     """(exit status, standard output) of the judge on LINES from a program that exited cleanly."""
     out = StringIO()
     with redirect_stdout(out):
-        code = oracle.judge(0, ''.join(line + '\n' for line in lines), CASES)
+        code = oracle.judge(0, joined(lines), CASES, (status, joined(supplement)))
     return code, out.getvalue()
 
 
 def run_command(lines, status=0, total=oracle.GENERATED):
     """The same through the oracle's command line and a stub program."""
     with tempfile.TemporaryDirectory() as directory:
-        data, stub = Path(directory) / 'out.txt', Path(directory) / 'stub'
-        data.write_text(''.join(line + '\n' for line in lines))
-        stub.write_text(f'#!/bin/sh\ncat > /dev/null\ncat {data}\nexit {status}\n')
+        data, stub = Path(directory), Path(directory) / 'stub'
+        (data / 'generated').write_text(joined(lines))
+        (data / 'supplemental').write_text(joined(SUPPLEMENT))
+        stub.write_text(f'#!/bin/sh\ncat > /dev/null\ncat {data}/$1\nexit {status}\n')
         os.chmod(stub, 0o755)
         run = subprocess.run([sys.executable, '-B', HERE / 'minute_statistics_oracle.py', stub, str(total)],
                              capture_output=True, text=True, timeout=900)
@@ -183,9 +227,13 @@ class EndToEnd(unittest.TestCase):
         cls.enterClassContext(unchanged_records_once())
         cls.lines = predicted()
 
-    def rejected(self, lines, command=None):
-        code, stdout = run_oracle(lines) if command is None else run_command(lines, **command)
+    def rejected(self, lines, command=None, reason=None, **supplement):
+        code, stdout = run_oracle(lines, **supplement) if command is None else run_command(lines, **command)
         self.assertEqual(code, oracle.INVALID_STATUS, stdout[:400])
+        if reason:
+            name = 'SUPPLEMENTAL-RESULT ' if supplement else 'ORACLE-RESULT '
+            record, = [json.loads(x[len(name):]) for x in stdout.split('\n') if x.startswith(name)]
+            self.assertEqual(record['first_error']['kind'], reason, record['first_error'])
         for kind in ('exact', 'ratio', 'digest', 'outcome'):
             with self.assertRaises(NotDetected):
                 oracle_detection(code, stdout, kind)
@@ -200,12 +248,18 @@ class EndToEnd(unittest.TestCase):
     def test_possible_wrong_values_are_discrepancies(self):
         def bump(text):
             return str(int(text) + 1)
+        #  Possible values only: a replicate moved within its extrema, and a missing historical
+        #  value of a scenario, which has no interval that would contradict it.
+        paths, wide, _ = self.experiment_at('RUN', lambda rows: len({row[1] for row in rows}) > 2)
+        inner = next(n for n in paths if self.lines[n].split()[1] not in self.lines[wide[0]].split()[5:7])
+        scenario = next(n for n, line in enumerate(self.lines) if line.startswith('HIST') and
+                        len(next(x for x in self.lines[n:] if x.startswith('DIST')).split()) == 15)
         changes = {'endpoint equity': ('exact', edit(self.lines, 'ROW', 9, bump)),
                    'source identity': ('digest', edit(self.lines, 'ACTIVE', 5, lambda _: 'c' * 64)),
                    'index identity': ('digest', edit(self.lines, 'RUN', 1, lambda _: 'c' * 64)),
                    'historical return': ('ratio', edit(self.lines, 'HIST', 2, lambda _: near('0.123'))),
-                   'replicate metric': ('ratio', edit(self.lines, 'PATH', 1, lambda _: near('9.5'))),
-                   'availability': ('exact', edit(self.lines, 'HIST', 1, lambda _: 'NA'))}
+                   'replicate metric': ('ratio', self.changed((inner, 1, self.lines[wide[0]].split()[6]))),
+                   'availability': ('exact', self.changed((scenario, 1, 'NA')))}
         for name, (kind, lines) in changes.items():
             with self.subTest(name):
                 code, stdout = run_oracle(lines)
@@ -305,15 +359,161 @@ class EndToEnd(unittest.TestCase):
             bad, fields = self.event_line(7, lambda h, v, a: v == 0)
             self.rejected(self.lines[:bad] + [' '.join([*fields[:4], '0p+0'])] + self.lines[bad + 1:])
 
+    def experiment_at(self, tag, wanted=lambda paths: True):
+        """(PATH, DIST, FREQ) line numbers of the first TAG report with retained replicates that WANTED accepts."""
+        for n, line in enumerate(self.lines):
+            if line.startswith(tag) and self.lines[n + 2].startswith('PATH'):
+                at, found = n + 2, []
+                for kind in ('PATH', 'DIST', 'FREQ'):
+                    start = at
+                    while self.lines[at].startswith(kind):
+                        at += 1
+                    found.append(range(start, at))
+                if wanted([self.lines[k].split() for k in found[0]]):
+                    return found
+        raise AssertionError(tag)
+
+    def changed(self, *edits):
+        """The prediction with (line, field, text) replaced."""
+        lines = list(self.lines)
+        for at, field, new in edits:
+            fields = lines[at].split()
+            self.assertNotEqual(fields[field], new)
+            fields[field] = new
+            lines[at] = ' '.join(fields)
+        return lines
+
+    def test_impossible_distributions(self):
+        """Distribution evidence that contradicts its domain, its order or its replicates is invalid."""
+        flat = lambda paths: len(paths) == 8 and all(p[9] == '0p+0' for p in paths)
+        _, dist, _ = self.experiment_at('RUN', flat)
+        ruin, tiny = dist[8], '9223372036854775808p-123'
+        varied = lambda paths: len({p[1] for p in paths}) > 2 and '0p+0' not in {p[1] for p in paths}
+        paths, wide, freq = self.experiment_at('RUN', varied)
+        twin_paths, twin, _ = self.experiment_at('TWIN', varied)
+        plain = twin_paths[0] - 2 - len(oracle.EVENTS) - len(oracle.STATISTICS)
+        self.assertTrue(self.lines[plain].startswith('DIST') and self.lines[plain - 1].startswith('HIST'))
+        wealth = self.lines[wide[0]].split()
+        other = near('0.5')
+
+        def nudge(text, step=1):
+            mantissa, exponent = map(int, text.split('p'))
+            return f'{mantissa + step}p{exponent:+}'
+        cases = {
+            #  The reviewer's reproduction: a ruin maximum of -2**-60 above a minimum of 0.
+            'ruin maximum below zero': ('domain', self.changed((ruin, 6, '-' + tiny))),
+            'ruin maximum just above its replicates': ('contradiction', self.changed((ruin, 6, tiny))),
+            'ruin minimum below zero': ('domain', self.changed((ruin, 5, '-' + tiny))),
+            'ruin median below its minimum': ('domain', self.changed((ruin, 8, '-' + tiny))),
+            'ruin percentile above its maximum': ('order', self.changed((ruin, 14, tiny))),
+            'dispersion of equal values': ('order', self.changed((ruin, 9, tiny))),
+            'drawdown maximum above one': ('domain', self.changed((wide[6], 6, f'{2**63 + 1}p-63'))),
+            'minimum above maximum': ('order', self.changed((wide[0], 5, wealth[6]), (wide[0], 6, wealth[5]))),
+            'minimum one unit away': ('contradiction', self.changed((wide[0], 5, nudge(wealth[5], -1)))),
+            'maximum one unit away': ('contradiction', self.changed((wide[0], 6, nudge(wealth[6])))),
+            'twin extremum one unit away': ('contradiction', self.changed(
+                (twin[0], 6, nudge(self.lines[twin[0]].split()[6])))),
+            'extremum that only the twin refutes': ('contradiction', self.changed(
+                (plain, 6, nudge(self.lines[plain].split()[6])))),
+            'percentiles out of order': ('order', self.changed((wide[0], 11, wealth[13]), (wide[0], 13, wealth[11]))),
+            'interval reversed': ('order', self.changed((wide[0], 15, wealth[16]), (wide[0], 16, wealth[15]))),
+            'ruin without zero wealth': ('contradiction', self.changed((paths[0], 9, f'{2**63}p-63'))),
+            'current above maximum drawdown': (
+                'contradiction', self.changed((paths[0], 7, '0p+0'), (paths[0], 8, other))),
+        }
+        at, fields = freq[0], self.lines[freq[0]].split()
+        hits = int(fields[1]) + (1 if int(fields[1]) < int(fields[2]) else -1)
+        genuine = ' '.join([fields[0], str(hits), *fields[2:4], number(oracle.Fraction(hits, int(fields[2])))])
+        self.assertEqual(run_oracle([*self.lines[:at], genuine, *self.lines[at + 1:]])[0], 3)
+        for name, (reason, bad) in cases.items():
+            with self.subTest(name):
+                self.rejected(bad, reason=reason)
+            with self.subTest('beside a genuine event discrepancy: ' + name):
+                self.rejected([*bad[:at], genuine, *bad[at + 1:]], reason=reason)
+        lines = self.changed((ruin, 2, str(int(self.lines[ruin].split()[2]) - 1)), (ruin, 3, '1'))
+        with self.subTest('coverage that the replicates refute'):
+            self.rejected(lines, reason='contradiction')
+
+    def test_representable_values(self):
+        """Only spellings of values that Performance.Ratio can hold are evidence."""
+        top, normal, half = 2**64 - 1, 2**63, oracle.Fraction(1, 2)
+        for text, value in ((f'{top}p+16320', top * oracle.Fraction(2)**16320),
+                            (f'{normal}p-16445', oracle.Fraction(2)**-16382),
+                            (f'{normal}p-16446', oracle.Fraction(2)**-16383),
+                            (f'{top - 1}p-16446', (2**63 - 1) * oracle.Fraction(2)**-16445),
+                            (f'{normal}p-16508', oracle.Fraction(2)**-16445),
+                            (f'-{normal}p-16508', -oracle.Fraction(2)**-16445), ('0p+0', 0)):
+            with self.subTest(text):
+                self.assertEqual(oracle.real(text), value)
+                self.assertEqual(number(value), text)
+        for text, kind in ((f'{normal}p+16321', 'unrepresentable'), (f'{normal}p-16509', 'unrepresentable'),
+                           (f'{top}p-16446', 'unrepresentable'), (f'{normal + 1}p-16508', 'unrepresentable'),
+                           (f'{2**64}p-64', 'malformed'), (f'{normal - 1}p-64', 'malformed'), ('0p+1', 'malformed'),
+                           ('-0p+0', 'malformed'), (f'0{normal}p-63', 'malformed'), (f'{normal}p-063', 'malformed'),
+                           (f'{normal}p63', 'malformed')):
+            with self.subTest(text), self.assertRaises(oracle.Invalid) as caught:
+                oracle.real(text)
+            self.assertEqual(caught.exception.args[0], kind)
+        #  Rounding at the bottom of the range: ties to even, then zero.
+        self.assertEqual(oracle.parts(oracle.Fraction(2)**-16445 * half), (0, 0))
+        self.assertEqual(number(oracle.Fraction(2)**-16445 * 3 * half), f'{normal}p-16507')
+        self.rejected(edit(self.lines, 'PATH', 13, lambda _: f'{normal + 1}p-16508', 40), reason='unrepresentable')
+
+    def test_supplemental_region(self):
+        """The region just below one is reached and counted without any help from case 701."""
+        code, stdout = run_oracle(self.lines)
+        record = oracle_clean(code, stdout)[0]
+        self.assertEqual(record['executions'], 1326)
+        values = [oracle.parts(row[12]) for fixture in oracle.SUPPLEMENTAL
+                  for row in oracle.predict_supplemental(fixture)['experiment'][1]]
+        #  With and without retention: all 16 one-session paths, and the 5 of 16 two-session
+        #  paths that draw the loss once.
+        self.assertEqual(values.count((2**64 - 8, -64)), 2 * (16 + 5))
+        #  The near-one fault: values in the region are no longer counted.
+        lines, freq, hits = list(SUPPLEMENT), 0, 0
+        for n, line in enumerate(lines):
+            freq = freq + 1 if line.startswith('FREQ') else 0
+            fields = line.split()
+            if freq == 6 and fields[1] != '0':
+                lines[n], hits = ' '.join(['FREQ', '0', *fields[2:4], '0p+0']), hits + 1
+        self.assertEqual(hits, 6)
+        kinds = {'RELATIVE_BELOW_ONE/0 occurrences', 'RELATIVE_BELOW_ONE/0 fraction'}
+        #  The campaign itself is clean here, as if case 701 had rounded to exactly one.
+        code, stdout = run_oracle(self.lines, lines)
+        self.assertEqual(code, 3)
+        self.assertIn('supplemental {', oracle_detection(code, stdout, frozenset(kinds), kinds))
+        for wrong in ((frozenset(kinds), set()), (frozenset(['ratio']),), ('ratio',), ('exact',)):
+            with self.assertRaises(NotDetected):
+                oracle_detection(code, stdout, *wrong)
+        with self.assertRaises(NotDetected):
+            oracle_clean(code, stdout)
+        path = next(n for n, x in enumerate(lines) if x.startswith('PATH'))
+        moved = lines[path].split()
+        moved[13] = f'{2**63}p-63'
+        bad = {'missing end': lines[:-1], 'surplus': [*lines, 'COMPLETE'], 'empty': [],
+               'region not reached': [*lines[:path], ' '.join(moved), *lines[path + 1:]],
+               'truncated': lines[:len(lines) // 2], 'nonfinite': edit(lines, 'PATH', 13, lambda _: '+Inf*******')}
+        for name, broken in bad.items():
+            with self.subTest(name):
+                self.rejected(self.lines, supplement=broken)
+        self.rejected(self.lines, supplement=SUPPLEMENT, status=1)
+        #  Invalid evidence here also withdraws credit from a genuine campaign discrepancy.
+        self.rejected(edit(self.lines, 'ROW', 9, lambda x: str(int(x) + 1)), supplement=lines[:-1])
+
     def test_former_ambiguous_region(self):
         """A wealth of exactly 1 may be printed just below 1; the count must follow the printed value."""
         name, one = 'RELATIVE_BELOW_ONE/0 ', number(oracle.Fraction(1))
         found = None
         for n, line in enumerate(self.lines):
             if line.startswith(('RUN', 'TWIN')):
-                paths, freq, retained = [], 0, line.startswith('RUN')
+                paths, freq, retained, dist = [], 0, line.startswith('RUN'), 0
             elif line.startswith('PATH') and line.split()[13] == one:
                 paths.append(n)
+            elif line.startswith('DIST'):
+                #  Moving one of several ones, above the minimum, leaves the extrema true.
+                dist += 1
+                if dist == 13 and (len(paths) < 2 or oracle.real(line.split()[5]) >= 1):
+                    retained = False
             elif line.startswith('FREQ'):
                 freq += 1
                 hits, valid = map(int, line.split()[1:3])
@@ -339,27 +539,66 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(record['disagreements'], oracle_clean(*run_oracle(self.lines))[0]['disagreements'] + 1)
 
     def test_retention_must_not_change_the_report(self):
-        at = next(n for n, x in enumerate(self.lines) if x.startswith('TWIN'))
-        while not self.lines[at].startswith('DIST'):
-            at += 1
-        fields = self.lines[at].split()
-        value = next(k for k in range(5, len(fields)) if fields[k] not in ('NA', '0p+0'))
+        #  The mean, in its last bit: a possible value, unlike a changed extremum.
+        at = self.experiment_at('TWIN', lambda rows: len({row[1] for row in rows}) > 2)[1][0]
+        fields, value = self.lines[at].split(), 7
         mantissa, exponent = map(int, fields[value].split('p'))
         step = 1 if mantissa in (2**63, -2**63) or abs(mantissa) < 2**64 - 1 else -1
         fields[value] = f'{mantissa + step if mantissa > 0 else mantissa - step}p{exponent:+}'
         self.judged([(at, fields)], {'retention'})
 
-    def test_unchecked_classifications_are_never_accepted(self):
-        code, stdout = run_oracle(self.lines)
-        for change in ((lambda d: d.update(verified_classifications=d['verified_classifications'] - 1)),
-                       (lambda d: d.update(unchecked_classifications=1)),
-                       (lambda d: d.pop('unchecked_classifications')),
-                       (lambda d: d.update(classifications=0, verified_classifications=0))):
-            head, *rest = stdout.split('\n')
-            record = json.loads(head[len('ORACLE-RESULT '):])
+    def test_summaries_must_match_the_sampling(self):
+        """A summary is accepted only with exactly the counts the admitted plans require."""
+        clean = run_oracle(self.lines)
+        at, (tag, hits, valid, absent, share) = self.event_line(7, lambda h, v, a: 0 < h < v and a > 0)
+        wrong = list(self.lines)
+        wrong[at] = ' '.join([tag, str(int(hits) - 1), valid, absent, number(oracle.Fraction(int(hits) - 1, int(valid)))])
+        genuine = run_oracle(wrong)
+        kinds = frozenset({'NEGATIVE_ALPHA/0 occurrences', 'NEGATIVE_ALPHA/0 fraction'})
+        oracle_clean(*clean)
+        oracle_detection(*genuine, kinds)
+
+        def altered(run, name, change):
+            lines = run[1].split('\n')
+            n = next(k for k, x in enumerate(lines) if x.startswith(name))
+            record = json.loads(lines[n][len(name):])
             change(record)
+            return run[0], '\n'.join([*lines[:n], name + json.dumps(record), *lines[n + 1:]])
+        both = 'classifications', 'verified_classifications'
+        changes = {'one classification': lambda d: d.update(dict.fromkeys(both, 1)),
+                   'no classification': lambda d: d.update(dict.fromkeys(both, 0)),
+                   'one replicate fewer': lambda d: d.update({k: d[k] - len(oracle.EVENTS) for k in both}),
+                   'consistent but smaller': lambda d: d.update({
+                       **{k: d[k] - len(oracle.EVENTS) for k in both}, 'replicates': d['replicates'] - 1,
+                       'replicates compared': d['replicates compared'] - 1}),
+                   'unverified': lambda d: d.update(verified_classifications=d['verified_classifications'] - 1),
+                   'unchecked': lambda d: d.update(unchecked_classifications=1),
+                   'unchecked missing': lambda d: d.pop('unchecked_classifications'),
+                   'boolean count': lambda d: d.update(unchecked_classifications=False),
+                   'replicates not compared': lambda d: d.update({'replicates compared': 1}),
+                   'too many borderline': lambda d: d.update(borderline_classifications=d['classifications'] + 1),
+                   'negative disagreements': lambda d: d.update(disagreements=-1)}
+        campaign = {'one bootstrap fewer': lambda d: d.update(bootstraps=d['bootstraps'] - 1),
+                    'one twin fewer': lambda d: d.update(twins=d['twins'] - 1),
+                    'one capture fewer': lambda d: d.update(captures=d['captures'] - 1),
+                    'event fields missing': lambda d: d.update(event_fields=1)}
+        apart = {'fixture missing': lambda d: d.update(validated=d['validated'] - 1),
+                 'region not reached': lambda d: d.update(near_one=0),
+                 'evidence error': lambda d: d.update(evidence_errors=1),
+                 'mismatch without kinds': lambda d: d.update(mismatches=1, status='mismatch')}
+        for name, group in (('ORACLE-RESULT ', {**changes, **campaign}), ('SUPPLEMENTAL-RESULT ', {**changes, **apart})):
+            for label, change in group.items():
+                with self.subTest(name + label):
+                    with self.assertRaises(NotDetected):
+                        oracle_clean(*altered(clean, name, change))
+                    with self.assertRaises(NotDetected):
+                        oracle_detection(*altered(genuine, name, change), kinds)
+        for run in (clean, genuine):
+            lines = [x for x in run[1].split('\n') if not x.startswith('SUPPLEMENTAL')]
+            with self.subTest('no supplemental record'), self.assertRaises(NotDetected):
+                oracle_clean(run[0], '\n'.join(lines))
             with self.assertRaises(NotDetected):
-                oracle_clean(code, '\n'.join(['ORACLE-RESULT ' + json.dumps(record), *rest]))
+                oracle_detection(run[0], '\n'.join(lines), kinds)
 
     def test_process_failures_and_short_campaigns(self):
         for status in (1, 2, 139):

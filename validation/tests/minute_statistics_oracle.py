@@ -22,9 +22,17 @@ per event and END. An experiment without retained replicates is followed, before
 END, by TWIN: the same design with retention, in the same layout. Only its
 identity may differ. The program closes with COMPLETE.
 
+The supplemental fixtures are synthetic paired sources whose relative wealth lies
+between 1 - 2**-60 and 1 whatever the rounding of logarithms and exponentials. They
+are a separate program run in the same report layout and have their own
+SUPPLEMENTAL-RESULT line; no campaign count includes them.
+
 Evidence rules follow VALIDATION-013-R2. A record is validated before any value
 is compared. Fields fixed by the admitted plan (counts, ordinals, clocks) must
-equal it; other values must lie in their type and mutual constraints. Anything
+equal it; other values must lie in their type and mutual constraints. These are exact:
+a printed ratio must be representable, extrema must lie in their statistic's domain, be
+ordered, bound every quantile and equal those of the retained replicates (the twin's,
+without retention). Only a mean may leave the extrema, by its own rounding. Anything
 else is invalid evidence: it earns no credit and stops the reading. A possible but
 wrong value is a discrepancy. One ORACLE-RESULT line and a closing
 ORACLE-COMPLETE line; exit 0 clean, 3 valid evidence with a discrepancy, 4
@@ -50,7 +58,9 @@ from minute_continuous_sensitivity_oracle import (  # noqa: E402
 
 getcontext().prec = 50
 TOLERANCE = Decimal('1e-12')      # times max(1, |expected|)
-MANTISSA = 64                     # bits of Performance.Ratio; the program asserts it
+#  Format of Performance.Ratio, which the program asserts: mantissa bits, and the
+#  largest exponent and the spacing of subnormal values as powers of two.
+MANTISSA, LARGEST, SPACING = 64, 16_384, -16_445
 RATE = 250
 STATISTICS = ['terminal wealth', 'total return', 'mean', 'variance', 'volatility', 'sharpe', 'maximum drawdown',
               'current drawdown', 'ruin', 'largest loss', 'benchmark return', 'excess return', 'relative wealth',
@@ -81,9 +91,13 @@ def parts(value):
         exponent += 1
     while size < Fraction(2) ** (exponent + MANTISSA - 1):
         exponent -= 1
-    mantissa = round(size / Fraction(2) ** exponent)
-    if mantissa == 2**MANTISSA:
-        mantissa, exponent = mantissa // 2, exponent + 1
+    unit = max(exponent, SPACING)
+    mantissa = round(size / Fraction(2) ** unit)
+    if not mantissa:
+        return 0, 0
+    shift = MANTISSA - mantissa.bit_length()
+    mantissa, exponent = (mantissa << shift if shift >= 0 else mantissa >> -shift), unit - shift
+    assert exponent + MANTISSA <= LARGEST, 'overflow'
     return (mantissa if value > 0 else -mantissa), exponent
 
 
@@ -254,8 +268,16 @@ def predict(case, design, simulated, paired):
     out['source'] = lambda parent, origin: ident.source_id(parent, origin, clock[0][1], case[15] * v13.MICRO, rows, name)
     if undefined:
         return out
+    out.update(resample([[(before, after) for before, after, _ in side] for side in both], method, block, horizon,
+                        replicates, seed, coverage, retain, name))
+    return out
+
+
+def resample(both, method, block, horizon, replicates, seed, coverage, retain, name):
+    """Expected experiment of one or two sides of (before, after) equities per session."""
+    count, paired, out = len(both[0]), len(both) == 2, {}
     paths = ident.sampled(seed, count, horizon, replicates, block)
-    returns = [[Fraction(after - before, before) for before, after, _ in side] for side in both]
+    returns = [[Fraction(after - before, before) for before, after in side] for side in both]
     cache = {}
 
     def metrics(path):
@@ -348,14 +370,17 @@ def real(text, low=None, high=None):
     if text == 'NA':
         return None
     match = REAL.fullmatch(text)
-    if not match:
+    if not match or text != '{}p{:+}'.format(*map(int, match.groups())):
         bad = text.lower().lstrip('+-').rstrip('*') in ('nan', 'inf', 'infinity')
         raise Invalid('nonfinite' if bad else 'malformed', text)
     mantissa, exponent = map(int, match.groups())
     #  One spelling per value: a full mantissa, or 0p+0.
-    if not (2**(MANTISSA - 1) <= abs(mantissa) < 2**MANTISSA and abs(exponent) < 2**14 + MANTISSA
-            if mantissa else text == '0p+0'):
+    if not (2**(MANTISSA - 1) <= abs(mantissa) < 2**MANTISSA if mantissa else text == '0p+0'):
         raise Invalid('malformed', text)
+    #  Below the normal range the last bits of the mantissa must be zero.
+    if exponent + MANTISSA > LARGEST or exponent <= SPACING - MANTISSA or \
+            (exponent < SPACING and mantissa % 2**(SPACING - exponent)):
+        raise Invalid('unrepresentable', text)
     value = Fraction(mantissa * 2**exponent) if exponent >= 0 else Fraction(mantissa, 2**-exponent)
     if (low is not None and value < low) or (high is not None and value > high):
         raise Invalid('domain', text)
@@ -378,6 +403,8 @@ def metrics_of(fields):
     """One replicate or historical row; equal rows are common and share one tuple."""
     values = [real(text, *bounds) for text, bounds in zip(fields, DOMAINS)]
     require(values[8] in (0, 1), 'domain', values[8])
+    require(values[0] is None or (values[0] == 0) == (values[8] == 1), 'contradiction', fields[:9])
+    require(values[6] is not None and values[7] is not None and values[7] <= values[6], 'contradiction', fields[6:8])
     return tuple(values)
 
 
@@ -421,7 +448,18 @@ def read(reader, case, design, paired):
     out['experiment'] = experiment(reader, 'RUN', replicates, retain, horizon == count)
     out['twin'] = None if retain else experiment(reader, 'TWIN', replicates, True, horizon == count)
     require(reader.take() == 'END', 'malformed', 'record end')
+    reconcile(out['experiment'], out['twin'])
     return out
+
+
+def reconcile(run, twin):
+    """Every report's coverage and extrema are exactly those of the retained replicates."""
+    columns = list(zip(*(twin or run)['table']))
+    for report in (run, twin) if twin else (run,):
+        for name, column, (counted, values) in zip(STATISTICS, columns, report['distributions']):
+            known = [v for v in column if v is not None]
+            require(counted[1] == len(known), 'contradiction', f'{name}: {counted[1]} available, {len(known)} retained')
+            require(counted[3] or (values[0], values[1]) == (min(known), max(known)), 'contradiction', f'{name}: extrema')
 
 
 def experiment(reader, tag, replicates, retain, confident):
@@ -432,21 +470,31 @@ def experiment(reader, tag, replicates, retain, confident):
     out['table'] = [metrics_of(tuple(reader.fields('PATH', 20))) for _ in range(replicates * retain)]
     summary = reader.at
     distributions = out['distributions'] = []
-    for _ in STATISTICS:
+    for bounds, original in zip(DOMAINS, out['historical']):
         fields = reader.fields('DIST', 14 + 2 * confident)
         attempted, available, absent = [whole(x, 0, replicates) for x in fields[:3]]
         short = whole(fields[3], 0, 1)
         require(attempted == replicates and available + absent == attempted, 'domain', fields[:3])
-        values = [real(text) for text in fields[4:]]
-        require(all((v is None) == bool(short) for v in values[:4] + values[5:10]), 'domain', fields)
-        require((values[4] is None) == (short or available < 2), 'domain', fields)
+        require(available or short, 'domain', fields[:4])
+        low, high, mean, median = [real(text, *bounds) for text in fields[4:8]]
+        deviation = real(fields[8], 0)
+        levels = [real(text, *bounds) for text in fields[9:]]
+        percentiles, interval = levels[:5], levels[5:]
+        require(all((v is None) == bool(short) for v in (low, high, mean, median, *percentiles)), 'domain', fields)
+        require((deviation is None) == (short or available < 2), 'domain', fields)
+        require(all((v is None) == (bool(short) or original is None) for v in interval), 'domain', fields)
         if not short:
-            low, high = values[:2]
+            #  Exact order first. Quantiles interpolate monotonically between neighbors.
+            require(low <= high, 'order', fields[4:6])
+            require(all(low <= v <= high for v in (median, *levels) if v is not None), 'order', fields[4:])
+            require(percentiles == sorted(percentiles), 'order', fields[9:14])
+            require(None in interval or interval == sorted(interval), 'order', fields[14:])
+            require(low < high or (mean == low and not deviation), 'order', fields[4:9])
+            #  Accumulated values may pass their bounds only by rounding.
             slack = Fraction(TOLERANCE) * max(1, abs(low), abs(high))
-            require(all(low - slack <= v <= high + slack for v in values[2:4] + values[5:] if v is not None), 'domain',
-                    fields)
-            require(values[4] is None or values[4] >= 0, 'domain', fields)
-        distributions.append(((attempted, available, absent, short), values))
+            require(low - slack <= mean <= high + slack, 'domain', fields[4:7])
+            require(deviation is None or deviation <= high - low + slack, 'domain', fields[4:9])
+        distributions.append(((attempted, available, absent, short), [low, high, mean, median, deviation, *levels]))
     events = out['events'] = []
     for _ in EVENTS:
         fields = reader.fields('FREQ', 4)
@@ -546,8 +594,11 @@ def compare_record(tally, want, got, design):
         return False
     if want['experiment'] is None:
         return True
-    run, twin = got['experiment'], got['twin']
-    source_id = want['source'](parent, origin)
+    compare_experiment(tally, want, got['experiment'], got['twin'], want['source'](parent, origin))
+    return True
+
+
+def compare_experiment(tally, want, run, twin, source_id):
     tally.exact(want['index'], run['run'][0], 'digest')
     tally.exact(want['id'](source_id), run['run'][1], 'digest')
     historical, table, distributions = want['experiment']
@@ -568,8 +619,11 @@ def compare_record(tally, want, got, design):
             tally.exact(a, b)
         for a, b in zip(values, observed):
             tally.ratio(a, b)
+        #  Levels 0, 50% and 100% are the minimum, the median and the maximum, bit for bit.
+        if not seen[3]:
+            for a, b in zip((observed[0], observed[3], observed[1]), (observed[5], observed[7], observed[9])):
+                tally.exact(a, b, 'quantile')
     account(tally, table, printed, [report['events'] for report in (run, twin) if report is not None])
-    return True
 
 
 def facts_of(case, design, simulated, want, got, paired):
@@ -727,6 +781,115 @@ def campaign(total=GENERATED):
 FULL = {'v1': len(campaign())}
 
 
+@lru_cache(maxsize=1)
+def sampling():
+    """What the full campaign must sample, from the admitted plans and simulated ledgers alone."""
+    out = Counter()
+    for case, design in campaign():
+        simulated = simulate(case)
+        if isinstance(simulated, str):
+            continue
+        both = sides(case, simulated, geometry(case)[0])
+        for used in (both[:1], both):
+            if design[0] == 0 and any(row[2][2] for side in used for row in side):
+                continue
+            out['captures'] += 1
+            if all(row[0] for side in used for row in side):
+                out.update({'bootstraps': 1, 'twins': int(not design[7]), 'replicates': design[4],
+                            'classifications': design[4] * len(EVENTS)})
+    return dict(out)
+
+
+#  A loss of 8 ticks in 2**64 leaves a relative wealth of 1 - 2**-61, eight representable
+#  values from 1 and from 1 - 2**-60, so no rounding of a few units moves it out between them.
+REGION = 1 - Fraction(1, 2**60), Fraction(1)
+NEAR_ONE = 1 - Fraction(1, 2**61)
+#  (retained, replicates, seed, strategy equities, benchmark equities), funding first.
+SUPPLEMENTAL = [(retain, 16, 140_014, side, (2**64,) * len(side)) for retain in (1, 0)
+                for side in ((2**64, 2**64 - 8), (2**64, 2**64, 2**64 - 8), (2**64, 2**64 + 16))]
+SUPPLEMENTAL_REPLICATES = sum(fixture[1] for fixture in SUPPLEMENTAL)
+
+
+def encode_supplemental(fixture):
+    retain, replicates, seed, strategy, benchmark = fixture
+    return ' '.join(map(str, (retain, replicates, seed, len(strategy) - 1, *strategy, *benchmark)))
+
+
+def predict_supplemental(fixture):
+    retain, replicates, seed, *equities = fixture
+    both = [list(zip(side, side[1:])) for side in equities]
+    count = len(both[0])
+    rows = [(k, f'2024-01-{k:02}', f'2024-01-{k:02}T14:35:00Z', both[0][k - 1][1], 0, both[1][k - 1][1], 0)
+            for k in range(1, count + 1)]
+    out = resample(both, 0, 1, count, replicates, seed, 0, retain, 'REJECT_STALE')
+    #  A synthetic source has no parent and no enclosing origin.
+    source = ident.source_id(' ' * 64, ' ' * 64, '2024-01-01T14:30:00Z', equities[0][0], rows)
+    return out | {'both': both, 'rows': rows, 'source': source}
+
+
+def read_supplemental(reader, fixture):
+    """Validate one fixture's record against its admitted input."""
+    retain, replicates, _, strategy, _ = fixture
+    count = len(strategy) - 1
+    head = reader.fields('FIXTURE', 2)
+    out = {'source': digest(head[0]), 'rows': []}
+    require(whole(head[1]) == count, 'schema', head[1])
+    for k in range(1, count + 1):
+        fields = reader.fields('ROW', 8)
+        require(fields[:2] == [f'2024-01-{k:02}', f'2024-01-{k:02}T14:35:00Z'], 'schema', fields[:2])
+        out['rows'].append([(whole(fields[at], 0, AMOUNT), whole(fields[at + 1], 0, AMOUNT), real(fields[at + 2], -1))
+                            for at in (2, 5)])
+    out['run'] = experiment(reader, 'RUN', replicates, retain, True)
+    out['twin'] = None if retain else experiment(reader, 'TWIN', replicates, True, True)
+    require(reader.take() == 'END', 'malformed', 'record end')
+    reconcile(out['run'], out['twin'])
+    return out
+
+
+def supplement(process, output):
+    """Judge the supplemental fixtures; one SUPPLEMENTAL-RESULT record, outside every campaign count."""
+    lines = output.split('\n')
+    if lines[-1] == '':
+        lines.pop()
+    counts = Counter({k: 0 for k in ('validated', 'replicates', 'classifications', 'verified_classifications',
+                                     'borderline_classifications', 'disagreements', 'near_one', 'exact', 'ratios')})
+    reader, mismatches, errors = Record(lines), [], []
+    try:
+        for number, fixture in enumerate(SUPPLEMENTAL):
+            got, want, tally = read_supplemental(reader, fixture), predict_supplemental(fixture), Tally(number)
+            tally.exact(want['source'], got['source'], 'digest')
+            for k, row in enumerate(got['rows']):
+                for side, (before, after, change) in zip(want['both'], row):
+                    tally.exact(side[k][0], before)
+                    tally.exact(side[k][1], after)
+                    tally.ratio(Fraction(side[k][1] - side[k][0], side[k][0]), change)
+            compare_experiment(tally, want, got['run'], got['twin'], got['source'])
+            #  The region itself must be reached, or the fixtures prove nothing about it.
+            for row, observed in zip(want['experiment'][1], (got['twin'] or got['run'])['table']):
+                if row[12] == NEAR_ONE:
+                    require(observed[12] is not None and REGION[0] < observed[12] < REGION[1], 'coverage', observed[12])
+                    counts['near_one'] += 1
+            mismatches += tally.found
+            counts.update(tally.counts)
+            counts.update({'validated': 1, 'replicates': fixture[1], 'classifications': fixture[1] * len(EVENTS)})
+        require(lines[reader.at:] == ['COMPLETE'], 'surplus' if reader.at < len(lines) else 'missing', 'COMPLETE')
+    except Invalid as error:
+        errors.append((counts['validated'], reader.at, error.args[0], None, error.args[1]))
+    if process != 0:
+        errors.append((None, None, 'timeout' if process == 'timeout' else 'process', 0, process))
+    unchecked = SUPPLEMENTAL_REPLICATES * len(EVENTS) - counts['verified_classifications']
+    if unchecked:
+        errors.append((None, None, 'unchecked', 0, unchecked))
+    status = 'invalid' if errors else 'mismatch' if mismatches else 'clean'
+    record = {'fixtures': len(SUPPLEMENTAL), **counts, 'unchecked_classifications': unchecked,
+              'mismatches': len(mismatches), 'kinds': dict(Counter(m[2] for m in mismatches)),
+              'first': finding(tuple(map(text, mismatches[0])) if mismatches else None),
+              'evidence_errors': len(errors), 'evidence': dict(Counter(e[2] for e in errors)),
+              'first_error': finding(tuple(map(text, errors[0])) if errors else None), 'status': status}
+    print('SUPPLEMENTAL-RESULT', json.dumps(record, sort_keys=True), flush=True)
+    return status
+
+
 def encode(item):
     case, design = item
     return ' '.join(map(str, design)) + ' ' + v13.encode(case)
@@ -737,7 +900,8 @@ def text(value):
     return value if isinstance(value, (int, float, str, type(None))) else str(value)
 
 
-def judge(process, output, cases, need_coverage=True):
+def judge(process, output, cases, supplemental, need_coverage=True):
+    """Judge the campaign's output, and SUPPLEMENTAL's (exit status, output); print one record for each."""
     lines = output.split('\n')
     if lines[-1] == '':
         lines.pop()
@@ -767,15 +931,15 @@ def judge(process, output, cases, need_coverage=True):
     print('ORACLE-RESULT', json.dumps(record, sort_keys=True), flush=True)
     for name in REQUIRED:
         print(f'  {name}: {coverage[name]}')
-    overall, code = exit_status([status])
+    overall, code = exit_status([status, supplement(*supplemental)])
     print('ORACLE-COMPLETE', json.dumps({'campaigns': ['v1'], 'status': overall, 'exit': code}, sort_keys=True), flush=True)
     return code
 
 
-def execute(binary, cases):
+def execute(binary, mode, lines):
     try:
-        run = subprocess.run([binary, 'generated'], input='\n'.join(map(encode, cases)) + '\n', stdout=subprocess.PIPE,
-                             encoding='ascii', errors='replace', timeout=900)
+        run = subprocess.run([binary, mode], input='\n'.join(lines) + '\n', stdout=subprocess.PIPE, encoding='ascii',
+                             errors='replace', timeout=900)
     except subprocess.TimeoutExpired:
         return 'timeout', ''
     return run.returncode, run.stdout
@@ -783,7 +947,8 @@ def execute(binary, cases):
 
 def main(binary, total=GENERATED):
     cases = campaign(total)
-    return judge(*execute(binary, cases), cases)
+    return judge(*execute(binary, 'generated', map(encode, cases)), cases,
+                 execute(binary, 'supplemental', map(encode_supplemental, SUPPLEMENTAL)))
 
 
 if __name__ == '__main__':

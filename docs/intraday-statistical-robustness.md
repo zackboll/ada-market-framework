@@ -116,7 +116,9 @@ underperformance event occurs, because equality is neither below nor above.
 
 Rounding can still decide a path that returns exactly to its threshold. For
 example, a path whose exact relative wealth is 1 can compute as 1 - 2^-64. It then
-counts as `Relative_Below_One`, although ordinary decimal output shows 1. To see
+counts as `Relative_Below_One`, although ordinary decimal output shows 1. The same
+path can compute as exactly 1 on another processor or mathematics library, and then
+does not count. Every frequency agrees with the replicates of its own run. To see
 why a path was counted, retain the replicates and compare `Replicate` values
 directly instead of their printed digits. Do not read a frequency made only of
 such paths as evidence of underperformance.
@@ -145,13 +147,24 @@ each field is its decimal byte length, a colon and its bytes. For intraday
 sources the fields are:
 
 1. the version, then the parent and origin digests:
-   - validation or scenario: SHA-256 of the `market-portfolio-minute-v1` ledger
-     trace, and the validation identity;
+   - validation or scenario: SHA-256 of its ledger trace, which begins with
+     `market-portfolio-minute-segmented-v1`, and the validation's `Identity`;
    - comparison: `Financial_ID` and `Identity`;
+   - standalone minute ledger: SHA-256 of its ledger trace, which begins with
+     `market-portfolio-minute-v1` when it comes from an ordinary run, and the
+     optional `Origin`;
+   - standalone benchmark result: its comparison identity and the optional
+     `Origin`;
 2. the funding label, sessions per year, stale policy, whether paired, session
    count and both funding amounts;
 3. per session: ordinal, endpoint evaluation ordinal, trading day, availability,
    strategy equity and stale-held count, then for a pair the benchmark's.
+
+The ledger trace digest is not the validation's `Trace_ID`. `Trace_ID` hashes the
+enclosing `market-continuous-minute-trace-v1` bytes: the folds and selections,
+followed by that same ledger trace. `Identity` in turn binds `Trace_ID`, the replay
+and the plan ([continuous validation](intraday-continuous.md)). A source therefore
+names the ledger through its parent and the whole validation through its origin.
 
 The parents keep sources apart when their equity paths are equal. Two benchmark
 policies, or two cost scenarios, that produce the same equities still have

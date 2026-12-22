@@ -2,8 +2,8 @@
 --  VALIDATION-014: session statistics of completed continuous intraday
 --  evidence. Synthetic data only. The bars, strategies and identities of the
 --  VALIDATION-011 to 013 cases are reproduced, not changed. Without arguments
---  it runs the directed checks; "generated" reads minute_statistics_oracle.py
---  cases from standard input.
+--  it runs the directed checks; "generated" and "supplemental" read the cases
+--  of minute_statistics_oracle.py from standard input.
 with Ada.Command_Line;
 with Ada.Containers.Indefinite_Holders;
 with Ada.Integer_Text_IO;
@@ -360,6 +360,35 @@ procedure Test_Minute_Statistics is
    function Near (X : Perf.Metric; Y : Perf.Ratio) return Boolean is
      (X.Available and then abs (X.Value - Y) <= 1.0E-14 * Perf.Ratio'Max (1.0, abs Y));
 
+   --  Lossless: "NA", or a 64-bit integer mantissa, "p" and a signed binary
+   --  exponent. Decimal digits would print the neighbor below 1.0 as 1.0.
+   function Text_Of (V : Perf.Metric) return String is
+   begin
+      if not V.Available then
+         return "NA";
+      elsif not V.Value'Valid then
+         return V.Value'Image;
+      end if;
+      declare
+         E : constant Integer := (if V.Value = 0.0 then 0 else Perf.Ratio'Exponent (V.Value) - 64);
+         N : constant Long_Long_Long_Integer := Long_Long_Long_Integer (Perf.Ratio'Scaling (V.Value, -E));
+         Mantissa : constant String := N'Image;
+         Power : constant String := Integer'Image (abs E);
+      begin
+         pragma Assert (Perf.Ratio'Scaling (Perf.Ratio (N), E) = V.Value, "lossless image");
+         return (if N < 0 then Mantissa else Mantissa (2 .. Mantissa'Last)) & (if E < 0 then "p-" else "p+") &
+           Power (2 .. Power'Last);
+      end;
+   end Text_Of;
+
+   --  Accuracy of one named statistic; a failure shows the statistic and its bits.
+   procedure Check_Near (V : Boot.Metrics; Kind : Boot.Statistic; Expected : Perf.Ratio; Name : String) is
+   begin
+      pragma Assert (Near (V (Kind), Expected),
+                     Name & " " & Kind'Image & " observed " & Text_Of (V (Kind)) & " expected " &
+                     Text_Of ((True, Expected)));
+   end Check_Near;
+
    --  Two-session captures below return the source from a function whose
    --  validation, comparison, strategies and replays are already finalized.
    Limits : constant Boot.Budget := (1_000, 4_096, 1_000, 1_000_000, 20, 8, 4_096, 1_000_000);
@@ -391,9 +420,14 @@ procedure Test_Minute_Statistics is
    is
       Before : constant Work := Work_Done;
       Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
+      Domain : constant String := "36:market-portfolio-minute-segmented-v1";
+      Seen : Unbounded_String;
       procedure Append (Bytes : String) is
       begin
          GNAT.SHA256.Update (Hash, Bytes);
+         if Length (Seen) < Domain'Length then
+            Append (Seen, Bytes);
+         end if;
       end Append;
       procedure Trace (Ledger : P.Result) is
       begin
@@ -405,6 +439,9 @@ procedure Test_Minute_Statistics is
          pragma Assert (Work_Done = Before, "capture performed work");
          pragma Assert (Stat.Source_Evidence (X).Parent = GNAT.SHA256.Digest (Hash), "active ledger provenance");
          pragma Assert (Stat.Source_Evidence (X).Origin = Live.Identity (Run), "validation provenance");
+         --  The segmented ledger's own trace, not the validation's enclosing one.
+         pragma Assert (Head (Seen, Domain'Length) = Domain and Stat.Source_Evidence (X).Parent /= Live.Trace_ID (Run),
+                        "ledger trace domain");
       end return;
    end Capture;
    function Capture (Item : Bench.Comparison; Policy : Stat.Stale_Policy := Stat.Reject_Stale;
@@ -1275,25 +1312,30 @@ procedure Test_Minute_Statistics is
       Put_Line ("admission ok");
    end Admission;
 
+   --  Synthetic paired sources of up to eight sessions.
+   type Amounts is array (Positive range <>) of Money.Amount;
+   --  Funding, then one equity per session, for each side.
+   function Pair (Strategy, Benchmark : Amounts) return Stat.Source is
+      function Rows (Side : Amounts) return Perf.Observations is
+        ([for I in 1 .. Side'Length - 1 => (Date (I), Stamp (I, 35), Side (Side'First + I), False)]);
+   begin
+      return Stat.Capture_Paired
+        (Strategy (Strategy'First), Benchmark (Benchmark'First), Stamp (1, 30), Rows (Strategy), Rows (Benchmark),
+         250, 250, Stat.Reject_Stale, 8);
+   end Pair;
+
    --  Every strict comparison at, just below and just above its threshold.
-   --  "Exact" describes the money; the assertions describe the computed value.
+   --  "Exact" describes the money. Logarithms and exponentials may round either
+   --  way by processor and library, so a count is stated only where no rounding
+   --  of a few units in the last place can change it. Everywhere else the count
+   --  is Free: Check_Events still requires it to match the retained values.
    procedure Boundaries is
-      type Amounts is array (Positive range <>) of Money.Amount;
       type Tallies is array (1 .. 10) of Integer;
-      --  Not a literal: rounding decides, and Check_Events recounts it.
+      --  Not stated: rounding decides, and Check_Events recounts it.
       Free : constant Integer := -1;
       All_Valid : constant Tallies := [8 => 0, others => 16];
       None : constant Tallies := [others => 0];
 
-      --  Funding, then one equity per session, for each side.
-      function Pair (Strategy, Benchmark : Amounts) return Stat.Source is
-         function Rows (Side : Amounts) return Perf.Observations is
-           ([for I in 1 .. Side'Length - 1 => (Date (I), Stamp (I, 35), Side (Side'First + I), False)]);
-      begin
-         return Stat.Capture_Paired
-           (Strategy (Strategy'First), Benchmark (Benchmark'First), Stamp (1, 30), Rows (Strategy), Rows (Benchmark),
-            250, 250, Stat.Reject_Stale, 8);
-      end Pair;
       function Edge (X : Stat.Source; Block : Positive := 1; Replicates : Positive := 16;
                      Seed : Random.Word := 140_014; Retain : Boolean := True) return Boot.Result is
         (Sample (X, (0, 0, 10, (if Block = 1 then Boot.Independent else Boot.Circular_Block), Replicates,
@@ -1342,28 +1384,47 @@ procedure Test_Minute_Statistics is
       --  in the same 5 paths. The fraction is 5 of 5, not 5 of 16.
       Expect ("negative alpha", Pair ([100, 90, 81], [100, 110, 110]), [2 => 0, 8 => 5, others => 16],
               [8 => 5, others => 16]);
-      --  The neighbors of 1.0, reached by one tick in 2**64 and in 2**63.
+      --  Relative wealth between 1 - 2**(-60) and 1: a loss of 8 ticks in 2**64
+      --  is 1 - 2**(-61), eight representable values from either end. Then the
+      --  same loss in one of two sessions, and a gain of 16 ticks, 1 + 2**(-60).
       declare
-         Under : constant Stat.Source := Pair ([Two_64, Two_64 - 1], [Two_64, Two_64]);
-         Over : constant Stat.Source := Pair ([Two_63, Two_63 + 1], [Two_63, Two_63]);
+         Loss : constant Stat.Source := Pair ([Two_64, Two_64 - 8], [Two_64, Two_64]);
+         Late : constant Stat.Source := Pair ([Two_64, Two_64, Two_64 - 8], [Two_64, Two_64, Two_64]);
+         Gain : constant Stat.Source := Pair ([Two_64, Two_64 + 16], [Two_64, Two_64]);
+         Below : constant Boot.Metrics := First_Path (Loss);
+         Above : constant Boot.Metrics := First_Path (Gain);
       begin
          for K in Boot.Statistic loop
             if K in Boot.Terminal_Wealth | Boot.Relative_Wealth then
-               pragma Assert (First_Path (Under) (K).Value = Perf.Ratio'Pred (1.0) and
-                              First_Path (Over) (K).Value = Perf.Ratio'Succ (1.0), "neighbors of one");
+               pragma Assert (Below (K).Value > 1.0 - 2.0 ** (-60) and Below (K).Value < 1.0,
+                              "just below one " & K'Image & " observed " & Text_Of (Below (K)));
+               pragma Assert (Above (K).Value > 1.0 and Above (K).Value < 1.0 + 2.0 ** (-59),
+                              "just above one " & K'Image & " observed " & Text_Of (Above (K)));
             end if;
          end loop;
-         Expect ("just below", Under, [2 | 3 | 4 | 8 => 0, others => 16]);
-         Expect ("just above", Over, None);
+         Expect ("just below", Loss, [2 | 3 | 4 | 8 => 0, others => 16]);
+         --  5 of the 16 paths repeat the flat session.
+         Expect ("just below late", Late, [2 | 3 | 4 | 8 => 0, others => 11]);
+         Expect ("just above", Gain, None);
       end;
-      --  A loss of 1E-24 is a negative return, but the wealth rounds to 1.0.
+      --  One tick in 2**64 or 2**63 is the neighbor of 1.0, and a loss of 1E-24
+      --  is less than its distance. The return keeps its sign; the wealth may
+      --  round to 1.0 or to a neighbor.
       declare
-         X : constant Stat.Source := Pair ([Huge, Huge - 1], [Huge, Huge]);
-         V : constant Boot.Metrics := First_Path (X);
+         Under : constant Stat.Source := Pair ([Two_64, Two_64 - 1], [Two_64, Two_64]);
+         Over : constant Stat.Source := Pair ([Two_63, Two_63 + 1], [Two_63, Two_63]);
+         Tiny : constant Stat.Source := Pair ([Huge, Huge - 1], [Huge, Huge]);
       begin
-         pragma Assert (V (Boot.Total_Return).Value < 0.0 and V (Boot.Maximum_Drawdown).Value > 0.0 and
-                        V (Boot.Terminal_Wealth).Value = 1.0 and V (Boot.Relative_Wealth).Value = 1.0, "rounded wealth");
-         Expect ("rounded wealth", X, [1 | 5 | 7 | 9 => 16, others => 0]);
+         for K in Boot.Statistic loop
+            if K in Boot.Terminal_Wealth | Boot.Relative_Wealth then
+               Check_Near (First_Path (Under), K, 1.0, "neighbor below");
+               Check_Near (First_Path (Over), K, 1.0, "neighbor above");
+               Check_Near (First_Path (Tiny), K, 1.0, "rounded wealth");
+            end if;
+         end loop;
+         Expect ("neighbor below", Under, [2 | 3 | 4 | 8 => 0, 6 | 10 => Free, others => 16]);
+         Expect ("neighbor above", Over, [6 | 10 => Free, others => 0]);
+         Expect ("rounded wealth", Tiny, [1 | 5 | 7 | 9 => 16, 6 | 10 => Free, others => 0]);
       end;
       --  1E-17 on either side of the 17% drawdown and 87% wealth thresholds.
       Expect ("drawdown above", Pair ([Large, Large / 100 * 83 - 1_000], [Large, Large]),
@@ -1385,44 +1446,141 @@ procedure Test_Minute_Statistics is
       --  end below it, so the fraction is 5 of 5, not 5 of 16.
       Expect ("surviving losses", Pair ([100, 90, 80], [100, 110, 0]), [2 => 0, 5 | 6 | 7 | 8 => 5, others => 16],
               [6 | 8 => 5, others => 16]);
-      --  Active returns 2/7, 1/7 and -3/7, or 3/7, 3/7 and -6/7, have mean 0,
-      --  computed as -2**(-65) and 2**(-65).
+      --  Active returns 2/7, 1/7 and -3/7, or 3/7, 3/7 and -6/7, have mean 0.
+      --  Rounding may leave either sign, and Check_Events counts what it left.
       declare
          Flat : constant Amounts := [343, 343, 343, 343];
-         Under : constant Boot.Result := Edge (Pair ([343, 441, 504, 288], Flat), Block => 3);
-         Over : constant Boot.Result := Edge (Pair ([343, 490, 700, 100], Flat), Block => 3);
       begin
-         pragma Assert (Boot.Historical (Under) (Boot.Mean_Active).Value = -(2.0 ** (-65)) and
-                        Boot.Historical (Over) (Boot.Mean_Active).Value = 2.0 ** (-65), "rounded active mean");
+         Check_Near (Boot.Historical (Edge (Pair ([343, 441, 504, 288], Flat), Block => 3)), Boot.Mean_Active, 0.0,
+                     "canceled active mean");
+         Check_Near (Boot.Historical (Edge (Pair ([343, 490, 700, 100], Flat), Block => 3)), Boot.Mean_Active, 0.0,
+                     "canceled active mean");
       end;
-      --  Oracle case 701. Sessions 3 and 4 undo each other, so path 4, 3, 3, 4
-      --  has relative wealth exactly 1. The compensated logarithm gives the
-      --  neighbor below, which strictly is below one and is counted.
+      --  Oracle case 701. Session 1 lowers the benchmark by 3.6%; sessions 2 and
+      --  4 raise it by 18.9% and session 3 undoes one of them. Relative wealth is
+      --  therefore below 1 exactly when 2 and 4 outnumber 3, and exactly 1 when
+      --  they balance without session 1, as in path 4, 3, 3, 4. Only there may
+      --  rounding decide, and the count must follow the value it produced.
       declare
          Flat : constant Money.Amount := 10_000_370_000;
          Low : constant Money.Amount := 9_641_933_266;
          High : constant Money.Amount := 11_462_382_740;
-         X : constant Stat.Source := Pair ([Flat, Flat, Flat, Flat, Flat], [Flat, Low, High, Low, High]);
-         E : constant Boot.Result := Edge (X, Replicates => 32, Seed => 1_566_713_321);
-         V : constant Boot.Metrics := Boot.Replicate (E, 3);
-         Root : Random.Generator := Random.Initialize (1_566_713_321);
-         Path : Boot.Indices (1 .. 4);
+         Seed : constant Random.Word := 1_566_713_321;
+         E : constant Boot.Result :=
+           Edge (Pair ([Flat, Flat, Flat, Flat, Flat], [Flat, Low, High, Low, High]), Replicates => 32, Seed => Seed);
+         F : constant Boot.Frequency := Boot.Frequency_At (E, 6);
+         Root : Random.Generator := Random.Initialize (Seed);
+         Below, Ties, Rounded_Below : Natural := 0;
       begin
-         for I in 1 .. 3 loop
+         for J in 1 .. 32 loop
             declare
+               Name : constant String := "case 701 path" & J'Image;
+               V : constant Boot.Metrics := Boot.Replicate (E, J);
+               Wealth : Perf.Metric renames V (Boot.Relative_Wealth);
                Stream : Random.Generator := Random.Initialize (Random.Next_Word (Root));
+               Path : Boot.Indices (1 .. 4);
+               Falls, Rises : Natural := 0;
+               Net : Integer := 0;
             begin
                Boot.Generate (Stream, Boot.Independent, 4, 1, Path);
+               pragma Assert (J /= 3 or else Path = [4, 3, 3, 4], "case 701 path");
+               for I of Path loop
+                  Falls := Falls + Boolean'Pos (I = 1);
+                  Rises := Rises + Boolean'Pos (I in 2 | 4);
+                  Net := Net + (case I is when 1 => 0, when 3 => -1, when others => 1);
+               end loop;
+               Check_Near (V, Boot.Relative_Wealth, (Perf.Ratio (Flat) / Perf.Ratio (Low)) ** Falls *
+                                                    (Perf.Ratio (Low) / Perf.Ratio (High)) ** Net, Name);
+               if Net = 0 and Falls = 0 then
+                  pragma Assert (Rises = 2, Name & " balance");
+                  Check_Near (V, Boot.Relative_Wealth, 1.0, Name);
+                  Check_Near (V, Boot.Relative_Return, 0.0, Name);
+                  Check_Near (V, Boot.Excess_Return, 0.0, Name);
+                  Ties := Ties + 1;
+                  Rounded_Below := Rounded_Below + Boolean'Pos (Wealth.Value < 1.0);
+               else
+                  pragma Assert ((if Net > 0 then Wealth.Value < 1.0 else Wealth.Value > 1.0),
+                                 Name & " side observed " & Text_Of (Wealth));
+                  Below := Below + Boolean'Pos (Net > 0);
+               end if;
             end;
          end loop;
-         pragma Assert (Path = [4, 3, 3, 4], "case 701 path");
-         pragma Assert (V (Boot.Relative_Wealth).Value = Perf.Ratio'Pred (1.0) and
-                        V (Boot.Relative_Return).Value = -(2.0 ** (-64)) and
-                        V (Boot.Excess_Return).Value < 0.0, "case 701 value");
-         pragma Assert (Boot.Frequency_At (E, 6).Occurrences = 20 and Boot.Frequency_At (E, 6).Valid = 32, "case 701 count");
+         pragma Assert (Below = 18 and Ties = 2, "case 701 exact paths");
+         pragma Assert (F.Occurrences = Below + Rounded_Below and F.Valid = 32 and F.Unavailable = 0,
+                        "case 701 count" & F.Occurrences'Image & " expected" & Integer'Image (Below + Rounded_Below));
       end;
       Put_Line ("boundaries ok");
    end Boundaries;
+
+   procedure Num (Value : Long_Long_Integer) is
+   begin
+      Put (" " & Value'Image);
+   end Num;
+   procedure Num (Value : Natural) is
+   begin
+      Num (Long_Long_Integer (Value));
+   end Num;
+   procedure Cash (Value : Money.Amount) is
+   begin
+      Put (" " & Value'Image);
+   end Cash;
+   procedure Metric (V : Perf.Metric) is
+   begin
+      Put (" " & Text_Of (V));
+   end Metric;
+   procedure Metrics (Tag : String; V : Boot.Metrics) is
+   begin
+      Put (Tag);
+      for K in Boot.Statistic loop
+         Metric (V (K));
+      end loop;
+      New_Line;
+   end Metrics;
+
+   --  The oracle judges the counts, so nothing is asserted about them here.
+   procedure Report (Tag : String; E : Boot.Result) is
+      D : constant Boot.Configuration := Boot.Settings_Of (E);
+   begin
+      Put_Line (Tag & " " & Boot.Index_Identity (E) & " " & Boot.Identity (E));
+      Metrics ("HIST", Boot.Historical (E));
+      if D.Retain_Replicates then
+         for J in 1 .. D.Replicates loop
+            Metrics ("PATH", Boot.Replicate (E, J));
+         end loop;
+      end if;
+      for K in Boot.Statistic loop
+         declare
+            Q : constant Stat.Distributions.Summary := Boot.Distribution (E, K);
+         begin
+            Put ("DIST");
+            Num (Q.Requested);
+            Num (Q.Available);
+            Num (Q.Unavailable);
+            Num (Natural'(Boolean'Pos (Q.Insufficient)));
+            Metric (Q.Minimum);
+            Metric (Q.Maximum);
+            Metric (Q.Mean);
+            Metric (Q.Median);
+            Metric (Q.Sample_Deviation);
+            for L in 1 .. D.Percentile_Count loop
+               Metric (Boot.Percentile (E, K, L));
+            end loop;
+            for L in 1 .. D.Confidence_Count loop
+               Metric (Boot.Interval (E, K, L).Lower);
+               Metric (Boot.Interval (E, K, L).Upper);
+            end loop;
+            New_Line;
+         end;
+      end loop;
+      for J in 1 .. D.Query_Count loop
+         Put ("FREQ");
+         Num (Boot.Frequency_At (E, J).Occurrences);
+         Num (Boot.Frequency_At (E, J).Valid);
+         Num (Boot.Frequency_At (E, J).Unavailable);
+         Metric (Boot.Frequency_At (E, J).Fraction);
+         New_Line;
+      end loop;
+   end Report;
 
    --  One generated case per input line: the VALIDATION-013 generated-v2
    --  integers (plan, lag, strategy, costs, passive policy, days), preceded by
@@ -1430,98 +1588,12 @@ procedure Test_Minute_Statistics is
    --  Output: one outcome word, or one record per capture (standalone, then
    --  paired). minute_statistics_oracle.py documents and validates the layout.
    procedure Generated is
-      pragma Assert (Perf.Ratio'Machine_Mantissa = 64 and Perf.Ratio'Machine_Radix = 2, "64-bit mantissa");
       function Get return Integer is
          Value : Integer;
       begin
          Ada.Integer_Text_IO.Get (Value);
          return Value;
       end Get;
-      procedure Num (Value : Long_Long_Integer) is
-      begin
-         Put (" " & Value'Image);
-      end Num;
-      procedure Num (Value : Natural) is
-      begin
-         Num (Long_Long_Integer (Value));
-      end Num;
-      procedure Cash (Value : Money.Amount) is
-      begin
-         Put (" " & Value'Image);
-      end Cash;
-      --  Lossless: a 64-bit integer mantissa, "p" and a signed binary exponent.
-      --  Decimal digits would print the neighbor below 1.0 as 1.0.
-      procedure Metric (V : Perf.Metric) is
-      begin
-         if not V.Available then
-            Put (" NA");
-         elsif not V.Value'Valid then
-            Put (" " & V.Value'Image);
-         else
-            declare
-               E : constant Integer := (if V.Value = 0.0 then 0 else Perf.Ratio'Exponent (V.Value) - 64);
-               N : constant Long_Long_Long_Integer := Long_Long_Long_Integer (Perf.Ratio'Scaling (V.Value, -E));
-               Image : constant String := Integer'Image (abs E);
-            begin
-               pragma Assert (Perf.Ratio'Scaling (Perf.Ratio (N), E) = V.Value, "lossless image");
-               Put (" " & N'Image & (if E < 0 then "p-" else "p+") & Image (2 .. Image'Last));
-            end;
-         end if;
-      end Metric;
-      procedure Metrics (Tag : String; V : Boot.Metrics) is
-      begin
-         Put (Tag);
-         for K in Boot.Statistic loop
-            Metric (V (K));
-         end loop;
-         New_Line;
-      end Metrics;
-
-      --  The oracle judges the counts, so nothing is asserted about them here.
-      procedure Report (Tag : String; E : Boot.Result) is
-         D : constant Boot.Configuration := Boot.Settings_Of (E);
-      begin
-         Put_Line (Tag & " " & Boot.Index_Identity (E) & " " & Boot.Identity (E));
-         Metrics ("HIST", Boot.Historical (E));
-         if D.Retain_Replicates then
-            for J in 1 .. D.Replicates loop
-               Metrics ("PATH", Boot.Replicate (E, J));
-            end loop;
-         end if;
-         for K in Boot.Statistic loop
-            declare
-               Q : constant Stat.Distributions.Summary := Boot.Distribution (E, K);
-            begin
-               Put ("DIST");
-               Num (Q.Requested);
-               Num (Q.Available);
-               Num (Q.Unavailable);
-               Num (Natural'(Boolean'Pos (Q.Insufficient)));
-               Metric (Q.Minimum);
-               Metric (Q.Maximum);
-               Metric (Q.Mean);
-               Metric (Q.Median);
-               Metric (Q.Sample_Deviation);
-               for L in 1 .. D.Percentile_Count loop
-                  Metric (Boot.Percentile (E, K, L));
-               end loop;
-               for L in 1 .. D.Confidence_Count loop
-                  Metric (Boot.Interval (E, K, L).Lower);
-                  Metric (Boot.Interval (E, K, L).Upper);
-               end loop;
-               New_Line;
-            end;
-         end loop;
-         for J in 1 .. D.Query_Count loop
-            Put ("FREQ");
-            Num (Boot.Frequency_At (E, J).Occurrences);
-            Num (Boot.Frequency_At (E, J).Valid);
-            Num (Boot.Frequency_At (E, J).Unavailable);
-            Metric (Boot.Frequency_At (E, J).Fraction);
-            New_Line;
-         end loop;
-      end Report;
-
       procedure Emit (Tag : String; X : Stat.Source; D : Boot.Configuration; Parent, Origin : String) is
          I : constant Stat.Evidence := Stat.Source_Evidence (X);
          procedure Side (V : Stat.Period_Return; T : Stat.Session_Side) is
@@ -1694,11 +1766,72 @@ procedure Test_Minute_Statistics is
       when Live.Selection_Failure => Put_Line ("selection");
    end Generated;
 
+   --  One synthetic paired source per input line: retain, replicates, seed and
+   --  session count, then funding and the equities of each side, in ticks.
+   procedure Supplemental is
+      package Amount_IO is new Integer_IO (Money.Amount);
+      function Get return Integer is
+         Value : Integer;
+      begin
+         Ada.Integer_Text_IO.Get (Value);
+         return Value;
+      end Get;
+      Retain : constant Boolean := Get = 1;
+      Replicates : constant Positive := Get;
+      Seed : constant Random.Word := Random.Word (Get);
+      Count : constant Positive := Get;
+      function Read return Amounts is
+      begin
+         return Side : Amounts (1 .. Count + 1) do
+            for V of Side loop
+               Amount_IO.Get (V);
+            end loop;
+         end return;
+      end Read;
+      Strategy : constant Amounts := Read;
+      Benchmark : constant Amounts := Read;
+      X : constant Stat.Source := Pair (Strategy, Benchmark);
+      type Stat_Sides is array (1 .. 2) of Stat.Period_Return;
+      D : constant Boot.Configuration :=
+        (1, 5, 10, Boot.Independent, Replicates, Count, 1, Seed, 250, Stat.Reject_Stale, 0, Retain,
+         (1 => 9_499), (0, 250, 5_000, 9_500, 10_000), Boundary_Queries);
+   begin
+      Put ("FIXTURE " & Stat.Source_Evidence (X).ID);
+      Num (Stat.Source_Evidence (X).Count);
+      New_Line;
+      for J in 1 .. Count loop
+         declare
+            Row : constant Stat.Observation := Stat.At_Ordinal (X, J);
+         begin
+            Put ("ROW " & Row.Day & " " & Row.At_Time);
+            for V of Stat_Sides'(Row.Strategy, Row.Benchmark) loop
+               Cash (V.Before);
+               Cash (V.After);
+               Metric (V.Change);
+            end loop;
+            New_Line;
+         end;
+      end loop;
+      Report ("RUN", Boot.Run (X, D, Generated_Limits));
+      if not Retain then
+         Report ("TWIN", Boot.Run (X, With_Replicates (D), Generated_Limits));
+      end if;
+      Put_Line ("END");
+   end Supplemental;
+
 begin
-   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "generated" then
-      Generated_Mode := True;
+   --  The oracle validates printed values against exactly this format.
+   pragma Assert (Perf.Ratio'Machine_Radix = 2 and Perf.Ratio'Machine_Mantissa = 64 and
+                  Perf.Ratio'Machine_Emax = 16_384 and Perf.Ratio'Machine_Emin = -16_381 and Perf.Ratio'Denorm,
+                  "extended format");
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) in "generated" | "supplemental" then
+      Generated_Mode := Ada.Command_Line.Argument (1) = "generated";
       while not End_Of_File loop
-         Generated;
+         if Generated_Mode then
+            Generated;
+         else
+            Supplemental;
+         end if;
          Skip_Line;
       end loop;
       Put_Line ("COMPLETE");
