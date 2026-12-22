@@ -1381,6 +1381,10 @@ procedure Test_Minute_Statistics is
       Expect ("strategy zero", Pair ([100, 0], [100, 100]), [8 => 0, others => 16]);
       Expect ("benchmark zero", Pair ([100, 100], [100, 0]), None, [6 | 8 => 0, others => 16]);
       Expect ("both zero", Pair ([100, 0], [100, 0]), [5 | 6 | 7 | 8 => 0, others => 16], [6 | 8 => 0, others => 16]);
+      --  The benchmark survives only the 5 paths that repeat session 1. All 5
+      --  end below it, so the fraction is 5 of 5, not 5 of 16.
+      Expect ("surviving losses", Pair ([100, 90, 80], [100, 110, 0]), [2 => 0, 5 | 6 | 7 | 8 => 5, others => 16],
+              [6 | 8 => 5, others => 16]);
       --  Active returns 2/7, 1/7 and -3/7, or 3/7, 3/7 and -6/7, have mean 0,
       --  computed as -2**(-65) and 2**(-65).
       declare
@@ -1702,7 +1706,6 @@ begin
    end if;
    Case_A;
    Sampling;
-   Boundaries;
    Case_C;
    Admission;
    Plans;
@@ -1710,6 +1713,8 @@ begin
    Overnight_Sessions;
    Zero_Passive;
    Active_Extremes;
+   --  After the simulated zero-equity cases, whose checks name their faults.
+   Boundaries;
    Account_Mode := True;
    Case_B;
    Sizing := True;

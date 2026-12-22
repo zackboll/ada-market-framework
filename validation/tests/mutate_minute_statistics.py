@@ -109,8 +109,6 @@ FAULTS += [
     ('benchmark ruin treated as strategy ruin', B,
      [('(if S.Ruined then 1.0 else 0.0));', '(if S.Ruined or else B.Ruined then 1.0 else 0.0));')],
      (ASSERTION, 'benchmark ruin is not strategy ruin')),
-    ('unavailable replicate counted in the event denominator', B,
-     [('F.Unavailable := F.Unavailable + 1;', 'F.Valid := F.Valid + 1;')], (ASSERTION, 'event denominators')),
     ('unavailable paired statistic counted as available', B,
      [('                        if V (K).Available then\n', '                        if V (K).Available or else K = Information_Ratio then\n'),
       ('W.Samples (K, Available (K)) := V (K).Value;',
@@ -177,6 +175,15 @@ FAULTS += [
      [('                           if Measure.Available then\n',
        '                           if Measure.Available and then not (R = 1 and then C.Events (J).Event = Negative_Excess) then\n')],
      events('event NEGATIVE_EXCESS valid', ('occurrences', 'valid', 'unavailable', 'fraction'), EXCESS)),
+    #  The first recount is of case A1, whose constant benchmark leaves only alpha undefined.
+    #  In the generated campaign only alpha is missing from part of an experiment in which
+    #  the event also occurs, so only its fraction changes. The directed boundary case
+    #  "surviving losses" covers a relative wealth missing from part of an experiment.
+    ('event: unavailable replicate counted as valid', B,
+     [('F.Unavailable := F.Unavailable + 1;', 'F.Valid := F.Valid + 1;')],
+     (EVENT, 'event NEGATIVE_ALPHA valid',
+      events('', ('valid', 'unavailable', 'availability'), EXCESS, RELATIVE, ACTIVE, ALPHA)[2]
+      | events('', ('fraction',), ALPHA)[2])),
     ('event: one occurrence too many', B,
      [('                  if F.Valid > 0 then\n',
        '                  if F.Occurrences in 1 .. F.Valid - 1 then\n                     F.Occurrences := F.Occurrences + 1;\n'

@@ -177,8 +177,9 @@ Directed controls cover exact zero return, excess, active mean and drawdown; wea
 relative wealth of exactly 1 and its two neighbors; 1e-17 on either side of the 17%
 drawdown and 87% wealth thresholds; a loss of 1e-24 whose wealth rounds to 1; an active
 mean of 0 computed as -2^-65 and as 2^-65; zero strategy, benchmark and both equities;
-unavailable alpha; a negative alpha in 5 of 5 valid paths out of 16; and empty
-denominators. With constant equal equities no strict event occurs.
+unavailable alpha; a negative alpha, and a relative wealth below 1, in 5 of 5 valid
+paths out of 16; and empty denominators. With constant equal equities no strict event
+occurs.
 
 **Evidence rules.** A record is validated against the admitted plan before any
 comparison. Invalid evidence ends the reading and earns no credit.
@@ -195,7 +196,7 @@ report is accepted while a classification is unchecked.
 ## Mutations
 
 `make mutate-validation-minute-statistics` compiles 40 faults, each expected to fail
-for one named reason. Results are in `VALIDATION-014-mutations.txt`. Ten faults alter
+for one named reason. Results are in `VALIDATION-014-mutations.txt`. Eleven faults alter
 event accounting. Each of those must be caught twice: by the directed recount's named
 assertion, and by the oracle reporting exactly the affected events and fields. Three
 prescribed defects cannot be written as compiling faults:
@@ -241,10 +242,19 @@ standalone capture also hashes the ledger trace and takes 437 ms at 250 x 240.
   than the one named, so the campaign refused it and the equity check was moved
   earlier. The dropped-observation fault was first expected as a generic container
   index error; the driver now names the missing row. Both were rerun.
+- **Order of the boundary checks.** The campaign at `d4ae04a` stopped at its fifteenth
+  fault, the dropped zero-equity observation. The new boundary checks ran before the
+  simulated zero-equity cases and met the missing row first, with an unnamed index
+  error. They now run after those cases. The fault that counts unavailable replicates as
+  valid was moved to the event faults, so the recount and the oracle must both name it.
 - **Event accounting.** Independent review found that the oracle excused event
   classifications near a threshold. The section on event accounting above describes the
   correction. The generated program now asserts nothing about event counts, so the
   oracle judges them alone; the directed checks recount them separately.
+- **Second recount.** A one-off script, not kept in the repository, recounted the
+  generated program's output at `d4ae04a` with integer cross-multiplication and none of
+  the oracle's reading or comparison code. At O0 and O2 it agreed on all 631,520
+  classifications and all 34,180 printed frequencies.
 - **Reuse in the controls.** To keep the negative controls short, runs inside one
   process reuse the result of a record whose lines are identical to one already judged
   clean. A test compares three of these reports, clean, wrong and truncated, with the

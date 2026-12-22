@@ -151,9 +151,9 @@ for n, (fee, slip, first, active, passive) in enumerate(
     CASES[f'case-d-active {n}'] = (DOLLARS, cents(first, active), None, (fee * UNIT, 0, slip), regular)
     CASES[f'case-d-paired {n}'] = (DOLLARS, cents(first, active), cents(first, passive), (fee * UNIT, 0, slip),
                                    regular)
-ORDER = ['case-a', 'case-a1', 'case-a2', 'case-a3', 'sampling ok', 'boundaries ok', 'case-c-fixed', 'case-c-sized', 'admission ok',
+ORDER = ['case-a', 'case-a1', 'case-a2', 'case-a3', 'sampling ok', 'case-c-fixed', 'case-c-sized', 'admission ok',
          'plans ok', 'staleness ok', 'overnight', 'zero-RECOVERS', 'zero-TERMINAL', 'zero-INTERIOR',
-         'zero-FINAL_ONLY', 'extremes ok', 'case-b',
+         'zero-FINAL_ONLY', 'extremes ok', 'boundaries ok', 'case-b',
          *(f'case-d-{side} {n}' for n in range(1, 5) for side in ('active', 'paired')),
          'minute statistics: all checks passed']
 UNDEFINED = {'zero-RECOVERS', 'zero-TERMINAL'}
