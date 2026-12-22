@@ -763,3 +763,40 @@ control derives the mean, variance and squared information ratio in exact
 fractions. The driver now also asserts which moments are available in the three
 earlier scenarios. Those executions are unchanged, and the new one is not in v2,
 so the campaign inputs stay as reviewed.
+
+### Qualification
+
+Every command ran in a clean detached worktree, exited 0 and left it clean.
+`a155425` holds the corrections. `35563d8` adds the two fold-end controls to the
+Python suite. `2b12e80` adds this section and one guide wording change. The
+commit that adds this subsection changes only `docs/tasks/`. The host was shared,
+so durations are not performance evidence.
+
+- **System** (GNAT 14.2.0, GPRBUILD Pro 18.0w), `35563d8`:
+  `test-validation-minute-benchmarks`, `test-benchmarks-minute-core`,
+  `test-performance-minute-core`, `test-validation-minute-continuous` and
+  `test-validation-minute-continuous-sensitivity`, each with its external
+  consumer; `test-examples`.
+- **CI-pinned Alire** (`gnat_native_14.2.1_06bb3def`, reporting GNAT 14.2.0, and
+  `gprbuild_25.0.1_9a2e6cfb`, reporting GPRBUILD 25.0.0), `35563d8`:
+  `test-validation-minute-benchmarks` with its external and `-sqlite` targets;
+  `test-benchmarks-minute`; `test-validation-minute-continuous-sqlite`;
+  `test-validation-minute-continuous-sensitivity-sqlite`.
+- **Oracle**, O0 and O2, both toolchains: v1 1,111 executions, 204,970 exact
+  values and 13,469 ratios; v2 1,314, 248,971 and 15,693. No mismatches and no
+  evidence errors. Goldens and identities match, and all 31 controls pass.
+- **Mutations**, system GNAT, `a155425`: 32 of 32 detected for the expected
+  reasons, with clean controls before the first and after every fault. See
+  [VALIDATION-013-mutations.txt](VALIDATION-013-mutations.txt).
+- **Documentation**, GNATdoc 26.0.0, `2b12e80`: `test-docs` (113 tests),
+  `docs-guard`, `docs-check` (115 files, byte-identical regeneration),
+  `docs-inventory` (158 specifications, 288 bodies), `docs-coverage` through
+  Alire (0 gaps) and `docs-browser` (75 guides, 141 source links).
+- **Publication inputs.** R2 newly authorizes none. Changed:
+  `docs/intraday-continuous-benchmarks.md`. `authored.json` and `enhance.toml`
+  were refreshed with `make docs-source-pin-adopt`.
+- **Benchmark.** Not repeated: no production source, benchmark program or
+  generated input changed, so the R1 evidence stands.
+- **Hosted CI on R1.** The Alire pull-request job on `7d48d72` was cancelled
+  after 30m14s; the equivalent push job passed in 21m10s. R2 leaves the workflow
+  unchanged.

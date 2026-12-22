@@ -1,5 +1,7 @@
-VALIDATION-013-R1 mutation campaign (make mutate-validation-minute-benchmarks)
-Revision fba7a91, clean worktree, exit status 0. Replaces the 29-fault record of a939c02.
+VALIDATION-013-R2 mutation campaign (make mutate-validation-minute-benchmarks)
+Revision a155425, clean worktree, exit status 0. Replaces the R1 record of fba7a91; all 32
+results are the same under the stricter R2 evidence rules. Later R2 commits change only
+documentation and two Python controls, which the campaign does not run.
 System GNAT 14.2.0, -O0 -gnata -gnato, isolated copy of the source tree.
 Detection rules (validation/tests/minute_continuous_benchmarks_detection.py), any one of:
 - exit status 1 with exactly one GNAT report of the expected exception and whole message;
@@ -47,7 +49,7 @@ passive warm-up counted in fold diagnostics: detected (raised: MARKET.BACKTEST.E
 pending target lost after refusal: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : refused passive target is retried)
 32 mutations detected; clean controls (golden, identity and full oracle) passed
 
-Wall time: 722s on a loaded host.
+Wall time: 1274s on a loaded host.
 
 Not expressible as a compiling fault: an active strategy rerun (Compare has no factory or
 strategy in scope). Non-reexecution is asserted by unchanged monitored factory, start, finish
