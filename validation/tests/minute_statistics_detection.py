@@ -4,7 +4,9 @@
 A mutant is detected only by the program stopping with exactly the expected GNAT
 exception and message; by a changed golden plus an identity reconstruction
 naming exactly the expected disagreements; or by an oracle discrepancy of the
-expected kind inside complete, valid evidence. The assertion and record rules
+expected kind inside complete, valid evidence. Event faults must produce exactly
+the named accounting discrepancies, and no report counts while any event
+classification is unchecked. The assertion and record rules
 are VALIDATION-013's and VALIDATION-012's, unchanged, with this task's campaign and
 components. Build failures, signals, timeouts, tracebacks, other messages and
 malformed or incomplete evidence are never detections.
@@ -16,19 +18,33 @@ sys.path.insert(0, str(Path(__file__).parent))
 import minute_continuous_sensitivity_detection as base  # noqa: E402
 from minute_continuous_benchmarks_detection import ASSERTION, NotDetected, assertion  # noqa: E402,F401
 from minute_statistics_identity import COMPONENTS, MATCH_STATUS, MISMATCH_STATUS  # noqa: E402
-from minute_statistics_oracle import FULL  # noqa: E402
+from minute_statistics_oracle import EVENT_KINDS, FULL  # noqa: E402
 
-KINDS = ('exact', 'ratio', 'digest', 'outcome')
+KINDS = ('exact', 'ratio', 'digest', 'outcome', 'retention', *EVENT_KINDS)
+
+
+def classified(record):
+    """Raise unless every event classification was made and independently verified."""
+    names = ('classifications', 'verified_classifications', 'unchecked_classifications')
+    total, verified, unchecked = counts = [record.get(name) for name in names]
+    if any(type(n) is not int for n in counts) or total < 1 or verified != total or unchecked != 0:
+        raise NotDetected(f'event classifications {total}, verified {verified}, unchecked {unchecked}')
+    return record
 
 
 def oracle_clean(returncode, stdout):
-    return base.oracle_clean(returncode, stdout, FULL)
+    return [classified(record) for record in base.oracle_clean(returncode, stdout, FULL)]
 
 
 def oracle_detection(returncode, stdout, kind='exact'):
-    """Require a discrepancy of KIND while every record is valid and every simulation credited."""
-    if kind not in KINDS:
+    """Require a discrepancy of KIND while every record is valid and every simulation credited.
+
+    A set of kinds must equal the kinds reported, with nothing else beside them.
+    """
+    exactly = kind if isinstance(kind, (set, frozenset)) else None
+    if not (exactly or {kind}) <= set(KINDS):
         raise ValueError(kind)
+    classified(base.oracle_records(stdout, FULL)[0]['v1'])
     if kind == 'exact':
         return base.oracle_detection(returncode, stdout, 'v1', FULL)
     records, complete = base.oracle_records(stdout, FULL)
@@ -38,7 +54,9 @@ def oracle_detection(returncode, stdout, kind='exact'):
     if not isinstance(kinds, dict) or any(k not in KINDS or type(n) is not int or n < 1 for k, n in kinds.items()) \
             or sum(kinds.values()) != record['mismatches']:
         raise NotDetected(f'malformed discrepancy kinds: {kinds!r}')
-    if not kinds.get(kind):
+    if exactly is not None and set(kinds) != exactly:
+        raise NotDetected(f'discrepancies {sorted(kinds)}, expected {sorted(exactly)}')
+    if exactly is None and not kinds.get(kind):
         raise NotDetected(f'no {kind} discrepancy: {kinds}')
     if complete.get('status') != 'mismatch' or complete.get('exit') != base.MISMATCH_STATUS:
         raise NotDetected(f'inconsistent closing record: {complete}')

@@ -113,33 +113,91 @@ prints them from the parents' own interfaces.
 | Generated cases, all successful simulations | 1,326 |
 | Captures attempted / admitted / rejected as stale | 2,652 / 2,565 / 87 |
 | Bootstraps / rejected as undefined | 2,551 / 14 |
-| Replicates sampled / compared one by one | 63,152 / 42,072 |
-| Exact values / ratios / digests compared | 1,910,224 / 1,029,878 / 15,362 |
+| Replicates sampled / compared one by one | 63,152 / 63,152 |
+| Exact values / ratios / digests compared | 2,275,702 / 1,268,648 / 17,096 |
+| Event classifications / independently verified / unchecked | 631,520 / 631,520 / 0 |
+| Event counts and fractions compared exactly | 163,036 |
 | Mismatches / evidence errors | 0 / 0 |
 
-Thirty-five behaviors must each appear in the program's own validated records, or
+Thirty-six behaviors must each appear in the program's own validated records, or
 the run is invalid. In 748 bootstraps the replicates exhaust the resampling space,
 and the extrema equal those of the enumerated space. 436 of them have one session
 and so a single path; the other 312 enumerate 2 to 64 paths.
 
 **Tolerance.** Ratios must agree within 1e-12 of the larger of one and the expected
-value. A strict event comparison can be decided by rounding when the exact value is
-within that tolerance of its threshold. The retained replicate then decides which
-way. 32,440 event values were not retained, or print as the threshold itself, and
-there either classification is accepted. The first run reported one such case as a
-mismatch: an exact relative wealth of 1 printed as 1.0 but was just below one. That
-is the engine's documented behavior, so the oracle was corrected, not the engine.
+value. The tolerance is unchanged and applies only to accuracy, never to event counts.
+
+### Event accounting
+
+The contract compares events strictly on the *reported approximate* statistic. Two
+separate checks follow from that:
+
+- **Accuracy.** Every replicate statistic must agree with exact arithmetic within the
+  tolerance above.
+- **Accounting.** Every classification is redone on the program's own replicate values.
+  The program prints them without loss, as a 64-bit integer mantissa and a binary
+  exponent, and Python rebuilds them as exact fractions. Thresholds and fractions are
+  rounded to the same 64-bit precision. Occurrences, valid, unavailable, fraction
+  availability and the fraction itself must agree exactly.
+
+The directed program repeats the accounting in Ada for each of its experiments, from
+`Bootstrap.Replicate`, without the engine's selection or comparison functions. An
+experiment without retained replicates is run again with retention. The index identity,
+historical values, distributions, intervals and event frequencies must be equal, and
+only the experiment identity may differ.
+
+The first version of this oracle was weaker. It accepted either classification for a
+value near its threshold that was not retained, or that its 18 printed digits did not
+separate from the threshold. That left 32,440 of 505,216 classifications unchecked. An
+engine altered to count a relative wealth only below 1 - 2^-60 passed that oracle and
+every directed check. The revised checks both reject it.
+
+| Same eight events, same cases | First oracle | Revised oracle |
+|---|---|---|
+| Classifications left open | 32,440 | 0 |
+| Of those, occurs / does not occur | not decided | 26 / 32,414 |
+| Of those, differs from exact arithmetic | not reported | 26 |
+
+Two queries were added, drawdown above 0 and wealth below 1, because a flat path meets
+both thresholds exactly. Over all ten, 131,930 available values lie within 1e-12 of
+their threshold and 158 are classified differently from exact arithmetic. In all 158
+the event occurs although exact arithmetic says it does not: 111 `Negative_Alpha`, 17
+`Negative_Return`, 16 `Negative_Excess`, 12 drawdown above 0 and 2
+`Relative_Below_One`. The largest error among them is 5.1e-18. The oracle reports a
+difference farther than 1e-12 from its threshold as a mismatch.
+
+**The original discrepancy.** Case 701 has a constant strategy and passive session
+equities of 9,641,933,266 and 11,462,382,740 ticks in alternation. Paths 4, 3, 3, 4 and
+4, 3, 3, 2 undo their own changes, so relative wealth is exactly 1 and excess return
+exactly 0. The engine accumulates logarithms and computes 1 - 2^-64, the neighbor of 1,
+which 18 decimal digits print as 1. It is strictly below one, so `Relative_Below_One`
+occurs in both paths and the reported 20 of 32 is right. The engine is unchanged.
+
+Directed controls cover exact zero return, excess, active mean and drawdown; wealth and
+relative wealth of exactly 1 and its two neighbors; 1e-17 on either side of the 17%
+drawdown and 87% wealth thresholds; a loss of 1e-24 whose wealth rounds to 1; an active
+mean of 0 computed as -2^-65 and as 2^-65; zero strategy, benchmark and both equities;
+unavailable alpha; a negative alpha in 5 of 5 valid paths out of 16; and empty
+denominators. With constant equal equities no strict event occurs.
 
 **Evidence rules.** A record is validated against the admitted plan before any
 comparison. Invalid evidence ends the reading and earns no credit.
 `test_minute_statistics_detection.py` runs the real oracle against its own
-prediction, six possible wrong values, twenty corruptions, four of them again beside
-a genuine discrepancy, failing exit statuses and a short campaign.
+prediction, six possible wrong values, twenty-six corruptions, four of them again
+beside a genuine discrepancy, failing exit statuses and a short campaign. The
+corruptions include nonfinite, rounded-decimal, short, out-of-range and missing
+replicates. For events it also changes an occurrence count by one each way, moves a
+replicate between valid and unavailable each way, and changes a fraction in its last
+bit. It moves a relative wealth from 1 to its lower neighbor without its count, and
+the count without the value. Each must be reported as exactly the affected fields. No
+report is accepted while a classification is unchecked.
 
 ## Mutations
 
-`make mutate-validation-minute-statistics` compiles 30 faults, each expected to fail
-for one named reason. Results are in `VALIDATION-014-mutations.txt`. Three
+`make mutate-validation-minute-statistics` compiles 40 faults, each expected to fail
+for one named reason. Results are in `VALIDATION-014-mutations.txt`. Ten faults alter
+event accounting. Each of those must be caught twice: by the directed recount's named
+assertion, and by the oracle reporting exactly the affected events and fields. Three
 prescribed defects cannot be written as compiling faults:
 
 - **Another portfolio execution, active or passive, and a replay read.** The capture
@@ -148,6 +206,20 @@ prescribed defects cannot be written as compiling faults:
 - **Training or active warm-up observations.** The continuous ledger holds held-out
   valuations only. The passive ledger's warm-up offset is mutated, and source
   counts and funding times are asserted.
+
+## Performance
+
+Full rows are in `VALIDATION-014-benchmark.txt`. Paired captures, 1,000 replicates:
+
+| Sessions x minutes | Capture | Bootstrap | Source bytes |
+|---|---|---|---|
+| 250 x 5 | 0.96 ms | 126 ms | 72,376 |
+| 250 x 60 | 6.5 ms | 126 ms | 72,376 |
+| 250 x 240 | 25 ms | 125 ms | 72,376 |
+| 1,000 x 60 | 26 ms | 496 ms | 288,376 |
+
+Capture time follows releases; bootstrap time and retained bytes follow sessions. A
+standalone capture also hashes the ledger trace and takes 437 ms at 250 x 240.
 
 ## Self-review
 
@@ -169,6 +241,14 @@ prescribed defects cannot be written as compiling faults:
   than the one named, so the campaign refused it and the equity check was moved
   earlier. The dropped-observation fault was first expected as a generic container
   index error; the driver now names the missing row. Both were rerun.
+- **Event accounting.** Independent review found that the oracle excused event
+  classifications near a threshold. The section on event accounting above describes the
+  correction. The generated program now asserts nothing about event counts, so the
+  oracle judges them alone; the directed checks recount them separately.
+- **Reuse in the controls.** To keep the negative controls short, runs inside one
+  process reuse the result of a record whose lines are identical to one already judged
+  clean. A test compares three of these reports, clean, wrong and truncated, with the
+  oracle run as a command without reuse. They must be equal.
 - **Guide title.** The first documentation gate failed because the new guide's
   title differed from its registered label. It was corrected and all gates rerun.
 

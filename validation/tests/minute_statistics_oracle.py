@@ -8,10 +8,19 @@ in exact fractions, with 50-digit decimals for roots and interpolation. Ada
 output supplies only the opaque parent and origin digests; every other identity
 is rebuilt from its framing (minute_statistics_identity).
 
+Events have two separate checks. Mathematical accuracy: each replicate statistic
+must agree with the exact one within TOLERANCE. Exact accounting: the documented
+comparison is on the reported approximate statistic, so every classification is
+redone here on the program's own replicate values, which are printed without loss
+as integer mantissa and binary exponent. Counts and fractions must then agree
+exactly; no value is close enough to its threshold to be excused.
+
 Output per case: 'invalid', 'selection', or a standalone and a paired record.
 A record is 'STALE' or a header (ACTIVE or PAIRED), one ROW per session, then
 'UNDEFINED' or RUN, HIST, PATH per retained replicate, DIST per statistic, FREQ
-per event and END. The program closes with COMPLETE.
+per event and END. An experiment without retained replicates is followed, before
+END, by TWIN: the same design with retention, in the same layout. Only its
+identity may differ. The program closes with COMPLETE.
 
 Evidence rules follow VALIDATION-013-R2. A record is validated before any value
 is compared. Fields fixed by the admitted plan (counts, ordinals, clocks) must
@@ -24,9 +33,9 @@ invalid, incomplete, uncovered or fewer than 1,000 simulations.
 from collections import Counter
 from decimal import Decimal, getcontext
 from fractions import Fraction
+from functools import lru_cache
 from itertools import product
 import json
-import math
 from pathlib import Path
 from random import Random
 import re
@@ -41,7 +50,7 @@ from minute_continuous_sensitivity_oracle import (  # noqa: E402
 
 getcontext().prec = 50
 TOLERANCE = Decimal('1e-12')      # times max(1, |expected|)
-PRINTED = Decimal('1e-17')        # resolution of a printed value near one
+MANTISSA = 64                     # bits of Performance.Ratio; the program asserts it
 RATE = 250
 STATISTICS = ['terminal wealth', 'total return', 'mean', 'variance', 'volatility', 'sharpe', 'maximum drawdown',
               'current drawdown', 'ruin', 'largest loss', 'benchmark return', 'excess return', 'relative wealth',
@@ -51,9 +60,39 @@ STATISTICS = ['terminal wealth', 'total return', 'mean', 'variance', 'volatility
 DOMAINS = [(0, None), (-1, None), (-1, None), (0, None), (0, None), (None, None), (0, 1), (0, 1), (0, 1), (0, 1),
            (-1, None), (None, None), (0, None), (-1, None), (None, None), (0, None), (None, None), (None, None),
            (None, None), (0, 1)]
-# Event statistic, comparison and threshold, in minute_statistics_identity.EVENTS order.
+# The directed queries, then both thresholds a flat path meets exactly.
+QUERIES = [*ident.EVENTS, ('DRAWDOWN_ABOVE', 0), ('WEALTH_BELOW', 10_000)]
+# Event statistic, comparison and exact threshold, in QUERIES order.
 EVENTS = [(1, '<', Fraction(0)), (8, '=', Fraction(1)), (6, '>', Fraction(17, 100)), (0, '<', Fraction(87, 100)),
-          (11, '<', Fraction(0)), (12, '<', Fraction(1)), (14, '<', Fraction(0)), (18, '<', Fraction(0))]
+          (11, '<', Fraction(0)), (12, '<', Fraction(1)), (14, '<', Fraction(0)), (18, '<', Fraction(0)),
+          (6, '>', Fraction(0)), (0, '<', Fraction(1))]
+# Discrepancy kinds of the exact accounting, such as 'WEALTH_BELOW/8700 occurrences'.
+EVENT_FIELDS = ('occurrences', 'valid', 'unavailable', 'availability', 'fraction')
+EVENT_KINDS = [f'{name}/{threshold} {field}' for name, threshold in QUERIES for field in EVENT_FIELDS]
+
+
+def parts(value):
+    """(mantissa, exponent) of the Performance.Ratio nearest to an exact value, ties to even."""
+    if not value:
+        return 0, 0
+    size, exponent = abs(value), 0
+    exponent = size.numerator.bit_length() - size.denominator.bit_length() - MANTISSA
+    while size >= Fraction(2) ** (exponent + MANTISSA):
+        exponent += 1
+    while size < Fraction(2) ** (exponent + MANTISSA - 1):
+        exponent -= 1
+    mantissa = round(size / Fraction(2) ** exponent)
+    if mantissa == 2**MANTISSA:
+        mantissa, exponent = mantissa // 2, exponent + 1
+    return (mantissa if value > 0 else -mantissa), exponent
+
+
+def native(value):
+    mantissa, exponent = parts(value)
+    return mantissa * Fraction(2) ** exponent
+
+
+NATIVE = [native(bound) for _, _, bound in EVENTS]
 
 
 class Active(v13.Traded):
@@ -227,9 +266,9 @@ def predict(case, design, simulated, paired):
     index = ident.index_id(paths)
     confidence = [ident.CONFIDENCE] if horizon == count else []
     out['index'] = index
-    out['id'] = lambda source: ident.experiment_id(
+    out['id'] = lambda source, retain=retain: ident.experiment_id(
         source, index, ('INDEPENDENT', 'CIRCULAR_BLOCK')[method], seed, block, replicates, horizon, name, coverage,
-        bool(retain), confidence)
+        bool(retain), confidence, QUERIES)
     historical = metrics(tuple(range(1, count + 1)))
     table = [metrics(path) for path in paths]
     distributions = []
@@ -269,7 +308,7 @@ class Invalid(Exception):
 
 HEX = re.compile('[0-9a-f]{64}')
 INTEGER = re.compile('-?[0-9]+')
-REAL = re.compile(r'-?[0-9]+(\.[0-9]+)?([Ee][+-]?[0-9]+)?')
+REAL = re.compile(r'(-?[0-9]+)p([+-][0-9]+)')
 AMOUNT = 10**37 - 1
 
 
@@ -305,15 +344,19 @@ def whole(text, low=0, high=None):
 
 
 def real(text, low=None, high=None):
-    """None when unavailable."""
+    """Exact value of a printed ratio, None when unavailable."""
     if text == 'NA':
         return None
-    if not REAL.fullmatch(text):
+    match = REAL.fullmatch(text)
+    if not match:
         bad = text.lower().lstrip('+-').rstrip('*') in ('nan', 'inf', 'infinity')
         raise Invalid('nonfinite' if bad else 'malformed', text)
-    value = Decimal(text)
-    if not math.isfinite(float(value)):
-        raise Invalid('nonfinite', text)
+    mantissa, exponent = map(int, match.groups())
+    #  One spelling per value: a full mantissa, or 0p+0.
+    if not (2**(MANTISSA - 1) <= abs(mantissa) < 2**MANTISSA and abs(exponent) < 2**14 + MANTISSA
+            if mantissa else text == '0p+0'):
+        raise Invalid('malformed', text)
+    value = Fraction(mantissa * 2**exponent) if exponent >= 0 else Fraction(mantissa, 2**-exponent)
     if (low is not None and value < low) or (high is not None and value > high):
         raise Invalid('domain', text)
     return value
@@ -330,10 +373,12 @@ def require(condition, kind, observed):
         raise Invalid(kind, str(observed)[:80])
 
 
+@lru_cache(maxsize=4096)
 def metrics_of(fields):
+    """One replicate or historical row; equal rows are common and share one tuple."""
     values = [real(text, *bounds) for text, bounds in zip(fields, DOMAINS)]
     require(values[8] in (0, 1), 'domain', values[8])
-    return values
+    return tuple(values)
 
 
 def read(reader, case, design, paired):
@@ -373,12 +418,22 @@ def read(reader, case, design, paired):
     if reader.at < len(reader.lines) and reader.lines[reader.at] == 'UNDEFINED':
         reader.at += 1
         return out
-    out['run'] = [digest(text) for text in reader.fields('RUN', 2)]
-    historical = metrics_of(reader.fields('HIST', 20))
-    table = [metrics_of(reader.fields('PATH', 20)) for _ in range(replicates * retain)]
-    distributions = []
-    for k in range(len(STATISTICS)):
-        fields = reader.fields('DIST', 14 + 2 * (horizon == count))
+    out['experiment'] = experiment(reader, 'RUN', replicates, retain, horizon == count)
+    out['twin'] = None if retain else experiment(reader, 'TWIN', replicates, True, horizon == count)
+    require(reader.take() == 'END', 'malformed', 'record end')
+    return out
+
+
+def experiment(reader, tag, replicates, retain, confident):
+    """One validated bootstrap report."""
+    out = {'run': [digest(text) for text in reader.fields(tag, 2)]}
+    start = reader.at
+    out['historical'] = metrics_of(tuple(reader.fields('HIST', 20)))
+    out['table'] = [metrics_of(tuple(reader.fields('PATH', 20))) for _ in range(replicates * retain)]
+    summary = reader.at
+    distributions = out['distributions'] = []
+    for _ in STATISTICS:
+        fields = reader.fields('DIST', 14 + 2 * confident)
         attempted, available, absent = [whole(x, 0, replicates) for x in fields[:3]]
         short = whole(fields[3], 0, 1)
         require(attempted == replicates and available + absent == attempted, 'domain', fields[:3])
@@ -387,20 +442,20 @@ def read(reader, case, design, paired):
         require((values[4] is None) == (short or available < 2), 'domain', fields)
         if not short:
             low, high = values[:2]
-            slack = TOLERANCE * max(1, abs(low), abs(high))
+            slack = Fraction(TOLERANCE) * max(1, abs(low), abs(high))
             require(all(low - slack <= v <= high + slack for v in values[2:4] + values[5:] if v is not None), 'domain',
                     fields)
             require(values[4] is None or values[4] >= 0, 'domain', fields)
         distributions.append(((attempted, available, absent, short), values))
-    events = []
+    events = out['events'] = []
     for _ in EVENTS:
         fields = reader.fields('FREQ', 4)
         hits, valid, absent = [whole(x, 0, replicates) for x in fields[:3]]
         share = real(fields[3], 0, 1)
         require(hits <= valid and valid + absent == replicates and (share is None) == (valid == 0), 'domain', fields)
         events.append((hits, valid, absent, share))
-    require(reader.take() == 'END', 'malformed', 'record end')
-    out['experiment'] = (historical, table, distributions, events)
+    #  Everything retention must not change.
+    out['report'] = [reader.lines[start], *reader.lines[summary:reader.at]]
     return out
 
 
@@ -413,7 +468,7 @@ class Tally:
 
     def exact(self, want, got, kind='exact'):
         self.field += 1
-        self.counts[kind] += 1
+        self.counts['event_fields' if kind in EVENT_KINDS else kind] += 1
         if want != got:
             self.found.append((self.case, self.field, kind, want, got))
 
@@ -423,13 +478,46 @@ class Tally:
         if want is not None and got is not None:
             self.field += 1
             self.counts['ratios'] += 1
-            want = decimal(want)
+            want, got = decimal(want), decimal(got)
             if abs(got - want) > TOLERANCE * max(1, abs(want)):
                 self.found.append((self.case, self.field, 'ratio', float(want), float(got)))
 
 
 def matching(op, value, bound):
     return value < bound if op == '<' else value > bound if op == '>' else value == bound
+
+
+def classify(row, bounds):
+    """One path's outcome per event: None if unavailable, else whether it occurred."""
+    return [None if row[k] is None else matching(op, row[k], bound) for (k, op, _), bound in zip(EVENTS, bounds)]
+
+
+def account(tally, table, printed, reports):
+    """Recount every event from the PRINTED replicates, exactly; TABLE holds the exact statistics."""
+    outcomes = [classify(row, NATIVE) for row in printed]
+    exact = [classify(row, [bound for _, _, bound in EVENTS]) for row in table]
+    for j, ((name, threshold), (k, op, bound)) in enumerate(zip(QUERIES, EVENTS)):
+        found = [row[j] for row in outcomes]
+        tally.counts['verified_classifications'] += len(found)
+        hits, absent = found.count(True), found.count(None)
+        valid = len(found) - absent
+        share = native(Fraction(hits, valid)) if valid else None
+        for events in reports:
+            seen = events[j]
+            values = [(hits, seen[0]), (valid, seen[1]), (absent, seen[2]), (int(share is not None), int(seen[3] is not None)),
+                      (share, seen[3])]
+            for field, (a, b) in zip(EVENT_FIELDS, values):
+                if field != 'fraction' or (a is not None and b is not None):
+                    tally.exact(a, b, f'{name}/{threshold} {field}')
+        #  Diagnostics: where rounding, not arithmetic, decides an outcome.
+        unexplained = 0
+        for row, a, b in zip(table, exact, outcomes):
+            near = op != '=' and row[k] is not None and abs(row[k] - bound) <= Fraction(TOLERANCE)
+            differs = None not in (a[j], b[j]) and a[j] != b[j]
+            tally.counts['borderline_classifications'] += near
+            tally.counts['disagreements'] += differs
+            unexplained += differs and not near
+        tally.exact(0, unexplained)
 
 
 def compare_record(tally, want, got, design):
@@ -458,40 +546,29 @@ def compare_record(tally, want, got, design):
         return False
     if want['experiment'] is None:
         return True
-    tally.exact(want['index'], got['run'][0], 'digest')
-    tally.exact(want['id'](want['source'](parent, origin)), got['run'][1], 'digest')
+    run, twin = got['experiment'], got['twin']
+    source_id = want['source'](parent, origin)
+    tally.exact(want['index'], run['run'][0], 'digest')
+    tally.exact(want['id'](source_id), run['run'][1], 'digest')
     historical, table, distributions = want['experiment']
-    for a, b in zip(historical, got['experiment'][0]):
+    if twin is not None:
+        tally.exact(want['index'], twin['run'][0], 'digest')
+        tally.exact(want['id'](source_id, True), twin['run'][1], 'digest')
+        for a, b in zip(run['report'], twin['report']):
+            tally.exact(a, b, 'retention')
+    for a, b in zip(historical, run['historical']):
         tally.ratio(a, b)
-    for row, observed in zip(table, got['experiment'][1]):
+    printed = (twin or run)['table']
+    for row, observed in zip(table, printed):
         tally.counts['replicates compared'] += 1
         for a, b in zip(row, observed):
             tally.ratio(a, b)
-    for (counted, values), (seen, observed) in zip(distributions, got['experiment'][2]):
+    for (counted, values), (seen, observed) in zip(distributions, run['distributions']):
         for a, b in zip(counted, seen):
             tally.exact(a, b)
         for a, b in zip(values, observed):
             tally.ratio(a, b)
-    for (k, op, bound), (hits, valid, absent, share) in zip(EVENTS, got['experiment'][3]):
-        known = [(n, row[k]) for n, row in enumerate(table) if row[k] is not None]
-        tally.exact(len(known), valid)
-        tally.exact(len(table) - len(known), absent)
-        #  Rounding may decide a value within tolerance of its threshold. The
-        #  retained value then says which way, unless its 18 printed digits do
-        #  not separate it from the threshold; otherwise either count is right.
-        certain = open_ = 0
-        for n, value in known:
-            if op != '=' and abs(decimal(value) - decimal(bound)) <= TOLERANCE:
-                shown = got['experiment'][1][n][k] if design[7] else None
-                if shown is not None and (bound == 0 or abs(shown - decimal(bound)) > PRINTED):
-                    certain += matching(op, shown, decimal(bound))
-                else:
-                    open_ += 1
-            else:
-                certain += matching(op, value, bound)
-        tally.counts['borderline events'] += open_
-        tally.exact(min(max(hits, certain), certain + open_), hits)
-        tally.ratio(Fraction(hits, valid) if valid else None, share)
+    account(tally, table, printed, [report['events'] for report in (run, twin) if report is not None])
     return True
 
 
@@ -525,7 +602,8 @@ def facts_of(case, design, simulated, want, got, paired):
     names += ['circular blocks' if design[1] else 'independent sampling', 'retained' if design[7] else 'not retained']
     names += ['exhausted resampling space'] * extra['exhausted'] + ['truncated final block'] * extra['truncated']
     names += ['scenario horizon'] * extra['scenario'] + ['insufficient coverage'] * extra['short']
-    names += ['partly available statistic'] * any(0 < d[0][1] < d[0][0] for d in got['experiment'][2])
+    names += ['partly available statistic'] * any(0 < d[0][1] < d[0][0] for d in got['experiment']['distributions'])
+    names += ['event without valid replicates'] * any(e[1] == 0 for e in got['experiment']['events'])
     return names
 
 
@@ -537,13 +615,15 @@ REQUIRED = ['fixed plan', 'rolling plan', 'expanding plan', 'account-aware', 'fi
             'both sides vary', 'passive zero equity', 'undefined return rejected', 'final active ruin',
             'final passive ruin', 'circular blocks', 'independent sampling', 'retained', 'not retained',
             'exhausted resampling space', 'truncated final block', 'scenario horizon', 'insufficient coverage',
-            'partly available statistic']
+            'partly available statistic', 'event without valid replicates']
 
 
 def compare(lines, cases):
     """(counts, mismatches, errors, coverage). Invalid evidence stops the reading; its case earns nothing."""
     counts = Counter({k: 0 for k in ('executions', 'expected_executions', 'exact', 'ratios', 'digest', 'invalid',
-                                     'selection', 'experiments', 'validated_experiments', 'captures')})
+                                     'selection', 'experiments', 'validated_experiments', 'captures',
+                                     'classifications', 'verified_classifications', 'borderline_classifications',
+                                     'disagreements')})
     mismatches, errors, coverage, reader = [], [], Counter(), Record(lines)
     done = 0
     for number, (case, design) in enumerate(cases):
@@ -580,9 +660,14 @@ def compare(lines, cases):
             want = predict(case, design, simulated, bool(paired))
             if compare_record(tally, want, got, design):
                 coverage.update(set(facts_of(case, design, simulated, want, got, bool(paired))))
+            sampled = not isinstance(got, str) and got['experiment'] is not None
             counts['captures'] += not isinstance(got, str)
-            counts['bootstraps'] += not isinstance(got, str) and got['experiment'] is not None
-            counts['replicates'] += design[4] * (not isinstance(got, str) and got['experiment'] is not None)
+            counts['bootstraps'] += sampled
+            counts['twins'] += sampled and got['twin'] is not None
+            counts['replicates'] += design[4] * sampled
+            #  Expected from the admitted design, not from what was compared.
+            counts['classifications'] += design[4] * len(EVENTS) * (sampled and not isinstance(want, str)
+                                                                    and want['experiment'] is not None)
         mismatches += tally.found
         counts.update(tally.counts)
         counts['executions'] += 1
@@ -661,6 +746,9 @@ def judge(process, output, cases, need_coverage=True):
         errors.append((None, None, 'timeout' if process == 'timeout' else 'process', 0, process))
     if need_coverage and not mismatches:
         errors += [(None, None, 'coverage', name, 0) for name in REQUIRED if not coverage[name]]
+    unchecked = counts['classifications'] - counts['verified_classifications']
+    if unchecked:
+        errors.append((None, None, 'unchecked', 0, unchecked))
     if errors:
         status = 'invalid'
     elif counts['executions'] < MINIMUM_EXECUTIONS or counts['executions'] != counts['expected_executions']:
@@ -669,7 +757,8 @@ def judge(process, output, cases, need_coverage=True):
         status = 'mismatch' if mismatches else 'clean'
     shown = [tuple(map(text, m)) for m in mismatches]
     exact = [m for m in shown if m[2] == 'exact']
-    record = {'campaign': 'v1', 'cases': len(cases), 'lines': done, **counts, 'mismatches': len(mismatches),
+    record = {'campaign': 'v1', 'cases': len(cases), 'lines': done, **counts,
+              'unchecked_classifications': unchecked, 'mismatches': len(mismatches),
               'differing_cases': len({m[0] for m in mismatches}), 'kinds': dict(Counter(m[2] for m in mismatches)),
               'first': finding(shown[0] if shown else None), 'first_exact': finding(exact[0] if exact else None),
               'evidence_errors': len(errors), 'evidence': dict(Counter(e[2] for e in errors)),

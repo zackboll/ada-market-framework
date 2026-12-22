@@ -108,6 +108,19 @@ so compare them with `Annualized_Tracking_Error` and
 `Annualized_Information_Ratio`. The release-level relative drawdown, which can be
 larger, never enters.
 
+## Events at a threshold
+
+Event comparisons are strict and use the statistic as computed, not its exact
+value. With constant equal equities on both sides no loss, drawdown or
+underperformance event occurs, because equality is neither below nor above.
+
+Rounding can still decide a path that returns exactly to its threshold. For
+example, a path whose exact relative wealth is 1 can compute as 1 - 2^-64. It then
+counts as `Relative_Below_One`, although ordinary decimal output shows 1. To see
+why a path was counted, retain the replicates and compare `Replicate` values
+directly instead of their printed digits. Do not read a frequency made only of
+such paths as evidence of underperformance.
+
 ## Horizons and annualization
 
 The periods per year are the original sessions-per-year assumption. A bootstrap

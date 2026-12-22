@@ -93,12 +93,13 @@ def source_id(parent, origin, funding, capital, rows, policy='REJECT_STALE', rat
     return frame(*fields)
 
 
-def experiment_id(source, index, method, seed, block, replicates, horizon, policy, coverage, retain, confidence):
+def experiment_id(source, index, method, seed, block, replicates, horizon, policy, coverage, retain, confidence,
+                  events=EVENTS):
     fields = ['market-bootstrap-v1', 'splitmix64-reject-low-v1', source, method, image(seed), image(block),
               image(replicates), image(horizon), image(250), policy, image(coverage), 'TRUE' if retain else 'FALSE',
               image(len(confidence)), *map(image, confidence), image(len(PERCENTILES)), *map(image, PERCENTILES),
-              image(len(EVENTS))]
-    for kind, threshold in EVENTS:
+              image(len(events))]
+    for kind, threshold in events:
         fields += [kind, image(threshold)]
     return frame(*fields, index)
 
@@ -150,7 +151,7 @@ for n, (fee, slip, first, active, passive) in enumerate(
     CASES[f'case-d-active {n}'] = (DOLLARS, cents(first, active), None, (fee * UNIT, 0, slip), regular)
     CASES[f'case-d-paired {n}'] = (DOLLARS, cents(first, active), cents(first, passive), (fee * UNIT, 0, slip),
                                    regular)
-ORDER = ['case-a', 'case-a1', 'case-a2', 'case-a3', 'sampling ok', 'case-c-fixed', 'case-c-sized', 'admission ok',
+ORDER = ['case-a', 'case-a1', 'case-a2', 'case-a3', 'sampling ok', 'boundaries ok', 'case-c-fixed', 'case-c-sized', 'admission ok',
          'plans ok', 'staleness ok', 'overnight', 'zero-RECOVERS', 'zero-TERMINAL', 'zero-INTERIOR',
          'zero-FINAL_ONLY', 'extremes ok', 'case-b',
          *(f'case-d-{side} {n}' for n in range(1, 5) for side in ('active', 'paired')),
