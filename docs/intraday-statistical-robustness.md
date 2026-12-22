@@ -1,4 +1,4 @@
-# Session statistics of continuous intraday validation
+# Session statistics of intraday validation
 
 Import `market_validation.gpr`. This guide takes a completed
 [continuous intraday validation](intraday-continuous.md), a
