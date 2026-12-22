@@ -303,10 +303,12 @@ standalone capture also hashes the ledger trace and takes 437 ms at 250 x 240.
 
 Every gate ran in a clean detached worktree and left it clean. No production source,
 project, example, `Makefile` or workflow changed after `3cc1d95`. Later commits change
-this task's own tests, its guide, the guide evidence and `docs/tasks/`. A gate that uses
-none of those files keeps its `3cc1d95` result; every other gate was rerun.
+this task's own tests, its guide, the guide evidence and `docs/tasks/`. No target outside
+this task uses those tests. The rerun covers them, the SQLite and external consumers, and
+the neighboring statistics and minute targets. The others keep their `3cc1d95` result. The
+results of the first published candidate, at `022c1bc`, are superseded.
 
-| Lane | Rerun at `022c1bc` | Kept from `3cc1d95` |
+| Lane | Rerun at `1bb8f42` (R1) | Kept from `3cc1d95` |
 |---|---|---|
 | System GNAT 14.2.0 | 9 targets | 21 targets |
 | Pinned Alire | 7 targets | 7 targets |
@@ -323,7 +325,8 @@ none of those files keeps its `3cc1d95` result; every other gate was rerun.
 - **Checks.** The library and the tests are compiled with `-gnata -gnato` at O0 and O2.
 - **Failed runs.** At `3cc1d95`, `test-docs`, `docs-check` and `docs-browser` failed: the
   guide title was wrong, so no site was built for the browser. They pass from `2174b11`
-  on. At `d4ae04a` the mutation campaign stopped as described under self-review.
+  on. At `d4ae04a` the mutation campaign stopped as described under self-review. The first
+  published candidate, `6768ee0`, passed locally and failed in hosted CI at case 701.
 - **Documentation.** The six gates run on the final commit, which cannot contain its own
   results. They are listed in the pull request.
 
@@ -331,7 +334,9 @@ none of those files keeps its `3cc1d95` result; every other gate was rerun.
 
 The focused targets are one more step in the parallel `minute-cost-sensitivity` and
 `minute-cost-sensitivity-debian` jobs. For VALIDATION-013 those took 7m44s of 30
-minutes and 5m53s of 20. The serial `alire` job, at 24m30s of 30, is unchanged.
+minutes and 5m53s of 20. The steps of the serial `alire` job are unchanged. On the first
+hosted runs of this task it took 27m34s once, and once was cancelled at its limit of 30
+minutes after 8 minutes of package installation. That is separate from case 701.
 Mutations and the benchmark stay local.
 
 ## Limitations
