@@ -61,7 +61,18 @@ that had resolved GNAT 16.1.0 was discarded.
 | `alr -n exec -- make test-openbao-provisioning` | Passed: 19 + 3 + 2 tests, none skipped |
 | `alr -n exec -- make test-data-access` | Passed: 7 tests |
 | `alr -n exec -- make test-https` | Passed: native receipt checks and 7 tests |
-@DOCS@
+| `make test-docs` | Passed: 113 tests |
+| `make docs-guard` | Passed: no regressions against `0b50edf` |
+| `make docs-check` | Passed: 10 packages, 75 guides, byte-identical rebuild |
+| `make docs-inventory` | Passed: 158 specifications and 288 bodies classified |
+| `alr -n exec -- make docs-coverage` | Passed: 0 gaps |
+| `make docs-browser` | Passed in Chromium; no request left loopback |
+
+The documentation checks ran on commit `30a02d2bdd68e1557c06a7de82eb52ed3fc477f3`
+(tree `eebbc779edc16476493f1afb01c79e0ecb9ca9da`). The commit after it changes only this
+record, which no check renders. The `gnatdoc` on `PATH` is not the pinned build and
+was rejected, so the pinned 26.0.0 archive was downloaded to the task's temporary
+directory and both of its digests were checked against `toolchain.json`.
 
 `git diff origin/main -- deploy/systemd services providers src` is empty, so the
 service, unit, policy and provider sources are unchanged.
@@ -76,6 +87,11 @@ On a runner without unprivileged namespaces the `systemd-creds` part prints
 `docs/privacy.md` is a published guide and gained one paragraph, so the guide
 contract was adopted again. No source file is newly published. The administrator
 guide, the example and this record are read on GitHub only.
+
+A trial merge with PR #82 at `6768ee0` conflicts only in the guide contract's
+digest line of `docs/gnatdoc/enhance.toml`; `Makefile`, `ci.yml` and
+`authored.json` merge cleanly. Whichever branch merges second runs
+`make docs-source-pin-adopt` on the integrated tree.
 
 ## Limitations
 
