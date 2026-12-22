@@ -141,7 +141,7 @@ falls decides what is lost:
 
 A fold that starts at zero, because the previous fold ended there, has no
 passive return and no excess return. In the last row no later period divides by
-the zero: undefined counts stay zero, and the final period is an ordinary
+the zero: it adds no undefined return, and the final period is an ordinary
 passive loss of 100%. Terminal relative wealth and cumulative relative return
 are unavailable. "Unaffected" means that the zero removes nothing; the usual
 requirements for two observations and nonzero dispersion still apply.

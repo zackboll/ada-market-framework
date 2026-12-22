@@ -646,3 +646,120 @@ shared with unrelated jobs, so durations are not performance evidence.
   [VALIDATION-013-mutations.txt](VALIDATION-013-mutations.txt).
 - **Benchmark.** Retained bytes and charges are unchanged. See
   [VALIDATION-013-benchmark.txt](VALIDATION-013-benchmark.txt).
+
+## R2 — evidence validation and coverage accounting
+
+Reviewed `7d48d72ca4a1ca7c2118f81e7f3166797ccf2f8f` (tree
+`0c6fb104617877b4d1e86fe9f85e773ae01e8263`). R2 adds follow-up commits only and
+changes qualification, tests and documentation. No production Ada source, API,
+identity, golden or generated input changed. The SHA-256 digests of all encoded
+v1 and v2 inputs and of all predictions equal the reviewed revision's.
+
+### 1. Printed types
+
+The oracle bounded some integers by the Ada component's type instead of the type
+the driver prints. Each field now has the range of its printed type, or a
+tighter one from the admitted geometry:
+
+| Printed as | Fields | Range |
+|---|---|---|
+| `Money.Amount` | equities, cash, notional, commissions, slippage | 0 .. 10^37 - 1 |
+| `Money.Amount`, signed | whole-run excess profit, net profit of each side | -(10^37 - 1) .. 10^37 - 1 |
+| `Long_Long_Integer` | fold excess profit | -2^63 .. 2^63 - 1 |
+| Share quantity | target, fill, holding | 0 (fill: 1) .. ceiling |
+| Execution price | fill price | 1 .. 10^18 - 1 |
+| `Natural` | ordinals, counts, flags | the admitted geometry |
+
+The fold excess component is an `Exact_Change`, but the driver prints it through
+`Long_Long_Integer`. R2 validates that printed range and leaves the driver's
+output alone. No field is printed as an `Exact_Change`, so that range is gone
+from the schema.
+
+### 2. Session and fold geometry
+
+`geometry` derives the session endpoints and each fold's first evaluation, last
+evaluation and session count from the admitted days and plan, without a ledger.
+Those fields must equal it. Endpoints therefore increase and end at the
+evaluation count, folds hold whole sessions, and their session counts sum to the
+whole run's. A partition that is consistent with itself but is not the admitted
+one is invalid too. Session drawdown locations must be session endpoints.
+
+These fields can no longer yield a discrepancy: a program that reports another
+partition produces invalid evidence. The compiled fault "fold session count uses
+the release clock" is unaffected, because its golden and identity detect it.
+
+### Reproducers
+
+Each was run end to end on both revisions. Fields and cases count from zero.
+
+| Change | R1: exit, executions, errors | R2: exit, executions, errors |
+|---|---|---|
+| v1 case 1 field 6, 3764432500 to 10^37 | 3, 1,111, 0: detected | 4, 1,110, 1: rejected |
+| v2 case 1302 field 127, 100 to 2^63 | 3, 1,314, 0: detected | 4, 1,313, 1: rejected |
+| v2 case 1302 field 100, 1 to 2 | 3, 1,314, 0: detected | 4, 1,313, 1: rejected |
+| v2 case 1302 field 96, 5 to 6 | 3, 1,314, 0: detected | 4, 1,313, 1: rejected |
+
+"Rejected" means by both `oracle_detection` and `oracle_clean`.
+
+### Controls
+
+The suite grew from 23 to 31 tests; the original 23 remain.
+
+- **End to end.** The four reproducers and the two negative counterparts
+  (-10^37 and -2^63 - 1), each alone and beside a genuine discrepancy in the same
+  campaign. Every run exits 4, credits one execution fewer, names the changed
+  field and is rejected by both classifiers.
+- **Boundaries.** For 21 fields, the first and last legal values stay possible
+  values and the values just outside are invalid.
+- **Geometry.** 16 altered partitions of a record with two folds of two sessions
+  are invalid. A wrong equity in the same record is a mismatch while the
+  partition is intact and is not reported once it is broken.
+- **Rules.** Ten scratch edits each weakened one new rule. The first pass missed
+  one, a fold's last evaluation, so two controls were added; all ten are now
+  caught.
+
+### 3. Cross-boundary deferral
+
+R1 counted 56 records with a fill, any deferral and an acquisition fold after the
+decision fold, and called them deferred acquisitions across a boundary. That
+does not show a refusal before the boundary. v2 now has four counters, read from
+the reported per-fold deferrals, pending flags and acquisition fold:
+
+| Counter | Definition | Count |
+|---|---|---|
+| Carried | pending at a fold's exit and at the next fold's entry, filled later or not | 158 |
+| Any deferral | filled in a fold after the decision, with a deferral anywhere | 56 |
+| Deferred before | refused in a fold it left pending, then filled in a later fold | 48 |
+| Deferred after | filled in a later fold, refused in that fold and in none before it | 8 |
+
+An empty counter is an evidence error, like every v2 cell. The eight cases are
+205, 634, 697, 788, 986, 998, 1157 and 1255. This confirms the reviewer's
+56/48/8. A control recomputes all four sets from the order of ledger events, and
+another checks case 205: decided at 1, boundary after 3, refused at 4, bought
+at 5.
+
+### 4. Zero first reached at the final observation
+
+The guide said that a zero always removes that clock's moments. It does so only
+if another observation follows on the clock, because a return divides by the
+previous equity. The analyzer was right and is unchanged.
+
+`Zero_Passive` has a fourth real execution, `Final_Only`. Active equity stays at
+100 ticks; passive equity is 100 for nine observations and then 0.
+
+| Value | Release | Session |
+|---|---|---|
+| Undefined returns | 0 | 0 |
+| Ties / wins / losses | 9 / 1 / 0 | 1 / 1 / 0 |
+| Mean | 1/10 | 1/2 |
+| Sample tracking error | sqrt(1/10) | sqrt(1/2) |
+| Information ratio | sqrt(1/10) | sqrt(1/2) |
+| Relative drawdown | unavailable | unavailable |
+
+Terminal relative wealth and cumulative relative return are unavailable. Excess
+profit is exactly 100 ticks and arithmetic excess return is 1. The driver
+asserts all of this, with the established 1e-12 tolerance for ratios. The Python
+control derives the mean, variance and squared information ratio in exact
+fractions. The driver now also asserts which moments are available in the three
+earlier scenarios. Those executions are unchanged, and the new one is not in v2,
+so the campaign inputs stay as reviewed.
