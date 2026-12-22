@@ -750,8 +750,8 @@ procedure Test_Minute_Continuous_Benchmarks is
       begin
          pragma Assert (Bench.Summary_Of (X).Strategy.Ending_Equity = Config.Starting_Capital and
                         First.Active.Buys = 0 and First.Active.Cash_Deferrals = 0, "inert active side");
-         pragma Assert (First.Passive.Buys = 0 and First.Passive.Cash_Deferrals = 3,
-                        "passive equal-time opening is ineligible");
+         pragma Assert (First.Passive.Buys = 0, "passive equal-time opening is ineligible");
+         pragma Assert (First.Passive.Cash_Deferrals = 3, "refused passive target is retried");
          Check_Reconciled (X, "eligibility");
       end;
       Inert := False;

@@ -80,7 +80,7 @@ FAULTS = [
      (ASSERTION, 'zero passive starts minute_benchmark_definition')),
     ('incorrect allocated-capital sizing', B,
      'Budget : constant Money.Amount := (Capital / 10_000) * Rate + (Capital rem 10_000) * Rate / 10_000;',
-     'Budget : constant Money.Amount := (Capital / 10_000) * Rate;', (ORACLE, 'v1')),
+     'Budget : constant Money.Amount := (Capital / 10_000) * Rate;', (ASSERTION, 'zero passive fill RECOVERS')),
     ('commission omitted from fold attribution', V,
      '                  Result.Commissions := Result.Commissions + E.Commission;',
      '                  null;', (EXECUTION, 'minute_benchmark_fold_costs')),
@@ -104,7 +104,7 @@ FAULTS += [
      '        (Capital, Capital + Result.Exit_Equity - Result.Entry_Equity);', (ASSERTION, 'a1 folds')),
     ('excess-profit direction reversed', V,
      '            R.Excess_Profit := Wide (R.Active.Net_Profit) - Wide (R.Passive.Net_Profit);',
-     '            R.Excess_Profit := Wide (R.Passive.Net_Profit) - Wide (R.Active.Net_Profit);', (ASSERTION, 'a1 folds')),
+     '            R.Excess_Profit := Wide (R.Passive.Net_Profit) - Wide (R.Active.Net_Profit);', (EXECUTION, 'minute_benchmark_fold_excess')),
     # Only the stored value changes; both sides stay correct.
     ('one reported fold excess corrupted', V, '            Item.Folds.Append (R);\n', CORRUPT,
      (EXECUTION, 'minute_benchmark_fold_excess')),
@@ -121,7 +121,7 @@ FAULTS += [
      '      T.Excess_Return := Ratio (T.Excess_Profit) / Ratio (T.Benchmark.Ending_Equity);', (ASSERTION, 'a3 whole run')),
     ('unavailable fold return converted to zero', V,
      '               else (Available => False));\n            R.Passive_Decided',
-     '               else (True, 0.0));\n            R.Passive_Decided', (ORACLE, 'v1')),
+     '               else (True, 0.0));\n            R.Passive_Decided', (ASSERTION, 'zero passive fold returns RECOVERS')),
     ('stale-held diagnostics dropped', V, '            Result.Stale_Held := Result.Stale_Held + V.Stale_Held;',
      '            null;', (EXECUTION, 'minute_benchmark_active_fold')),
     ('slippage mismatch admitted', V,
@@ -170,7 +170,7 @@ FAULTS += [
      '            Deferred (Slot) := E.Outcome = Insufficient_Cash;\n',
      '            Deferred (Slot) := E.Outcome = Insufficient_Cash;\n'
      '            if E.Outcome = Insufficient_Cash and not Data.Segmented then\n'
-     '               P.Unresolved := (Present => False);\n            end if;\n', (ASSERTION, 'unaffordable through EOF')),
+     '               P.Unresolved := (Present => False);\n            end if;\n', (ASSERTION, 'refused passive target is retried')),
 ]
 BIN = 'build/bin/test_minute_continuous_benchmarks'
 TIMEOUT = 300
