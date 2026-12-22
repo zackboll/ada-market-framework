@@ -377,6 +377,7 @@ class Geometry(unittest.TestCase):
             'final endpoint short': [(at + 3, d - 1)], 'final endpoint beyond': [(at + 3, d + 1)],
             'fold session omitted': [(first + 2, 1)], 'fold session added': [(second + 2, 3)],
             'sessions exchanged, sum kept': [(first + 2, 1), (second + 2, 3)],
+            'fold end short': [(first + 1, b - 1)], 'final fold end short': [(second + 1, d - 1)],
             'fold boundary inside a session': [(first + 1, b - 1), (second, b)],
             'fold gap': [(second, b + 2)], 'fold overlap': [(second, b)],
             # Consistent with its own endpoints, but not the admitted plan.
