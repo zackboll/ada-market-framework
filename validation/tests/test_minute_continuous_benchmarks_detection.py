@@ -272,6 +272,48 @@ class Domains(unittest.TestCase):
                 self.assertEqual(self.outcome(*changes), 'mismatch')
 
 
+class ZeroPassive(unittest.TestCase):
+    """The reviewed cases against literal values derived by hand, not by the model.
+
+    100 ticks buy ten share quanta at $10. At $0.000001 they are worth
+    100 * 10 / 10**8 ticks, which rounds to zero; at $10 they are worth 100.
+    """
+
+    HIGH, LOW = (-1, 1000, 0, 10_000_000), (-1, 1000, 0, 1)
+
+    def check(self, second, third, path, undefined, terminal, folds):
+        case = (1, 1, 1, 0, 0, 0, 0, 1, 0, 0, (0, 0, 0), (2, 10000), 0, 0, [[self.HIGH] * 5, second, third], 1)
+        simulated = oracle.simulate(case)
+        self.assertEqual([row[0] for row in simulated[4].rows], path)
+        # Sequence, origin, quantity, price, notional, commission, slippage.
+        self.assertEqual(simulated[4].fill, (3, 1, 10, 10**9, 100, 0, 0))
+        self.assertEqual((simulated[4].cash, simulated[4].buys), (0, 1))
+        values = oracle.predict(case)
+        self.assertEqual(values[:4], [2, 1, 1, 100])
+        self.assertEqual(values[4:11], terminal)
+        self.assertEqual((values[12], values[24]), undefined)      # release, session
+        self.assertEqual(values[18], 0)                             # release drawdown unavailable
+        self.assertEqual(values[30], int(undefined[1] == 0))        # session drawdown
+        # Per fold: passive entry, exit, profit, return flag; excess profit, excess return flag.
+        for at, wanted in zip((-78, -41), folds):     # 37 fields each, then 4 diagnostics
+            fold = values[at:][:37]
+            self.assertEqual((fold[3], fold[4], fold[14]), (100, 100, 1))
+            self.assertEqual((*fold[16:19], fold[27], fold[29], fold[30]), wanted)
+
+    def test_recovers(self):
+        self.check([self.HIGH] * 3 + [self.LOW] * 2, [self.HIGH] * 5, [100, 100, 100, 0, 0, 100, 100, 100, 100, 100],
+                   (2, 1), [100, 0, 0.0, 1, 1.0, 1, 0.0], [(100, 0, -100, 1, 100, 1), (0, 100, 100, 0, -100, 0)])
+
+    def test_terminal(self):
+        self.check([self.HIGH] * 3 + [self.LOW] * 2, [self.LOW] * 5, [100, 100, 100, 0, 0, 0, 0, 0, 0, 0],
+                   (6, 1), [0, 100, 1.0, 0, 0.0, 0, 0.0], [(100, 0, -100, 1, 100, 1), (0, 0, 0, 0, 0, 0)])
+
+    def test_interior(self):
+        self.check([self.HIGH] * 3 + [self.LOW, self.HIGH], [self.HIGH] * 5,
+                   [100, 100, 100, 0, 100, 100, 100, 100, 100, 100],
+                   (1, 0), [100, 0, 0.0, 1, 1.0, 1, 0.0], [(100, 100, 0, 1, 0, 1), (100, 100, 0, 1, 0, 1)])
+
+
 class Assertions(unittest.TestCase):
     REPORT = f'\nraised {ASSERTION} : a1 folds\n'
 
