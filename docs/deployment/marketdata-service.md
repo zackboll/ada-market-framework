@@ -232,7 +232,7 @@ For rotation: revoke immediately at Alpaca if compromise is suspected, stop
 the unit, replace both files as one verified generation under administrator
 control, and restart to take a new systemd snapshot. Two file renames are not a
 transaction: prepare a complete directory beside the live one and exchange the
-two (`mv --exchange -T` on Debian 13). The
+two (`mv --exchange -T` on Debian 13). Allow only one such change at a time. The
 [provisioning example](../../deploy/examples/openbao/README.md#rotation-as-a-pair)
 tests this with invented data and compares systemd alone with central OpenBao
 storage; it is not an installed tool. No live reload. Confirm status and

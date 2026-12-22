@@ -705,11 +705,12 @@ test-data-access: build-data-access
 	python3 -B services/market_data/tests/test_data_access.py
 
 # SECRETS-001: the offline proof of paired credential provisioning. The example
-# target needs only Python; the other adds the unmodified Ada service. The
+# target needs only Python and Git; the other adds the unmodified Ada service. The
 # optional check against a disposable OpenBao is run by hand (see the README in
 # deploy/examples/openbao) and is not part of either.
 .PHONY: test-openbao-example test-openbao-provisioning
 test-openbao-example:
+	$(PYTHON) -B deploy/examples/openbao/test_safety.py
 	$(PYTHON) -B deploy/examples/openbao/test_provisioning.py
 	$(PYTHON) -B deploy/examples/openbao/test_systemd_creds.py
 

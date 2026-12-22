@@ -13,13 +13,14 @@ Rerun the proof, offline and unprivileged, from the repository root:
 alr -n exec -- make test-openbao-provisioning
 ```
 
-`make test-openbao-example` runs the part that needs only Python.
+`make test-openbao-example` runs the part that needs only Python and Git.
 
 ## What each part proves
 
 | File | Evidence | Real components |
 | --- | --- | --- |
-| `test_provisioning.py` | **Mock.** Response validation, pairing, injected failures, killed processes, rollback, redaction | Local filesystem only |
+| `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; the marker check reads only published files | Git, in a disposable repository |
+| `test_provisioning.py` | **Mock.** Response validation, pairing, injected failures, killed and competing processes, rollback, redaction | Local filesystem, processes and locks |
 | `test_systemd_creds.py` | **Actual `systemd-creds`.** Round trip, name binding, damage, wrong host key, pair rotation | `systemd-creds` with a throwaway host key in private namespaces |
 | `test_service.py` | **Actual Ada service.** Value contract, restart without a vault, rotation, rollback, preserved rate ledger and archives | Unmodified service, client and worker on loopback |
 | `integration_openbao.py` | **Actual OpenBao, optional.** The policy, versions, deletion, revocation | A `bao` executable that you supply |
@@ -28,6 +29,12 @@ No part starts a systemd unit, so the proof does not exercise
 `LoadCredentialEncrypted=` itself. The existing
 [guest harness](../../../docs/tasks/DATA-ACCESS-001.md#reproduce-the-synthetic-checks)
 covers that. A part whose tools or namespaces are missing prints `NOT RUN`.
+
+Run the two real-tool files directly, as the commands here do. Each starts a child
+in private namespaces, and its tests are enabled only if the kernel's own tables
+show that child's user namespace and its empty, disposable mounts. Under test
+discovery, or when imported, they are skipped before any setup. An argument or
+environment variable cannot enable them.
 
 `provisioning.py` holds the demonstrated rules. It deliberately has no vault
 client: `fetch` is a parameter, and TLS and login remain to be designed and
@@ -126,6 +133,18 @@ The swap makes the directory change atomic. It does not make systemd's two reads
 atomic, so the unit must be stopped. On Debian 13 the equivalent command is
 `mv --exchange -T`; both directories must be on the same filesystem.
 
+Only one operation may change the directories at a time, because every refresh
+clears leftovers of an interrupted one. The example takes a kernel lock on
+`credentials.lock`, beside the exchanged directories, before any cleanup and holds
+it until the operation ends. This covers recovery, staging, verification, the swap,
+retirement and rollback. A competing run ends at once as `store_busy` and changes
+nothing. The kernel releases the lock if the process dies; never delete the file,
+because a new file is a different lock. The lock excludes only programs that take
+it, and it does not stop systemd from starting the unit.
+
+The example reads the vault before it takes the lock, so a run that ends as busy
+has already used its single-use token. Issue another one to repeat it.
+
 An operator procedure would be:
 
 1. Create the new pair at the provider. Keep the old pair valid if the provider
@@ -172,8 +191,8 @@ the stored version, or revoking the vault token, does **not** disable it.
 | --- | --- | --- |
 | Moving parts | One host, two encrypted files | The same, plus a server, storage, policies, identities and upgrades |
 | TLS trust | None for provisioning | A CA to protect, distribute and renew; the client must verify it |
-| Initialization, unseal | None | Key shares or auto-unseal; a restart leaves a Shamir-sealed server sealed until people act |
-| Backup, restore | Reprovision from the provider; ciphertext needs the same host key | Storage snapshots plus unseal or recovery keys, with rehearsed restores. A restore can bring back old versions and policies |
+| Initialization, unseal | None | Shamir shares or auto-unseal; a restart leaves a Shamir-sealed server sealed until people act |
+| Backup, restore | Reprovision from the provider; ciphertext needs the same host key | Storage snapshots plus whatever unseals them ([below](#restoring-a-vault-backup)), with rehearsed restores. A restore can bring back old versions and policies |
 | Audit | Host logs of administrator actions | Per-request records, but only once an audit device is enabled. If no enabled device can record, requests fail |
 | Service authentication | None; systemd delivers files | A provisioning identity to bootstrap, expire and recover |
 | Revocation at the provider | Manual | **Still manual** |
@@ -181,6 +200,24 @@ the stored version, or revoking the vault token, does **not** disable it.
 
 OpenBao cannot revoke a stored static key. Writing a new version changes only what
 the next reader gets; the provider accepts the old pair until it is revoked there.
+
+### Restoring a vault backup
+
+A storage snapshot is encrypted. What opens it depends on the
+[seal](https://openbao.org/docs/concepts/seal/) in use when it was taken:
+
+| Seal | Needed to unseal a restored backup | Keys that people hold |
+| --- | --- | --- |
+| Shamir | A threshold of the **unseal shares**, which reconstruct the unseal key | Unseal shares. They decrypt the root key |
+| Auto-unseal | The **same seal mechanism and its key**, such as the KMS key, HSM or static key, reachable by the restored server | Recovery keys. They only authorize operations such as generating a root token |
+
+**Recovery keys cannot unseal a backup.** They cannot decrypt the root key. If the
+auto-unseal key is permanently lost, the data is lost too, even with intact
+backups and every recovery key. Protect and back up that key, or its provider's
+access and deletion controls, separately from the snapshots, and include it in
+restore rehearsals. None of this was tested here.
+
+### Recommendation
 
 For one collector on one host, systemd alone is the smaller and sufficient
 option. Central storage starts to pay off with several hosts or integrations, or
@@ -201,11 +238,25 @@ that every other operation is denied, rotates, deletes, destroys and revokes, an
 then ends the server. It passes values in request bodies only. Dev mode has no TLS
 and starts unsealed, so this says nothing about TLS, unsealing, AppRole or audit.
 
+The result line says that the supplied executable passed. It is evidence about
+OpenBao only if you established that the executable is an OpenBao release. This
+check has not been run against one.
+
 ## Handling of synthetic values
 
-Values are derived in memory from a hash, so their text appears in no file. Tests
-search arguments, environments, output, errors, stored files and the working tree
-for them in plain, hexadecimal and Base64 form. Output is captured and checked
-before it is shown; if a value appears, the run fails and withholds the text.
+Values are derived in memory from a hash, so their text appears in no published
+file. Tests search for them in plain, hexadecimal and Base64 form in exactly these
+places:
+
+- **Published files:** the path and content of every regular file in this
+  repository's Git index, read from Git's object store. Ignored, untracked and
+  unstaged content, symlink targets, submodules, local databases and build trees
+  are never opened. Stage a change to include it. Without Git metadata the check
+  fails; it never walks the directory instead.
+- **The proof's own output:** its scratch directories, the arguments and
+  environments of the tools it starts, errors, and captured output. Output is
+  shown only after it has been checked.
+
+If a value appears, the run fails and names the place but withholds the text.
 `test_service.py` briefly writes the pair to an owner-only scratch directory,
 because the service reads files.

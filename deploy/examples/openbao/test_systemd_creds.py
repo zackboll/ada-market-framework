@@ -4,23 +4,25 @@
 The tests run as root of a new user namespace. Empty tmpfs mounts hide the
 host's /var/lib/systemd (its credential key) and /run (its service manager), and
 the network namespace has no usable interface. Nothing outlives the process.
+
+Run this file directly. Anywhere else, including test discovery, the tests are
+skipped before any setup, because one of them replaces the host key.
 """
 
-import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
 
+import isolation
 from provisioning import NAMES, ProvisioningError, Store, provision
-from synthetic import ENV, leaked, main, marker, response, run
+from synthetic import leaked, main, marker, response, run
 
 TITLE = "ACTUAL systemd-creds (disposable key, private namespaces)"
 KEY_DIRECTORY = Path("/var/lib/systemd")
-ISOLATE = ["unshare", "--user", "--map-root-user", "--mount", "--net", "--propagation", "private"]
-HIDE = "mount -t tmpfs -o mode=0755 tmpfs /var/lib/systemd && mount -t tmpfs -o mode=0755 tmpfs /run"
+HIDDEN = (str(KEY_DIRECTORY), "/run")
+ISOLATED = isolation.verified(*HIDDEN)
 
 
 class SystemdSealer:
@@ -39,6 +41,7 @@ class SystemdSealer:
         return result.stdout
 
 
+@unittest.skipUnless(ISOLATED, "needs the isolated child that running this file starts")
 class SystemdCreds(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(dir="/run")
@@ -84,14 +87,13 @@ class SystemdCreds(unittest.TestCase):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["isolated"]:
-        # Refuse to continue unless the host's key directory is really hidden.
-        if os.listdir(KEY_DIRECTORY) or os.listdir("/run") or not os.path.ismount(KEY_DIRECTORY):
-            sys.exit(TITLE + ": FAILED, the host key directory is visible")
+        if not ISOLATED:
+            sys.exit(TITLE + ": FAILED, the disposable mounts are missing")
         main(TITLE)
-    if not (shutil.which("systemd-creds") and shutil.which("unshare")):
-        print(TITLE + ": NOT RUN, systemd-creds or unshare is missing")
-    elif subprocess.run([*ISOLATE, "sh", "-c", HIDE], env=ENV, capture_output=True).returncode:
+    if not shutil.which("systemd-creds"):
+        print(TITLE + ": NOT RUN, systemd-creds is missing")
+        sys.exit()
+    status = isolation.launch(__file__, HIDDEN)
+    if status is None:
         print(TITLE + ": NOT RUN, private namespaces are unavailable")
-    else:
-        sys.exit(subprocess.run([*ISOLATE, "sh", "-c", HIDE + ' && exec "$@"', "sh", sys.executable, "-B",
-                                 __file__, "isolated"], env=ENV).returncode)
+    sys.exit(status)

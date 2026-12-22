@@ -62,6 +62,53 @@ def run(args, data=b""):
     return subprocess.run(args, input=data, capture_output=True, env=ENV, timeout=60)
 
 
+def published(root):
+    """Yields the path and content of each regular file in the index of the Git
+    repository at root: what a commit would publish.
+
+    Content comes from Git's object store. No working file is opened, so ignored,
+    untracked and locally modified files, symlink targets and submodules are out
+    of reach. Without Git metadata at root this raises FileNotFoundError; it
+    never searches a parent directory or walks the tree instead.
+    """
+    if not (root / ".git").exists():
+        raise FileNotFoundError("no Git metadata")
+
+    def git(*args, data=b""):
+        result = run(["git", "-C", root, "--git-dir=.git", *args], data)
+        if result.returncode:
+            raise RuntimeError("git failed")
+        return result.stdout
+    blobs = []
+    for entry in git("ls-files", "-z", "--stage").split(b"\0")[:-1]:
+        details, path = entry.split(b"\t", 1)
+        mode, blob, _ = details.split()
+        if mode in (b"100644", b"100755"):
+            blobs.append((path, blob))
+    output = git("cat-file", "--batch", data=b"".join(blob + b"\n" for _, blob in blobs))
+    start = 0
+    for path, blob in blobs:
+        end = output.index(b"\n", start)
+        found, kind, size = output[start:end].split()
+        if (found, kind) != (blob, b"blob"):
+            raise RuntimeError("unexpected object")
+        start = end + 1 + int(size) + 1
+        yield path, output[end + 1:start - 1]
+
+
+def check_published(root):
+    """Fails if a published path or file holds a marker; returns the paths.
+    The failure names the file but never shows the value."""
+    paths = []
+    for path, content in published(root):
+        if leaked(path):
+            raise AssertionError("synthetic value in a published path (withheld)")
+        if leaked(content):
+            raise AssertionError("synthetic value in published file " + ascii(os.fsdecode(path)))
+        paths.append(path)
+    return paths
+
+
 class MemorySealer:
     """Double for systemd-creds. Files hold salted handles, never the values.
     Like the real tool it binds the name."""

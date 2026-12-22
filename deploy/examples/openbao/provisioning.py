@@ -11,11 +11,14 @@ Rules demonstrated here:
 * Values meet the contract of `Alpaca.HTTPS.Load_Files` before anything is staged.
 * A generation is a directory. It becomes live through one rename, never one
   rename per file.
+* One operation at a time changes a store. A competing one ends as `store_busy`.
 * Errors carry a fixed category. They never carry a value, a field name taken
   from the response, a response body or a chained parser exception.
 """
 
+import contextlib
 import ctypes
+import fcntl
 import hashlib
 import json
 import os
@@ -162,16 +165,42 @@ class Store:
     `root/credentials` stands for `/etc/marketdata/credentials`; the file names
     in it are those of the unmodified unit. `stopped` reports whether the
     collector is stopped. `step` is called with the name of each stage so that a
-    test can fail there.
+    test can fail or pause there.
+
+    `publish`, `recover` and `rollback` each own the store from before their first
+    change until they end. Ownership is a kernel lock on `credentials.lock`, so it
+    also excludes other processes and ends with its process. The lock file is
+    never exchanged or deleted: a replacement would be a different lock.
     """
 
     def __init__(self, root, sealer, stopped=lambda: True, step=lambda name: None):
         self.live = Path(root) / "credentials"
         self.staging = Path(root) / "credentials.staging"
         self.previous = Path(root) / "credentials.previous"
+        self.lock = Path(root) / "credentials.lock"
         self.sealer = sealer
         self.stopped = stopped
         self.step = step
+
+    @contextlib.contextmanager
+    def _owned(self):
+        """Owns the store, or raises `store_busy` at once without changing it."""
+        descriptor = category = None
+        try:
+            # Python does not pass this descriptor on to the programs it starts.
+            descriptor = os.open(self.lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            category = "store_busy"
+        except OSError:
+            category = "sink_failed"
+        try:
+            if category:
+                raise ProvisioningError(category)
+            yield
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
 
     def manifest(self, directory):
         """Checks a generation's inventory, modes and digests."""
@@ -207,6 +236,11 @@ class Store:
         After the exchange the staging name holds the generation that the live
         one replaced: keep it for rollback. Otherwise it was never live.
         """
+        with self._owned():
+            self._recover()
+
+    def _recover(self):
+        self.step("recovery")
         if not self.staging.exists():
             return
         # A damaged live generation stops here, before anything is deleted.
@@ -244,7 +278,11 @@ class Store:
 
         Any failure before the rename leaves the live directory untouched.
         """
-        self.recover()
+        with self._owned():
+            self._publish(pair)
+
+    def _publish(self, pair):
+        self._recover()
         self.step("before_staging")
         replaces = self.manifest(self.live)["id"] if self.live.exists() else None
         published = False
@@ -269,12 +307,13 @@ class Store:
 
     def rollback(self):
         """Exchanges the verified previous generation with the live one."""
-        self.recover()
-        self.verify(self.previous)
-        if not self.stopped():
-            raise ProvisioningError("service_running")
-        _rename(self.previous, self.live, RENAME_EXCHANGE)
-        _sync(self.live.parent)
+        with self._owned():
+            self._recover()
+            self.verify(self.previous)
+            if not self.stopped():
+                raise ProvisioningError("service_running")
+            _rename(self.previous, self.live, RENAME_EXCHANGE)
+            _sync(self.live.parent)
 
 
 def provision(fetch, version, store):

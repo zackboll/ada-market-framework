@@ -4,6 +4,10 @@
 Set OPENBAO_BIN to the absolute path of a reviewed `bao` executable. There is no
 address option: the script starts its own in-memory dev server inside a private
 network namespace, where only that server is reachable, and ends it afterwards.
+Imported or selected in any other way, the tests are skipped before any setup.
+
+The result says that the supplied executable passed. Whether that was OpenBao is
+for whoever supplied it to establish.
 """
 
 import fcntl
@@ -20,12 +24,13 @@ import tempfile
 import time
 import unittest
 
+import isolation
 from provisioning import KV_PATH, NAMES, ProvisioningError, Store, provision
 from synthetic import ENV, HERE, MemorySealer, leaked, main, marker
 
-TITLE = "ACTUAL OpenBao (disposable dev server, private namespaces)"
-ISOLATE = ["unshare", "--user", "--map-root-user", "--mount", "--net", "--pid", "--fork",
-           "--kill-child", "--propagation", "private"]
+TITLE = "SUPPLIED bao executable (disposable dev server, private namespaces)"
+HIDDEN = ("/run",)
+ISOLATED = isolation.verified(*HIDDEN) and [name for _, name in socket.if_nameindex()] == ["lo"]
 MOUNT, RECORD = KV_PATH.split("/data/")
 POLICY = "marketdata-provisioner"
 
@@ -36,6 +41,7 @@ def loopback_up():
         fcntl.ioctl(sock, 0x8914, request)  # SIOCSIFFLAGS
 
 
+@unittest.skipUnless(ISOLATED, "needs the isolated child that running this file starts")
 class OpenBao(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="secrets-001-")
@@ -142,11 +148,12 @@ class OpenBao(unittest.TestCase):
 if __name__ == "__main__":
     binary = os.environ.get("OPENBAO_BIN", "")
     if sys.argv[1:] == ["isolated"]:
-        if [name for _, name in socket.if_nameindex()] != ["lo"]:
-            sys.exit(TITLE + ": FAILED, the network is not private")
+        if not ISOLATED:
+            sys.exit(TITLE + ": FAILED, the private mounts or network are missing")
         loopback_up()
         main(TITLE)
     if not (os.path.isabs(binary) and os.access(binary, os.X_OK)):
         sys.exit(TITLE + ": NOT RUN, set OPENBAO_BIN to an absolute path")
-    sys.exit(subprocess.run([*ISOLATE, sys.executable, "-B", __file__, "isolated"],
-                            env={**ENV, "OPENBAO_BIN": binary}).returncode)
+    status = isolation.launch(__file__, HIDDEN, "--pid", "--fork", "--kill-child",
+                              env={**ENV, "OPENBAO_BIN": binary})
+    sys.exit(TITLE + ": NOT RUN, private namespaces are unavailable" if status is None else status)

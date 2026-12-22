@@ -11,9 +11,9 @@ import traceback
 import unittest
 
 from provisioning import KV_PATH, MANIFEST, NAMES, ProvisioningError, Store, parse_response, provision
-from synthetic import HERE, MARKERS, ROOT, VERSIONS, MemorySealer, leaked, main, marker, response
+from synthetic import HERE, ROOT, VERSIONS, MemorySealer, leaked, main, marker, response
 
-BEFORE_RENAME = ("before_staging", "after_alpaca-key", "after_alpaca-secret", "validation",
+BEFORE_RENAME = ("recovery", "before_staging", "after_alpaca-key", "after_alpaca-secret", "validation",
                  "before_publication")
 
 
@@ -111,7 +111,7 @@ class Responses(Case):
             self.rejects("malformed_response", parse_response, 200, bad, 1)
 
 
-class Rotation(Case):
+class StoreCase(Case):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="secrets-001-")
         self.addCleanup(scratch.cleanup)
@@ -140,6 +140,12 @@ class Rotation(Case):
         if name == self.fail_at:
             self.failure()
 
+    def share_handles(self):
+        """Lets this process unseal what a forked child seals."""
+        for version in VERSIONS:
+            for name in NAMES:
+                self.sealer.seal(name, marker(name, version))
+
     def publish(self, version):
         provision(lambda path, wanted: response(wanted), version, self.store)
 
@@ -149,6 +155,8 @@ class Rotation(Case):
         self.assertEqual(self.store.verify(directory, parse_response(*response(version), version))["version"],
                          version)
 
+
+class Rotation(StoreCase):
     def test_initial_publication_and_rotation(self):
         self.assertFalse(self.store.live.exists())
         self.publish(1)
@@ -158,7 +166,8 @@ class Rotation(Case):
             self.publish(version)
             self.serves(version)
             self.serves(version - 1, self.store.previous)
-        self.assertEqual({p.name for p in self.root.iterdir()}, {"credentials", "credentials.previous", "state"})
+        self.assertEqual({p.name for p in self.root.iterdir()},
+                         {"credentials", "credentials.lock", "credentials.previous", "state"})
 
     def test_one_read_of_the_exact_path_and_version(self):
         calls = []
@@ -186,9 +195,7 @@ class Rotation(Case):
 
     def test_killed_process_leaves_one_complete_generation(self):
         self.failure = lambda: os.kill(os.getpid(), signal.SIGKILL)
-        for version in VERSIONS:
-            for name in NAMES:
-                self.sealer.seal(name, marker(name, version))  # Known to parent and child.
+        self.share_handles()
         self.publish(1)
         for step, live in (*((step, 1) for step in BEFORE_RENAME), ("after_publication", 2)):
             with self.subTest(step=step):
@@ -276,6 +283,135 @@ class Rotation(Case):
         self.serves(3)
 
 
+class Owner:
+    """A forked process that starts an operation on its own store instance and
+    pauses inside it. Pipes order the two processes; nothing waits for time."""
+
+    def __init__(self, case, operation, stage):
+        reached, self._reached = os.pipe()
+        self._resume, resume = os.pipe()
+        self._stage = stage
+        self.pid = os.fork()
+        if not self.pid:
+            try:
+                os.close(resume)  # So the parent's exit also ends the pause.
+                operation(Store(case.root, case.sealer, self._stopped, self._pause))
+                os._exit(0)
+            finally:
+                os._exit(1)
+        os.close(self._reached)
+        os.close(self._resume)
+        self._resume = resume
+        paused = os.read(reached, 1)
+        os.close(reached)
+        case.addCleanup(self.end)
+        case.assertEqual(paused, b"x", "the owner did not reach " + stage)
+
+    def _pause(self, name):
+        if name == self._stage:
+            os.write(self._reached, b"x")
+            os.read(self._resume, 1)
+
+    def _stopped(self):
+        self._pause("stopped")
+        return True
+
+    def end(self, kill=False):
+        """Resumes or kills the process, once, and returns its exit code."""
+        if self.pid:
+            if kill:
+                os.kill(self.pid, signal.SIGKILL)
+            os.close(self._resume)
+            self.code = os.waitstatus_to_exitcode(os.waitpid(self.pid, 0)[1])
+            self.pid = 0
+        return self.code
+
+
+def refresh(version):
+    return lambda store: provision(lambda path, wanted: response(wanted), version, store)
+
+
+class Serialization(StoreCase):
+    """Two processes with separate instances of one store."""
+
+    def setUp(self):
+        super().setUp()
+        self.share_handles()
+        self.publish(1)
+
+    def generations(self, live, previous):
+        self.serves(live)
+        self.serves(previous, self.store.previous)
+        self.assertFalse(self.store.staging.exists())
+
+    def excluded(self, owner=None):
+        """Requires every operation of another instance to end as busy, before
+        its first stage and without changing any file."""
+        def stage(name):
+            # Without exclusion, the reported failure: the owner continues while
+            # this refresh has staged only its first field.
+            if owner and name == "after_alpaca-key":
+                owner.end()
+            stages.append(name)
+        stages = []
+        before = snapshot(self.root)
+        other = Store(self.root, self.sealer, step=stage)
+        for operation in (refresh(3), Store.recover, Store.rollback):
+            self.rejects("store_busy", operation, other)
+            self.assertEqual(stages, [])
+            self.assertEqual(snapshot(self.root), before)
+
+    def test_second_refresh_cannot_discard_the_first(self):
+        owner = Owner(self, refresh(2), "before_publication")
+        self.excluded(owner)
+        self.assertEqual(owner.end(), 0)
+        self.generations(2, 1)
+        self.publish(3)
+        self.generations(3, 2)
+
+    def test_every_operation_owns_the_store_to_its_end(self):
+        self.publish(2)
+        lock = self.store.lock.stat().st_ino
+        for operation, stage, live, previous in (
+            *((refresh(3), stage, 3, 2) for stage in (*BEFORE_RENAME, "stopped", "after_publication")),
+            (Store.recover, "recovery", 2, 1),
+            (Store.rollback, "recovery", 1, 2),
+            (Store.rollback, "stopped", 1, 2),
+        ):
+            with self.subTest(live=live, stage=stage):
+                self.publish(1)
+                self.publish(2)
+                owner = Owner(self, operation, stage)
+                self.excluded()
+                self.assertEqual(owner.end(), 0)
+                self.generations(live, previous)
+                self.assertEqual(self.store.lock.stat().st_ino, lock)
+
+    def test_killed_owner_releases_the_store(self):
+        for operation, stage, live, previous in (
+            (refresh(2), "after_alpaca-key", 1, 3), (refresh(2), "before_publication", 1, 3),
+            (refresh(2), "after_publication", 2, 1), (Store.rollback, "stopped", 1, 3),
+        ):
+            with self.subTest(stage=stage):
+                self.publish(3)
+                self.publish(1)
+                owner = Owner(self, operation, stage)
+                self.excluded()
+                self.assertEqual(owner.end(kill=True), -signal.SIGKILL)
+                self.serves(live)
+                self.store.recover()
+                self.generations(live, previous)
+                self.publish(3)
+                self.generations(3, live)
+
+    def test_lock_failure_changes_nothing(self):
+        self.store.lock.unlink()
+        self.store.lock.symlink_to(self.root / "state/rate")
+        before = snapshot(self.root)
+        self.rejects("sink_failed", self.publish, 2)
+        self.assertEqual(snapshot(self.root), before)
+
+
 class Boundary(Case):
     def test_policy_is_one_exact_read(self):
         text = (HERE / "policies/marketdata-provisioner.hcl").read_text()
@@ -288,18 +424,6 @@ class Boundary(Case):
         self.assertEqual(re.findall(r"^LoadCredential.*$", unit, re.M),
                          [f"LoadCredentialEncrypted={name}:/etc/marketdata/credentials/{name}.cred"
                           for name in NAMES])
-
-    def test_leak_check_and_repository(self):
-        for text in MARKERS:
-            for data in (text, text.encode().hex(), json.dumps({"a": text})):
-                self.assertTrue(leaked("prefix " + data + " suffix"))
-        self.assertFalse(leaked("syn."))
-        for directory, names, files in os.walk(ROOT):
-            names[:] = [n for n in names if n not in (".git", "alire", "build", "node_modules")]
-            for name in files:
-                path = Path(directory, name)
-                if path.is_file() and not path.is_symlink():
-                    self.assertFalse(leaked(path.read_bytes()), path)
 
 
 if __name__ == "__main__":
