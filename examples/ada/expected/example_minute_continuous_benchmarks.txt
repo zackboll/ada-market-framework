@@ -1,0 +1,9 @@
+Cash: active 121.00000000, passive 100.00000000, excess 21.00000000, passive buys 0
+  fold 1 evaluations 1 .. 5, passive exit 100.00000000, excess profit 10.00000000
+  fold 2 evaluations 6 .. 10, passive exit 100.00000000, excess profit 11.00000000
+Buy and hold 5 A: active 121.00000000, passive 110.50000000, excess 10.50000000, passive buys 1
+  fold 1 evaluations 1 .. 5, passive exit 105.00000000, excess profit 5.00000000
+  fold 2 evaluations 6 .. 10, passive exit 110.50000000, excess profit 5.50000000
+Fixed $0.10 vs buy and hold 5 A: active 100.00000000, passive 110.40000000, excess -10.40000000, passive buys 1
+  fold 1 evaluations 1 .. 5, passive exit 104.90000000, excess profit -4.90000000
+  fold 2 evaluations 6 .. 10, passive exit 110.40000000, excess profit -5.50000000

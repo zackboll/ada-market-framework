@@ -5,6 +5,7 @@
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with Ada.Command_Line;
+with Ada.Exceptions;
 with Market.Backtest.Intraday.Benchmarks;
 with Market.Backtest.Intraday.Performance.Relative;
 with Market.Backtest.Intraday.Portfolios;
@@ -360,6 +361,91 @@ procedure Test_Benchmarks_Minute is
                   Check (Intent.Present and then Intent.Origin.Sequence = 1 and then Intent.Target = 1.0
                          and then Second.Starts = 1, "reuse pending");
                end;
+            end;
+         end;
+         --  The optional completed-ledger visitor.
+         declare
+            Visitor_Error : exception;
+            Calls : Natural := 0;
+            Seen : X.Statistics;
+            Last : X.Balances;
+            Rows, Events : Natural := 0;
+            Profile : aliased B.Timings := (1.0, 1.0, (1.0, 1.0, 1.0));
+            Untouched : constant B.Timings := Profile;
+            use type B.Timings, B.Evidence, R.Comparison, X.Statistics;
+            procedure Visit (Ledger : X.Result) is
+            begin
+               Calls := Calls + 1;
+               Seen := X.Summary (Ledger);
+               Rows := X.Valuation_Count (Ledger);
+               Events := X.Event_Count (Ledger);
+               Last := X.Valuation_At (Ledger, Rows).Account;
+            end Visit;
+            procedure Explode (Ledger : X.Result) is
+            begin
+               Visit (Ledger);
+               raise Visitor_Error with "visitor message";
+            end Explode;
+            Omitted : constant B.Result := B.Compare (Active, Exact'Access, Spec, Config, 250, 250, Limits);
+            Null_Visitor : constant B.Result :=
+              B.Compare (Active, Exact'Access, Spec, Config, 250, 250, Limits, Inspect => null);
+            procedure Same (Other : B.Result; Name : String) is
+            begin
+               Check (B.Execution (Other) = B.Execution (Omitted) and B.Summary_Of (Other) = B.Summary_Of (Omitted)
+                      and B.Retained_Bytes (Other) = B.Retained_Bytes (Omitted), Name);
+               for J in 1 .. B.Summary_Of (Omitted).Releases.Count loop
+                  Check (B.Release_At (Other, J) = B.Release_At (Omitted, J), Name & " release");
+               end loop;
+               Check (B.Session_At (Other, 1) = B.Session_At (Omitted, 1), Name & " session");
+            end Same;
+         begin
+            Same (Null_Visitor, "null visitor");
+            declare
+               Started : constant Long_Long_Integer := B.Portfolio_Starts;
+               Visited : constant B.Result :=
+                 B.Compare (Active, Exact'Access, Spec, Config, 250, 250, Limits, Inspect => Visit'Access);
+            begin
+               Check (Calls = 1 and B.Portfolio_Starts = Started + 1, "one visit of one run");
+               --  Complete at the call: every valuation, event and EOF total.
+               Check (Seen = B.Execution (Visited).Account and Rows = 5 and Seen.Buys = 1 and
+                      Events = Seen.Buys + Seen.Cash_Deferrals + Seen.Missing_Openings and
+                      Last.Equity = B.Summary_Of (Visited).Benchmark.Ending_Equity, "visited complete ledger");
+               Same (Visited, "visited");
+            end;
+            for Again in 1 .. 2 loop
+               begin
+                  declare
+                     Partial : constant B.Result := B.Compare
+                       (Active, Exact'Access, Spec, Config, 250, 250, Limits, Profile'Access, Explode'Access);
+                  begin
+                     Check (False, "result after visitor failure");
+                  end;
+               exception
+                  when Error : Visitor_Error =>
+                     Check (Ada.Exceptions.Exception_Message (Error) = "visitor message", "visitor message");
+               end;
+               Check (Calls = 1 + Again and Profile = Untouched, "visitor failure");
+            end loop;
+            declare
+               After : constant B.Result := B.Compare
+                 (Active, Exact'Access, Spec, Config, 250, 250, Limits, Profile'Access, Visit'Access);
+            begin
+               Check (Calls = 4 and Profile /= Untouched, "visit after failure");
+               Same (After, "after visitor failure");
+            end;
+            --  A rejected admission starts no portfolio and visits nothing.
+            declare
+               Started : constant Long_Long_Integer := B.Portfolio_Starts;
+            begin
+               declare
+                  Bad : constant B.Result :=
+                    B.Compare (Active, Exact'Access, Spec, Config, 250, 252, Limits, Inspect => Visit'Access);
+               begin
+                  Check (False, "rejected visit");
+               end;
+            exception
+               when R.Incompatible =>
+                  Check (Calls = 4 and B.Portfolio_Starts = Started, "no visit before admission");
             end;
          end;
          return Data : constant B.Result := B.Compare (Active, Exact'Access, Spec, Config, 250, 250, Limits) do

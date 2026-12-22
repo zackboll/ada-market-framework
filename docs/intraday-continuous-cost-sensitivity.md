@@ -220,3 +220,8 @@ experiment escapes, even after earlier scenarios completed.
 These are historical simulations with modeled costs on synthetic or replayed
 bars. They do not model market impact, partial fills, queue position or
 borrowing, and they make no statistical claim.
+
+To ask whether a completed scenario beat cash or a passive investment paying
+the same costs, pass it to
+[continuous intraday passive benchmarks](intraday-continuous-benchmarks.md)
+through `Visit`.

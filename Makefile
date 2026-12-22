@@ -1108,3 +1108,42 @@ mutate-validation-minute-continuous-sensitivity:
 .PHONY: benchmark-validation-minute-continuous-sensitivity
 benchmark-validation-minute-continuous-sensitivity:
 	$(PYTHON) -B validation/tests/benchmark_minute_continuous_sensitivity.py
+
+.PHONY: test-validation-minute-benchmarks test-external-validation-minute-benchmarks
+
+test-validation-minute-benchmarks:
+	@set -eu; for opt in 0 2; do \
+	  dir=v13-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_continuous_benchmarks_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  ./build/bin/$$dir/test_minute_continuous_benchmarks > build/v13-$$opt.out; \
+	  diff -u validation/tests/minute_continuous_benchmarks_golden.txt build/v13-$$opt.out; \
+	  $(PYTHON) -B validation/tests/minute_continuous_benchmarks_identity.py build/v13-$$opt.out; \
+	  $(PYTHON) -B validation/tests/minute_continuous_benchmarks_oracle.py ./build/bin/$$dir/test_minute_continuous_benchmarks; \
+	done; \
+	$(PYTHON) -B validation/tests/test_minute_continuous_benchmarks_detection.py
+
+test-external-validation-minute-benchmarks:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_minute_continuous_benchmarks.gpr examples/ada/example_minute_continuous_benchmarks.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_continuous_benchmarks.gpr" --subdirs=v13-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v13-O$$opt/example_minute_continuous_benchmarks" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_continuous_benchmarks.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-validation-minute-benchmarks-sqlite
+test-validation-minute-benchmarks-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_continuous_benchmarks_sqlite.py
+
+.PHONY: demo-validation-minute-benchmarks
+demo-validation-minute-benchmarks: test-external-validation-minute-benchmarks
+	@cat examples/ada/expected/example_minute_continuous_benchmarks.txt
+
+.PHONY: mutate-validation-minute-benchmarks
+mutate-validation-minute-benchmarks:
+	$(PYTHON) -B validation/tests/mutate_minute_continuous_benchmarks.py
+
+.PHONY: benchmark-validation-minute-benchmarks
+benchmark-validation-minute-benchmarks:
+	$(PYTHON) -B validation/tests/benchmark_minute_continuous_benchmarks.py

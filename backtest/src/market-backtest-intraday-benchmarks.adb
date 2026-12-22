@@ -34,8 +34,26 @@ package body Market.Backtest.Intraday.Benchmarks is
    overriding procedure On_Release
      (Self : in out Passive; Batch : M.Batch; Decisions : in out I.Decision_Set);
 
+   --  Counts at the runner's Start call, not in Compare, so a portfolio run
+   --  is counted however it was requested. Shared by all tasks.
+   protected Portfolio_Runs is
+      procedure Add;
+      function Total return Long_Long_Integer;
+   private
+      Value : Long_Long_Integer := 0;
+   end Portfolio_Runs;
+   protected body Portfolio_Runs is
+      procedure Add is
+      begin
+         Value := Value + 1;
+      end Add;
+      function Total return Long_Long_Integer is (Value);
+   end Portfolio_Runs;
+   function Portfolio_Starts return Long_Long_Integer is (Portfolio_Runs.Total);
+
    overriding procedure Start (Self : in out Passive) is
    begin
+      Portfolio_Runs.Add;
       Self.Starts := Self.Starts + 1;
       Self.Chosen := False;
    end Start;
@@ -113,7 +131,8 @@ package body Market.Backtest.Intraday.Benchmarks is
    function Compare
      (Strategy : P.Result; Input : not null access constant M.Snapshot;
       Choice : Definition; Settings : P.Configuration; Strategy_Rate, Benchmark_Rate : Performance.Frequency;
-      Limits : Budget; Profile : access Timings := null) return Result
+      Limits : Budget; Profile : access Timings := null;
+      Inspect : access procedure (Ledger : P.Result) := null) return Result
    is
       Started : constant Time := Clock;
       Active : constant P.Configuration := P.Settings_Of (Strategy);
@@ -223,8 +242,13 @@ package body Market.Backtest.Intraday.Benchmarks is
             Frame (Hash, Log.Benchmark_ID);
             Frame (Hash, R.Summary_Of (Item.Curve.all).Identity);
             Item.Log.Comparison_ID := H.Digest (Hash);
+            Times.Identity := To_Duration (Clock - Encoded) - Times.Construction - Times.Analytics;
+            --  Borrowed ledger, complete evidence; failure discards Item and
+            --  leaves Profile untouched. Its time is excluded from Profile.
+            if Inspect /= null then
+               Inspect (Ledger);
+            end if;
             if Profile /= null then
-               Times.Identity := To_Duration (Clock - Encoded) - Times.Construction - Times.Analytics;
                Profile.all := (To_Duration (Admitted - Started), To_Duration (Ran - Admitted), Times);
             end if;
          end return;

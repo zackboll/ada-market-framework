@@ -1,0 +1,56 @@
+VALIDATION-013-R2 mutation campaign (make mutate-validation-minute-benchmarks)
+Revision a155425, clean worktree, exit status 0. Replaces the R1 record of fba7a91; all 32
+results are the same under the stricter R2 evidence rules. Later R2 commits change only
+documentation and two Python controls, which the campaign does not run.
+System GNAT 14.2.0, -O0 -gnata -gnato, isolated copy of the source tree.
+Detection rules (validation/tests/minute_continuous_benchmarks_detection.py), any one of:
+- exit status 1 with exactly one GNAT report of the expected exception and whole message;
+- a changed golden plus an identity reconstruction, over exactly matching records, naming
+  exactly the expected disagreement;
+- an exact-value oracle discrepancy in the named campaign, with both campaigns complete,
+  structurally valid and at least 1,000 executions validated in each.
+Signals, timeouts, build failures, other exceptions or messages and invalid evidence abort the
+campaign and are never counted. Before the campaign and after every fault a clean control
+rebuilt and checked the golden, the identity reconstruction and both oracle campaigns.
+By rule: 27 raised, 3 golden and identity, 2 oracle.
+
+clean control: 1111 validated executions 204970 exact 13469 ratios, 1314 validated executions 248971 exact 15693 ratios
+extra passive portfolio executed for each later fold: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : 3 comparisons started 6 passive portfolios; full oracle clean, so financial output does not reveal it)
+passive fold entry equity reset to starting capital: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_reconciliation)
+pending-at-entry flag cleared at active boundary: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : case c boundary)
+passive acquisition at the equal-time opening: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : passive equal-time opening is ineligible)
+purchases settle before sales: detected (oracle 538 mismatched values in 17 cases over 1314 validated executions; first case 19 field 3 expected 9124168591 observed 9234045134; other campaigns: v1 0 in 0 cases)
+passive decision during warm-up: detected (raised: MARKET.STRATEGIES.INVALID_DECISION : WARM_UP_TARGET)
+unknown passive key admitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : zero passive starts minute_benchmark_definition)
+incorrect allocated-capital sizing: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : zero passive fill RECOVERS)
+commission omitted from fold attribution: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_fold_costs)
+incorrect adverse rounding: detected (oracle 2470 mismatched values in 72 cases over 1111 validated executions; first case 11 field 5 expected 486856917 observed 486856918; other campaigns: v2 10353 in 299 cases)
+cumulative slippage counted twice: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_fold_costs)
+missing opening counted as a purchase: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_reconciliation)
+last opening of a fold attributed to the next: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_event_order)
+incorrect carried return denominator: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : a1 folds)
+excess-profit direction reversed: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_fold_excess)
+one reported fold excess corrupted: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_fold_excess)
+one reported fold excess corrupted, engine checks removed: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : reported fold excess eligibility)
+relative return confused with arithmetic excess: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : a3 whole run)
+unavailable fold return converted to zero: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : zero passive fold returns RECOVERS)
+stale-held diagnostics dropped: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_active_fold)
+slippage mismatch admitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : zero passive starts minute_benchmark_finance)
+frequency mismatch accepted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : zero passive starts minute_benchmark_frequency)
+publication time mismatch admitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : zero passive starts minute_benchmark_clock)
+fold retention omitted from admission: detected (raised: PROGRAM_ERROR : accepted minute_benchmark_report_bytes)
+comparison identity omits provenance: detected (golden changed and independent identity mismatch: comparison)
+comparison identity omits passive fold evidence: detected (golden changed and independent identity mismatch: comparison)
+incorrect sensitivity scenario settings: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : case d 2)
+passive execution failure swallowed: detected (raised: PROGRAM_ERROR : poisoned passive accepted)
+relative drawdown from absolute drawdowns: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : case b drawdown)
+fold session count uses the release clock: detected (golden changed and independent identity mismatch: comparison)
+passive warm-up counted in fold diagnostics: detected (raised: MARKET.BACKTEST.EXECUTION_FAILURE : minute_benchmark_event_order)
+pending target lost after refusal: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : refused passive target is retried)
+32 mutations detected; clean controls (golden, identity and full oracle) passed
+
+Wall time: 1274s on a loaded host.
+
+Not expressible as a compiling fault: an active strategy rerun (Compare has no factory or
+strategy in scope). Non-reexecution is asserted by unchanged monitored factory, start, finish
+and build counts and unchanged Cost.Factory_Calls in Case A and Case D.

@@ -115,6 +115,12 @@ package Market.Backtest.Intraday.Benchmarks is
    --  @param Benchmark_Rate Same annualization assumption.
    --  @param Limits Passive work and retained evidence ceilings.
    --  @param Profile Optional timings written on success.
+   --  @param Inspect Optional synchronous read-only visitor called once,
+   --  on the calling task, with the completed passive ledger after the
+   --  analysis and all identities are complete and before return. The
+   --  ledger is valid only during the call. An exception propagates
+   --  unchanged and no result is returned. Null (default) skips it.
+   --  It never affects evidence, identities or timings.
    --  @return Independent complete comparison, never a partial result.
    --  @exception Not_Admitted Replay snapshot is empty.
    --  @exception Invalid_Definition Key absent or shares above ceiling.
@@ -127,7 +133,16 @@ package Market.Backtest.Intraday.Benchmarks is
    function Compare
      (Strategy : Portfolios.Result; Input : not null access constant Replay.Intraday.Snapshot;
       Choice : Definition; Settings : Portfolios.Configuration; Strategy_Rate, Benchmark_Rate : Performance.Frequency;
-      Limits : Budget; Profile : access Timings := null) return Result;
+      Limits : Budget; Profile : access Timings := null;
+      Inspect : access procedure (Ledger : Portfolios.Result) := null) return Result;
+
+   --  Count passive portfolios started by this package in this process,
+   --  across all tasks and callers, including runs that later failed.
+   --  Counted when the runner starts the passive strategy, so a rejected
+   --  admission adds nothing and a repeated run is always visible. Other
+   --  tasks may start runs between two calls. Never part of an identity.
+   --  @return Count since elaboration.
+   function Portfolio_Starts return Long_Long_Integer;
 
    --  Inspect the passive run.
    --  @param Item Live comparison.

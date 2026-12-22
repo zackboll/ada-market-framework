@@ -162,6 +162,11 @@ jobs:
         run: |
           alr -n exec -- make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
           alr -n exec -- make test-validation-minute-continuous-sensitivity-sqlite
+      # VALIDATION-013 shares this job: it measured well within its budget.
+      - name: Continuous intraday passive benchmarks
+        run: |
+          alr -n exec -- make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
+          alr -n exec -- make test-validation-minute-benchmarks-sqlite
 
   minute-cost-sensitivity-debian:
     runs-on: ubuntu-24.04
@@ -178,3 +183,5 @@ jobs:
           persist-credentials: false
       - name: Continuous intraday cost sensitivity
         run: make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
+      - name: Continuous intraday passive benchmarks
+        run: make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
