@@ -7,6 +7,7 @@ with Market.Backtest.Performance;
 with Market.Backtest.Performance.Relative;
 with Market.Backtest.Portfolios;
 with Market.Collection;
+private with Ada.Containers.Vectors;
 private with GNAT.SHA256;
 
 package Market.Validation.Statistics is
@@ -44,13 +45,16 @@ package Market.Validation.Statistics is
       Stale_Marks : Natural;
    end record;
 
-   --  A scheduled release. Both sides of a pair share the same chronology.
+   --  A scheduled release, or the final evaluation of an intraday session.
+   --  Both sides of a pair share the same chronology.
    --  @field Paired True when the release contains an aligned benchmark.
    type Observation (Paired : Boolean) is record
       --  Original one-based ordinal in the evaluation schedule (no warm-up).
+      --  Intraday sources number represented sessions.
       Ordinal : Positive;
       --  Original scoped ledger sequence including any warm-up offset for
       --  standalone capture; otherwise equal to Ordinal for the common clock.
+      --  Intraday sources give the session endpoint's evaluation ordinal.
       Sequence : Positive;
       --  Canonical Gregorian session date.
       Day : Collection.Date;
@@ -93,6 +97,41 @@ package Market.Validation.Statistics is
       Origin : Digest;
       --  SHA-256 of versioned exact chronological source evidence and provenance.
       ID : Digest;
+   end record;
+
+   --  Staleness of one side over one intraday session. Only Stale_Held
+   --  describes the captured equity; the other counts are diagnostics.
+   type Session_Side is record
+      --  Endpoint sequence in this side's own ledger, including its warm-up.
+      Sequence : Natural := 0;
+      --  Endpoint interval ordinal in this side's own schedule.
+      Interval : Natural := 0;
+      --  Held instruments with a carried close at the endpoint.
+      Stale_Held : Natural := 0;
+      --  Flat instruments with a carried close at the endpoint; no equity effect.
+      Stale_Flat : Natural := 0;
+      --  Releases of the session with at least one stale held instrument.
+      Held_Releases : Natural := 0;
+      --  Releases of the session with at least one stale flat instrument.
+      Flat_Releases : Natural := 0;
+      --  Fewest carried closes (held plus flat) at any release. It equals the
+      --  instrument count only if no instrument had a fresh observation;
+      --  instruments that never had a close are not counted.
+      Minimum_Carried : Natural := 0;
+   end record;
+
+   --  Original evaluation group behind one captured intraday session.
+   type Session_Evidence is record
+      --  First one-based evaluation of the session, excluding warm-up.
+      First_Evaluation : Positive := 1;
+      --  Endpoint evaluation whose valuation was captured.
+      Last_Evaluation : Positive := 1;
+      --  UTC opening label of the endpoint minute, before its availability.
+      Label : Collection.Timestamp := (others => ' ');
+      --  Strategy diagnostics.
+      Strategy : Session_Side;
+      --  Benchmark diagnostics, all zero for an unpaired source.
+      Benchmark : Session_Side;
    end record;
 
    --  Owned, copyable, nonempty series. Cannot be default constructed.
@@ -183,19 +222,48 @@ package Market.Validation.Statistics is
    --  @exception Constraint_Error Index exceeds the count.
    function At_Ordinal (Item : Source; Index : Positive) return Observation;
 
+   --  Count retained intraday session diagnostics.
+   --  @param Item Admitted source.
+   --  @return The observation count for sources captured by
+   --  Statistics.Intraday, otherwise zero.
+   function Session_Count (Item : Source) return Natural;
+
+   --  Read the evaluation group and staleness behind one intraday session.
+   --  @param Item Source captured by Statistics.Intraday.
+   --  @param Index One-based session ordinal, as for At_Ordinal.
+   --  @return Owned diagnostics; never part of the source digest.
+   --  @exception Constraint_Error Index exceeds Session_Count.
+   function Session_At (Item : Source; Index : Positive) return Session_Evidence;
+
+   --  Measure the storage owned by a source. It grows with the observation
+   --  count, never with the releases inside intraday sessions.
+   --  @param Item Admitted source.
+   --  @return Inline, reserved and element bytes, excluding allocator overhead.
+   function Retained_Bytes (Item : Source) return Long_Long_Integer;
+
 private
    --  Store release observations by common evaluation ordinal.
    package Rows is new Ada.Containers.Indefinite_Vectors (Positive, Observation);
+
+   --  Store one intraday diagnostic per captured session.
+   package Session_Rows is new Ada.Containers.Vectors (Positive, Session_Evidence);
 
    --  Retain the series without borrowing a ledger or caller array.
    --  @field Info Exact-evidence digest, chronology convention and diagnostics.
    --  @field Alignment Execution terms and opening schedule digest, absent for arrays.
    --  @field Data All admitted chronological rows.
+   --  @field Sessions Intraday diagnostics by session, empty for other sources.
    type Source is record
       Info : Evidence;
       Alignment : Digest := No_Origin;
       Data : Rows.Vector;
+      Sessions : Session_Rows.Vector;
    end record;
+
+   --  Admit Count rows before anything is allocated for them. Raises
+   --  Invalid_Source for zero rows and Limit_Exceeded above Max_Source or the
+   --  schedule limit.
+   procedure Check_Count (Count, Max_Source : Natural);
 
    --  Compact adapter input shared with completed sweeps.
    --  @field Sequence Original index including warm-up.

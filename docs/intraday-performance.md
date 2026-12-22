@@ -1,7 +1,9 @@
 # Intraday performance and drawdowns
 
 For excess profit, tracking error and relative drawdown use
-[executable intraday benchmarks](intraday-benchmarks.md).
+[executable intraday benchmarks](intraday-benchmarks.md). To resample the
+session view of a completed validation use
+[session statistics](intraday-statistical-robustness.md).
 
 A portfolio can finish its only trading day up 16% and still lose more than
 9% from a peak during the day. Endpoints alone conceal that loss. Use

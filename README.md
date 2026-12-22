@@ -391,6 +391,8 @@ does the same over minute replay, and
 [continuous intraday passive benchmarks](docs/intraday-continuous-benchmarks.md)
 compare a completed minute validation or cost scenario with cash or an
 executable passive investment funded once across every fold.
+[Intraday session statistics](docs/intraday-statistical-robustness.md) bootstrap
+the trading sessions of any of these results without rerunning them.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects

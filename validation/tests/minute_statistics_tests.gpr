@@ -1,0 +1,12 @@
+--  SPDX-License-Identifier: Apache-2.0
+with "../../gpr/market_validation.gpr";
+project Minute_Statistics_Tests is
+   for Source_Dirs use (".");
+   for Source_Files use ("test_minute_statistics.adb", "market-validation-statistics-capture_checks.ads");
+   for Main use ("test_minute_statistics.adb");
+   for Object_Dir use "../../build/obj/minute_statistics";
+   for Exec_Dir use "../../build/bin";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnato", "-gnatf", "-g");
+   end Compiler;
+end Minute_Statistics_Tests;

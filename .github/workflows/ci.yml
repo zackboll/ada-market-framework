@@ -167,6 +167,11 @@ jobs:
         run: |
           alr -n exec -- make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
           alr -n exec -- make test-validation-minute-benchmarks-sqlite
+      # VALIDATION-014 shares this job: it finished in 7m44s for VALIDATION-013.
+      - name: Continuous intraday session statistics
+        run: |
+          alr -n exec -- make test-validation-minute-statistics test-external-validation-minute-statistics
+          alr -n exec -- make test-validation-minute-statistics-sqlite
 
   minute-cost-sensitivity-debian:
     runs-on: ubuntu-24.04
@@ -185,3 +190,5 @@ jobs:
         run: make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
       - name: Continuous intraday passive benchmarks
         run: make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
+      - name: Continuous intraday session statistics
+        run: make test-validation-minute-statistics test-external-validation-minute-statistics

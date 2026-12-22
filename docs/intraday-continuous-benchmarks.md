@@ -294,5 +294,7 @@ The passive investment is a price-return simulation of completed minute bars:
 
 Results describe this synthetic execution model, not achievable live
 performance. Fold attribution describes one path, not a statistical test.
-Bootstrap intervals, multiple-testing corrections and overfitting diagnostics
-for these comparisons are not implemented.
+For resampled distributions and intervals over its trading sessions use
+[session statistics](intraday-statistical-robustness.md). Multiple-testing
+corrections and overfitting diagnostics for these comparisons are not
+implemented.
