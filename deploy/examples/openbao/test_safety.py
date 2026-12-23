@@ -17,10 +17,12 @@ from unittest import mock
 
 import isolation
 from provisioning import NAMES
+import qualification
 import synthetic
 from synthetic import HERE, MARKERS, ROOT, VERSIONS, check_published, leaked, main, marker, run
 
-REAL = {"test_systemd_creds.py": 3, "integration_openbao.py": 6}  # Tests in each file.
+REAL = {"test_systemd_creds.py": 3, "integration_openbao.py": 6,
+        "integration_persistence.py": 8}  # Tests in each file.
 
 # Loads the real-tool tests as a developer might, in a process whose audit hook
 # refuses and records every operation that could have an effect, before it runs.
@@ -150,7 +152,7 @@ class Isolation(unittest.TestCase):
 class Reporting(unittest.TestCase):
     def test_only_the_recorded_release_is_named(self):
         path = HERE / "integration_openbao.py"
-        self.assertFalse(runpy.run_path(str(path))["pinned"](sys.executable))
+        self.assertFalse(qualification.pinned(sys.executable))
         with mock.patch.object(sys, "argv", [path.name, "pinned"]), \
                 mock.patch.dict(os.environ, OPENBAO_BIN=sys.executable), \
                 mock.patch.object(isolation, "launch") as launch, self.assertRaises(SystemExit) as end:

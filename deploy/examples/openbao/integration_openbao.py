@@ -13,68 +13,26 @@ ACTUAL_OPENBAO_QUALIFIED. Without the argument the run is exploratory: it takes 
 executable, and its result always says UNQUALIFIED.
 """
 
-import fcntl
-import hashlib
 import http.client
 import json
-import os
 from pathlib import Path
 import re
 import secrets
-import shutil
-import socket
-import struct
-import subprocess
-import sys
 import tempfile
-import time
 import unittest
 
-import isolation
-from provisioning import KV_PATH, NAMES, Pair, Store, parse_response, provision
-from synthetic import ENV, HERE, TOKENS, MemorySealer, leaked, main, marker, response
-from test_provisioning import Case, snapshot
+from provisioning import KV_PATH, NAMES, Store, parse_response, provision
+import qualification
+from qualification import MOUNT, POLICY, RECORD
+from synthetic import ENV, TOKENS, MemorySealer, leaked, marker, response
 
-SETTING = " (disposable dev server, private namespaces)"
-RELEASE = json.loads((HERE / "openbao-release.json").read_text())
-EXPLORATION = "SUPPLIED bao executable, UNQUALIFIED" + SETTING
-QUALIFICATION = f"OpenBao {RELEASE['version']} qualification" + SETTING
 # The qualification needs each of these to pass. Add new tests here as well.
 SCENARIOS = ("test_policy", "test_versioned_records", "test_rotation_deletion_and_revocation",
              "test_outage_keeps_the_generation", "test_approle_as_documented", "test_cleanup")
-HIDDEN = ("/run",)
-ISOLATED = isolation.verified(*HIDDEN) and [name for _, name in socket.if_nameindex()] == ["lo"]
-MOUNT, RECORD = KV_PATH.split("/data/")
-POLICY = "marketdata-provisioner"
-BAO = None  # Descriptor of the sealed executable; set only in the isolated child.
 
 
-def pinned(path):
-    """Whether the file is the executable of the recorded release."""
-    with open(path, "rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest() == RELEASE["binary_sha256"]
-
-
-def sealed(path):
-    """Copies the file into memory that can no longer change and returns its
-    descriptor. The copy is what gets checked and run, so replacing the file
-    between the check and a launch has no effect."""
-    copy = os.memfd_create("bao", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
-    with open(path, "rb") as source, open(copy, "wb", closefd=False) as target:
-        shutil.copyfileobj(source, target, 1 << 20)
-    fcntl.fcntl(copy, fcntl.F_ADD_SEALS, fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW
-                | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
-    return copy
-
-
-def loopback_up():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        request = struct.pack("16sh14x", b"lo", 0x1)  # IFF_UP
-        fcntl.ioctl(sock, 0x8914, request)  # SIOCSIFFLAGS
-
-
-@unittest.skipUnless(ISOLATED, "needs the isolated child that running this file starts")
-class OpenBao(Case):
+@unittest.skipUnless(qualification.isolated(), "needs the isolated child that running this file starts")
+class OpenBao(qualification.Vault):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="secrets-001-")
         self.addCleanup(scratch.cleanup)
@@ -86,17 +44,13 @@ class OpenBao(Case):
         (self.scratch / "audit.hcl").write_text(
             f'audit "file" "scratch" {{\n  options {{ file_path = "{self.audit}" }}\n}}\n')
         with open(self.scratch / "server.log", "wb") as log:
-            self.server = subprocess.Popen(
-                [f"/proc/self/fd/{BAO}", "server", "-dev", "-dev-no-store-token",
-                 "-dev-listen-address=127.0.0.1:8200", f"-config={self.scratch / 'audit.hcl'}"],
-                stdout=log, stderr=log, pass_fds=(BAO,),
-                env={**ENV, "HOME": scratch.name, "BAO_DEV_ROOT_TOKEN_ID": self.root})
+            self.server = qualification.serve(
+                ["-dev", "-dev-no-store-token", "-dev-listen-address=127.0.0.1:8200",
+                 f"-config={self.scratch / 'audit.hcl'}"],
+                log, {**ENV, "HOME": scratch.name, "BAO_DEV_ROOT_TOKEN_ID": self.root})
         self.addCleanup(self.stop)
         self.ready("sys/health")
-        self.admin("POST", "sys/mounts/" + MOUNT, {"type": "kv", "options": {"version": "2"}})
-        self.ready(MOUNT + "/config")  # A new KV v2 mount can refuse requests briefly.
-        policy = (HERE / "policies/marketdata-provisioner.hcl").read_text()
-        self.admin("PUT", "sys/policies/acl/" + POLICY, {"policy": policy})
+        self.prepare()
         self.token = self.issue()
         self.store = Store(self.scratch, MemorySealer())
 
@@ -116,18 +70,6 @@ class OpenBao(Case):
         self.server.kill()
         self.server.wait()
 
-    def ready(self, path):
-        deadline = time.monotonic() + 20
-        while True:
-            try:
-                if self.call("GET", path, token=self.root)[0] == 200:
-                    return
-            except OSError:
-                pass
-            self.assertIsNone(self.server.poll(), "the dev server ended")
-            self.assertLess(time.monotonic(), deadline, "the dev server is not ready")
-            time.sleep(0.1)
-
     def call(self, method, path, body=None, token=None, headers=()):
         connection = http.client.HTTPConnection("127.0.0.1", 8200, timeout=10)
         try:
@@ -137,51 +79,6 @@ class OpenBao(Case):
             return reply.status, reply.read()
         finally:
             connection.close()
-
-    def admin(self, method, path, body=None, headers=()):
-        status, reply = self.call(method, path, body, self.root, headers)
-        self.assertIn(status, (200, 204), path)
-        return json.loads(reply) if reply else None
-
-    def issue(self):
-        """Issues a token that has only the example policy."""
-        reply = self.admin("POST", "auth/token/create", {
-            "policies": [POLICY], "no_default_policy": True, "ttl": "5m", "renewable": False})
-        TOKENS.add(reply["auth"]["client_token"])
-        self.assertEqual(reply["auth"]["policies"], [POLICY])
-        return reply["auth"]["client_token"]
-
-    def write(self, version, values=None):
-        """Writes one version with check-and-set; both fields travel together."""
-        reply = self.admin("POST", KV_PATH, {
-            "options": {"cas": version - 1},
-            "data": {name: marker(name, values or version) for name in NAMES}})
-        self.assertEqual(reply["data"]["version"], version)
-
-    def change(self, operation, version):
-        self.admin("POST", f"{MOUNT}/{operation}/{RECORD}", {"versions": [version]})
-
-    def settings(self, **settings):
-        self.admin("POST", f"{MOUNT}/metadata/{RECORD}", settings)
-
-    def fetch(self, path, version):
-        return self.call("GET", f"{path}?version={version}", token=self.token)
-
-    def holds(self, pair, values):
-        """Requires both fields to come from one written pair."""
-        for name in NAMES:
-            self.assertTrue(pair.value(name) == marker(name, values))
-
-    def refused(self, category, version):
-        """Requires a failed refresh that changes no byte of the store."""
-        before = snapshot(self.store.live)
-        self.rejects(category, provision, self.fetch, version, self.store)
-        self.assertEqual(snapshot(self.store.live), before)
-        self.assertFalse(self.store.staging.exists())
-
-    def serves(self, version, directory=None):
-        pair = Pair(version, *(marker(name, version) for name in NAMES))
-        self.assertEqual(self.store.verify(directory or self.store.live, pair)["version"], version)
 
     def test_policy(self):
         self.write(1)
@@ -297,35 +194,11 @@ class OpenBao(Case):
 
     def test_approle_as_documented(self):
         self.write(1)
-        self.admin("POST", "sys/auth/approle", {"type": "approle"})
-        role = "auth/approle/role/" + POLICY
-        self.admin("POST", role, {
-            "token_policies": POLICY, "token_no_default_policy": True, "token_ttl": "5m",
-            "token_max_ttl": "5m", "token_num_uses": 1, "secret_id_ttl": "10m", "secret_id_num_uses": 1})
-        role_id = self.admin("GET", role + "/role-id")["data"]["role_id"]
-
-        def login():
-            wrapped = self.admin("POST", role + "/secret-id", {}, {"X-Vault-Wrap-TTL": "60s"})
-            self.assertIsNone(wrapped["data"])
-            wrapper = wrapped["wrap_info"]["token"]
-            TOKENS.add(wrapper)
-            status, reply = self.call("POST", "sys/wrapping/unwrap", {}, wrapper)
-            self.assertEqual(status, 200)
-            secret_id = json.loads(reply)["data"]["secret_id"]
-            TOKENS.add(secret_id)
-            self.assertEqual(self.call("POST", "sys/wrapping/unwrap", {}, wrapper)[0], 400)
-            credentials = {"role_id": role_id, "secret_id": secret_id}
-            status, reply = self.call("POST", "auth/approle/login", credentials)
-            self.assertEqual(status, 200)
-            auth = json.loads(reply)["auth"]
-            TOKENS.add(auth["client_token"])
-            self.assertEqual((auth["policies"], auth["num_uses"], auth["lease_duration"]), ([POLICY], 1, 300))
-            self.assertEqual(self.call("POST", "auth/approle/login", credentials)[0], 400)
-            return auth["client_token"]
-        self.token = login()
+        role_id = self.create_role()
+        self.token = self.login(role_id)
         provision(self.fetch, 1, self.store)
         self.refused("permission_denied", 1)  # The one use is spent.
-        self.token = login()
+        self.token = self.login(role_id)
         self.assertEqual(self.fetch(KV_PATH + "-other", 1)[0], 403)
         self.refused("permission_denied", 1)  # A denied request spends it too.
 
@@ -342,32 +215,5 @@ class OpenBao(Case):
 
 
 if __name__ == "__main__":
-    words = sys.argv[1:]
-    mandatory = words[-1:] == ["pinned"]
-    title = QUALIFICATION if mandatory else EXPLORATION
-    other = f": NOT RUN, it is not the recorded OpenBao {RELEASE['version']} executable"
-    binary = os.environ.get("OPENBAO_BIN", "")
-    if words not in ([], ["pinned"], ["isolated"], ["isolated", "pinned"]):
-        sys.exit(title + ": NOT RUN, the only argument is `pinned`")
-    if words[:1] == ["isolated"]:
-        if not ISOLATED:
-            sys.exit(title + ": FAILED, the private mounts or network are missing")
-        BAO = sealed(binary)
-        # The parent's check does not count: the file may have changed since.
-        if mandatory and not pinned(f"/proc/self/fd/{BAO}"):
-            sys.exit(title + other)
-        loopback_up()
-        # Private memory: it disappears with the namespace, even if the run is killed.
-        tempfile.tempdir = HIDDEN[0]
-        if mandatory:
-            main(f"ACTUAL OpenBao {RELEASE['version']}{SETTING}",
-                 [f"__main__.OpenBao.{name}" for name in SCENARIOS], "ACTUAL_OPENBAO_QUALIFIED")
-        else:
-            main(title)
-    if not (os.path.isabs(binary) and os.access(binary, os.X_OK)):
-        sys.exit(title + ": NOT RUN, set OPENBAO_BIN to an absolute path")
-    if mandatory and not pinned(binary):
-        sys.exit(title + other)
-    status = isolation.launch(__file__, HIDDEN, "--pid", "--fork", "--kill-child",
-                              env={**ENV, "OPENBAO_BIN": binary}, words=words)
-    sys.exit(title + ": NOT RUN, private namespaces are unavailable" if status is None else status)
+    qualification.enter(__file__, "disposable dev server, private namespaces", "OpenBao", SCENARIOS,
+                        "ACTUAL_OPENBAO_QUALIFIED")

@@ -708,9 +708,10 @@ test-data-access: build-data-access
 # target needs only Python and Git; the other adds the unmodified Ada service. The
 # optional check against a disposable OpenBao is qualify-openbao, below, and is not
 # part of either.
-.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao
+.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao qualify-openbao-persistent
 test-openbao-example:
 	$(PYTHON) -B deploy/examples/openbao/test_safety.py
+	$(PYTHON) -B deploy/examples/openbao/test_persistence.py
 	$(PYTHON) -B deploy/examples/openbao/test_provisioning.py
 	$(PYTHON) -B deploy/examples/openbao/test_systemd_creds.py
 
@@ -723,6 +724,11 @@ test-openbao-provisioning: build-data-access test-openbao-example
 OPENBAO_BIN ?=
 qualify-openbao:
 	OPENBAO_BIN="$(OPENBAO_BIN)" $(PYTHON) -B deploy/examples/openbao/integration_openbao.py pinned
+
+# SECRETS-003: the same rules, for a server with TLS, Raft storage, unsealing and
+# restored snapshots. Also needs openssl.
+qualify-openbao-persistent:
+	OPENBAO_BIN="$(OPENBAO_BIN)" $(PYTHON) -B deploy/examples/openbao/integration_persistence.py pinned
 
 test-export-import: build-data-access
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

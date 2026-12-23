@@ -20,17 +20,19 @@ alr -n exec -- make test-openbao-provisioning
 | File | Evidence | Real components |
 | --- | --- | --- |
 | `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; only a complete run of the recorded executable qualifies; the marker check reads only published files | Git, in a disposable repository |
+| `test_persistence.py` | **The persistence check itself.** Missing prerequisites, incomplete runs, leftovers and wrong reports never qualify | Stand-in processes |
 | `test_provisioning.py` | **Mock.** Response validation, pairing, injected failures, killed and competing processes, rollback, redaction | Local filesystem, processes and locks |
 | `test_systemd_creds.py` | **Actual `systemd-creds`.** Round trip, name binding, damage, wrong host key, pair rotation | `systemd-creds` with a throwaway host key in private namespaces |
 | `test_service.py` | **Actual Ada service.** Value contract, restart without a vault, rotation, rollback, preserved rate ledger and archives | Unmodified service, client and worker on loopback |
 | `integration_openbao.py` | **Actual OpenBao 2.7.4, optional.** The policy, versions, deletion, rotation, outage, revocation, AppRole, audit redaction | The [recorded release](openbao-release.json), which you download and verify |
+| `integration_persistence.py` | **Actual OpenBao 2.7.4, optional.** TLS, initialization, unsealing, restarts on Raft storage, snapshot and restore, audit, cleanup | The same release, and `openssl` |
 
 No part starts a systemd unit, so the proof does not exercise
 `LoadCredentialEncrypted=` itself. The existing
 [guest harness](../../../docs/tasks/DATA-ACCESS-001.md#reproduce-the-synthetic-checks)
 covers that. A part whose tools or namespaces are missing prints `NOT RUN`.
 
-Run the two real-tool files directly, as the commands here do. Each starts a child
+Run the three real-tool files directly, as the commands here do. Each starts a child
 in private namespaces, and its tests are enabled only if the kernel's own tables
 show that child's user namespace and its empty, disposable mounts. Under test
 discovery, or when imported, they are skipped before any setup. An argument or
@@ -228,7 +230,9 @@ A storage snapshot is encrypted. What opens it depends on the
 auto-unseal key is permanently lost, the data is lost too, even with intact
 backups and every recovery key. Protect and back up that key, or its provider's
 access and deletion controls, separately from the snapshots, and include it in
-restore rehearsals. None of this was tested here.
+restore rehearsals.
+
+Only the Shamir row was tested, by the [persistence check](#backup-and-restore).
 
 ### Recommendation
 
@@ -238,19 +242,19 @@ when a per-read audit trail is required. Adopting it is a separate decision.
 
 ## Before a production deployment
 
-Nothing here deploys a vault. The optional check below used one in-memory server
-without TLS, so each of these still needs a design, a rehearsal and approval:
+Nothing here deploys a vault. The optional checks below use disposable servers with
+invented data, so each of these still needs a design, a rehearsal and approval:
 
 | Area | Needed |
 | --- | --- |
 | Client | A reviewed `fetch` that verifies the server's certificate against a named CA, refuses redirects, bounds time and size, and takes its SecretID from a file or stdin |
-| Storage | [Integrated storage](https://openbao.org/docs/configuration/storage/raft/) on a dedicated, access-restricted dataset. The dev server keeps nothing |
+| Storage | [Integrated storage](https://openbao.org/docs/configuration/storage/raft/) on a dedicated, access-restricted dataset, and a test of that disk's durability |
 | TLS | A certificate for the listener, its private CA, and rehearsed renewal. No plain HTTP listener outside loopback |
 | Initialization | A supervised, one-time step. Hand each unseal share to its holder, then revoke the root token |
 | Unsealing | Who does it after each restart, or an auto-unseal key kept on another system |
 | Audit | At least two devices in the server's configuration, with rotation and space limits, because a full or blocked device can stop the vault |
-| Backup, recovery | Scheduled `bao operator raft snapshot save`, copies on another system, and a timed restore on an isolated host ([what opens a backup](#restoring-a-vault-backup)) |
-| Upgrades | A new release is recorded, verified and passes the optional check before use |
+| Backup, recovery | Scheduled `bao operator raft snapshot save`, copies on another system, and a timed restore on an isolated host ([procedure](#backup-and-restore), [what opens a backup](#restoring-a-vault-backup)) |
+| Upgrades | A new release is recorded, verified and passes both optional checks before use |
 
 ### Suggested architecture on TrueNAS
 
@@ -259,7 +263,7 @@ no TrueNAS system was contacted.
 
 ```text
 TrueNAS: one OpenBao node (custom app, or a small VM)
-  dataset: raft data | dataset: audit log | dataset: configuration, TLS (read-only)
+  datasets: configuration and TLS | Raft storage | audit log | snapshot staging
         | HTTPS 8200, admitted only from the administrator's host
         v
 collector's host: provisioning run by the administrator --> sealed local generation
@@ -276,9 +280,20 @@ collector's host: provisioning run by the administrator --> sealed local generat
   Linux archive, not the image; repeat it for whatever is deployed.
 - **A NAS administrator can read the vault's memory and replace its program**, in an
   app or a VM. Use another machine if that is not acceptable.
-- Treat ZFS snapshots and replication as a second copy, not as the backup. Use Raft
-  snapshots for recovery, and keep unseal shares away from both.
+- Use Raft snapshots for recovery and treat ZFS snapshots as a second copy
+  ([why](#raft-snapshots-and-zfs-snapshots)). Keep unseal shares away from both.
 - Do not publish the port to the internet or place it behind a proxy that ends TLS.
+
+One dataset per purpose, because each needs different access and retention:
+
+| Dataset | Content | Access and retention |
+| --- | --- | --- |
+| `config` | `server.hcl`, certificate, TLS key | Read-only for the server. The CA key is **not** here; it stays with the administrator |
+| `raft` | Integrated storage | Only the server. Never roll it back alone while the server runs |
+| `audit` | Audit log and its rotated files | Only the server, with its own quota and an alert well below it: a full audit dataset stops the vault. Separate, so that a storage rollback does not erase the record |
+| `backup` | Raft snapshots before they are copied to another system | Written by the backup job, which needs a token of its own. Old versions of secrets live on here until the files are deleted |
+
+The unseal shares and the root token belong in none of them.
 
 ## Optional check against a disposable OpenBao
 
@@ -347,8 +362,120 @@ output holding a token is withheld. The scratch directory is private memory: it 
 the server disappear with the namespaces, even if the run is killed.
 
 Dev mode has no TLS, keeps nothing on disk and starts unsealed. The check says nothing
-about TLS, initialization, unsealing, persistent storage, backup or upgrades.
+about TLS, initialization, unsealing, persistent storage, backup or upgrades; the
+next one covers all of these except upgrades.
 [SECRETS-002](../../../docs/tasks/SECRETS-002.md) records the results.
+
+Both checks need a Python build with `os.memfd_create` and the file seals of `fcntl`.
+Some portable builds lack them. The check then prints `NOT RUN`, names what is missing
+and never runs an unsealed copy instead.
+
+## Optional check of a persistent server
+
+This check uses the same verified executable, isolation and rules, but a server that is
+set up as a real one would be. It also needs `openssl` and takes about a minute:
+
+```sh
+make qualify-openbao-persistent OPENBAO_BIN="$bao_dir/bao"
+```
+
+It prints `ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED` only if all eight scenarios pass and
+the parent process, outside the namespaces, finds no process or file of the run left.
+Before the real run it starts two others, each with keys, shares, a token and a
+snapshot on hand, and ends them midway: it kills one and closes the other's link to the
+parent, as the kernel does when the parent dies. Both must leave nothing. [SECRETS-003](../../../docs/tasks/SECRETS-003.md) records the results.
+
+**Persistence here means across server processes.** The files are in private memory, so
+that nothing sensitive reaches a disk. The check is no evidence about disks, ZFS, a power
+loss, a container or TrueNAS.
+
+### Tested configuration
+
+`CONFIG` in [`integration_persistence.py`](integration_persistence.py) is the complete
+server configuration: one node with integrated Raft storage, `api_addr` and
+`cluster_addr` set explicitly, a TLS 1.3 listener and a declared file audit device.
+Configuration, storage and audit log have separate directories. The listener is on
+loopback, and `performance_multiplier = 1` is OpenBao's recommendation for production.
+
+### TLS trust
+
+The client trusts exactly one CA, given as a file, and requires the server's name in the
+certificate. System CAs play no part, and there is no option to skip verification. Both
+Python's client and `bao` refuse another CA, another name, the bare IP address, and an
+expired or not yet valid certificate. The listener answers plain HTTP with an error, and
+a server without its certificate does not start.
+
+The server reads a renewed certificate and key on `SIGHUP`, without a restart and
+therefore without unsealing. Renew before expiry: clients rightly refuse an expired
+certificate, which looks like an outage.
+
+### Initialization, unsealing and restarts
+
+- Initialization happens once. It returns five shares and the root token, and the server
+  never shows them again. Whoever runs it hands each share to its holder and stores none
+  of them on the server. A second attempt is refused.
+- **Every restart leaves the server sealed.** Three of the five shares open it; the check
+  uses three different combinations. Fewer, or one share repeated, do not.
+- A graceful stop and a killed process both kept every version, policy, mount and
+  AppRole setting.
+- While the vault is sealed or stopped, a refresh fails and the collector's provisioned
+  generation stays byte-identical.
+
+### Backup and restore
+
+Save with an administrator's token, and copy the file to another system:
+
+```sh
+bao operator raft snapshot save vault.snap
+```
+
+The file is encrypted by the vault, but treat it as sensitive: with three shares it
+discloses every version it holds.
+
+**On the same server**, `bao operator raft snapshot restore vault.snap` returns it to
+the saved state and it stays unsealed.
+
+**After losing the server:**
+
+1. Install the same release with the same configuration, including the audit device's
+   path, and empty storage. The audit device is part of the stored state: with another
+   path the server unseals but never becomes active.
+2. Initialize and unseal it. These new shares and this root token are temporary.
+3. Restore with `-force`. Without it the server refuses, because the snapshot belongs to
+   other unseal keys. A damaged file is refused either way.
+4. Wait until the server reports that it is sealed. It takes some seconds to notice that
+   its keys no longer fit, and its health is misleading until then.
+5. Unseal with three of the **original** shares. The temporary ones no longer work, and
+   neither does the temporary root token. Without the original shares the backup is
+   worthless.
+6. Verify versions, policies and roles before anyone uses the vault.
+
+A restore brings back the whole earlier state, so afterwards:
+
+- **Revoke again** what was revoked after the snapshot. Such tokens work again until
+  they expire. Changed policies are back in their old form too.
+- **Compare version numbers.** Versions written after the snapshot are gone, and the next
+  write reuses their numbers for other values. A collector may hold a newer generation
+  than the vault. It keeps working; write the current pair again and provision it.
+- The provider knows nothing of the restore. A pair revoked there stays revoked.
+
+### Raft snapshots and ZFS snapshots
+
+| | Raft snapshot | ZFS snapshot of the storage dataset |
+| --- | --- | --- |
+| Made by | OpenBao, through its API, with a token | The file system, unknown to OpenBao |
+| Content | One consistent state with checksums that a restore verifies | The files as they were on disk at that moment, as after a power loss |
+| Restored into | A running server, also a new one | The same dataset or a clone, with the server stopped |
+| Protects against | Loss of the server, a wrong change, a damaged file system | A wrong change or a failed upgrade, but not loss of the pool unless replicated |
+| Needs the original shares | Yes | Yes |
+| Tested here | Yes | **No** |
+
+### Audit log
+
+The device survives restarts and appends to its file. Values appear only as HMACs, and
+tokens, shares and values were found in neither log. To rotate, rename the file and send
+`SIGHUP`. If the audit file system is full, requests fail until there is space again, so
+monitor it.
 
 ## Handling of synthetic values
 
@@ -363,7 +490,9 @@ places:
   fails; it never walks the directory instead.
 - **The proof's own output:** its scratch directories, the arguments and
   environments of the tools it starts, errors, captured output, and the logs of the
-  optional server. Output is shown only after it has been checked.
+  optional servers. Output is shown only after it has been checked. The persistence
+  check also searches every file of its servers and the unpacked snapshots, and looks
+  for tokens, unseal shares and TLS keys too.
 
 If a value appears, the run fails and names the place but withholds the text.
 `test_service.py` briefly writes the pair to an owner-only scratch directory,
