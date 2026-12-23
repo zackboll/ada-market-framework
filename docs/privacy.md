@@ -28,6 +28,13 @@ Development agents should use only an explicitly authorized, operator-installed
 credential-bearing shell. The service's aggregate responses do not disclose
 observations by default; enabling export requires separate data authorization.
 
+A central secret store does not change these rules. The
+[OpenBao provisioning example](https://github.com/zackboll/ada-market-framework/blob/main/deploy/examples/openbao/README.md)
+uses invented data to show an operator-side identity reading one record and
+provisioning the data service's two credential files. The framework, its
+terminals and the service have no vault client. Storing a new version does not
+revoke the old credential at the provider.
+
 Downloaded market data is runtime input. Do not put it in public fixtures merely
 because it was easy to obtain. Use synthetic examples unless redistribution
 rights are established. Account state and logs can reveal private information
