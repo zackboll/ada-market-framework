@@ -15,7 +15,8 @@ Use [continuous cost sensitivity](continuous-cost-sensitivity.md) when cost
 comparisons require capital and holdings to carry across evaluation folds.
 For minute bars use
 [continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md)
-and [continuous intraday passive benchmarks](intraday-continuous-benchmarks.md).
+and [continuous intraday passive benchmarks](intraday-continuous-benchmarks.md),
+then [session statistics](intraday-statistical-robustness.md) of either result.
 
 Import `market_validation.gpr` and instantiate `Market.Validation.Walk_Forward`
 with an existing `Market.Optimization.Sweeps` instance. It consumes an admitted
