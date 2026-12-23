@@ -155,6 +155,11 @@ its own minute journal.
 borrow a completed journal, run one passive portfolio through
 `Market.Backtest.Intraday.Benchmarks`, inspect its ledger synchronously for
 fold attribution and retain only the relative analysis and compact fold reports.
+[Intraday session statistics](intraday-statistical-robustness.md) read either
+completed result into an owned `Market.Validation.Statistics.Source`, one row per
+trading day, for the existing bootstrap. The `Sources` children of `Continuous`
+and its `Benchmarks` borrow the private evidence;
+`Market.Validation.Statistics.Intraday` maps sessions to rows.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
@@ -364,6 +369,8 @@ Availability for a complete series uses one indexed statement on the same worker
 as discovery and bars. The browser requests it only on explicit series selection
 or retry, and uses its whole-day recommendation to load the chart from a separate
 read snapshot. Database query presets do not replace client-only viewport controls.
+One-minute browsing uses its own routes and `Market.Storage.Window_Reader`, only
+after a startup opt-in that the collection composition never sets.
 See [historical API](historical-api.md) and [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md).
 
 `market_collection_terminal.gpr` adds the typed IPC client, normalized storage

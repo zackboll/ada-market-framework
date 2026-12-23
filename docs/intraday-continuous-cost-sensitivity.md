@@ -225,3 +225,5 @@ To ask whether a completed scenario beat cash or a passive investment paying
 the same costs, pass it to
 [continuous intraday passive benchmarks](intraday-continuous-benchmarks.md)
 through `Visit`.
+To resample a scenario's trading sessions, capture it inside `Visit` with
+[session statistics](intraday-statistical-robustness.md); nothing is rerun.

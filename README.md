@@ -391,6 +391,8 @@ does the same over minute replay, and
 [continuous intraday passive benchmarks](docs/intraday-continuous-benchmarks.md)
 compare a completed minute validation or cost scenario with cash or an
 executable passive investment funded once across every fold.
+[Intraday session statistics](docs/intraday-statistical-robustness.md) bootstrap
+the trading sessions of any of these results without rerunning them.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects
@@ -452,8 +454,9 @@ without migration. Select `--timeframe 1Day` or `--timeframe 1Min` explicitly.
 See the [intraday guide](docs/intraday-market-data.md) for the minute request,
 completed-interval semantics, and an offline Ada retrieval example. The separate
 [minute replay API](docs/replay.md#completed-minute-bars) plays completed bars
-offline. The installed market-data service, synchronization terminal, historical
-charts, reference strategies and research tools remain daily-only.
+offline. The installed market-data service, synchronization terminal,
+reference strategies and research tools remain daily-only. Historical charts are
+daily unless the operator starts the terminal with `--minute-history`.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 
 For authorized data from a compatible installed local service, use
@@ -526,6 +529,8 @@ count and timestamp extent and automatically loads the recommended bounded UTC
 date range. Edit the dates or use a query preset to request a different range. See the
 [historical terminal guide](docs/historical-terminal.md) for operator workflow,
 limits, and `make test-history-terminal`. The headless build still needs no Node.js.
+Add `--minute-history` to also browse stored `1Min` series in UTC, at most 1,000
+observations per load. It is off by default.
 
 Both database terminals support [historical indicators](docs/indicator-terminal.md).
 Choose **Technical indicators**, add price overlays or separate RSI, MACD and

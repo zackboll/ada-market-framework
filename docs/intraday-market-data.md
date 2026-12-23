@@ -76,7 +76,9 @@ v1 database, daily and minute rows may share a symbol and label without a
 collision. Exact coefficients, idempotent imports and conflict rollback use
 the same [storage contract](storage.md). Both local service export operations,
 the synchronization terminal, daily replay/backtests, daily indicators,
-historical observation and analysis endpoints, and research remain daily-only.
+the daily historical endpoints, and research remain daily-only. An operator can
+opt in to browsing stored minute series through
+[separate read-only routes](historical-api.md#one-minute-history).
 No installed service permission is expanded. There is no interval aggregation,
 streaming or tick collection. For offline completed-bar
 delivery use [minute replay](replay.md). Its snapshot copies exact selected

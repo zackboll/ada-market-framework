@@ -675,6 +675,7 @@ history-test-build:
 
 test-history-web: history-test-build
 	python3 -B services/market_history/tests/test_history.py
+	python3 -B services/market_history/tests/test_minute_history.py
 
 test-indicator-web: history-test-build
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_history/tests/analysis_tests.gpr
@@ -1183,3 +1184,42 @@ mutate-validation-minute-benchmarks:
 .PHONY: benchmark-validation-minute-benchmarks
 benchmark-validation-minute-benchmarks:
 	$(PYTHON) -B validation/tests/benchmark_minute_continuous_benchmarks.py
+
+.PHONY: test-validation-minute-statistics test-external-validation-minute-statistics
+
+test-validation-minute-statistics:
+	@set -eu; for opt in 0 2; do \
+	  dir=v14-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_statistics_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  ./build/bin/$$dir/test_minute_statistics > build/v14-$$opt.out; \
+	  diff -u validation/tests/minute_statistics_golden.txt build/v14-$$opt.out; \
+	  $(PYTHON) -B validation/tests/minute_statistics_identity.py build/v14-$$opt.out; \
+	  $(PYTHON) -B validation/tests/minute_statistics_oracle.py ./build/bin/$$dir/test_minute_statistics; \
+	done; \
+	$(PYTHON) -B validation/tests/test_minute_statistics_detection.py
+
+test-external-validation-minute-statistics:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_minute_statistics.gpr examples/ada/example_minute_statistics.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_statistics.gpr" --subdirs=v14-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v14-O$$opt/example_minute_statistics" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_statistics.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-validation-minute-statistics-sqlite
+test-validation-minute-statistics-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_statistics_sqlite.py
+
+.PHONY: demo-validation-minute-statistics
+demo-validation-minute-statistics: test-external-validation-minute-statistics
+	@cat examples/ada/expected/example_minute_statistics.txt
+
+.PHONY: mutate-validation-minute-statistics
+mutate-validation-minute-statistics:
+	$(PYTHON) -B validation/tests/mutate_minute_statistics.py
+
+.PHONY: benchmark-validation-minute-statistics
+benchmark-validation-minute-statistics:
+	$(PYTHON) -B validation/tests/benchmark_minute_statistics.py

@@ -41,8 +41,9 @@ authorized symbol page confirms admission. The input is cleared on submission.
    up to 100 symbols and one of up to 100 series, with exclusive continuation
    cursors. Pages are separate SQLite snapshots, not a frozen catalog.
 2. Select the **Complete series identity**: provider, symbol, feed, adjustment,
-   timeframe, currency, and asof. No option is preselected. Non-`1Day` entries
-   are marked unsupported and cannot be queried in the chart. **Asof** identifies
+   timeframe, currency, and asof. No option is preselected. `1Min` entries use
+   the [one-minute controls](#one-minute-series) if the operator enabled them.
+   Other entries are marked unsupported and cannot be queried in the chart. **Asof** identifies
    the provider's symbol mapping, not retrieval time, adjustment vintage or
    historical point-in-time availability. Changing the symbol or series clears
    the previous observations, stored availability, and query dates.
@@ -83,6 +84,50 @@ calculation extent is separate from the stored, requested, loaded and visible
 extents. See [overlays, panes and warm-up](indicator-terminal.md) before
 selecting a shortened history. The inspector retains approximate derived text
 alongside exact OHLCV. Lock also resets settings and derived results.
+
+### One-minute series
+
+Start the terminal with `--minute-history` to let token holders browse stored
+`1Min` series. This is an additional disclosure, off by default, and the
+collection terminal does not offer it. The page learns about it from the first
+authorized symbol page. Without it, `1Min` entries stay marked unsupported.
+
+1. Select a `1Min` identity. The terminal shows the exact stored count and
+   extent, fills in the latest window of at most 1,000 observations and loads
+   it. The window may start in the middle of a date.
+2. **First label (UTC)** and **Last label (UTC)** set another range. Both are
+   inclusive whole minutes in UTC, whatever the browser's time zone; the browser
+   may display the fields in a 12-hour format. Choose **Load minute data**. A
+   range with more than 1,000 observations is rejected, not shortened.
+3. **Load preceding window** and **Load following window** load up to 1,000
+   stored observations next to the range last loaded. **Load latest window**
+   returns to the end of the series.
+
+The query fields, chart, inspector and loaded extent always describe the same
+window. They change together when a replacement has loaded. If a replacement
+fails, is overtaken by another request or finds nothing further in that
+direction, the last loaded window stays, and paging continues from it. Editing a
+label, selecting another series and **Lock** clear the window at once.
+
+If the server is restarted without the option, the next minute request is
+refused. The terminal then clears all minute data and fields, hides the minute
+controls, marks the `1Min` entries unsupported and says why. The token, the
+catalog and daily series stay usable. After the operator enables the option
+again, choose **First symbol page** to offer minute series again.
+
+Candles use their UTC minute as the coordinate, and the axis, crosshair and
+visible range show UTC. The terminal shows the requested and loaded labels
+separately, with the end of the last interval. The chart places observations
+side by side, so elapsed time is not to scale. Each jump between stored labels is
+drawn as one empty slot, however long it is, and stated in the text and the
+inspector with the number of missing labels. At full zoom-out on a narrow screen
+a slot can be thinner than a pixel; rely on the text. A jump means only that no
+row is stored. The terminal adds no bars and infers no closures.
+
+The inspector keeps the exact eight-place values and adds the interval start and
+end. Publication time is not stored. **Last 60 rows**, **Last 240 rows**, zoom
+and pan use only the loaded rows. Technical indicators are defined for daily
+series and are hidden here; applied daily settings return with a daily series.
 
 ## Authorization, errors and limitations
 
@@ -131,6 +176,10 @@ TEST_FIREFOX=1 alr exec -- make test-history-terminal
 
 All qualification uses invented observations and tokens in temporary private
 DBs; the hosted Chromium job uploads screenshots made only from these fixtures.
-See [WEB-005A](tasks/WEB-005A.md) and [WEB-004](tasks/WEB-004.md) for the verification records.
+See [WEB-007](tasks/WEB-007.md), [WEB-005A](tasks/WEB-005A.md) and [WEB-004](tasks/WEB-004.md) for the verification records.
 
 ![Historical market terminal showing stored availability, query presets, and an automatically loaded invented chart](images/web-005a-history-terminal.png)
+
+![One-minute chart of 388 invented observations with two missing labels, UTC axis and exact inspector](images/web-007-minute-history.png)
+
+![The same invented one-minute series on a narrow screen](images/web-007-minute-history-narrow.png)

@@ -11,14 +11,18 @@ export function bindInspector(table: HTMLTableSectionElement, previous: HTMLButt
   let studies: readonly Indicator[] = [];
   const identity = document.getElementById('inspected-series');
   const derived = document.getElementById('derived');
+  const note = document.getElementById('observation-note');
+  let describe: (index: number) => string = () => '';
 
   function show(selected: number, announce = false) {
     index = selected;
     const bar = rows[selected];
     const tr = document.createElement('tr');
+    const detail = bar ? describe(selected) : '';
+    if (note) note.textContent = detail;
     if (bar) {
       for (const field of fields) tr.insertCell().textContent = bar[field];
-      if (announce) live.textContent = `Selected ${bar.timestamp}. Close ${bar.close}. Volume ${bar.volume}.`;
+      if (announce) live.textContent = `Selected ${bar.timestamp}. Close ${bar.close}. Volume ${bar.volume}.${detail && ' ' + detail}`;
     } else {
       const cell = tr.insertCell();
       cell.colSpan = fields.length;
@@ -41,8 +45,10 @@ export function bindInspector(table: HTMLTableSectionElement, previous: HTMLButt
   previous.addEventListener('click', () => show(index - 1, true), { signal });
   next.addEventListener('click', () => show(index + 1, true), { signal });
   return {
-    setBars(bars: readonly Bar[], description: string, indicators: readonly Indicator[]) {
+    setBars(bars: readonly Bar[], description: string, indicators: readonly Indicator[],
+      detail: (index: number) => string = () => '') {
       rows = bars;
+      describe = detail;
       studies = indicators;
       if (identity) identity.textContent = description;
       live.textContent = '';

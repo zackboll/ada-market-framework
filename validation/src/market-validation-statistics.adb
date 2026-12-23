@@ -11,6 +11,8 @@ package body Market.Validation.Statistics is
    package Relative renames Backtest.Performance.Relative;
    package Hashes renames GNAT.SHA256;
    use type Money.Amount;
+   subtype Paired_Row is Observation (True);
+   subtype Single_Row is Observation (False);
 
    procedure Frame (Hash : in out Hashes.Context; Value : String) is
    begin
@@ -19,6 +21,14 @@ package body Market.Validation.Statistics is
 
    function Source_Evidence (Item : Source) return Evidence is (Item.Info);
    function At_Ordinal (Item : Source; Index : Positive) return Observation is (Item.Data (Index));
+   function Session_Count (Item : Source) return Natural is (Natural (Item.Sessions.Length));
+   function Session_At (Item : Source; Index : Positive) return Session_Evidence is (Item.Sessions (Index));
+   --  Rows holds one pointer per reserved slot and one allocated element each.
+   function Retained_Bytes (Item : Source) return Long_Long_Integer is
+     (Long_Long_Integer (Item'Size + Natural (Item.Data.Capacity) * Standard'Address_Size) / 8
+      + Long_Long_Integer (Item.Data.Length) *
+        Long_Long_Integer ((if Item.Info.Paired then Paired_Row'Size else Single_Row'Size) / 8)
+      + Long_Long_Integer (Item.Sessions.Capacity) * Long_Long_Integer (Session_Evidence'Size / 8));
 
    procedure Check_Count (Count, Max_Source : Natural) is
    begin

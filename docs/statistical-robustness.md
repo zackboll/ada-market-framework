@@ -38,6 +38,10 @@ comparison and binds the corresponding enclosing identity. Fold two starts
 from the actual exit of fold one; training and warm-up are not observations.
 Never stitch independent-reset validation folds into a continuous history.
 
+For minute validations, comparisons and cost scenarios use
+[intraday session statistics](intraday-statistical-robustness.md): one
+observation per trading day, with the bootstrap below unchanged.
+
 The original funding is the first denominator. Each row owns the original
 evaluation ordinal, date, modeled availability, exact before and after amounts,
 optional approximate return, and stale-mark diagnostics. Portfolio captures

@@ -47,6 +47,21 @@
           </div>
           <p class="control-note">Asof identifies the provider's symbol mapping. It is not the retrieval date, adjustment vintage, or historical point-in-time availability.</p>
         </fieldset>
+        <fieldset id="minute-query" disabled hidden>
+          <legend>One-minute query range · inclusive UTC labels</legend>
+          <div class="query-controls">
+            <label for="minute-start">First label (UTC) <input id="minute-start" type="datetime-local" step="60" min="0001-01-01T00:00" max="9999-12-31T23:58" autocomplete="off" required></label>
+            <label for="minute-end">Last label (UTC) <input id="minute-end" type="datetime-local" step="60" min="0001-01-01T00:00" max="9999-12-31T23:58" autocomplete="off" required></label>
+            <button id="minute-load" type="button">Load minute data</button>
+          </div>
+          <div class="page-controls" role="group" aria-label="One-minute windows">
+            <button id="minute-previous" type="button" disabled>Load preceding window</button>
+            <button id="minute-next" type="button" disabled>Load following window</button>
+            <button id="minute-latest" type="button" disabled>Load latest window</button>
+          </div>
+          <p class="control-note">A label is the start of its minute, in UTC, not your local time. Each load returns at most 1,000 observations; a longer range is rejected, never shortened. Windows hold the nearest stored observations, up to 1,000.</p>
+          <p class="control-note">Technical indicators are unavailable here: they are defined for 1Day series only.</p>
+        </fieldset>
         <fieldset id="query" disabled>
           <legend>Database query range · inclusive UTC dates</legend>
           <div class="query-controls">
@@ -88,6 +103,7 @@
           <p id="availability" class="control-note"></p>
           <button id="retry-availability" type="button" hidden>Retry availability</button>
           <p id="extent" class="control-note"></p>
+          <p id="jumps" class="control-note"></p>
           <p id="calculation" class="control-note"></p>
           <div id="legend" class="page-controls"></div>
         </div>
@@ -100,6 +116,8 @@
             <button type="button" data-months="3" aria-pressed="false">3 months</button>
             <button type="button" data-months="6" aria-pressed="false">6 months</button>
             <button type="button" data-months="12" aria-pressed="false">1 year</button>
+            <button type="button" data-rows="60" aria-pressed="false" hidden>Last 60 rows</button>
+            <button type="button" data-rows="240" aria-pressed="false" hidden>Last 240 rows</button>
             <button type="button" data-months="all" aria-pressed="false" title="Fit all currently loaded observations">All / Fit</button>
           </div>
         </fieldset>
@@ -123,6 +141,7 @@
           </table>
         </div>
         <p id="inspected-series" class="control-note"></p>
+        <p id="observation-note" class="control-note"></p>
         <div id="derived"></div>
         <p id="keyboard-status" class="visually-hidden" aria-live="polite"></p>
       </div>
