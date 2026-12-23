@@ -19,7 +19,7 @@ alr -n exec -- make test-openbao-provisioning
 
 | File | Evidence | Real components |
 | --- | --- | --- |
-| `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; the marker check reads only published files | Git, in a disposable repository |
+| `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; only a complete run of the recorded executable qualifies; the marker check reads only published files | Git, in a disposable repository |
 | `test_provisioning.py` | **Mock.** Response validation, pairing, injected failures, killed and competing processes, rollback, redaction | Local filesystem, processes and locks |
 | `test_systemd_creds.py` | **Actual `systemd-creds`.** Round trip, name binding, damage, wrong host key, pair rotation | `systemd-creds` with a throwaway host key in private namespaces |
 | `test_service.py` | **Actual Ada service.** Value contract, restart without a vault, rotation, rollback, preserved rate ledger and archives | Unmodified service, client and worker on loopback |
@@ -206,7 +206,7 @@ the stored version, or revoking the vault token, does **not** disable it.
 | TLS trust | None for provisioning | A CA to protect, distribute and renew; the client must verify it |
 | Initialization, unseal | None | Shamir shares or auto-unseal; a restart leaves a Shamir-sealed server sealed until people act |
 | Backup, restore | Reprovision from the provider; ciphertext needs the same host key | Storage snapshots plus whatever unseals them ([below](#restoring-a-vault-backup)), with rehearsed restores. A restore can bring back old versions and policies |
-| Audit | Host logs of administrator actions | Per-request records, but only once an audit device is declared in the server's configuration; the API refuses to add one. If no enabled device can record, requests fail |
+| Audit | Host logs of administrator actions | Per-request records, but only once an audit device is declared in the server's configuration. By default the API refuses to add one; leave the exception, [`unsafe_allow_api_audit_creation`](https://openbao.org/docs/configuration/), off. If no enabled device can record, requests fail |
 | Service authentication | None; systemd delivers files | A provisioning identity to bootstrap, expire and recover |
 | Revocation at the provider | Manual | **Still manual** |
 | Local copies | Delete the credential directory and backups | The same, plus stored versions and snapshots |
@@ -293,31 +293,42 @@ bao_dir=$(mktemp -d)
   set -eu
   cd "$bao_dir"
   archive=openbao_2.7.4_linux_amd64.tar.gz
-  for file in "$archive" checksums.txt checksums.txt.gpgsig openbao-gpg-pub-20240618.asc; do
+  for file in "$archive" "$archive.gpgsig" checksums.txt checksums.txt.gpgsig \
+    openbao-gpg-pub-20240618.asc; do
     curl -fsSLO "https://github.com/openbao/openbao/releases/download/v2.7.4/$file"
   done
   mkdir gnupg
+  trap 'gpgconf --homedir gnupg --kill all' EXIT
   gpg --homedir gnupg --batch --import openbao-gpg-pub-20240618.asc
-  gpg --homedir gnupg --batch --status-fd 1 --verify checksums.txt.gpgsig checksums.txt |
-    grep 'VALIDSIG .* 66D15FDD87287219C8E15478D200CD702853E6D0$'
-  gpgconf --homedir gnupg --kill all
+  for file in checksums.txt "$archive"; do
+    gpg --homedir gnupg --batch --status-file status --verify "$file.gpgsig" "$file"
+    grep '^\[GNUPG:\] GOODSIG ' status
+    grep '^\[GNUPG:\] VALIDSIG .* 66D15FDD87287219C8E15478D200CD702853E6D0$' status
+  done
   grep " $archive\$" checksums.txt | sha256sum --check --strict
   tar -xzf "$archive" bao
 )
 ```
 
-Compare the fingerprint with the one in OpenBao's
-[installation guide](https://openbao.org/docs/install/). Then, from the repository
-root:
+The block ends at the first step that fails. That includes `gpg`, whose exit status no
+pipe hides. If it leaves no `bao` file in the directory, stop. Compare the fingerprint
+with the one in OpenBao's [installation guide](https://openbao.org/docs/install/).
+Then, from the repository root:
 
 ```sh
 make qualify-openbao OPENBAO_BIN="$bao_dir/bao"
 rm -r "$bao_dir"
 ```
 
-The target refuses any executable whose SHA-256 digest is not the recorded one. To try
-another build, set `OPENBAO_BIN` and run `integration_openbao.py` directly; its result
-line then says `SUPPLIED bao executable` and is not evidence about a release.
+This is the mandatory qualification. Inside the namespaces the script copies the
+executable into sealed memory, refuses it unless its SHA-256 digest is the recorded
+one, and starts every server from that copy. It prints `ACTUAL_OPENBAO_QUALIFIED` only
+if every scenario named in the script passes, cleanup and leak checks included, and
+nothing is skipped. A missing test counts as a failure.
+
+To try another build, set `OPENBAO_BIN` and run `integration_openbao.py` without an
+argument. That run is exploratory: its result line always says `SUPPLIED bao
+executable, UNQUALIFIED` and is not evidence about a release.
 
 The script accepts no server address. It starts its own in-memory dev server in a
 private network namespace that has only loopback, loads the example policy and checks:

@@ -6,9 +6,11 @@ address option: the script starts its own in-memory dev server inside a private
 network namespace, where only that server is reachable, and ends it afterwards.
 Imported or selected in any other way, the tests are skipped before any setup.
 
-The result names OpenBao only if the executable has the digest recorded in
-openbao-release.json. Otherwise it says that a supplied executable passed. With the
-argument `pinned`, any other executable is refused.
+With the argument `pinned` this is the mandatory qualification. The isolated child
+runs only an executable with the digest recorded in openbao-release.json, every test
+in SCENARIOS must pass, and nothing may be skipped. Only that prints
+ACTUAL_OPENBAO_QUALIFIED. Without the argument the run is exploratory: it takes any
+executable, and its result always says UNQUALIFIED.
 """
 
 import fcntl
@@ -19,6 +21,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import struct
 import subprocess
@@ -33,18 +36,35 @@ from synthetic import ENV, HERE, TOKENS, MemorySealer, leaked, main, marker, res
 from test_provisioning import Case, snapshot
 
 SETTING = " (disposable dev server, private namespaces)"
-TITLE = "SUPPLIED bao executable" + SETTING
 RELEASE = json.loads((HERE / "openbao-release.json").read_text())
+EXPLORATION = "SUPPLIED bao executable, UNQUALIFIED" + SETTING
+QUALIFICATION = f"OpenBao {RELEASE['version']} qualification" + SETTING
+# The qualification needs each of these to pass. Add new tests here as well.
+SCENARIOS = ("test_policy", "test_versioned_records", "test_rotation_deletion_and_revocation",
+             "test_outage_keeps_the_generation", "test_approle_as_documented", "test_cleanup")
 HIDDEN = ("/run",)
 ISOLATED = isolation.verified(*HIDDEN) and [name for _, name in socket.if_nameindex()] == ["lo"]
 MOUNT, RECORD = KV_PATH.split("/data/")
 POLICY = "marketdata-provisioner"
+BAO = None  # Descriptor of the sealed executable; set only in the isolated child.
 
 
 def pinned(path):
     """Whether the file is the executable of the recorded release."""
     with open(path, "rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest() == RELEASE["binary_sha256"]
+
+
+def sealed(path):
+    """Copies the file into memory that can no longer change and returns its
+    descriptor. The copy is what gets checked and run, so replacing the file
+    between the check and a launch has no effect."""
+    copy = os.memfd_create("bao", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+    with open(path, "rb") as source, open(copy, "wb", closefd=False) as target:
+        shutil.copyfileobj(source, target, 1 << 20)
+    fcntl.fcntl(copy, fcntl.F_ADD_SEALS, fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW
+                | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+    return copy
 
 
 def loopback_up():
@@ -61,15 +81,15 @@ class OpenBao(Case):
         self.scratch = Path(scratch.name)
         self.root = secrets.token_hex(16)
         TOKENS.add(self.root)
-        # The API refuses to create audit devices, so the configuration does it.
+        # By default the API may not create audit devices, so the configuration does.
         self.audit = self.scratch / "audit.log"
         (self.scratch / "audit.hcl").write_text(
             f'audit "file" "scratch" {{\n  options {{ file_path = "{self.audit}" }}\n}}\n')
         with open(self.scratch / "server.log", "wb") as log:
             self.server = subprocess.Popen(
-                [os.environ["OPENBAO_BIN"], "server", "-dev", "-dev-no-store-token",
+                [f"/proc/self/fd/{BAO}", "server", "-dev", "-dev-no-store-token",
                  "-dev-listen-address=127.0.0.1:8200", f"-config={self.scratch / 'audit.hcl'}"],
-                stdout=log, stderr=log,
+                stdout=log, stderr=log, pass_fds=(BAO,),
                 env={**ENV, "HOME": scratch.name, "BAO_DEV_ROOT_TOKEN_ID": self.root})
         self.addCleanup(self.stop)
         self.ready("sys/health")
@@ -193,6 +213,11 @@ class OpenBao(Case):
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.call(method, path, body, self.token, *headers)[0], 403)
         self.holds(parse_response(*self.fetch(KV_PATH, 1), 1), 1)  # Nothing above had an effect.
+        # The tested default: not even the administrator adds an audit device this way.
+        device = {"type": "file", "options": {"file_path": str(self.scratch / "second.log")}}
+        status, reply = self.call("PUT", "sys/audit/second", device, self.root)
+        self.assertEqual((status, b"via API" in reply), (400, True))
+        self.assertEqual(list(self.admin("GET", "sys/audit")["data"]), ["scratch/"])
         # Known disclosure: any token with access to a mount can read its settings.
         status, reply = self.call("GET", "sys/internal/ui/mounts", token=self.token)
         self.assertEqual((status, list(json.loads(reply)["data"]["secret"])), (200, [MOUNT + "/"]))
@@ -317,18 +342,32 @@ class OpenBao(Case):
 
 
 if __name__ == "__main__":
+    words = sys.argv[1:]
+    mandatory = words[-1:] == ["pinned"]
+    title = QUALIFICATION if mandatory else EXPLORATION
+    other = f": NOT RUN, it is not the recorded OpenBao {RELEASE['version']} executable"
     binary = os.environ.get("OPENBAO_BIN", "")
-    if sys.argv[1:] == ["isolated"]:
+    if words not in ([], ["pinned"], ["isolated"], ["isolated", "pinned"]):
+        sys.exit(title + ": NOT RUN, the only argument is `pinned`")
+    if words[:1] == ["isolated"]:
         if not ISOLATED:
-            sys.exit(TITLE + ": FAILED, the private mounts or network are missing")
+            sys.exit(title + ": FAILED, the private mounts or network are missing")
+        BAO = sealed(binary)
+        # The parent's check does not count: the file may have changed since.
+        if mandatory and not pinned(f"/proc/self/fd/{BAO}"):
+            sys.exit(title + other)
         loopback_up()
         # Private memory: it disappears with the namespace, even if the run is killed.
         tempfile.tempdir = HIDDEN[0]
-        main(f"ACTUAL OpenBao {RELEASE['version']}{SETTING}" if pinned(binary) else TITLE)
+        if mandatory:
+            main(f"ACTUAL OpenBao {RELEASE['version']}{SETTING}",
+                 [f"__main__.OpenBao.{name}" for name in SCENARIOS], "ACTUAL_OPENBAO_QUALIFIED")
+        else:
+            main(title)
     if not (os.path.isabs(binary) and os.access(binary, os.X_OK)):
-        sys.exit(TITLE + ": NOT RUN, set OPENBAO_BIN to an absolute path")
-    if sys.argv[1:] == ["pinned"] and not pinned(binary):
-        sys.exit(f"{TITLE}: NOT RUN, it is not the recorded OpenBao {RELEASE['version']} executable")
+        sys.exit(title + ": NOT RUN, set OPENBAO_BIN to an absolute path")
+    if mandatory and not pinned(binary):
+        sys.exit(title + other)
     status = isolation.launch(__file__, HIDDEN, "--pid", "--fork", "--kill-child",
-                              env={**ENV, "OPENBAO_BIN": binary})
-    sys.exit(TITLE + ": NOT RUN, private namespaces are unavailable" if status is None else status)
+                              env={**ENV, "OPENBAO_BIN": binary}, words=words)
+    sys.exit(title + ": NOT RUN, private namespaces are unavailable" if status is None else status)
