@@ -260,10 +260,6 @@ class Supervision(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory(prefix="secrets-003-")
         self.addCleanup(scratch.cleanup)
         self.scratch = scratch.name
-        for name, value in (("GRACE", 1), ("PATIENCE", 10)):
-            patch = mock.patch.object(supervision, name, value)
-            patch.start()
-            self.addCleanup(patch.stop)
         patch = mock.patch.object(tempfile, "gettempdir", return_value=self.scratch)
         patch.start()
         self.addCleanup(patch.stop)
@@ -306,6 +302,11 @@ class Supervision(unittest.TestCase):
             self.addCleanup(patch.stop)
         WATCHED.clear()
 
+    @staticmethod
+    def brief():
+        """For runs that leave something. The others keep the time that a busy machine needs."""
+        return mock.patch.object(supervision, "GRACE", 1)
+
     def supervise(self, final="send('a', 'b')", before="", required=REQUIRED, server="runs", whole=True):
         """Returns the parent's result, whether it gave the verdict, and its output.
         Unless `whole`, it omits the interrupted runs."""
@@ -319,6 +320,8 @@ class Supervision(unittest.TestCase):
         arguments = "TITLE", command, {**ENV, supervision.RUN: self.name}, required, "VERDICT"
         with mock.patch.object(supervision.secrets, "token_hex", return_value=self.name):
             try:
+                if whole:
+                    supervision.adopt(False)  # It has to do this itself.
                 with contextlib.redirect_stdout(output):
                     result = (supervision.supervise if whole else supervision.complete)(*arguments)
             finally:
@@ -347,12 +350,14 @@ class Supervision(unittest.TestCase):
     def test_leftovers_of_the_complete_run(self):
         for what, left in (("linger()", "processes"), ("linger(env={})", "processes"), ("detach()", "processes"),
                            ("litter()", "files"), ("linger(); litter()", "processes and files")):
-            result, verdict, _ = self.supervise(what + "; send('a', 'b')", whole=False)
+            with self.brief():
+                result, verdict, _ = self.supervise(what + "; send('a', 'b')", whole=False)
             self.assertEqual((result, verdict), (f"TITLE: FAILED, the run left {left}", False))
 
     def test_leftovers_of_an_interrupted_run(self):
         for what, left in (("linger()", "processes"), ("detach()", "processes"), ("litter()", "files")):
-            result, verdict, _ = self.supervise(before=what)
+            with self.brief():
+                result, verdict, _ = self.supervise(before=what)
             self.assertEqual((result, verdict), (f"TITLE: FAILED, a run that was killed left {left}", False))
             self.assertEqual(self.runs, [("interrupted",)])  # The real run does not start.
 
@@ -364,7 +369,8 @@ class Supervision(unittest.TestCase):
 
     def test_exploration_has_no_verdict(self):
         self.assertEqual(self.supervise(required=None)[:2], (0, False))
-        result, verdict, _ = self.supervise("litter()", required=None, whole=False)
+        with self.brief():
+            result, verdict, _ = self.supervise("litter()", required=None, whole=False)
         self.assertEqual((bool(result), verdict), (True, False))
 
     def test_unavailable_namespaces(self):
@@ -376,14 +382,15 @@ class Supervision(unittest.TestCase):
         parent = ("import os, sys; sys.path.insert(0, sys.argv[1]); import supervision\n"
                   "child = supervision.Child([sys.executable, '-B', '-c', sys.argv[3], *sys.argv[1:3],"
                   " 'interrupted', 'runs'], dict(os.environ))\n"
-                  "assert child.report(10) == [supervision.READY]\n"
+                  "assert child.report(supervision.PATIENCE) == [supervision.READY]\n"
                   "print('ready', flush=True); sys.stdin.read()")
         script = CHILD.replace("BEFORE", "pass").replace("FINAL", "pass")
         with subprocess.Popen([sys.executable, "-B", "-c", parent, str(HERE), self.scratch, script],
                               env={**ENV, supervision.RUN: self.name}, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as process:
             self.assertEqual(process.stdout.readline(), b"ready\n")
-            self.assertEqual(supervision.leftovers(self.name, process), ["processes"])
+            with self.brief():
+                self.assertEqual(supervision.leftovers(self.name, process), ["processes"])
             process.kill()
         # The run is now a child of this process, if it still exists.
         self.assertEqual(supervision.leftovers(self.name), [])
@@ -430,7 +437,7 @@ class Supervision(unittest.TestCase):
             other = os.pidfd_open(number)
             self.addCleanup(os.close, other)
             with mock.patch.object(supervision, "children", return_value=[number]) as children, \
-                    mock.patch.object(signal, "pidfd_send_signal") as send:
+                    mock.patch.object(signal, "pidfd_send_signal") as send, self.brief():
                 supervision.end(process)
             children.assert_called()
             send.assert_not_called()
