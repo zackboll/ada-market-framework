@@ -61,6 +61,10 @@ jobs:
       - name: Continuous intraday session statistics
         if: matrix.lane == 'debian-minute-statistics'
         run: make test-validation-minute-statistics test-external-validation-minute-statistics
+      # VALIDATION-015 shares this lane: it was the shortest Debian lane.
+      - name: Intraday parameter stability
+        if: matrix.lane == 'debian-minute-statistics'
+        run: make test-validation-minute-stability test-external-validation-minute-stability
 
   alire:
     name: ${{ matrix.lane }}
@@ -154,6 +158,11 @@ jobs:
         run: |
           alr -n exec -- make test-validation-minute-statistics test-external-validation-minute-statistics
           alr -n exec -- make test-validation-minute-statistics-sqlite
+      - name: Intraday parameter stability
+        if: matrix.lane == 'alire-minute-validation'
+        run: |
+          alr -n exec -- make test-validation-minute-stability test-external-validation-minute-stability
+          alr -n exec -- make test-validation-minute-stability-sqlite
       - name: Daily research, examples, services and CLI smoke test
         if: matrix.lane == 'alire'
         run: |
