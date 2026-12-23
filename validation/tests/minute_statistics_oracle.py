@@ -30,13 +30,14 @@ SUPPLEMENTAL-RESULT line; no campaign count includes them.
 Evidence rules follow VALIDATION-013-R2. A record is validated before any value
 is compared. Fields fixed by the admitted plan (counts, ordinals, clocks) must
 equal it; other values must lie in their type and mutual constraints. These are exact:
-a printed ratio must be representable, extrema must lie in their statistic's domain, be
-ordered, bound every quantile and equal those of the retained replicates (the twin's,
-without retention). Only a mean may leave the extrema, by its own rounding. Anything
-else is invalid evidence: it earns no credit and stops the reading. A possible but
-wrong value is a discrepancy. One ORACLE-RESULT line and a closing
-ORACLE-COMPLETE line; exit 0 clean, 3 valid evidence with a discrepancy, 4
-invalid, incomplete, uncovered or fewer than 1,000 simulations.
+a printed ratio must be representable, extrema must lie in their statistic's domain, and
+extrema, median, percentiles and interval endpoints must together follow their ranks, with
+one value per rank. Each must lie between the two retained replicates (the twin's, without
+retention) that its rank interpolates, so it equals them where they are equal. Only a mean
+may leave the extrema, by its own rounding. Anything else is invalid evidence: it earns no
+credit and stops the reading. A possible but wrong value is a discrepancy. One
+ORACLE-RESULT line and a closing ORACLE-COMPLETE line; exit 0 clean, 3 valid evidence
+with a discrepancy, 4 invalid, incomplete, uncovered or fewer than 1,000 simulations.
 """
 from collections import Counter
 from decimal import Decimal, getcontext
@@ -70,6 +71,10 @@ STATISTICS = ['terminal wealth', 'total return', 'mean', 'variance', 'volatility
 DOMAINS = [(0, None), (-1, None), (-1, None), (0, None), (0, None), (None, None), (0, 1), (0, 1), (0, 1), (0, 1),
            (-1, None), (None, None), (0, None), (-1, None), (None, None), (0, None), (None, None), (None, None),
            (None, None), (0, 1)]
+# Ranks of the printed percentiles, then of the interval's endpoints, in units of 1/GRID.
+GRID = 20_000
+RANKS = [*(p * GRID // 10_000 for p in ident.PERCENTILES),
+         *((10_000 + s * ident.CONFIDENCE) * GRID // 20_000 for s in (-1, 1))]
 # The directed queries, then both thresholds a flat path meets exactly.
 QUERIES = [*ident.EVENTS, ('DRAWDOWN_ABOVE', 0), ('WEALTH_BELOW', 10_000)]
 # Event statistic, comparison and exact threshold, in QUERIES order.
@@ -452,14 +457,22 @@ def read(reader, case, design, paired):
     return out
 
 
+def ranked(values):
+    """(rank, value) of every available quantile of one distribution, extrema and median included, by rank."""
+    low, high, _, median, _, *levels = values
+    pairs = [(0, low), (GRID // 2, median), (GRID, high), *zip(RANKS, levels)]
+    return sorted((pair for pair in pairs if pair[1] is not None), key=lambda pair: pair[0])
+
+
 def reconcile(run, twin):
-    """Every report's coverage and extrema are exactly those of the retained replicates."""
-    columns = list(zip(*(twin or run)['table']))
+    """Every report's coverage and quantiles are possible for exactly the retained replicates."""
+    columns = [sorted(v for v in column if v is not None) for column in zip(*(twin or run)['table'])]
     for report in (run, twin) if twin else (run,):
         for name, column, (counted, values) in zip(STATISTICS, columns, report['distributions']):
-            known = [v for v in column if v is not None]
-            require(counted[1] == len(known), 'contradiction', f'{name}: {counted[1]} available, {len(known)} retained')
-            require(counted[3] or (values[0], values[1]) == (min(known), max(known)), 'contradiction', f'{name}: extrema')
+            require(counted[1] == len(column), 'contradiction', f'{name}: {counted[1]} available, {len(column)} retained')
+            for rank, value in ranked(values):
+                at, rest = divmod((len(column) - 1) * rank, GRID)
+                require(column[at] <= value <= column[at + (rest > 0)], 'contradiction', f'{name}: rank {rank}/{GRID}')
 
 
 def experiment(reader, tag, replicates, retain, confident):
@@ -484,11 +497,14 @@ def experiment(reader, tag, replicates, retain, confident):
         require((deviation is None) == (short or available < 2), 'domain', fields)
         require(all((v is None) == (bool(short) or original is None) for v in interval), 'domain', fields)
         if not short:
-            #  Exact order first. Quantiles interpolate monotonically between neighbors.
+            #  Exact order first. All quantiles come from one sorted sample by an interpolation that
+            #  is monotonic in the rank, rounding included.
             require(low <= high, 'order', fields[4:6])
             require(all(low <= v <= high for v in (median, *levels) if v is not None), 'order', fields[4:])
-            require(percentiles == sorted(percentiles), 'order', fields[9:14])
-            require(None in interval or interval == sorted(interval), 'order', fields[14:])
+            order = ranked([low, high, mean, median, deviation, *levels])
+            for (rank, value), (after, other) in zip(order, order[1:]):
+                require(rank < after or value == other, 'contradiction', f'two values at rank {rank}/{GRID}')
+                require(value <= other, 'order', f'rank {rank}/{GRID} above rank {after}/{GRID}')
             require(low < high or (mean == low and not deviation), 'order', fields[4:9])
             #  Accumulated values may pass their bounds only by rounding.
             slack = Fraction(TOLERANCE) * max(1, abs(low), abs(high))
@@ -619,10 +635,6 @@ def compare_experiment(tally, want, run, twin, source_id):
             tally.exact(a, b)
         for a, b in zip(values, observed):
             tally.ratio(a, b)
-        #  Levels 0, 50% and 100% are the minimum, the median and the maximum, bit for bit.
-        if not seen[3]:
-            for a, b in zip((observed[0], observed[3], observed[1]), (observed[5], observed[7], observed[9])):
-                tally.exact(a, b, 'quantile')
     account(tally, table, printed, [report['events'] for report in (run, twin) if report is not None])
 
 

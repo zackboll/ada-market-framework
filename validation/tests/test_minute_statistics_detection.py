@@ -25,7 +25,8 @@ sys.path.insert(0, str(HERE))
 import minute_statistics_identity as identity  # noqa: E402
 import minute_statistics_oracle as oracle  # noqa: E402
 from minute_statistics_detection import (  # noqa: E402
-    ASSERTION, NotDetected, assertion, identity_clean, identity_detection, oracle_clean, oracle_detection)
+    ASSERTION, NotDetected, assertion, identity_clean, identity_detection, oracle_clean, oracle_detection,
+    supplemental_fields, supplemental_frequencies)
 
 CASES = oracle.campaign()
 GOLDEN = (HERE / 'minute_statistics_golden.txt').read_text()
@@ -221,6 +222,58 @@ def edit(lines, tag, field, change, skip=0):
     raise AssertionError(tag)
 
 
+def reports(lines):
+    """Every bootstrap report: kind, line numbers by tag, and the retained twin of an unretained one."""
+    found = []
+    for n, line in enumerate(lines):
+        tag = line.split()[0]
+        if tag in ('RUN', 'TWIN'):
+            found.append({'kind': tag, 'PATH': [], 'DIST': [], 'FREQ': [], 'twin': None})
+        elif tag in ('PATH', 'DIST', 'FREQ'):
+            found[-1][tag].append(n)
+    for one, other in zip(found, found[1:]):
+        if other['kind'] == 'TWIN':
+            one.update(kind='unretained', twin=other)
+    return found
+
+
+def shifted(text, sign):
+    """A representable value one unit in the last place above or below a printed one."""
+    exponent = int(text.split('p')[1]) if text != '0p+0' else -128
+    return number(oracle.real(text) + sign * oracle.Fraction(2)**exponent)
+
+
+#  DIST fields.
+LOW, HIGH, MEDIAN, P0, P2, P50, P95, P100, LOWER, UPPER = 5, 6, 8, 10, 11, 12, 13, 14, 15, 16
+
+
+def tied_low(f):
+    return f[LOW] == f[P2] == f[LOWER] and oracle.real(f[LOW]) < oracle.real(f[MEDIAN])
+
+
+def tied_high(f):
+    return f[HIGH] == f[P95] == f[UPPER] and oracle.real(f[HIGH]) > oracle.real(f[MEDIAN])
+
+
+#  Impossible quantiles: (which distributions, changed fields, reason). The tied ones move one
+#  unit in the last place, far less than the numerical tolerance.
+TIED = {
+    'percentile above the lower bound': (tied_low, lambda f: {P2: shifted(f[P2], 1)}, 'order'),
+    'upper bound below the percentile': (tied_high, lambda f: {UPPER: shifted(f[UPPER], -1)}, 'order'),
+    'two minima': (tied_low, lambda f: {P0: shifted(f[P0], 1)}, 'contradiction'),
+    'two medians': (tied_low, lambda f: {P50: shifted(f[P50], -1)}, 'contradiction'),
+    'two maxima': (tied_high, lambda f: {P100: shifted(f[P100], -1)}, 'contradiction'),
+    'equal low neighbors interpolated apart': (
+        tied_low, lambda f: dict.fromkeys((P2, LOWER), shifted(f[P2], 1)), 'contradiction'),
+    'equal high neighbors interpolated apart': (
+        tied_high, lambda f: dict.fromkeys((P95, UPPER), shifted(f[UPPER], -1)), 'contradiction')}
+DISTINCT = {
+    'percentile and lower bound exchanged': (
+        lambda f: oracle.real(f[P2]) < oracle.real(f[LOWER]), lambda f: {P2: f[LOWER], LOWER: f[P2]}, 'order'),
+    'percentile and upper bound exchanged': (
+        lambda f: oracle.real(f[P95]) < oracle.real(f[UPPER]), lambda f: {P95: f[UPPER], UPPER: f[P95]}, 'order')}
+
+
 class EndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -248,17 +301,17 @@ class EndToEnd(unittest.TestCase):
     def test_possible_wrong_values_are_discrepancies(self):
         def bump(text):
             return str(int(text) + 1)
-        #  Possible values only: a replicate moved within its extrema, and a missing historical
-        #  value of a scenario, which has no interval that would contradict it.
-        paths, wide, _ = self.experiment_at('RUN', lambda rows: len({row[1] for row in rows}) > 2)
-        inner = next(n for n in paths if self.lines[n].split()[1] not in self.lines[wide[0]].split()[5:7])
+        #  Possible values only: a replicate that no printed quantile interpolates, moved between its
+        #  neighbors, and a missing historical value of a scenario, which has no interval that would
+        #  contradict it.
+        inner, halfway = self.unprinted_replicate()
         scenario = next(n for n, line in enumerate(self.lines) if line.startswith('HIST') and
                         len(next(x for x in self.lines[n:] if x.startswith('DIST')).split()) == 15)
         changes = {'endpoint equity': ('exact', edit(self.lines, 'ROW', 9, bump)),
                    'source identity': ('digest', edit(self.lines, 'ACTIVE', 5, lambda _: 'c' * 64)),
                    'index identity': ('digest', edit(self.lines, 'RUN', 1, lambda _: 'c' * 64)),
                    'historical return': ('ratio', edit(self.lines, 'HIST', 2, lambda _: near('0.123'))),
-                   'replicate metric': ('ratio', self.changed((inner, 1, self.lines[wide[0]].split()[6]))),
+                   'replicate metric': ('ratio', self.changed((inner, 1, halfway))),
                    'availability': ('exact', self.changed((scenario, 1, 'NA')))}
         for name, (kind, lines) in changes.items():
             with self.subTest(name):
@@ -270,6 +323,17 @@ class EndToEnd(unittest.TestCase):
                 if kind != 'exact':
                     with self.assertRaises(NotDetected):
                         oracle_detection(code, stdout, 'outcome')
+
+    def unprinted_replicate(self):
+        """A retained wealth that no quantile uses, and a value halfway to the next larger one."""
+        for report in reports(self.lines):
+            rows = sorted((oracle.real(self.lines[n].split()[1]), n) for n in report['PATH'])
+            used = {at + k for rank in (*oracle.RANKS, oracle.GRID // 2) for k in (0, 1)
+                    for at in [(len(rows) - 1) * rank // oracle.GRID]}
+            for k in range(1, len(rows) - 1):
+                if k not in used and rows[k + 1][0] - rows[k][0] > oracle.Fraction(1, 1000):
+                    return rows[k][1], number((rows[k][0] + rows[k + 1][0]) / 2)
+        raise AssertionError('every replicate is printed')
 
     def test_invalid_evidence_never_detects(self):
         lines = self.lines
@@ -434,6 +498,143 @@ class EndToEnd(unittest.TestCase):
         with self.subTest('coverage that the replicates refute'):
             self.rejected(lines, reason='contradiction')
 
+    def genuine_event(self, lines, report):
+        """LINES with one occurrence more or fewer of the first event of REPORT and its twin."""
+        lines = list(lines)
+        for one in (report, report['twin']):
+            if one is not None:
+                at = one['FREQ'][0]
+                tag, hits, valid, absent, _ = lines[at].split()
+                hits = int(hits) + (1 if int(hits) < int(valid) else -1)
+                lines[at] = ' '.join([tag, str(hits), valid, absent, number(oracle.Fraction(hits, int(valid)))])
+        return lines
+
+    def test_crossed_quantiles(self):
+        """Quantiles of one sample that do not follow their ranks are invalid, however close they are."""
+        kinds = frozenset({'NEGATIVE_RETURN/0 occurrences', 'NEGATIVE_RETURN/0 fraction'})
+        for place, source, cases in (('campaign', self.lines, {**TIED, **DISTINCT}), ('supplement', SUPPLEMENT, TIED)):
+            def run(lines):
+                return run_oracle(lines) if place == 'campaign' else run_oracle(self.lines, lines)
+            found = reports(source)
+            #  The retained twin of an unretained report is judged as evidence of its own.
+            for kind in ('RUN', 'unretained', 'TWIN'):
+                for name, (wanted, change, reason) in cases.items():
+                    report, at, fields = next(
+                        (r, n, f) for r in found if r['kind'] == kind and len(r['DIST']) == len(oracle.STATISTICS)
+                        for n in r['DIST'] for f in [source[n].split()] if len(f) == 17 and 'NA' not in f and wanted(f))
+                    new = change(fields)
+                    if name in TIED:
+                        for field, value in new.items():
+                            self.assertLess(abs(oracle.real(value) - oracle.real(fields[field])),
+                                            oracle.Fraction(oracle.TOLERANCE))
+                    bad = list(source)
+                    bad[at] = ' '.join(new.get(k, old) for k, old in enumerate(fields))
+                    owner = next((r for r in found if r['twin'] is report), report)
+                    with self.subTest(f'{place} {kind}: {name}'):
+                        supplement = {} if place == 'campaign' else {'supplement': bad}
+                        self.rejected(bad if place == 'campaign' else self.lines, reason=reason, **supplement)
+                    with self.subTest(f'{place} {kind}, beside a genuine event discrepancy: {name}'):
+                        code, stdout = run(self.genuine_event(bad, owner))
+                        self.assertEqual(code, oracle.INVALID_STATUS)
+                        for judge in (oracle_clean, lambda *a: oracle_detection(*a, kinds)):
+                            with self.assertRaises(NotDetected):
+                                judge(code, stdout)
+                #  The event discrepancy alone stays detectable.
+                with self.subTest(f'{place} {kind}: genuine event discrepancy alone'):
+                    code, stdout = run(self.genuine_event(source, owner))
+                    self.assertEqual(code, 3)
+                    oracle_detection(code, stdout, kinds)
+
+    def test_quantiles_without_intervals(self):
+        """Ties, missing intervals and insufficient coverage are legitimate; the other quantiles are still ordered."""
+        rows = [(n, self.lines[n].split()) for r in reports(self.lines) for n in r['DIST']]
+        #  All of these are in the prediction, which must be certified as it is.
+        self.assertTrue(any(f[4] == '1' and f[2] != '0' for _, f in rows), 'insufficient coverage')
+        self.assertTrue(any(len(f) == 17 and f[LOW] == f[HIGH] == f[P2] == f[LOWER] == f[UPPER] != 'NA' for _, f in rows))
+        self.assertEqual(run_oracle(self.lines)[0], 0)
+        def ordered(name, lines, report, at):
+            f = lines[at].split()
+            for label, new, reason in (
+                    ('exchanged', {P2: f[P95], P95: f[P2]}, 'order'),
+                    ('two medians', {P50: shifted(f[P50], 1 if f[P50] != f[HIGH] else -1)}, 'contradiction')):
+                bad = list(lines)
+                bad[at] = ' '.join(new.get(k, old) for k, old in enumerate(f))
+                with self.subTest(f'{name}: {label}'):
+                    self.rejected(bad, reason=reason)
+                    self.rejected(self.genuine_event(bad, report), reason=reason)
+
+        def spread(f):
+            return f[LOW] != 'NA' and oracle.real(f[P2]) < oracle.real(f[P95])
+        retained = [r for r in reports(self.lines) if r['kind'] == 'RUN']
+        report, at = next((r, n) for r in retained for n in r['DIST']
+                          for f in [self.lines[n].split()] if len(f) == 15 and spread(f))
+        ordered('scenario', self.lines, report, at)
+        #  Where the campaign has replicates of a statistic whose historical value is missing, the
+        #  horizon is a scenario or coverage is insufficient. A full-horizon record with quantiles and
+        #  neither bound is possible all the same, so here it is an availability discrepancy.
+        report, at = next((r, r['DIST'][0]) for r in retained
+                          for f in [self.lines[r['DIST'][0]].split()] if len(f) == 17 and spread(f))
+        lines = self.changed((report['PATH'][0] - 1, 1, 'NA'), (at, LOWER, 'NA'), (at, UPPER, 'NA'))
+        code, stdout = run_oracle(lines)
+        self.assertEqual(code, 3, stdout[:400])
+        oracle_detection(code, stdout, frozenset({'exact'}))
+        ordered('historical value missing', lines, report, at)
+        #  One bound without the other is no interval.
+        at = next(n for n, f in rows if len(f) == 17 and f[LOWER] != 'NA')
+        self.rejected(self.changed((at, LOWER, 'NA')), reason='domain')
+
+    def test_possible_quantile_is_a_discrepancy(self):
+        """A wrong percentile between its own replicates, in order, is judged by accuracy alone."""
+        small = oracle.Fraction(1, 10**6)
+        at, f = next((n, f) for r in reports(self.lines) if r['kind'] == 'RUN' for n in r['DIST'][:1]
+                     for f in [self.lines[n].split()] if len(f) == 17 and f[LOWER] != 'NA' and
+                     oracle.real(f[P2]) - oracle.real(f[LOW]) > 2 * small)
+        lines = self.changed((at, P2, number(oracle.real(f[P2]) - small)))
+        code, stdout = run_oracle(lines)
+        self.assertEqual(code, 3, stdout[:400])
+        oracle_detection(code, stdout, frozenset({'ratio'}))
+
+    def test_ranks_follow_the_configuration(self):
+        self.assertEqual(oracle.RANKS, [0, 500, 10_000, 19_000, 20_000, 501, 19_499])
+        for p, rank in zip(identity.PERCENTILES, oracle.RANKS):
+            self.assertEqual(oracle.Fraction(rank, oracle.GRID), oracle.Fraction(p, 10_000))
+
+    def test_supplemental_event_fields(self):
+        """The fields compared follow from the fixtures; a changed availability changes them as it must."""
+        frequencies = supplemental_frequencies()
+        self.assertEqual(sum(printed for printed, _ in frequencies.values()), 90)
+        self.assertEqual({name: n for name, n in frequencies.items() if n != (9, 9)}, {'NEGATIVE_ALPHA/0': (9, 0)})
+
+        def judged(event, new, kinds, fields):
+            lines, count = list(SUPPLEMENT), 0
+            for report in reports(SUPPLEMENT):
+                lines[report['FREQ'][event]], count = new, count + 1
+            self.assertEqual(count, 9)
+            code, stdout = run_oracle(self.lines, lines)
+            self.assertEqual(code, 3)
+            oracle_detection(code, stdout, kinds, kinds)
+            name = 'SUPPLEMENTAL-RESULT '
+            record = json.loads(next(x for x in stdout.split('\n') if x.startswith(name))[len(name):])
+            self.assertEqual(record['event_fields'], fields)
+            for wrong in (fields - 1, fields + 1, 0, None):
+                bad = stdout.replace(name + json.dumps(record, sort_keys=True),
+                                     name + json.dumps({**record, 'event_fields': wrong}, sort_keys=True))
+                self.assertNotEqual(bad, stdout)
+                with self.subTest(event=event, wrong=wrong), self.assertRaises(NotDetected):
+                    oracle_detection(code, bad, kinds, kinds)
+        moved = 'valid', 'unavailable', 'availability'
+        #  Unavailable alphas counted as valid: a fraction without a denominator to compare it with.
+        judged(7, 'FREQ 0 16 0 0p+0', frozenset(f'NEGATIVE_ALPHA/0 {field}' for field in moved), 441)
+        #  Available drawdowns counted as unavailable: nine fractions fewer.
+        judged(2, 'FREQ 0 0 16 NA', frozenset(f'DRAWDOWN_ABOVE/1700 {field}' for field in moved), 432)
+        #  A replicate whose availability is wrong can add a denominator, but only for alpha.
+        supplemental_fields({'event_fields': 443}, {'exact': 1})
+        for fields, kinds in ((444, {'exact': 1}), (440, {'exact': 1}), (451, {'exact': 1000}), (441, {'exact': -1}),
+                              (441, {'RUINED/0 valid': 1}), (441, {'RUINED/0 occurrences': 10}),
+                              (440, {'RUINED/0 availability': 1}), (441, {'NEGATIVE_ALPHA/0 fraction': 1})):
+            with self.subTest(fields=fields, kinds=kinds), self.assertRaises(NotDetected):
+                supplemental_fields({'event_fields': fields}, kinds)
+
     def test_representable_values(self):
         """Only spellings of values that Performance.Ratio can hold are evidence."""
         top, normal, half = 2**64 - 1, 2**63, oracle.Fraction(1, 2)
@@ -582,7 +783,12 @@ class EndToEnd(unittest.TestCase):
                     'one twin fewer': lambda d: d.update(twins=d['twins'] - 1),
                     'one capture fewer': lambda d: d.update(captures=d['captures'] - 1),
                     'event fields missing': lambda d: d.update(event_fields=1)}
-        apart = {'fixture missing': lambda d: d.update(validated=d['validated'] - 1),
+        self.assertEqual(json.loads(next(x for x in clean[1].split('\n') if x.startswith('SUPPLEMENTAL-RESULT '))
+                                    .split(' ', 1)[1])['event_fields'], 441)
+        apart = {'event fields absent': lambda d: d.pop('event_fields'),
+                 **{f'event fields {value!r}': lambda d, value=value: d.update(event_fields=value)
+                    for value in (0, -1, -441, 1, 440, 442, 450, True, False, None, 441.0, '441', [441])},
+                 'fixture missing': lambda d: d.update(validated=d['validated'] - 1),
                  'region not reached': lambda d: d.update(near_one=0),
                  'evidence error': lambda d: d.update(evidence_errors=1),
                  'mismatch without kinds': lambda d: d.update(mismatches=1, status='mismatch')}

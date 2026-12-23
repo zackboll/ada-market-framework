@@ -2,11 +2,11 @@
 """VALIDATION-014 mutation campaign.
 
 Each fault must compile and be detected for its named reason, as judged by
-minute_statistics_detection: exactly the expected exception and message; a changed
-golden plus an identity reconstruction naming exactly the expected components;
-or an oracle discrepancy of the expected kind inside complete, valid evidence.
+minute_statistics_detection: exactly the expected exception and message; or a changed
+golden plus an identity reconstruction naming exactly the expected components.
 An event fault must be caught twice, by the directed recount's named assertion and
-by the oracle reporting exactly the named accounting fields and nothing else.
+by the oracle reporting, inside complete, valid evidence, exactly the named accounting
+fields and nothing else.
 Anything else aborts the campaign. Before the first and after every fault a clean
 control checks the golden, every identity and the full oracle. Usage:
 [NAME_SUBSTRING ...] restricts the faults run; --list prints them.
@@ -27,7 +27,7 @@ S = 'validation/src/market-validation-statistics.adb'
 B = 'validation/src/market-validation-statistics-bootstrap.adb'
 A = 'validation/src/market-validation-intraday-holdouts-continuous-sources.adb'
 C = 'validation/src/market-validation-intraday-holdouts-continuous-benchmarks-sources.adb'
-ORACLE, GOLDEN, EVENT = 'oracle', 'golden', 'event'
+GOLDEN, EVENT = 'golden', 'event'
 SOURCE = 'MARKET.VALIDATION.STATISTICS.'
 NONCHRONOLOGICAL = (SOURCE + 'INVALID_SOURCE', 'nonchronological_equity')
 STALE = (SOURCE + 'STALE_SOURCE', 'retained_marks')
@@ -125,7 +125,10 @@ FAULTS += [
         ('for I of W.Path loop', f'for I of W.Path (1 ..\n                       {OVERRUN}) loop'),
         (ANALYZE, f'V := Analyze (W.Data, W.Path (1 ..\n                       {OVERRUN}), E.Paired, Annualizer, C.Periods);')],
      (ASSERTION, 'final block truncated')),
-    ('percentile taken at half its rank', B, [('2 * C.Percentiles (I)', 'C.Percentiles (I)')], (ORACLE, 'ratio')),
+    #  P100 becomes the median, below the interval's upper endpoint. The oracle rejects that as
+    #  impossible evidence, which is no detection, so the directed percentiles must name it.
+    ('percentile taken at half its rank', B, [('2 * C.Percentiles (I)', 'C.Percentiles (I)')],
+     (ASSERTION, 'percentile ranks')),
     ('validation provenance omitted', A, [(', Item.ID)', ')')], (ASSERTION, 'validation provenance')),
     ('enclosing comparison provenance omitted', C, [(', Item.ID)', ')')], (ASSERTION, 'enclosing comparison provenance')),
     ('passive policy provenance omitted', I, [('Policy, Log.Comparison_ID, Origin,', 'Policy, Log.Strategy_Trace, Origin,')],
@@ -236,14 +239,12 @@ def judge(work, result, golden, reason):
     if reason[0] == EVENT:
         raised = assertion(code, stderr, (ASSERTION, reason[1]))
         return f'raised: {raised}; oracle {oracle_detection(*oracle(work), *reason[2:])}'
-    if reason[0] not in (GOLDEN, ORACLE):
+    if reason[0] != GOLDEN:
         return 'raised: ' + assertion(code, stderr, reason)
     if code != 0:
         raise NotDetected(f'directed checks failed first: {code} {stderr[-200:]!r}')
-    if (stdout == golden) != (reason[0] == ORACLE):
-        raise NotDetected('golden ' + ('unchanged' if stdout == golden else 'changed'))
-    if reason[0] == ORACLE:
-        return 'oracle ' + oracle_detection(*oracle(work), reason[1])
+    if stdout == golden:
+        raise NotDetected('golden unchanged')
     return 'golden changed and ' + identity_detection(*identity(work, stdout), reason[1])
 
 

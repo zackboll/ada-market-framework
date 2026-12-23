@@ -751,6 +751,17 @@ procedure Test_Minute_Statistics is
          end;
       end loop;
       pragma Assert (Counted = [[5, 1], [4, 6]], "multiplicities");
+      --  Sorted benchmark returns: 5 of 1.05**2 - 1, 5 of 1.105 - 1 and 6 of
+      --  (221/210)**2 - 1. Zero-based positions 0, 0.375, 7.5, 14.25 and 15.
+      declare
+         Low : constant Perf.Ratio := 41.0 / 400.0;
+         Middle : constant Perf.Ratio := 21.0 / 200.0;
+         High : constant Perf.Ratio := 4_741.0 / 44_100.0;
+         Expected : constant array (1 .. 5) of Perf.Ratio := [Low, Low, Middle, High, High];
+      begin
+         pragma Assert ((for all I in Expected'Range =>
+                           Near (Boot.Percentile (E, Boot.Benchmark_Return, I), Expected (I))), "percentile ranks");
+      end;
       pragma Assert (Boot.Distribution (E, Boot.Information_Ratio).Available = 5 and
                      Boot.Distribution (E, Boot.Information_Ratio).Unavailable = 11, "information ratio coverage");
       pragma Assert (not Boot.Distribution (Sample (X, Design (2, Coverage => 3_125)), Boot.Information_Ratio).Insufficient

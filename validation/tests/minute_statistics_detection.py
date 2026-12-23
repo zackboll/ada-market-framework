@@ -7,11 +7,13 @@ naming exactly the expected disagreements; or by an oracle discrepancy of the
 expected kind inside complete, valid evidence. Event faults must produce exactly
 the named accounting discrepancies. No report counts unless its sampling and event
 classifications equal what the admitted plans require, for the campaign and for the
-supplemental fixtures, which are validated and reported apart. The assertion and
+supplemental fixtures, which are validated and reported apart. The number of event
+fields compared over the fixtures must be the one their own statistics imply. The assertion and
 record rules are VALIDATION-013's and VALIDATION-012's, unchanged, with this task's
 campaign and components. Build failures, signals, timeouts, tracebacks, other messages and
 malformed or incomplete evidence are never detections.
 """
+from functools import lru_cache
 import json
 from pathlib import Path
 import sys
@@ -21,9 +23,10 @@ import minute_continuous_sensitivity_detection as base  # noqa: E402
 from minute_continuous_benchmarks_detection import ASSERTION, NotDetected, assertion  # noqa: E402,F401
 from minute_statistics_identity import COMPONENTS, MATCH_STATUS, MISMATCH_STATUS  # noqa: E402
 from minute_statistics_oracle import (  # noqa: E402
-    EVENT_FIELDS, EVENT_KINDS, EVENTS, FULL, NEAR_ONE, SUPPLEMENTAL, SUPPLEMENTAL_REPLICATES, predict_supplemental, sampling)
+    EVENT_FIELDS, EVENT_KINDS, EVENTS, FULL, NEAR_ONE, QUERIES, SUPPLEMENTAL, SUPPLEMENTAL_REPLICATES,
+    predict_supplemental, sampling)
 
-KINDS = ('exact', 'ratio', 'digest', 'outcome', 'retention', 'quantile', *EVENT_KINDS)
+KINDS = ('exact', 'ratio', 'digest', 'outcome', 'retention', *EVENT_KINDS)
 
 
 def reconciled(record, required):
@@ -59,6 +62,44 @@ def discrepancies(record):
     return kinds
 
 
+@lru_cache(maxsize=1)
+def supplemental_frequencies():
+    """Per event of the fixtures: frequencies printed, twins included, and those with a denominator."""
+    out = {f'{name}/{threshold}': (0, 0) for name, threshold in QUERIES}
+    for fixture in SUPPLEMENTAL:
+        table, reports = predict_supplemental(fixture)['experiment'][1], 1 if fixture[0] else 2
+        for event, (k, _, _) in zip(out, EVENTS):
+            printed, valid = out[event]
+            out[event] = printed + reports, valid + reports * any(row[k] is not None for row in table)
+    return out
+
+
+def supplemental_fields(record, kinds):
+    """Raise unless the event fields compared follow from the fixtures and the discrepancies KINDS.
+
+    Every frequency compares its counts and availability, and its fraction where both the
+    recount and the report have one. Without discrepancies that is one exact number.
+    """
+    low = high = 0
+    #  An 'exact' discrepancy may be the availability of one replicate statistic. In the report and
+    #  its twin, one can give an event a denominator; removing one takes every replicate.
+    moved, fewest = kinds.get('exact', 0), min(fixture[1] for fixture in SUPPLEMENTAL)
+    for event, (printed, valid) in supplemental_frequencies().items():
+        found = {field: kinds.get(f'{event} {field}', 0) for field in EVENT_FIELDS}
+        absent = found['availability']
+        least = max(0, valid - 2 * (moved // fewest) - absent)
+        most = min(printed - absent, valid + 2 * moved)
+        #  Valid and unavailable replicates have a fixed sum, and only they decide availability.
+        if max(found.values()) > printed or found['valid'] != found['unavailable'] or absent > found['valid'] or \
+                found['fraction'] > most:
+            raise NotDetected(f'{event}: impossible discrepancies {found} in {printed} frequencies')
+        low += (len(EVENT_FIELDS) - 1) * printed + least
+        high += (len(EVENT_FIELDS) - 1) * printed + most
+    fields = record.get('event_fields')
+    if type(fields) is not int or not low <= fields <= high:
+        raise NotDetected(f'supplemental event fields {fields!r}, required {low} to {high}')
+
+
 def supplemental(stdout):
     """The one SUPPLEMENTAL-RESULT record, complete and valid; else NotDetected."""
     lines = [line for line in stdout.splitlines() if line.startswith('SUPPLEMENTAL-')]
@@ -80,7 +121,7 @@ def supplemental(stdout):
     if type(found) is not int or (found == 0) != (record['status'] == 'clean') or \
             (found == 0) != (record.get('first', '') is None):
         raise NotDetected(f'inconsistent supplemental record: {str(record)[:300]}')
-    discrepancies(record)
+    supplemental_fields(record, discrepancies(record))
     return record
 
 
