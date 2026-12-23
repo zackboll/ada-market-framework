@@ -227,3 +227,6 @@ the same costs, pass it to
 through `Visit`.
 To resample a scenario's trading sessions, capture it inside `Visit` with
 [session statistics](intraday-statistical-robustness.md); nothing is rerun.
+Every scenario shares one training schedule, so describe its
+[parameter stability](intraday-parameter-stability.md) once and attach the other
+scenarios' outcomes.

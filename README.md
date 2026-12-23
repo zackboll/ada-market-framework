@@ -393,6 +393,8 @@ compare a completed minute validation or cost scenario with cash or an
 executable passive investment funded once across every fold.
 [Intraday session statistics](docs/intraday-statistical-robustness.md) bootstrap
 the trading sessions of any of these results without rerunning them.
+[Intraday parameter stability](docs/intraday-parameter-stability.md) reports how
+selected parameters, their neighbors and rankings change between training windows.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects

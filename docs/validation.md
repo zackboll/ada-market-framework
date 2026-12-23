@@ -17,6 +17,8 @@ For minute bars use
 [continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md)
 and [continuous intraday passive benchmarks](intraday-continuous-benchmarks.md),
 then [session statistics](intraday-statistical-robustness.md) of either result.
+[Intraday parameter stability](intraday-parameter-stability.md) describes the
+training selections of a completed minute validation.
 
 Import `market_validation.gpr` and instantiate `Market.Validation.Walk_Forward`
 with an existing `Market.Optimization.Sweeps` instance. It consumes an admitted
