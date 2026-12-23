@@ -17,7 +17,7 @@ from unittest import mock
 import isolation
 from synthetic import HERE, MARKERS, ROOT, check_published, leaked, main, marker, run
 
-REAL = {"test_systemd_creds.py": 3, "integration_openbao.py": 2}  # Tests in each file.
+REAL = {"test_systemd_creds.py": 3, "integration_openbao.py": 6}  # Tests in each file.
 
 # Loads the real-tool tests as a developer might, in a process whose audit hook
 # refuses and records every operation that could have an effect, before it runs.
@@ -92,6 +92,33 @@ class Isolation(unittest.TestCase):
                     runpy.run_path(str(HERE / name), run_name="__main__")
                 self.assertIn("NOT RUN, private namespaces are unavailable",
                               output.getvalue() + str(end.exception.code))
+
+
+class Reporting(unittest.TestCase):
+    def test_only_the_recorded_release_is_named(self):
+        path = HERE / "integration_openbao.py"
+        self.assertFalse(runpy.run_path(str(path))["pinned"](sys.executable))
+        with mock.patch.object(sys, "argv", [path.name, "pinned"]), \
+                mock.patch.dict(os.environ, OPENBAO_BIN=sys.executable), \
+                mock.patch.object(isolation, "launch") as launch, self.assertRaises(SystemExit) as end:
+            runpy.run_path(str(path), run_name="__main__")
+        self.assertRegex(end.exception.code, "^SUPPLIED .* NOT RUN, it is not the recorded OpenBao")
+        launch.assert_not_called()
+
+    def test_output_with_a_value_or_token_is_withheld(self):
+        script = ("import sys, unittest; sys.path.insert(0, sys.argv.pop(1)); import synthetic\n"
+                  "class Case(unittest.TestCase):\n"
+                  "    def test(self): print({})\n"
+                  "synthetic.TOKENS.add('invented' + '-token'); synthetic.main('TITLE')")
+        for text, status in (("'invented' + '-token'", 1), ("synthetic.MARKERS[0]", 1), ("'harmless'", 0)):
+            result = run([sys.executable, "-B", "-c", script.format(text), HERE])
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, status)
+            self.assertEqual(b"withheld" in output, bool(status))
+            self.assertFalse(leaked(output) or b"invented-token" in output)
+
+    def test_every_value_is_known_to_the_leak_check(self):
+        self.assertRaises(ValueError, marker, "alpaca-key", 4)
 
 
 class Opens:

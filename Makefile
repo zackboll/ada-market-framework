@@ -706,9 +706,9 @@ test-data-access: build-data-access
 
 # SECRETS-001: the offline proof of paired credential provisioning. The example
 # target needs only Python and Git; the other adds the unmodified Ada service. The
-# optional check against a disposable OpenBao is run by hand (see the README in
-# deploy/examples/openbao) and is not part of either.
-.PHONY: test-openbao-example test-openbao-provisioning
+# optional check against a disposable OpenBao is qualify-openbao, below, and is not
+# part of either.
+.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao
 test-openbao-example:
 	$(PYTHON) -B deploy/examples/openbao/test_safety.py
 	$(PYTHON) -B deploy/examples/openbao/test_provisioning.py
@@ -716,6 +716,13 @@ test-openbao-example:
 
 test-openbao-provisioning: build-data-access test-openbao-example
 	$(PYTHON) -B deploy/examples/openbao/test_service.py
+
+# SECRETS-002: opt-in, never in CI. Runs only the executable recorded in
+# deploy/examples/openbao/openbao-release.json, which the operator downloads and
+# verifies as its README describes: make qualify-openbao OPENBAO_BIN=/path/to/bao
+OPENBAO_BIN ?=
+qualify-openbao:
+	OPENBAO_BIN="$(OPENBAO_BIN)" $(PYTHON) -B deploy/examples/openbao/integration_openbao.py pinned
 
 test-export-import: build-data-access
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

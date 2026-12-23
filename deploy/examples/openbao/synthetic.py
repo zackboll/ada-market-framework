@@ -21,7 +21,10 @@ ENV = {"PATH": os.defpath, "LC_ALL": "C"}
 
 def marker(name, version):
     """Derives an invented value. It is the same on every run, but its text
-    appears in no file, so finding it anywhere is a leak."""
+    appears in no file, so finding it anywhere is a leak. The leak check knows
+    only VERSIONS, so no other version has a value."""
+    if version not in VERSIONS:
+        raise ValueError("the leak check does not know this version")
     return "syn." + hashlib.sha256(f"SECRETS-001/{name}/{version}".encode()).hexdigest()
 
 
@@ -39,6 +42,8 @@ def _encodings():
 
 
 PATTERNS = tuple(_encodings())
+# Tokens of a disposable server. `main` withholds output that holds one.
+TOKENS = set()
 
 
 def leaked(data):
@@ -50,7 +55,8 @@ def response(version, **changes):
     """Fills the committed template in memory. `fields` replaces the secret's
     data and the other keywords replace members of its metadata."""
     document = json.loads((HERE / "fixtures/kv-v2-read.json").read_text())
-    document["data"]["data"] = changes.pop("fields", {n: marker(n, version) for n in NAMES})
+    document["data"]["data"] = changes.pop("fields") if "fields" in changes \
+        else {n: marker(n, version) for n in NAMES}
     document["data"]["metadata"].update({"version": version, **changes})
     return 200, json.dumps(document).encode()
 
@@ -151,8 +157,8 @@ def main(title):
     os.lseek(capture, 0, os.SEEK_SET)
     with os.fdopen(capture, "rb") as stream:
         text = stream.read()
-    if leaked(text):
-        sys.exit(f"{title}: FAILED, a synthetic value reached the output (withheld)")
+    if leaked(text) or any(token.encode() in text for token in TOKENS):
+        sys.exit(f"{title}: FAILED, a synthetic value or token reached the output (withheld)")
     sys.stdout.write(text.decode(errors="replace"))
     outcome = "passed" if result.wasSuccessful() else "FAILED"
     print(f"{title}: {outcome}, {result.testsRun} run, {len(result.skipped)} skipped", flush=True)

@@ -32,6 +32,7 @@ KV_PATH = "kv-synthetic/data/marketdata/alpaca/synthetic-paper"
 NAMES = ("alpaca-key", "alpaca-secret")
 MANIFEST = "generation.json"
 MAX_RESPONSE = 65_536
+MAX_VERSION = 2**63 - 1  # OpenBao parses the number as a signed 64-bit integer.
 # The contract of Alpaca.HTTPS_Credentials: 1 to 255 unreserved URI characters.
 VALUE = re.compile(r"[A-Za-z0-9._~-]{1,255}")
 
@@ -92,21 +93,31 @@ def _metadata(document):
     return metadata if isinstance(metadata, dict) else None
 
 
+def check_version(version):
+    """Refuses a number that does not select one version.
+
+    OpenBao answers a read of version 0 or of a negative version with the latest
+    one, and a number that it cannot parse with status 500.
+    """
+    if type(version) is not int or not 1 <= version <= MAX_VERSION:
+        raise ProvisioningError("invalid_requested_version")
+
+
 def parse_response(status, body, version):
     """Validates one KV v2 read response and returns its Pair.
 
     `version` is the exact version the operator selected. A response with a
     scheduled deletion time is refused, so the result needs no clock.
     """
-    if type(version) is not int or version < 1:
-        raise ProvisioningError("invalid_requested_version")
+    check_version(version)
     if status == 403:
         raise ProvisioningError("permission_denied")
     document = _decode(body)
     metadata = _metadata(document)
     if status == 404:
         # KV v2 answers 404 with metadata for a deleted or destroyed version,
-        # and 404 without it for an unknown path or version.
+        # and 404 without it for an unknown path or version, which includes one
+        # that max_versions has removed.
         if metadata and metadata.get("destroyed") is True:
             raise ProvisioningError("version_destroyed")
         if metadata and metadata.get("deletion_time"):
@@ -319,8 +330,10 @@ class Store:
 def provision(fetch, version, store):
     """Reads one version once and publishes it.
 
-    The store is not touched unless the whole response is valid.
+    The version is checked before the read, which discloses values and can use up
+    the token. The store is not touched unless the whole response is valid.
     """
+    check_version(version)
     response = None
     try:
         response = fetch(KV_PATH, version)
