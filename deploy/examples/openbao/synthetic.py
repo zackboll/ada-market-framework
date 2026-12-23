@@ -21,7 +21,12 @@ ENV = {"PATH": os.defpath, "LC_ALL": "C"}
 
 def marker(name, version):
     """Derives an invented value. It is the same on every run, but its text
-    appears in no file, so finding it anywhere is a leak."""
+    appears in no file, so finding it anywhere is a leak. The leak check knows
+    only NAMES and VERSIONS, so nothing else has a value. Types are exact, because
+    True and 1.0 equal 1 but would give another text. The error omits the input."""
+    if type(name) is not str or name not in NAMES \
+            or type(version) is not int or version not in VERSIONS:
+        raise ValueError("the leak check does not know this name or version")
     return "syn." + hashlib.sha256(f"SECRETS-001/{name}/{version}".encode()).hexdigest()
 
 
@@ -39,6 +44,8 @@ def _encodings():
 
 
 PATTERNS = tuple(_encodings())
+# Tokens of a disposable server. `main` withholds output that holds one.
+TOKENS = set()
 
 
 def leaked(data):
@@ -50,7 +57,8 @@ def response(version, **changes):
     """Fills the committed template in memory. `fields` replaces the secret's
     data and the other keywords replace members of its metadata."""
     document = json.loads((HERE / "fixtures/kv-v2-read.json").read_text())
-    document["data"]["data"] = changes.pop("fields", {n: marker(n, version) for n in NAMES})
+    document["data"]["data"] = changes.pop("fields") if "fields" in changes \
+        else {n: marker(n, version) for n in NAMES}
     document["data"]["metadata"].update({"version": version, **changes})
     return 200, json.dumps(document).encode()
 
@@ -129,11 +137,31 @@ class MemorySealer:
         return value
 
 
-def main(title):
+class Result(unittest.TextTestResult):
+    """Also records which tests passed, including their cleanup."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.passed = []
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.passed.append(test.id())
+
+
+class Runner(unittest.TextTestRunner):
+    resultclass = Result
+
+
+def main(title, required=(), verdict=None):
     """Runs the calling module's tests with descriptors 1 and 2 captured.
 
     The captured text, which includes child output and tracebacks, is shown only
     after it has been checked. A leak is reported without its content.
+
+    Skipped tests are normally accepted, but a run without any test fails. If
+    `required` names test identities, each of them must pass and every other test
+    must pass too; only then is `verdict` printed.
     """
     capture = os.memfd_create("proof-output")
     saved = os.dup(1), os.dup(2)
@@ -141,7 +169,8 @@ def main(title):
     os.dup2(capture, 1)
     os.dup2(capture, 2)
     try:
-        program = unittest.main(module="__main__", argv=sys.argv[:1], exit=False, verbosity=2)
+        program = unittest.main(module="__main__", argv=sys.argv[:1], exit=False, verbosity=2,
+                                testRunner=Runner)
         result = program.result
     finally:
         sys.stdout.flush()
@@ -151,9 +180,17 @@ def main(title):
     os.lseek(capture, 0, os.SEEK_SET)
     with os.fdopen(capture, "rb") as stream:
         text = stream.read()
-    if leaked(text):
-        sys.exit(f"{title}: FAILED, a synthetic value reached the output (withheld)")
+    if leaked(text) or any(token.encode() in text for token in TOKENS):
+        sys.exit(f"{title}: FAILED, a synthetic value or token reached the output (withheld)")
     sys.stdout.write(text.decode(errors="replace"))
-    outcome = "passed" if result.wasSuccessful() else "FAILED"
-    print(f"{title}: {outcome}, {result.testsRun} run, {len(result.skipped)} skipped", flush=True)
-    sys.exit(not result.wasSuccessful())
+    missing = sorted(set(required) - set(result.passed))
+    passed = result.wasSuccessful() and bool(result.testsRun or result.skipped)
+    if required:
+        passed = passed and not missing and not result.skipped and len(result.passed) == result.testsRun
+    print(f"{title}: {'passed' if passed else 'FAILED'}, {result.testsRun} run, "
+          f"{len(result.skipped)} skipped", flush=True)
+    if missing:
+        print("Required but not passed: " + ", ".join(missing), flush=True)
+    if required and passed:
+        print(verdict, flush=True)
+    sys.exit(not passed)

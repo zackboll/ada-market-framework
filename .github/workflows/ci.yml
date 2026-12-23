@@ -105,6 +105,10 @@ jobs:
           alr -n exec -- make test-replay-minute
           alr -n exec -- make test-strategies
           alr -n exec -- make test-strategies-minute
+      - name: Continuous cost sensitivity with SQLite
+        if: matrix.lane == 'alire'
+        run: |
+          alr -n exec -- make test-validation-minute-continuous-sensitivity-sqlite
       - name: Minute backtests, portfolios, accounts and allocation
         if: matrix.lane == 'alire-minute-portfolio'
         run: |
@@ -112,12 +116,22 @@ jobs:
           alr -n exec -- make test-portfolio-minute
           alr -n exec -- make test-account-minute
           alr -n exec -- make test-allocation-minute
-      - name: Minute performance, benchmarks and optimization
+      - name: Minute performance and benchmarks
         if: matrix.lane == 'alire-minute-optimization'
         run: |
           alr -n exec -- make test-performance-minute
           alr -n exec -- make test-benchmarks-minute
-          alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
+      - name: Minute sweeps and parallel strategies
+        if: matrix.lane == 'alire-minute-optimization'
+        shell: bash
+        env:
+          PARALLEL_MINUTE_ORACLES: '1'
+        run: |
+          TIMEFORMAT='Minute sweeps real=%3Rs user=%3Us system=%3Ss CPU=%P%%'
+          time alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
+      - name: Minute optimization analysis
+        if: matrix.lane == 'alire-minute-validation'
+        run: |
           alr -n exec -- make test-optimization-minute-analysis test-external-optimization-minute-analysis
       - name: Minute holdouts, walk-forward and continuous validation
         if: matrix.lane == 'alire-minute-validation'
@@ -190,7 +204,6 @@ jobs:
       - name: Continuous intraday cost sensitivity
         run: |
           alr -n exec -- make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
-          alr -n exec -- make test-validation-minute-continuous-sensitivity-sqlite
       # VALIDATION-013 shares this job: it measured well within its budget.
       - name: Continuous intraday passive benchmarks
         run: |

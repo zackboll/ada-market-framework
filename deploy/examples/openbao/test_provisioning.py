@@ -17,6 +17,10 @@ BEFORE_RENAME = ("recovery", "before_staging", "after_alpaca-key", "after_alpaca
                  "before_publication")
 
 
+# OpenBao 2.7.4 serves the latest version for 0 and -1, and status 500 for 2**63.
+INVALID_VERSIONS = (0, -1, 2**63, "1", True, None)
+
+
 class Injected(Exception):
     pass
 
@@ -79,7 +83,7 @@ class Responses(Case):
         self.rejects("version_mismatch", parse_response, *response(3), 2)
         for version in ("1", 1.0, True, None):
             self.rejects("version_mismatch", parse_response, *response(version, fields=fields()), 1)
-        for version in (0, -1, "1", True, None):
+        for version in INVALID_VERSIONS:
             self.rejects("invalid_requested_version", parse_response, *response(1), version)
 
     def test_deleted_and_destroyed(self):
@@ -177,6 +181,18 @@ class Rotation(StoreCase):
             return response(2)
         provision(fetch, 2, self.store)
         self.assertEqual(calls, [(KV_PATH, 2)])
+
+    def test_invalid_version_is_never_requested(self):
+        def latest(path, version):
+            calls.append(version)
+            return response(2)
+        calls = []
+        self.publish(1)
+        before = snapshot(self.store.live)
+        for version in INVALID_VERSIONS:
+            self.rejects("invalid_requested_version", provision, latest, version, self.store)
+        self.assertEqual(calls, [])
+        self.assertEqual(snapshot(self.store.live), before)
 
     def test_injected_failure_leaves_the_old_generation(self):
         for initial in (True, False):
