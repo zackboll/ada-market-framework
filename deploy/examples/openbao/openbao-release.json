@@ -1,0 +1,9 @@
+{
+  "version": "2.7.4",
+  "commit": "d4c90227aed1b223f313500d5aaccef7c39fdc3f",
+  "release_url": "https://github.com/openbao/openbao/releases/tag/v2.7.4",
+  "archive": "openbao_2.7.4_linux_amd64.tar.gz",
+  "archive_sha256": "07da74902ea02b35acf06dd5e446e02fd8dd982f82ca06a0ae6c4e27a38d0cd4",
+  "binary_sha256": "5c89a3f9548bcde54f33f2c55b7eb378814d100c63a7ce8f332ba9330f9ec04a",
+  "signing_key": "66D15FDD87287219C8E15478D200CD702853E6D0"
+}
