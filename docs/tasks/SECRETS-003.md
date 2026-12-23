@@ -97,7 +97,8 @@ behavior was involved.
 
 ## Negative controls
 
-Temporary single-change mutations ran on copies outside Git.
+Temporary single-change mutations ran on copies outside Git. These are the results before
+the review; the [corrections](#corrections-after-review-secrets-003-r1) have their own.
 
 - **Harness, offline:** all 28 are detected. One was missed at first, a child that prints
   the verdict itself, and led to `test_only_the_parent_gives_the_verdict`.
@@ -106,7 +107,61 @@ Temporary single-change mutations ran on copies outside Git.
   an omitted restore, unsealing with the new server's shares, an unredacted audit log and
   a token in the server's log.
 
-## Commands and results
+## Corrections after review (SECRETS-003-R1)
+
+An independent review of `0715d44fa2a76e3468ecbdc667614824acfc8045` found four faults in the
+harness. None concerned OpenBao itself.
+
+| Finding | Correction |
+| --- | --- |
+| P1: the search for leftovers, and the offline tests' cleanup, read the environment of every visible process. The cleanup chose processes to kill by it | Ownership instead of a search, as described above. The stand-ins get a constructed environment |
+| P2: a mount hid `audit.log` and `audit.1` before the final inspection, and the mounted files were never inspected | The server is stopped and the files are inspected before the mount, and again before it is removed |
+| P2: the killed-server scenario had no AppRole and did not read both versions | It compares the AppRole too, reads both versions and logs in again |
+| P2: the state was not compared after each refused restore | It is compared after each of the four |
+
+The reviewed code was tried only on fixtures: files that stand for `/proc`, and an
+intercepted `kill`. There it opened the unrelated process's environment and chose the
+process to be killed. Against `vault_double.py`, the reviewed scenarios missed 33 of the
+injected faults, and 8 more could not be injected because there was no AppRole. The
+corrected scenarios detect all of them.
+
+The offline tests now run beside simulated unrelated processes that carry the run's name.
+A test fails if one is opened or signaled, or if anything is opened in the real `/proc`
+under a process number.
+
+Single-change mutations ran again on copies outside Git, each set with an unmutated
+baseline that passed:
+
+- **Harness, offline:** all 46 are detected. 26 are from before the review; the other two of
+  the 28 changed code that no longer exists.
+- **Real server:** all 8 are detected: a value in `audit.1`, in the current `audit.log` and in
+  the log on the mount, a destroyed version and a deleted AppRole after the kill, changed
+  metadata after a refused restore, and a run without a process namespace, whose server
+  outlived it. The AppRole was deleted at two different points.
+
+### Commands and results after the corrections
+
+The release was downloaded and verified again with the README's steps. All results are from
+`ec5495e9850a150d096b3ceb9c65bdca86a3c9e1` (tree
+`db13ef92eb18be4a6600b5d935bb03b9493b5344`), which includes `main` at
+`93b50893bcfc4da66946e056e87aaf0bd549351a`. Later commits change only
+`test_persistence.py` and this record; the pull request names the final commit and the
+checks repeated on it.
+
+| Command | Result |
+| --- | --- |
+| `make qualify-openbao OPENBAO_BIN=...` | Passed: `ACTUAL_OPENBAO_QUALIFIED`, 6 tests, 0 skipped |
+| `make qualify-openbao-persistent OPENBAO_BIN=...` | Passed: `ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED`, 8 tests, 0 skipped |
+| `alr -n exec -- make test-openbao-provisioning` | Passed: 15 + 25 + 23 + 3 + 2 tests, 0 skipped |
+| `alr -n exec -- make test-data-access` | Passed: 7 tests |
+| `alr -n exec -- make test-https` | Passed: native receipt checks and 7 tests |
+| `make test-docs docs-guard` | Passed: 113 tests, no regressions |
+| `make docs-check docs-inventory` | Passed: 162 specifications and 294 bodies classified |
+| `alr -n exec -- make docs-coverage` | Passed: 0 gaps |
+| `make docs-browser` | Passed in Chromium; no request left loopback |
+| `git diff --check origin/main HEAD` | Passed |
+
+## Commands and results before the review
 
 Alire targets used `gnat_native=14.2.1` and `gprbuild=25.0.1`; the paths of both were
 checked. GNATdoc 26.0.0 has the digest pinned in `toolchain.json`.
@@ -131,8 +186,7 @@ rewraps lines of the README; the pull request names it and the checks repeated o
 
 No Ada interface, published guide or published source changed, so the documentation
 site's evidence pins are unchanged. No workflow changed. CI runs the new offline tests
-through the existing step, which adds about 13 seconds on the development machine, and
-never runs OpenBao.
+through the existing step and never runs OpenBao.
 
 ## Limitations
 
