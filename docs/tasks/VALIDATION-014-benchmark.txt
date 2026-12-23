@@ -1,0 +1,39 @@
+VALIDATION-014 benchmark (make benchmark-validation-minute-statistics)
+Revision 3cc1d95a2c, clean worktree, exit status 0, run alone after the other lanes. Later
+commits change no production source, project or benchmark file.
+Host: Linux x86_64, 32 hardware threads; system GNAT 14.2.0; probe at -O2 -gnata -gnato.
+Three fresh processes per row. The validation and comparison that are captured are prepared
+first and excluded from every timing, but not from peak RSS. Timings are hardware-dependent
+observations; no CI threshold is derived from them. Storage, charges and identities were
+asserted identical across the three processes of every row.
+
+Columns: sessions, minutes per session, paired (0/1), block length, replicates, retained (0/1)
+| capture and bootstrap in ms | captured rows, Retained_Bytes of the source, heap growth across
+the capture, Payload_Bytes of the report, distribution cells, sampled periods | peak KiB.
+
+sessions minutes paired block replicates retained | capture_ms bootstrap_ms | rows source_B heap_B report_B cells periods | peak_KiB
+16 5 0 1 1000 0 | 0.578 4.993 | 16 3704 3808 8928 21100 16000 | 13712
+16 5 1 1 1000 0 | 0.072 11.888 | 16 4984 6288 8928 21100 16000 | 13712
+16 60 0 1 1000 0 | 6.724 4.922 | 16 3704 3808 8928 21100 16000 | 13712
+16 60 1 1 1000 0 | 0.432 11.812 | 16 4984 6528 8928 21100 16000 | 13712
+64 5 0 1 1000 0 | 2.258 13.408 | 64 13688 15136 8928 21100 64000 | 13712
+64 5 1 1 1000 0 | 0.250 35.743 | 64 18808 21840 8928 21100 64000 | 13712
+64 60 0 1 1000 0 | 27.890 13.681 | 64 13688 15136 8928 21100 64000 | 18080
+64 60 1 1 1000 0 | 1.763 34.872 | 64 18808 21600 8928 21100 64000 | 17992
+250 5 0 1 1000 0 | 8.574 46.180 | 250 52376 59040 8928 21100 250000 | 13712
+250 5 1 1 1000 0 | 0.959 125.567 | 250 72376 80624 8928 21100 250000 | 13712
+250 60 0 1 1000 0 | 108.834 47.871 | 250 52376 59040 8928 21100 250000 | 39120
+250 60 1 1 1000 0 | 6.456 125.541 | 250 72376 80384 8928 21100 250000 | 38728
+1000 5 0 1 1000 0 | 34.323 183.342 | 1000 208376 236032 8928 21100 1000000 | 19644
+1000 5 1 1 1000 0 | 3.675 489.251 | 1000 288376 317392 8928 21100 1000000 | 20416
+1000 60 0 1 1000 0 | 444.216 195.773 | 1000 208376 236032 8928 21100 1000000 | 117724
+1000 60 1 1 1000 0 | 26.293 495.902 | 1000 288376 318336 8928 21100 1000000 | 118256
+250 240 0 1 1000 0 | 436.616 48.858 | 250 52376 59040 8928 21100 250000 | 118248
+250 240 1 1 1000 0 | 24.996 124.852 | 250 72376 81104 8928 21100 250000 | 118564
+250 5 1 5 1000 0 | 0.985 123.014 | 250 72376 80624 8928 21100 250000 | 13712
+250 5 1 5 10000 0 | 0.952 1253.027 | 250 72376 80624 8928 210100 2500000 | 14316
+250 5 1 5 10000 1 | 0.970 1239.246 | 250 72376 80624 6408928 210100 2500000 | 20216
+250 5 0 5 10000 0 | 8.733 465.550 | 250 52376 59040 8928 210100 2500000 | 14408
+1000 5 1 20 10000 0 | 3.706 4794.824 | 1000 288376 317392 8928 210100 10000000 | 21720
+identities, charges and storage identical across three fresh processes per row;
+source bytes equal at every release density; heap growth differs by under one byte per added release

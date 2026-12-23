@@ -1,0 +1,59 @@
+VALIDATION-014 mutation campaign (make mutate-validation-minute-statistics)
+Revision 1bfd4ab, clean worktree, exit status 0. The later merge of main (e999b7f) changes no input
+of the campaign, and the commit after it changes only documentation.
+System GNAT 14.2.0, -O0 -gnata -gnato, isolated copy of the source tree.
+Detection rules (validation/tests/minute_statistics_detection.py), one named reason per fault:
+- exit status 1 with exactly one GNAT report of the expected exception and whole message;
+- a changed golden plus an identity reconstruction naming exactly the expected disagreements;
+- for the event faults, both the directed recount's named assertion and an oracle report of exactly
+  the named accounting fields, with nothing else beside them. The campaign and the supplemental
+  fixtures must be complete and structurally valid, with every event classification verified.
+Signals, timeouts, build failures, other exceptions or messages and invalid evidence abort the
+campaign and are never counted. Before the campaign and after every fault a clean control rebuilt
+and checked the golden, the identity reconstruction and the full oracle.
+By rule: 28 raised, 1 golden and identity, 11 raised and oracle. Before R2 the percentile taken at
+half its rank was detected by the oracle alone; its output is now invalid evidence, so a directed
+assertion names it.
+
+clean control: 1326 simulations, 2565 captures, 2275702 exact, 1268648 ratios
+releases captured instead of sessions: detected (raised: MARKET.VALIDATION.STATISTICS.INVALID_SOURCE : nonchronological_equity)
+first valuation of each session: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : session equity a)
+sessions grouped by UTC date: detected (raised: MARKET.VALIDATION.STATISTICS.INVALID_SOURCE : nonchronological_equity)
+refunded at every fold: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : session equity a)
+original funding as every denominator: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : session equity a)
+passive warm-up counted in the session ordinal: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : warm-up excluded)
+last session dropped: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : session count a)
+strategy and benchmark reversed: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : session statistics agree: mean)
+each side resampled independently: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : paired sampling)
+annualization convention changed: detected (raised: MARKET.VALIDATION.STATISTICS.BOOTSTRAP.INVALID_CONFIGURATION : sampling_configuration)
+stale-flat mark treated as stale-held: detected (raised: MARKET.VALIDATION.STATISTICS.STALE_SOURCE : retained_marks)
+stale-held endpoint ignored: detected (raised: PROGRAM_ERROR : stale endpoint accepted LAST_GAPFALSE 2)
+benchmark stale-held endpoint ignored: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : stale counts LAST_GAPFALSE)
+interior staleness treated as endpoint staleness: detected (raised: MARKET.VALIDATION.STATISTICS.STALE_SOURCE : retained_marks)
+zero-equity observation dropped: detected (raised: PROGRAM_ERROR : missing session row zero RECOVERS active)
+unavailable return converted to zero: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : return availability zero RECOVERS passive)
+valid final-only zero rejected: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : undefined rows zero FINAL_ONLY)
+benchmark ruin treated as strategy ruin: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : benchmark ruin is not strategy ruin)
+unavailable paired statistic counted as available: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : information ratio coverage)
+circular block does not wrap: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : block index identity)
+final block not truncated: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : final block truncated)
+percentile taken at half its rank: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : percentile ranks)
+validation provenance omitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : validation provenance)
+enclosing comparison provenance omitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : enclosing comparison provenance)
+passive policy provenance omitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : comparison provenance)
+scenario commission omitted from alignment: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : scenario cost convention 3)
+publication time omitted from alignment: detected (golden changed and 20 identity mismatches: case-a alignment .. case-d-paired 4 alignment)
+standalone source count not admitted: detected (raised: PROGRAM_ERROR : source count accepted FALSE 2)
+paired source count not admitted: detected (raised: PROGRAM_ERROR : source count accepted TRUE 2)
+event: relative wealth below or equal to one: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event RELATIVE_BELOW_ONE occurrences; oracle {'RELATIVE_BELOW_ONE/0 fraction': 612, 'RELATIVE_BELOW_ONE/0 occurrences': 612} in 428 cases over 1326 validated executions; first case 0 RELATIVE_BELOW_ONE/0 occurrences expected 0 observed 19; supplemental {'RELATIVE_BELOW_ONE/0 fraction': 3, 'RELATIVE_BELOW_ONE/0 occurrences': 3})
+event: values below or equal to zero: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event NEGATIVE_EXCESS occurrences; oracle {'NEGATIVE_ACTIVE/0 fraction': 596, 'NEGATIVE_ACTIVE/0 occurrences': 596, 'NEGATIVE_ALPHA/0 fraction': 422, 'NEGATIVE_ALPHA/0 occurrences': 422, 'NEGATIVE_EXCESS/0 fraction': 600, 'NEGATIVE_EXCESS/0 occurrences': 600, 'NEGATIVE_RETURN/0 fraction': 2078, 'NEGATIVE_RETURN/0 occurrences': 2078} in 788 cases over 1326 validated executions; first case 0 NEGATIVE_RETURN/0 occurrences expected 0 observed 19; supplemental {'NEGATIVE_ACTIVE/0 fraction': 3, 'NEGATIVE_ACTIVE/0 occurrences': 3, 'NEGATIVE_EXCESS/0 fraction': 3, 'NEGATIVE_EXCESS/0 occurrences': 3, 'NEGATIVE_RETURN/0 fraction': 3, 'NEGATIVE_RETURN/0 occurrences': 3})
+event: wealth below or equal to its threshold: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event WEALTH_BELOW occurrences; oracle {'WEALTH_BELOW/10000 fraction': 2092, 'WEALTH_BELOW/10000 occurrences': 2092} in 765 cases over 1326 validated executions; first case 0 WEALTH_BELOW/10000 occurrences expected 0 observed 19; supplemental {'WEALTH_BELOW/10000 fraction': 3, 'WEALTH_BELOW/10000 occurrences': 3})
+event: drawdown above or equal to its threshold: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event DRAWDOWN_ABOVE occurrences; oracle {'DRAWDOWN_ABOVE/0 fraction': 2615, 'DRAWDOWN_ABOVE/0 occurrences': 2615} in 982 cases over 1326 validated executions; first case 0 DRAWDOWN_ABOVE/0 occurrences expected 0 observed 256; supplemental {'DRAWDOWN_ABOVE/0 fraction': 6, 'DRAWDOWN_ABOVE/0 occurrences': 6})
+event: relative wealth just below one not counted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event RELATIVE_BELOW_ONE occurrences; oracle {'RELATIVE_BELOW_ONE/0 fraction': 1, 'RELATIVE_BELOW_ONE/0 occurrences': 1} in 1 cases over 1326 validated executions; first case 701 RELATIVE_BELOW_ONE/0 occurrences expected 20 observed 18; supplemental {'RELATIVE_BELOW_ONE/0 fraction': 6, 'RELATIVE_BELOW_ONE/0 occurrences': 6})
+event: current instead of maximum drawdown: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event DRAWDOWN_ABOVE occurrences; oracle {'DRAWDOWN_ABOVE/0 fraction': 609, 'DRAWDOWN_ABOVE/0 occurrences': 609, 'DRAWDOWN_ABOVE/1700 fraction': 278, 'DRAWDOWN_ABOVE/1700 occurrences': 278} in 314 cases over 1326 validated executions; first case 1 DRAWDOWN_ABOVE/1700 occurrences expected 8 observed 7; supplemental {})
+event: wealth threshold scaled by 1,000: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event WEALTH_BELOW occurrences; oracle {'WEALTH_BELOW/10000 fraction': 2887, 'WEALTH_BELOW/10000 occurrences': 2887, 'WEALTH_BELOW/8700 fraction': 3288, 'WEALTH_BELOW/8700 occurrences': 3288} in 1246 cases over 1326 validated executions; first case 0 WEALTH_BELOW/8700 occurrences expected 0 observed 256; supplemental {'WEALTH_BELOW/10000 fraction': 6, 'WEALTH_BELOW/10000 occurrences': 6, 'WEALTH_BELOW/8700 fraction': 9, 'WEALTH_BELOW/8700 occurrences': 9})
+event: available replicate excluded: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event NEGATIVE_EXCESS valid; oracle {'NEGATIVE_EXCESS/0 fraction': 564, 'NEGATIVE_EXCESS/0 occurrences': 626, 'NEGATIVE_EXCESS/0 unavailable': 1687, 'NEGATIVE_EXCESS/0 valid': 1687} in 1258 cases over 1326 validated executions; first case 0 NEGATIVE_EXCESS/0 valid expected 256 observed 255; supplemental {'NEGATIVE_EXCESS/0 fraction': 3, 'NEGATIVE_EXCESS/0 occurrences': 3, 'NEGATIVE_EXCESS/0 unavailable': 9, 'NEGATIVE_EXCESS/0 valid': 9})
+event: unavailable replicate counted as valid: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event NEGATIVE_ALPHA valid; oracle {'NEGATIVE_ACTIVE/0 availability': 1731, 'NEGATIVE_ACTIVE/0 unavailable': 1731, 'NEGATIVE_ACTIVE/0 valid': 1731, 'NEGATIVE_ALPHA/0 availability': 2663, 'NEGATIVE_ALPHA/0 fraction': 102, 'NEGATIVE_ALPHA/0 unavailable': 2951, 'NEGATIVE_ALPHA/0 valid': 2951, 'NEGATIVE_EXCESS/0 availability': 1731, 'NEGATIVE_EXCESS/0 unavailable': 1731, 'NEGATIVE_EXCESS/0 valid': 1731, 'RELATIVE_BELOW_ONE/0 availability': 1739, 'RELATIVE_BELOW_ONE/0 unavailable': 1745, 'RELATIVE_BELOW_ONE/0 valid': 1745} in 1293 cases over 1326 validated executions; first case 0 NEGATIVE_EXCESS/0 valid expected 0 observed 256; supplemental {'NEGATIVE_ALPHA/0 availability': 9, 'NEGATIVE_ALPHA/0 unavailable': 9, 'NEGATIVE_ALPHA/0 valid': 9})
+event: one occurrence too many: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event NEGATIVE_RETURN occurrences; oracle {'DRAWDOWN_ABOVE/0 fraction': 708, 'DRAWDOWN_ABOVE/0 occurrences': 708, 'DRAWDOWN_ABOVE/1700 fraction': 537, 'DRAWDOWN_ABOVE/1700 occurrences': 537, 'NEGATIVE_ACTIVE/0 fraction': 558, 'NEGATIVE_ACTIVE/0 occurrences': 558, 'NEGATIVE_ALPHA/0 fraction': 221, 'NEGATIVE_ALPHA/0 occurrences': 221, 'NEGATIVE_EXCESS/0 fraction': 564, 'NEGATIVE_EXCESS/0 occurrences': 564, 'NEGATIVE_RETURN/0 fraction': 825, 'NEGATIVE_RETURN/0 occurrences': 825, 'RELATIVE_BELOW_ONE/0 fraction': 564, 'RELATIVE_BELOW_ONE/0 occurrences': 564, 'RUINED/0 fraction': 6, 'RUINED/0 occurrences': 6, 'WEALTH_BELOW/10000 fraction': 825, 'WEALTH_BELOW/10000 occurrences': 825, 'WEALTH_BELOW/8700 fraction': 595, 'WEALTH_BELOW/8700 occurrences': 595} in 620 cases over 1326 validated executions; first case 1 NEGATIVE_RETURN/0 occurrences expected 6 observed 7; supplemental {'DRAWDOWN_ABOVE/0 fraction': 3, 'DRAWDOWN_ABOVE/0 occurrences': 3, 'NEGATIVE_ACTIVE/0 fraction': 3, 'NEGATIVE_ACTIVE/0 occurrences': 3, 'NEGATIVE_EXCESS/0 fraction': 3, 'NEGATIVE_EXCESS/0 occurrences': 3, 'NEGATIVE_RETURN/0 fraction': 3, 'NEGATIVE_RETURN/0 occurrences': 3, 'RELATIVE_BELOW_ONE/0 fraction': 3, 'RELATIVE_BELOW_ONE/0 occurrences': 3, 'WEALTH_BELOW/10000 fraction': 3, 'WEALTH_BELOW/10000 occurrences': 3})
+event: fraction of all replicates: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : event NEGATIVE_ALPHA fraction; oracle {'NEGATIVE_ALPHA/0 fraction': 102} in 88 cases over 1326 validated executions; first case 4 NEGATIVE_ALPHA/0 fraction expected 17851687813267308015/36893488147419103232 observed 15/32; supplemental {})
+40 mutations detected; clean controls (golden, identities and full oracle) passed

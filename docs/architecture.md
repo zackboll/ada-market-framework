@@ -155,6 +155,11 @@ its own minute journal.
 borrow a completed journal, run one passive portfolio through
 `Market.Backtest.Intraday.Benchmarks`, inspect its ledger synchronously for
 fold attribution and retain only the relative analysis and compact fold reports.
+[Intraday session statistics](intraday-statistical-robustness.md) read either
+completed result into an owned `Market.Validation.Statistics.Source`, one row per
+trading day, for the existing bootstrap. The `Sources` children of `Continuous`
+and its `Benchmarks` borrow the private evidence;
+`Market.Validation.Statistics.Intraday` maps sessions to rows.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada

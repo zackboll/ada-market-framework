@@ -97,6 +97,13 @@ count nor spare capacity enters the hashes. Training identities exclude later
 observations. Selection bias, revised historical data, survivorship and the
 limitations of full-fill opening execution remain research risks.
 
+## Session statistics
+
+To resample the held-out trading sessions of a completed result, capture it with
+the `Sources` child described in
+[session statistics](intraday-statistical-robustness.md). It reads this ledger
+and runs nothing.
+
 ## Compiled example
 
 Run `make demo-validation-minute-continuous`. The second independent account
