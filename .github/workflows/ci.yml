@@ -70,6 +70,7 @@ jobs:
         lane:
           - alire
           - alire-minute-portfolio
+          - alire-minute-performance
           - alire-minute-optimization
           - alire-minute-validation
           - alire-minute-statistics
@@ -129,10 +130,14 @@ jobs:
           alr -n exec -- make test-account-minute
           alr -n exec -- make test-allocation-minute
       - name: Minute performance and benchmarks
-        if: matrix.lane == 'alire-minute-optimization'
+        if: matrix.lane == 'alire-minute-performance'
         run: |
           alr -n exec -- make test-performance-minute
           alr -n exec -- make test-benchmarks-minute
+      - name: Continuous passive benchmarks with SQLite
+        if: matrix.lane == 'alire-minute-performance'
+        run: |
+          alr -n exec -- make test-validation-minute-benchmarks-sqlite
       - name: Minute sweeps and parallel strategies
         if: matrix.lane == 'alire-minute-optimization'
         shell: bash
@@ -142,7 +147,7 @@ jobs:
           TIMEFORMAT='Minute sweeps real=%3Rs user=%3Us system=%3Ss CPU=%P%%'
           time alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
       - name: Minute optimization analysis
-        if: matrix.lane == 'alire-minute-validation'
+        if: matrix.lane == 'alire-minute-optimization'
         run: |
           alr -n exec -- make test-optimization-minute-analysis test-external-optimization-minute-analysis
       - name: Minute holdouts, walk-forward and continuous validation
@@ -221,11 +226,10 @@ jobs:
       - name: Continuous intraday cost sensitivity
         run: |
           alr -n exec -- make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
-      # VALIDATION-013 shares this job: it measured well within its budget.
+      # VALIDATION-013 runs its SQLite comparison on alire-minute-performance.
       - name: Continuous intraday passive benchmarks
         run: |
           alr -n exec -- make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
-          alr -n exec -- make test-validation-minute-benchmarks-sqlite
 
   minute-cost-sensitivity-debian:
     runs-on: ubuntu-24.04
