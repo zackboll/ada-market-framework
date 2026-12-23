@@ -385,9 +385,14 @@ Before the real run it starts two others, each with keys, shares, a token and a
 snapshot on hand, and ends them midway: it kills one and closes the other's link to the
 parent, as the kernel does when the parent dies. Both must leave nothing. [SECRETS-003](../../../docs/tasks/SECRETS-003.md) records the results.
 
-**Persistence here means across server processes.** The files are in private memory, so
-that nothing sensitive reaches a disk. The check is no evidence about disks, ZFS, a power
-loss, a container or TrueNAS.
+**Persistence here means across server processes.** The files are in a private `tmpfs`,
+not on a disk. The check is no evidence about disks, ZFS, a power loss, a
+container or TrueNAS.
+
+The kernel may move `tmpfs` pages to swap, and it does not let an unprivileged mount
+prevent that. The values are invented and every key, share and token dies with the run,
+but on a host with unencrypted swap, traces of them can stay there. Neither check looks
+for them.
 
 ### Tested configuration
 

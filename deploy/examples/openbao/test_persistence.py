@@ -69,6 +69,7 @@ supervision.attach = lambda: lambda *lines: launched.append("reported")
 isolation.verified = lambda *paths: True
 socket.if_nameindex = lambda: [(1, "lo")]
 qualification.HIDDEN = (scratch,)
+qualification.shutil.which = lambda *args, **options: "/synthetic"
 script = os.path.join(here, "integration_persistence.py")
 sys.argv = [script, "isolated", *words]
 try:
@@ -79,6 +80,12 @@ except SystemExit as end:
 
 
 class Prerequisites(unittest.TestCase):
+    def setUp(self):
+        # These tests start no other program, so this machine need not have any.
+        patch = mock.patch.object(qualification.shutil, "which", return_value="/synthetic")
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def ends(self, name, *words):
         """Runs a script and returns its message. Nothing may be sealed or started."""
         with mock.patch.object(sys, "argv", [name, *words]), \
@@ -136,9 +143,8 @@ class Prerequisites(unittest.TestCase):
         self.assertRaises(PermissionError, os.write, copy, b"x")
 
     def test_missing_program(self):
-        found = qualification.shutil.which
         with mock.patch.object(qualification.shutil, "which",
-                               lambda name, **options: None if name == "openssl" else found(name, **options)):
+                               lambda name, **options: None if name == "openssl" else "/synthetic"):
             self.assertRegex(self.ends(SCRIPTS[1], "pinned"), "NOT RUN, these programs are missing: openssl$")
 
     def test_arguments(self):
@@ -181,6 +187,7 @@ class Child(unittest.TestCase):
                 mock.patch.object(qualification, "pinned", return_value=True), \
                 mock.patch.object(qualification, "loopback_up"), mock.patch.object(tempfile, "tempdir"), \
                 mock.patch.object(qualification, "BAO"), \
+                mock.patch.object(qualification.shutil, "which", return_value="/synthetic"), \
                 mock.patch.object(supervision, "attach", return_value=report), \
                 mock.patch.object(qualification, "main", side_effect=SystemExit) as tests, \
                 self.assertRaises(SystemExit):
