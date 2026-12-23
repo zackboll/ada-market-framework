@@ -57,7 +57,9 @@ async function checkStatus(response: Response) {
 export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 5_000) {
   let token: string | undefined;
   let active: AbortController | undefined;
-  let minuteHistory = false; // As advertised by the latest authorized symbol page.
+  // As advertised by the latest authorized symbol page, until a current
+  // response says that the server no longer offers it.
+  let minuteHistory = false;
 
   function cancel() {
     const prior = active;
@@ -98,6 +100,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
         : error instanceof DuplicateChartDay ? 'duplicate_day'
         : error instanceof ContractError ? 'malformed' : 'unavailable';
       if (failure === 'unauthorized') lock();
+      if (failure === 'minute_disabled') minuteHistory = false;
       return { kind: 'error', failure };
     } finally {
       clearTimeout(timer);

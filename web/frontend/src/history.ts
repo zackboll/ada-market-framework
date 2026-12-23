@@ -76,7 +76,8 @@ const diagnostics: Record<HistoricalFailure, string> = {
   history_limit: 'Calculation exceeds 16,384 observations. Select a later Calculate from date and apply indicators.',
   numerical_error: 'Indicator calculation failed. No partial results were loaded.',
   unsupported_series: 'Unsupported timeframe. Select a 1Day series to chart observations.',
-  minute_disabled: 'One-minute history is not enabled by the operator of this server. No minute data is shown.',
+  minute_disabled: 'One-minute history is not enabled by the operator of this server. No minute data is shown.'
+    + ' Daily series remain available. If it is enabled again, choose First symbol page.',
   database_busy: 'The database is busy. Try the action again when the database is available.',
   overload: 'The local history worker queue is full. Try the action again later.',
 };
@@ -93,9 +94,11 @@ let selected: SeriesIdentity | undefined;
 let availability: HistoricalAvailability | undefined;
 let manualRange = false;
 let minuteStored: MinuteAvailability | undefined;
-// Last range the server answered in full; preceding and following windows
-// continue from it. Kept while a replacement loads, so that repeated clicks
-// neither skip a window nor disable the focused button.
+// Range of the window on display; preceding and following windows continue
+// from it. It changes only together with the query inputs, chart, inspector
+// and extent, when a replacement has loaded or the window is discarded. While
+// a replacement loads, repeated clicks neither skip a window nor disable the
+// focused button, and a failed or superseded one leaves nothing to undo.
 let minuteApplied: TimestampRange | undefined;
 const collection = import.meta.env.MODE === 'collection' ? mountCollection(() => void refreshAfterImport(), signal) : undefined;
 
@@ -125,6 +128,8 @@ function clearObservations() {
 }
 
 function chartsMinutes(item: SeriesIdentity) { return client.minuteHistory() && supportsMinutes(item); }
+
+const unsupportedNote = ' (unsupported timeframe)';
 
 function selectSeries(item?: SeriesIdentity) {
   selected = item;
@@ -167,6 +172,20 @@ function locked(failure?: HistoricalFailure) {
   announce(failure ? diagnostics[failure] : lockedMessage, failure ? 'error' : 'idle');
 }
 
+// The server stopped offering minute history, and the client has dropped the
+// capability. The token, catalog pages and daily series stay usable; only a new
+// symbol page can offer minutes again.
+function withdrawMinutes() {
+  const focused = minuteQuery.contains(document.activeElement);
+  for (const option of series.options) {
+    const item = option.value === '' ? undefined : seriesPage?.series[Number(option.value)];
+    if (item && supportsMinutes(item)) option.text += unsupportedNote;
+  }
+  selectSeries(selected);
+  beginHistoryAction();
+  if (focused) series.focus(); // Its control is hidden now.
+}
+
 function complete<T>(id: number, result: HistoricalResult<T>): T | undefined {
   if (generation !== id || result.kind === 'obsolete') return;
   if (result.kind === 'success') return result.data;
@@ -176,8 +195,8 @@ function complete<T>(id: number, result: HistoricalResult<T>): T | undefined {
       connection.dataset.connected = 'false';
       connection.textContent = 'Local history API · unlocked · connection issue';
     }
-    if (result.failure === 'minute_disabled') { clearObservations(); minuteApplied = undefined; updateQueryControls(); }
-    announce(diagnostics[result.failure], 'error');
+    if (result.failure === 'minute_disabled') withdrawMinutes();
+    announce(diagnostics[result.failure] + (minuteApplied ? ' The last loaded window is still shown.' : ''), 'error');
   }
 }
 
@@ -245,7 +264,7 @@ function publishSeries(page: SeriesPage, next: boolean, retained?: SeriesIdentit
   seriesPageNumber = next ? seriesPageNumber + 1 : 1;
   resetOptions(series, 'Select a series');
   choices.forEach((item, index) => series.add(new Option(description(item)
-    + (supportsChart(item) || chartsMinutes(item) ? '' : ' (unsupported timeframe)')
+    + (supportsChart(item) || chartsMinutes(item) ? '' : unsupportedNote)
     + (extra && index === page.series.length ? ' (retained selection)' : ''), String(index))));
   if (retained) series.value = String(extra ? page.series.length : retainedIndex);
   element('series-page', 'span').textContent = `Page ${seriesPageNumber} · ${page.series.length} series`;
@@ -371,12 +390,13 @@ async function loadBars() {
   announce(`${data.bars.length} historical observations loaded`, 'success');
 }
 
-// Describes the series and the latest window, or the window next to an anchor,
-// then loads it. While paging, the current chart stays until a window is known.
-async function loadMinuteWindow(anchor?: MinuteAnchor) {
+// Describes the series and finds the window next to an anchor or the latest
+// one, then loads it. Without a target, a range edited by hand takes precedence
+// over the latest window.
+async function loadMinuteWindow(target?: MinuteAnchor | 'latest') {
   if (!authorized || !selected || !chartsMinutes(selected)) return;
+  const anchor = target === 'latest' ? undefined : target;
   const id = beginHistoryAction();
-  if (!anchor) clearObservations();
   retryAvailability.hidden = true;
   announce(anchor ? 'Finding the adjacent window…' : 'Checking stored availability…', 'loading');
   const info = complete(id, await client.minuteAvailability(selected, anchor));
@@ -388,40 +408,41 @@ async function loadMinuteWindow(anchor?: MinuteAnchor) {
     + (info.first_timestamp ? ` · ${info.first_timestamp} — ${info.last_timestamp}` : '.');
   updateQueryControls();
   if (info.observation_count === '0') {
+    if (minuteApplied) minuteStart.value = minuteEnd.value = '';
+    minuteApplied = undefined;
+    updateQueryControls();
     clearObservations();
     announce('This series contains no stored observations.');
   } else if (!info.window) {
     announce(`No stored observations ${anchor && 'before' in anchor ? 'precede' : 'follow'} the current window.`);
-  } else if (manualRange && !anchor) {
+  } else if (manualRange && !target) {
     announce('Stored availability loaded. Load minute data to apply your query range.');
   } else {
-    manualRange = false;
-    minuteStart.value = minuteInput(info.window.start);
-    minuteEnd.value = minuteInput(info.window.end);
-    updateQueryControls();
-    await loadMinuteBars();
+    await loadMinuteBars(info.window);
   }
 }
 
-async function loadMinuteBars() {
-  if (!authorized || !selected || !chartsMinutes(selected) || minuteLoad.disabled) return;
+// Loads a found window, or the range in the query inputs.
+async function loadMinuteBars(found?: TimestampRange) {
+  if (!authorized || !selected || !chartsMinutes(selected) || (!found && minuteLoad.disabled)) return;
   const id = beginHistoryAction();
-  clearObservations();
   let range: TimestampRange;
-  try { range = minuteRange(minuteStart.value, minuteEnd.value); }
+  try { range = found ?? minuteRange(minuteStart.value, minuteEnd.value); }
   catch {
-    minuteApplied = undefined;
-    updateQueryControls();
     announce('Enter valid whole UTC minutes, with the first label not after the last.', 'error');
     return;
   }
   announce('Loading one-minute observations…', 'loading');
   const data = complete(id, await client.minuteBars({ series: selected, ...range }));
-  if (generation !== id) return;
-  minuteApplied = data && range;
-  updateQueryControls();
   if (!data) return;
   authorization();
+  // From here to the end the window is replaced as a whole, without waiting.
+  if (found) manualRange = false;
+  minuteApplied = { start: range.start, end: range.end };
+  minuteStart.value = minuteInput(range.start);
+  minuteEnd.value = minuteInput(range.end);
+  updateQueryControls();
+  clearObservations();
   const first = data.bars[0];
   const last = data.bars.at(-1);
   const requested = `Requested UTC labels: ${range.start} — ${range.end} (inclusive)`;
@@ -508,7 +529,7 @@ for (const input of [minuteStart, minuteEnd]) input.addEventListener('input', ()
 minuteLoad.addEventListener('click', () => void loadMinuteBars(), { signal });
 minutePrevious.addEventListener('click', () => { if (minuteApplied) void loadMinuteWindow({ before: minuteApplied.start }); }, { signal });
 minuteNext.addEventListener('click', () => { if (minuteApplied) void loadMinuteWindow({ after: minuteApplied.end }); }, { signal });
-minuteLatest.addEventListener('click', () => { manualRange = false; void loadMinuteWindow(); }, { signal });
+minuteLatest.addEventListener('click', () => void loadMinuteWindow('latest'), { signal });
 retryAvailability.addEventListener('click', () => {
   if (selected && supportsMinutes(selected)) void loadMinuteWindow();
   else void loadAvailability();

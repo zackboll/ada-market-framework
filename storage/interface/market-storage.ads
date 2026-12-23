@@ -292,19 +292,29 @@ package Market.Storage is
 
    --  Describes the whole series and at most Limit neighbouring bars next to
    --  a label. No bars are returned and no prices are read. Counting may
-   --  scan every stored bar of the series, but not into memory.
+   --  scan every stored bar of the series, but not into memory. Every
+   --  selected timestamp is checked to be canonical. A caller that expects
+   --  more of a timeframe, such as whole minutes, checks it in Visit, which
+   --  sees the same snapshot as the result.
    --  @param DB Reader to use.
    --  @param Key Full series identity.
    --  @param Limit Maximum number of bars selected.
    --  @param Position Side of Label to select from, or `Latest_Bars`.
    --  @param Label Exclusive canonical UTC timestamp for `Bars_Before` and
    --    `Bars_After`; it need not be stored. Must be empty for `Latest_Bars`.
+   --  @param Visit Synchronous callback, once per selected bar in no
+   --    particular order; Stamp is its borrowed canonical UTC timestamp.
+   --    Null for no calls. A callback exception propagates, and there is no
+   --    result.
    --  @return The whole series and the selected bars.
    --  @exception Invalid_Input Key is invalid, or Label is not a canonical
    --    timestamp or not empty as Position requires.
+   --  @exception Invalid_Database A selected stored timestamp, or the first
+   --    or last of the series, is not canonical.
    function Window
      (DB : Window_Reader; Key : Series; Limit : Positive;
-      Position : Window_Position := Latest_Bars; Label : String := "") return Series_Window is abstract;
+      Position : Window_Position := Latest_Bars; Label : String := "";
+      Visit : access procedure (Stamp : String) := null) return Series_Window is abstract;
 
    --  Store-wide counts returned by `Summary`.
    --  @field Datasets Number of imported datasets (distinct manifest

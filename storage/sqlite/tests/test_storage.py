@@ -326,7 +326,11 @@ def main():
             (1, 999999999999999999, 1, 12345678912)]
         assert api_db.execute('SELECT DISTINCT volume FROM bars ORDER BY volume').fetchall() == [
             (0,), (1234567891,), (999999999999999999,)]
+        for stamp in ('2024-01-02T07:00:30Z', '2024-01-02T25:00:00Z'):
+            api_db.execute("INSERT INTO bars(provider,symbol,feed,adjustment,timeframe,currency,asof,timestamp,open,high,low,close,volume)"
+                           " VALUES('alpaca','SYNTHA','sip','raw','1Day','USD','2024-01-03',?,1,1,1,1,0)", (stamp,))
         api_db.close()
+        run(BIN / 'test_storage', api, 'interior-label')
         assert cli('--help')[0].startswith('Usage:')
         cli('init', '--db', db, '--db', db, status=2)
         assert cli('init', '--db', db)[0] == 'schema_version=1'

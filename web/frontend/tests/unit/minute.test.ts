@@ -93,6 +93,62 @@ test('minute availability ties its window to the stored extent, the limit and th
   assert.deepEqual(decodeMinuteAvailability(crowded, series), crowded);
 });
 
+test('minute availability counts agree with each other and with the minutes that can hold them', () => {
+  const minuteAt = (index: number) => new Date(Date.UTC(2024, 0, 2) + index * 60_000).toISOString().slice(0, 19) + 'Z';
+  // Stored count and extent, then the offered window, as minute indexes.
+  const info = (count: number | string, from: number, to: number, window: [number, number, number] | null) => ({ ...empty,
+    observation_count: String(count), first_timestamp: minuteAt(from), last_timestamp: minuteAt(to),
+    window: window && { start: minuteAt(window[0]), end: minuteAt(window[1]), observation_count: window[2] } });
+  const accept = (value: ReturnType<typeof info>, anchor?: { before: string } | { after: string }) =>
+    assert.deepEqual(decodeMinuteAvailability(value, series, anchor), value);
+  const reject = (value: ReturnType<typeof info>, anchor?: { before: string } | { after: string }) =>
+    assert.throws(() => decodeMinuteAvailability(value, series, anchor), /Invalid minute history/);
+
+  // The latest window holds exactly min(stored, 1000) rows.
+  accept(info(1, 0, 0, [0, 0, 1]));
+  accept(info(9, 0, 9, [0, 9, 9]));
+  accept(info(999, 0, 999, [0, 999, 999]));
+  accept(info(1000, 0, 999, [0, 999, 1000]));
+  accept(info(1000, 0, 500_000, [0, 500_000, 1000]));
+  accept(info(1001, 0, 1000, [1, 1000, 1000]));
+  accept(info('5000', 0, 9000, [4000, 9000, 1000]));
+  reject(info(9, 0, 9, [0, 9, 2]));
+  reject(info(9, 0, 9, [0, 9, 8]));
+  reject(info(1000, 0, 1500, [0, 1500, 999]));
+  reject(info(1001, 0, 1500, [1, 1500, 999]));
+  // A window over the whole extent holds every row, with or without an anchor.
+  reject(info(1001, 0, 1500, [0, 1500, 1000]));
+  const beyond = { before: minuteAt(5000) };
+  accept(info(9, 0, 9, [0, 9, 9]), beyond);
+  reject(info(9, 0, 9, [0, 9, 2]), beyond);
+  reject(info(1001, 0, 1500, [0, 1500, 1000]), beyond);
+  // A window without a stored endpoint leaves out at least that row.
+  accept(info(9, 0, 20, [0, 10, 8]), { before: minuteAt(11) });
+  reject(info(9, 0, 20, [0, 10, 9]), { before: minuteAt(11) });
+  accept(info(9, 0, 20, [10, 20, 8]), { after: minuteAt(9) });
+  reject(info(9, 0, 20, [10, 20, 9]), { after: minuteAt(9) });
+  accept(info(1002, 0, 1500, [1, 1400, 1000]), { before: minuteAt(1401) });
+  reject(info(1001, 0, 1500, [1, 1400, 1000]), { before: minuteAt(1401) });
+  // The rows left out need a minute each outside the window.
+  accept(info(6, 0, 9, [0, 4, 2]), { before: minuteAt(5) });
+  accept(info(7, 0, 9, [0, 4, 2]), { before: minuteAt(5) });
+  reject(info(8, 0, 9, [0, 4, 2]), { before: minuteAt(5) });
+  reject(info(8, 0, 9, [5, 9, 2]), { after: minuteAt(4) });
+  // Past the end it pages from, a window must reach the nearest stored row.
+  reject(info(9, 0, 20, [0, 10, 8]), { before: minuteAt(21) });
+  accept(info(9, 0, 20, [0, 10, 8]), { before: minuteAt(20) });
+  reject(info(9, 5, 20, [10, 20, 8]), { after: minuteAt(4) });
+  accept(info(9, 5, 20, [10, 20, 8]), { after: minuteAt(5) });
+  // The stored rows need a minute each, also when no window is offered.
+  accept(info(10, 0, 9, null), { before: minuteAt(0) });
+  reject(info(11, 0, 9, null), { before: minuteAt(0) });
+  reject(info(11, 0, 9, null), { after: minuteAt(9) });
+  reject(info(3, 0, 1, [0, 1, 2]));
+  // Stored counts beyond 2^53 are compared exactly, never rounded.
+  reject(info('9223372036854775807', 0, 1000, [1, 1000, 1000]));
+  reject(info('9007199254740993', 0, 1000, null), { before: minuteAt(0) });
+});
+
 test('time jumps state missing labels without a reason and never add rows', () => {
   const bars = [first, '2024-01-02T14:31:00Z', '2024-01-02T14:33:00Z', '2024-01-05T14:33:00Z'].map(at);
   assert.deepEqual(timeJumps(bars), [{ after: bars[1]!.timestamp, before: bars[2]!.timestamp, missing: 1 },
@@ -151,4 +207,45 @@ test('the capability follows the latest authorized symbol page and minute reques
   assert.equal(client.minuteHistory(), true);
   client.lock();
   assert.equal(client.minuteHistory(), false);
+});
+
+test('only a current minute_history_disabled withdraws the capability, and only a symbol page restores it', async () => {
+  const disabled = () => Response.json({ error: { code: 'minute_history_disabled', message: 'x' } }, { status: 403 });
+  const dailyEmpty = { schema_version: 1, series: daily, observation_count: '0', first_timestamp: null, last_timestamp: null,
+    suggested_range: null };
+  let minuteReply: () => Response | Promise<Response> = disabled;
+  const client = createHistoricalClient(async url => {
+    const { pathname } = new URL(String(url), 'http://invented.invalid');
+    if (pathname.includes('/minute-')) return minuteReply();
+    if (pathname.endsWith('/availability')) return Response.json(dailyEmpty);
+    return Response.json({ schema_version: 1, symbols: [], next_after: null }, { headers: { [capabilityHeader]: minuteCapability } });
+  });
+  await client.unlock(token);
+  for (const send of [() => client.minuteBars(query), () => client.minuteAvailability(series),
+    () => client.minuteAvailability(series, { before: first })]) {
+    minuteReply = disabled;
+    assert.equal(client.minuteHistory(), true);
+    assert.deepEqual(await send(), { kind: 'error', failure: 'minute_disabled' });
+    assert.equal(client.minuteHistory(), false);
+    // The token still opens daily history, which does not restore minutes.
+    assert.equal((await client.availability(daily)).kind, 'success');
+    assert.equal(client.minuteHistory(), false);
+    assert.equal((await client.symbols()).kind, 'success');
+    assert.equal(client.minuteHistory(), true);
+
+    // Superseded before the response arrives, whatever its successor is.
+    const late = Promise.withResolvers<Response>();
+    minuteReply = () => late.promise;
+    const superseded = send();
+    assert.equal((await client.availability(daily)).kind, 'success');
+    late.resolve(disabled());
+    assert.deepEqual(await superseded, { kind: 'obsolete' });
+    assert.equal(client.minuteHistory(), true);
+  }
+  // Other failures say nothing about the capability.
+  for (const [code, status] of [['database_busy', 503], ['database_failure', 500], ['forbidden', 403]] as const) {
+    minuteReply = () => Response.json({ error: { code, message: 'x' } }, { status });
+    assert.equal((await client.minuteBars(query)).kind, 'error');
+    assert.equal(client.minuteHistory(), true);
+  }
 });

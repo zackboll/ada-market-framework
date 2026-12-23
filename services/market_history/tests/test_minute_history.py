@@ -31,9 +31,16 @@ EXTENDED = ['2024-01-04T09:00:00Z', '2024-01-04T09:01:00Z', '2024-01-04T14:30:00
 SPARSE = ['2021-03-01T15:00:00Z', '2022-07-05T13:31:00Z', '2024-12-30T20:59:00Z']
 THOUSAND = stamps('2024-03-04T04:00:00Z', 1000)
 CROWDED = stamps('2024-03-05T00:00:00Z', 1001)
+PAGED = stamps('2024-03-11T00:00:00Z', 2001)
 QUANTUM = stamps('2024-04-01T14:30:00Z', 2)
 SERIES = {'SESSION': SESSION, 'MIDNIGHT': MIDNIGHT, 'EXTENDED': EXTENDED, 'SPARSE': SPARSE,
-          'THOUSAND': THOUSAND, 'CROWDED': CROWDED}
+          'THOUSAND': THOUSAND, 'CROWDED': CROWDED, 'PAGED': PAGED}
+# Defective series whose first and last labels are whole minutes. The first has
+# more rows than minutes; the second does not, so counting cannot expose it. The
+# third has a label of the right shape, on a whole minute, that is no time at all.
+INTERIOR = {'INTERIORA': ['2024-01-02T00:00:00Z', '2024-01-02T00:00:01Z', '2024-01-02T00:01:00Z'],
+            'INTERIORB': ['2024-01-02T00:00:00Z', '2024-01-02T00:00:01Z', '2024-01-02T00:02:00Z'],
+            'INTERIORC': ['2024-01-02T00:00:00Z', '2024-01-02T25:00:00Z', '2024-01-03T00:00:00Z']}
 
 
 def populate(path):
@@ -50,7 +57,9 @@ def populate(path):
                       (1_000 + i) * 100_000_000 + i)
         for i, label in enumerate(QUANTUM):
             h.add(db, named('QUANTUM'), label, 100, 200, 50, 100 + i, h.MAX - i)
-        h.add(db, named('BADSECOND'), '2024-01-02T14:30:01Z', 2, 4, 1, 3, 0)
+        for symbol, labels in {'BADSECOND': ['2024-01-02T14:30:01Z'], **INTERIOR}.items():
+            for label in labels:
+                h.add(db, named(symbol), label, 2, 4, 1, 3, 0)
         db.execute('COMMIT')
 
 
@@ -173,6 +182,36 @@ class MinuteTests(unittest.TestCase):
                 with self.subTest(extra=extra):
                     self.assertEqual(self.ok(port, minute_availability(key, **extra)), expected_window(key, CROWDED, selected))
 
+    def test_interior_labels(self):
+        populate(self.db)
+        # 1,500 rows with one defect at index 200, beyond the latest window.
+        deep = stamps('2024-05-01T00:00:00Z', 1500)
+        deep[200] = deep[200].replace(':00Z', ':30Z')
+        # The defect is the excess row of a range over the limit.
+        excess = stamps('2024-05-01T00:00:00Z', 1001)
+        excess[-1] = excess[-1].replace(':00Z', ':30Z')
+        with h.writable(self.db) as db:
+            db.execute('BEGIN IMMEDIATE')
+            for symbol, labels in (('DEEP', deep), ('EXCESS', excess)):
+                for label in labels:
+                    h.add(db, named(symbol), label, 2, 4, 1, 3, 0)
+            db.execute('COMMIT')
+        with self.server() as port:
+            for symbol, labels in INTERIOR.items():
+                for extra in ({}, {'before': '2024-01-04T00:00:00Z'}, {'after': '2024-01-01T00:00:00Z'}):
+                    with self.subTest(symbol=symbol, extra=extra):
+                        self.error(self.get(port, minute_availability(named(symbol), **extra)), 500, 'database_failure')
+                self.error(self.get(port, minute_bars(named(symbol), labels[0], labels[-1])), 500, 'database_failure')
+            key = named('DEEP')
+            for extra in ({'before': deep[500]}, {'after': deep[100]}):
+                with self.subTest(deep=extra):
+                    self.error(self.get(port, minute_availability(key, **extra)), 500, 'database_failure')
+            # Only the offered rows are checked: windows without the defect stay usable.
+            for extra, selected in (({}, deep[500:]), ({'before': deep[150]}, deep[:150]), ({'after': deep[300]}, deep[301:1301])):
+                with self.subTest(deep=extra):
+                    self.assertEqual(self.ok(port, minute_availability(key, **extra)), expected_window(key, deep, selected))
+            self.error(self.get(port, minute_bars(named('EXCESS'), excess[0], '2024-05-01T16:41:00Z')), 500, 'database_failure')
+
     def test_response_and_target_bounds(self):
         wide = h.WIDE_KEY | {'timeframe': '1Min'}
         with h.writable(self.db) as db:
@@ -192,6 +231,12 @@ class MinuteTests(unittest.TestCase):
             reply = self.get(port, target)
             self.assertEqual(self.app(reply, 200), expected_window(wide, THOUSAND, THOUSAND[:-1]))
             self.assertLess(len(reply[2]), 512)
+            # The widest window. Only the total can grow, up to the 19 digits
+            # that docs/historical-api.md budgets for: 416 bytes.
+            reply = self.get(port, minute_availability(wide))
+            self.assertEqual(self.app(reply, 200), expected_window(wide, THOUSAND, THOUSAND))
+            self.assertEqual(len(reply[2]), 401)
+            self.assertEqual(len(reply[2]) - len('1000') + len(str(2 ** 63 - 1)), 416)
 
     def test_grammar_and_authorization(self):
         populate(self.db)
@@ -263,12 +308,21 @@ class MinuteTests(unittest.TestCase):
 
     def test_window_query_plan(self):
         populate(self.db)
+        log = self.directory / 'statements'
+        with self.audit(HISTORY_AUDIT_SQL=str(log)) as (port, *_):
+            for extra in ({}, {'before': SHARED}, {'after': SHARED}):
+                self.ok(port, minute_availability(MINUTE, **extra))
+        # The plans below are those of the statements the server really prepared.
+        statements = [line for line in log.read_text().splitlines() if line.startswith('SELECT whole.')]
+        self.assertEqual(len(statements), 3)
+        self.assertFalse(any(column in sql for sql in statements for column in ('open', 'high', 'low', 'close', 'volume')))
         where = 'bars WHERE ' + ' AND '.join(f'{key}=?{i}' for i, key in enumerate(h.KEYS, 1))
-        extent = '(SELECT count(*) AS n,min(timestamp) AS lo,max(timestamp) AS hi FROM '
         for tail, args in ((' ORDER BY timestamp DESC', ()), (' AND timestamp<?9 ORDER BY timestamp DESC', (SHARED,)),
                            (' AND timestamp>?9 ORDER BY timestamp', (SHARED,))):
-            sql = (f'SELECT whole.n,whole.lo,whole.hi,part.n,part.lo,part.hi FROM {extent}{where}) AS whole,'
-                   f'{extent}(SELECT timestamp FROM {where}{tail} LIMIT ?8)) AS part')
+            sql = ('SELECT whole.n,whole.lo,whole.hi,part.timestamp FROM '
+                   f'(SELECT count(*) AS n,min(timestamp) AS lo,max(timestamp) AS hi FROM {where}) AS whole '
+                   f'LEFT JOIN (SELECT timestamp FROM {where}{tail} LIMIT ?8) AS part ON 1')
+            self.assertIn(sql, statements)
             with h.writable(self.db) as db:
                 plan = [row[3] for row in db.execute('EXPLAIN QUERY PLAN ' + sql, (*h.keys(MINUTE), 1000, *args))]
             print('\nSQLite minute window plan: ' + ' / '.join(plan), flush=True)

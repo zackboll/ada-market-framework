@@ -103,6 +103,18 @@ authorized symbol page. Without it, `1Min` entries stay marked unsupported.
    stored observations next to the range last loaded. **Load latest window**
    returns to the end of the series.
 
+The query fields, chart, inspector and loaded extent always describe the same
+window. They change together when a replacement has loaded. If a replacement
+fails, is overtaken by another request or finds nothing further in that
+direction, the last loaded window stays, and paging continues from it. Editing a
+label, selecting another series and **Lock** clear the window at once.
+
+If the server is restarted without the option, the next minute request is
+refused. The terminal then clears all minute data and fields, hides the minute
+controls, marks the `1Min` entries unsupported and says why. The token, the
+catalog and daily series stay usable. After the operator enables the option
+again, choose **First symbol page** to offer minute series again.
+
 Candles use their UTC minute as the coordinate, and the axis, crosshair and
 visible range show UTC. The terminal shows the requested and loaded labels
 separately, with the end of the last interval. The chart places observations

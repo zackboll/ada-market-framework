@@ -62,9 +62,13 @@ by SQLite. `Window (Key, Limit, Position, Label)` returns the count and extent o
 the whole series and of at most `Limit` rows: the latest, or those nearest to an
 exclusive label on its earlier or later side. The bounds are stored labels, not
 whole days, so they select exactly those rows in a `Query` on the same snapshot.
-One statement on the covering index computes both parts without prices; only
-the total count visits every entry of the series. The
-[one-minute history routes](historical-api.md#one-minute-history) use it.
+One statement on the covering index reads both parts without prices; only the
+total count visits every entry of the series, and at most `Limit` labels are held
+in memory. Every selected label is checked to be a canonical timestamp. The
+reader serves any timeframe, so a stricter rule belongs to the caller: the
+optional `Visit` callback receives each selected label within the same snapshot.
+The [one-minute history routes](historical-api.md#one-minute-history) use it to
+refuse a window with a label that is not a whole minute.
 
 `Market.Storage.SQLite.With_Read_Snapshot` runs synchronous bounded reads on
 one newly admitted read-only connection in a deferred transaction. The first

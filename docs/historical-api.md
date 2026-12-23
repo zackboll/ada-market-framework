@@ -244,15 +244,20 @@ by the total and extent, not dropped silently.
 `minute-bars` returns the `bars` objects described above, in strictly increasing
 order. More than 1,000 matching rows is 400 `result_limit` with no partial data.
 Missing minutes are absent from the array: they are not filled, explained or
-treated as a market closure. Extended-hours rows are returned like any other. A
-stored `1Min` row that is not on a whole minute is a database defect and gives
-500 `database_failure`.
+treated as a market closure. Extended-hours rows are returned like any other.
+
+A stored `1Min` label that is not a valid whole minute is a database defect and
+gives 500 `database_failure` without partial data. `minute-bars` checks every row
+it reads, including the one that shows an overflow. `minute-availability` checks
+every row of the offered window and the first and last label of the series. Other
+rows are only counted, so a defect elsewhere appears when a window or range
+reaches it.
 
 One statement gives the total and the window, so both come from one snapshot;
 `minute-bars` reads its own. A commit in between can lead to `result_limit`. The
-window is an index seek of at most 1,000 entries. The exact total scans the
-covering index entries of the series inside SQLite; no rows are collected in
-memory and no prices are read, but the time grows with the series.
+window is an index seek of at most 1,000 entries, whose labels are the only ones
+held in memory. The exact total scans the covering index entries of the series
+inside SQLite. No prices are read, but the time grows with the series.
 
 ### Daily analysis
 
@@ -374,10 +379,13 @@ maxima are 447 for minute bars and 391 for minute availability. Names,
 delimiters and paths are included.
 
 The application caps both availability success bodies and errors at 4 KiB, analysis at 1 MiB, and other
-historical success bodies at 256 KiB. An availability success is at most 400
+historical success bodies at 256 KiB. A daily availability success is at most 400
 compact ASCII bytes: at most 167 bytes for the daily identity object, 19 for
 count digits, 80 for four timestamp values, and 134 for field names, quotes and
-structural punctuation. A null field is smaller and no escaping is needed.
+structural punctuation. A minute availability success is at most 416: the same
+167, 19 and 80 bytes, 4 for the digits of the window's count, and 146 for field
+names, quotes and punctuation. The widest identity with 1,000 stored rows takes
+401 of them. A null field is smaller and no escaping is needed.
 A compact bar object takes at most 183 bytes, plus a comma per row. Each identity
 is under 200 bytes with all validated widths. The 1,000-row array plus envelope
 is under 185,000 bytes; series pages (128 identities plus one cursor) are below

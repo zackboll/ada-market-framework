@@ -259,24 +259,34 @@ package Market.Storage.SQLite is
    overriding function Availability (DB : Connection; Key : Series; Limit : Positive)
       return Series_Availability;
    --  Describes all bars of Key and at most Limit bars next to Label. One
-   --  statement computes both from the covering series index, so they come
+   --  statement reads both from the covering series index, so they come
    --  from one snapshot even while another connection commits. The selected
-   --  bars are found by an index seek bounded by Limit; the total count
-   --  scans the index entries of the series. No prices are read.
+   --  bars are found by an index seek bounded by Limit, and SQLite holds at
+   --  most their Limit labels in memory; the total count scans the index
+   --  entries of the series. No prices are read. The first and last stored
+   --  timestamps and every selected one are checked to be canonical; whether
+   --  they suit the timeframe is left to Visit. Other stored timestamps are
+   --  counted without a check.
    --  @param DB Open connection.
    --  @param Key Full series identity.
    --  @param Limit Maximum number of bars selected.
    --  @param Position Side of Label to select from, or `Latest_Bars`.
    --  @param Label Exclusive canonical UTC timestamp, stored or not; empty
    --  exactly for `Latest_Bars`.
+   --  @param Visit Called once per selected bar with its borrowed, checked
+   --  timestamp, in no particular order, while the statement and its
+   --  snapshot are open; null for no calls. The statement is released even
+   --  when the callback raises.
    --  @return The whole series and the selected bars; default values when
    --  there are none.
    --  @exception Invalid_Input Key is invalid (`invalid_series`) or Label
    --  does not suit Position (`invalid_timestamp_range`).
-   --  @exception Invalid_Database A reported stored timestamp is invalid.
+   --  @exception Invalid_Database The first, the last or a selected stored
+   --  timestamp is invalid (`invalid_stored_timestamp`).
    overriding function Window
      (DB : Connection; Key : Series; Limit : Positive;
-      Position : Window_Position := Latest_Bars; Label : String := "") return Series_Window;
+      Position : Window_Position := Latest_Bars; Label : String := "";
+      Visit : access procedure (Stamp : String) := null) return Series_Window;
 
 private
    --  Owning pointer to Sparrow's database object, which closes the SQLite

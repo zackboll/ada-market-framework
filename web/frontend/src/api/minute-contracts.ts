@@ -53,6 +53,11 @@ function expectSeries(value: unknown, expected: SeriesIdentity): SeriesIdentity 
   return series;
 }
 
+// Whole minutes from one label to a later one.
+function minutesBetween(from: string, to: string): number { return (minuteSeconds(to) - minuteSeconds(from)) / 60; }
+
+// Everything compared here comes from one response and hence one snapshot. A
+// later bars response has its own and is not held to these counts.
 export function decodeMinuteAvailability(value: unknown, expected: SeriesIdentity, anchor?: MinuteAnchor): MinuteAvailability {
   const data = envelope(value, 'series', 'observation_count', 'first_timestamp', 'last_timestamp', 'window');
   const series = expectSeries(data.series, expected);
@@ -64,7 +69,9 @@ export function decodeMinuteAvailability(value: unknown, expected: SeriesIdentit
   const first_timestamp = minuteLabel(data.first_timestamp);
   const last_timestamp = minuteLabel(data.last_timestamp);
   const stored = BigInt(observation_count);
-  requireValid(first_timestamp <= last_timestamp && (first_timestamp === last_timestamp) === (stored === 1n));
+  // Labels are distinct whole minutes, so an extent bounds its rows.
+  requireValid(first_timestamp <= last_timestamp && (first_timestamp === last_timestamp) === (stored === 1n)
+    && stored <= BigInt(minutesBetween(first_timestamp, last_timestamp) + 1));
   const extent = { schema_version: 1, series, observation_count, first_timestamp, last_timestamp } as const;
   if (data.window === null) {
     // Only paging past an end of the stored series selects nothing.
@@ -77,13 +84,25 @@ export function decodeMinuteAvailability(value: unknown, expected: SeriesIdentit
   const end = minuteLabel(range.end);
   const count = range.observation_count;
   requireValid(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= historicalRows
-    && BigInt(count) <= stored && start >= first_timestamp && end <= last_timestamp && start <= end
-    && (start === end) === (count === 1) && (minuteSeconds(end) - minuteSeconds(start)) / 60 + 1 >= count);
+    && start >= first_timestamp && end <= last_timestamp && start <= end
+    && (start === end) === (count === 1) && minutesBetween(start, end) + 1 >= count);
   // A window shorter than the limit must reach the end it is paging towards.
   const full = count === historicalRows;
   if (anchor === undefined) requireValid(end === last_timestamp && (full || start === first_timestamp));
   else if ('before' in anchor) requireValid(end < anchor.before && (full || start === first_timestamp));
   else requireValid(start > anchor.after && (full || end === last_timestamp));
+  // Minutes that can hold the rows left out on each side. The rows nearest to
+  // the anchor are offered, so none is stored between it and the window.
+  const earlier = start === first_timestamp ? 0
+    : anchor && 'after' in anchor ? minutesBetween(first_timestamp, anchor.after) + 1 : minutesBetween(first_timestamp, start);
+  const later = end === last_timestamp ? 0
+    : anchor && 'before' in anchor ? minutesBetween(anchor.before, last_timestamp) + 1 : minutesBetween(end, last_timestamp);
+  // A side is empty exactly when the window reaches its stored endpoint. Hence
+  // a window over the whole extent holds every row, and the latest window
+  // holds min(stored, limit) rows.
+  const omitted = stored - BigInt(count);
+  requireValid(earlier >= 0 && later >= 0 && (start === first_timestamp || earlier > 0) && (end === last_timestamp || later > 0)
+    && omitted >= BigInt(Number(earlier > 0) + Number(later > 0)) && omitted <= BigInt(earlier + later));
   return { ...extent, window: { start, end, observation_count: count } };
 }
 

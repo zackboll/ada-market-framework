@@ -5,19 +5,27 @@ package body Minute is
 
    --  The storage schema accepts any canonical second. A `1Min` row that is
    --  not on a whole minute is a defect of the database, never rounded.
-   function Checked (Stamp : String) return Sparrow.UTF8_String is
+   procedure Check (Stamp : String) is
    begin
       if not Valid_Label (Stamp) then
          raise Invalid_Database with "invalid_minute_label";
       end if;
+   end Check;
+
+   function Checked (Stamp : String) return Sparrow.UTF8_String is
+   begin
+      Check (Stamp);
       return Sparrow.UTF8_String (Stamp);
    end Checked;
 
    procedure Serve_Availability
      (Reader : Window_Reader'Class; Selection : Filter; Response : in out Responses.Response)
    is
+      --  Check sees every offered label in the snapshot of the totals, before
+      --  any content is written. The first and last labels alone cannot show
+      --  a defect between them, and neither can the number of rows.
       Info : constant Series_Window :=
-        Reader.Window (Selection.Key, Selection.Limit, Selection.Position, To_String (Selection.Anchor));
+        Reader.Window (Selection.Key, Selection.Limit, Selection.Position, To_String (Selection.Anchor), Check'Access);
       Json : Builder (Response.Content'Access);
 
       procedure Extent (First, Last : Sparrow.UTF8_String; Item : Bar_Statistics) is

@@ -107,6 +107,16 @@ package body Market.Storage.SQLite is
       when S.Database_Error => raise Invalid_Database with "invalid_stored_text";
    end Text_At;
 
+   --  The schema fixes only the length of a stored timestamp.
+   function Stamp_At (Stmt : Statement; Slot : Natural) return String is
+      Stamp : constant String := Text_At (Stmt, Slot);
+   begin
+      Bars.Validate_Timestamp (Stamp);
+      return Stamp;
+   exception
+      when Bars.Invalid_Bar => raise Invalid_Database with "invalid_stored_timestamp";
+   end Stamp_At;
+
    procedure Bind_Manifest (Stmt : in out Statement; Slot : Positive; Value : String) is
    begin
       S.Bind_Blob (Stmt, Slot, Value);
@@ -402,16 +412,7 @@ package body Market.Storage.SQLite is
       Bind_Range (Stmt, Key, Start_At, End_At);
       Bind (Stmt, 10, Int64 (Limit));
       while Next (Stmt) loop
-         declare
-            Stamp : constant String := Text_At (Stmt, 0);
-         begin
-            begin
-               Bars.Validate_Timestamp (Stamp);
-            exception
-               when Bars.Invalid_Bar => raise Invalid_Database with "invalid_stored_timestamp";
-            end;
-            Visit (Stamp);
-         end;
+         Visit (Stamp_At (Stmt, 0));
       end loop;
    end Query_Timestamps;
 
@@ -524,33 +525,29 @@ package body Market.Storage.SQLite is
 
    overriding function Window
      (DB : Connection; Key : Series; Limit : Positive;
-      Position : Window_Position := Latest_Bars; Label : String := "") return Series_Window
+      Position : Window_Position := Latest_Bars; Label : String := "";
+      Visit : access procedure (Stamp : String) := null) return Series_Window
    is
-      Extent : constant String := "(SELECT count(*) AS n,min(timestamp) AS lo,max(timestamp) AS hi FROM ";
       Selected_Bars : constant String := "bars WHERE " & Schema.Series_Predicate;
-      --  The inner LIMIT stops the ordered index seek after Limit entries, in
+      --  One row per selected bar, or one row with a null label if there is
+      --  none; every row repeats the totals, which SQLite computes once. The
+      --  inner LIMIT stops the ordered index seek after Limit entries, in
       --  descending order when the nearest bars are the latest ones. Both
-      --  aggregates belong to one statement and hence to one snapshot.
+      --  parts belong to one statement and hence to one snapshot, which
+      --  lasts until the last label has been read.
       Stmt : Statement := Prepare
-        (DB, "SELECT whole.n,whole.lo,whole.hi,part.n,part.lo,part.hi FROM " &
-         Extent & Selected_Bars & ") AS whole," &
-         Extent & "(SELECT timestamp FROM " & Selected_Bars &
+        (DB, "SELECT whole.n,whole.lo,whole.hi,part.timestamp FROM " &
+         "(SELECT count(*) AS n,min(timestamp) AS lo,max(timestamp) AS hi FROM " & Selected_Bars & ") AS whole " &
+         "LEFT JOIN (SELECT timestamp FROM " & Selected_Bars &
          (case Position is
              when Latest_Bars => " ORDER BY timestamp DESC",
              when Bars_Before => " AND timestamp<?9 ORDER BY timestamp DESC",
-             when Bars_After  => " AND timestamp>?9 ORDER BY timestamp") & " LIMIT ?8)) AS part");
-
-      function Read (Slot : Natural) return Bar_Statistics is
-      begin
-         if Integer_At (Stmt, Slot) = 0 then
-            return (others => <>);
-         end if;
-         Validate_Range (Text_At (Stmt, Slot + 1), Text_At (Stmt, Slot + 2));
-         return (Integer_At (Stmt, Slot), To_Unbounded_String (Text_At (Stmt, Slot + 1)),
-                 To_Unbounded_String (Text_At (Stmt, Slot + 2)));
-      exception
-         when Invalid_Input => raise Invalid_Database with "invalid_stored_timestamp";
-      end Read;
+             when Bars_After  => " AND timestamp>?9 ORDER BY timestamp") & " LIMIT ?8) AS part ON 1");
+      Result : Series_Window;
+      --  Extent of the labels read so far. Every canonical timestamp lies
+      --  between these initial values.
+      First : String (1 .. 20) := [others => Character'Last];
+      Last : String (1 .. 20) := [others => Character'First];
    begin
       Validate (Key);
       if Position /= Latest_Bars then
@@ -566,7 +563,35 @@ package body Market.Storage.SQLite is
       if not Next (Stmt) then
          raise Invalid_Database with "missing_statistics";
       end if;
-      return (Stored => Read (0), Selected => Read (3));
+      if Integer_At (Stmt, 0) /= 0 then
+         Result.Stored := (Integer_At (Stmt, 0), To_Unbounded_String (Stamp_At (Stmt, 1)),
+                           To_Unbounded_String (Stamp_At (Stmt, 2)));
+      end if;
+      --  Check every selected label, not only the outer two: a defect between
+      --  them would otherwise be offered as a usable range. The outer query
+      --  promises no row order, so the extent does not depend on one.
+      while not S.Is_Null (Stmt, 4) loop
+         declare
+            Stamp : constant String (1 .. 20) := Stamp_At (Stmt, 3);
+         begin
+            if Stamp < First then
+               First := Stamp;
+            end if;
+            if Stamp > Last then
+               Last := Stamp;
+            end if;
+            Result.Selected.Rows := Result.Selected.Rows + 1;
+            if Visit /= null then
+               Visit (Stamp);
+            end if;
+         end;
+         exit when not Next (Stmt);
+      end loop;
+      if Result.Selected.Rows /= 0 then
+         Result.Selected.First_Timestamp := To_Unbounded_String (First);
+         Result.Selected.Last_Timestamp := To_Unbounded_String (Last);
+      end if;
+      return Result;
    end Window;
 
    overriding procedure Provenance
