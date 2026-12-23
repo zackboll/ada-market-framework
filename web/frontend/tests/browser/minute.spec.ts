@@ -87,6 +87,17 @@ const displayed = (page: Page) => page.evaluate(() => {
     visible: content('visible'), row: content('observation'), note: content('observation-note'), series: content('inspected-series') };
 });
 
+// Captures a window that has just loaded. The status is announced before the
+// chart fits its viewport in the next animation frame, so the snapshot waits for
+// the range that the fixture's first and last labels call for.
+async function loaded(page: Page, rows: number, first: string, last: string) {
+  await expect(status(page)).toHaveText(`${rows} one-minute observations loaded`);
+  await expect(page.locator('#visible')).toHaveText(`${first.replace('T', ' ')} — ${last.replace('T', ' ')} UTC`);
+  const window = await displayed(page);
+  expect(window.inputs).toEqual([first, last]);
+  return window;
+}
+
 // Lets an ignored late response reach the page before its state is checked.
 const settle = (page: Page) => page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => setTimeout(done))));
 
@@ -406,11 +417,9 @@ test('a window stays whole until its replacement has loaded', async ({ page }) =
     const { violations } = await open(page, origin);
     const preceding = button(page, 'Load preceding window');
     const following = button(page, 'Load following window');
-    const thousand = '1000 one-minute observations loaded';
+    const loadedLatest = () => loaded(page, 1000, '2024-03-05T00:01', '2024-03-05T16:40');
     await choose(page, 'CROWDED');
-    await expect(status(page)).toHaveText(thousand);
-    const latest = await displayed(page);
-    expect(latest.inputs).toEqual(['2024-03-05T00:01', '2024-03-05T16:40']);
+    const latest = await loadedLatest();
     expect(latest.visible).toBe('2024-03-05 00:01 — 2024-03-05 16:40 UTC');
 
     // Preceding, then following before the preceding bars arrive.
@@ -431,9 +440,7 @@ test('a window stays whole until its replacement has loaded', async ({ page }) =
 
     // The mirror image, from the single earliest row.
     await preceding.click();
-    await expect(status(page)).toHaveText('1 one-minute observations loaded');
-    const earliest = await displayed(page);
-    expect(earliest.inputs).toEqual(['2024-03-05T00:00', '2024-03-05T00:00']);
+    const earliest = await loaded(page, 1, '2024-03-05T00:00', '2024-03-05T00:00');
     late = await hold(page, 'minute-bars');
     await following.click();
     await late.received;
@@ -444,24 +451,20 @@ test('a window stays whole until its replacement has loaded', async ({ page }) =
     await settle(page);
     expect(await displayed(page)).toEqual(earliest);
     await following.click();
-    await expect(status(page)).toHaveText(thousand);
-    expect(await displayed(page)).toEqual(latest);
+    expect(await loadedLatest()).toEqual(latest);
 
     // A repeated click repeats the pending step; it neither skips a window
     // nor lets the superseded reply through.
+    const loadedLast = () => loaded(page, 1000, '2024-03-11T16:41', '2024-03-12T09:20');
     await choose(page, 'PAGED');
-    await expect(status(page)).toHaveText(thousand);
-    const last = await displayed(page);
-    expect(last.inputs).toEqual(['2024-03-11T16:41', '2024-03-12T09:20']);
+    const last = await loadedLast();
     for (const route of ['minute-availability', 'minute-bars']) {
       late = await hold(page, route);
       await preceding.click();
       await late.received;
       expect(await displayed(page)).toEqual(last);
       await preceding.click();
-      await expect(status(page)).toHaveText(thousand);
-      const middle = await displayed(page);
-      expect(middle.inputs).toEqual(['2024-03-11T00:01', '2024-03-11T16:40']);
+      const middle = await loaded(page, 1000, '2024-03-11T00:01', '2024-03-11T16:40');
       await late.deliver();
       await settle(page);
       expect(await displayed(page)).toEqual(middle);
@@ -470,8 +473,7 @@ test('a window stays whole until its replacement has loaded', async ({ page }) =
       await late.received;
       expect(await displayed(page)).toEqual(middle);
       await following.click();
-      await expect(status(page)).toHaveText(thousand);
-      expect(await displayed(page)).toEqual(last);
+      expect(await loadedLast()).toEqual(last);
       await late.deliver();
       await settle(page);
       expect(await displayed(page)).toEqual(last);
@@ -484,9 +486,9 @@ test('failed and abandoned replacements keep or clear a window as a whole', asyn
   await withHistory('minute', async ({ origin }) => {
     const { violations } = await open(page, origin);
     const preceding = button(page, 'Load preceding window');
+    const loadedLast = () => loaded(page, 1000, '2024-03-11T16:41', '2024-03-12T09:20');
     await choose(page, 'PAGED');
-    await expect(status(page)).toHaveText('1000 one-minute observations loaded');
-    const last = await displayed(page);
+    const last = await loadedLast();
     for (const route of ['minute-bars', 'minute-availability']) {
       for (const [reply, diagnostic] of [[refusal(503, 'database_busy'), 'database is busy'], [refusal(500, 'database_failure'), 'service unavailable'],
         [refusal(400, 'result_limit'), 'More than 1,000'], [{ status: 200, contentType: 'application/json', body: '{}' }, 'Malformed']] as const) {
@@ -520,14 +522,14 @@ test('failed and abandoned replacements keep or clear a window as a whole', asyn
     await expect(page.locator('#observation')).toHaveText(none);
     await load(page).click();
     await expect(status(page)).toContainText('No observations in the selected range');
+    await expect(page.locator('#visible')).toHaveText('No visible dates');
     const vacant = await displayed(page);
     expect(vacant.extent).toContain('Loaded: none');
     await button(page, 'Load following window').click();
     await expect(status(page)).toHaveText('No stored observations follow the current window.');
     expect(await displayed(page)).toEqual(vacant);
     await preceding.click();
-    await expect(status(page)).toHaveText('1000 one-minute observations loaded');
-    expect(await displayed(page)).toEqual(last);
+    expect(await loadedLast()).toEqual(last);
 
     // Another series or Lock discards the window and its pending replacement.
     for (const route of ['minute-availability', 'minute-bars']) {
@@ -535,9 +537,7 @@ test('failed and abandoned replacements keep or clear a window as a whole', asyn
       await preceding.click();
       await late.received;
       await choose(page, 'MIDNIGHT');
-      await expect(status(page)).toHaveText('4 one-minute observations loaded');
-      const other = await displayed(page);
-      expect(other.inputs).toEqual(['2024-02-28T23:58', '2024-02-29T00:01']);
+      const other = await loaded(page, 4, '2024-02-28T23:58', '2024-02-29T00:01');
       await late.deliver();
       await settle(page);
       expect(await displayed(page)).toEqual(other);
