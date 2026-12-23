@@ -18,6 +18,12 @@ package Market.Web.Server.History is
    --  analysis failures map to fixed error codes (`database_busy`,
    --  `database_failure`, `history_limit`, `result_limit`,
    --  `unsupported_series`, `numerical_error`, `invalid_query`).
+   --
+   --  One-minute bars are a separate disclosure with separate routes,
+   --  disabled unless `Run` is told otherwise. While disabled, an authorized
+   --  minute request is refused with `403 minute_history_disabled` before
+   --  its query is read. While enabled, successful symbol pages carry the
+   --  header `Market-History-Capabilities: minute-bars-v1`.
 
    --  Program name for the readiness line and diagnostics.
    --  @return `market-history-terminal` or `market-history-server`,
@@ -31,9 +37,12 @@ package Market.Web.Server.History is
    --  @param Token_Path Bearer token file (see
    --    `Market.Web.Server.Local_Auth.Read_Token`).
    --  @param Port Listening port on 127.0.0.1.
+   --  @param Minute_History Whether token holders may also read stored
+   --    `1Min` series through the minute routes.
    --  @exception Startup_Failure A path is not absolute, the token is
    --    rejected, or the server cannot start.
-   procedure Run (Database_Path, Token_Path : String; Port : Listening_Port := Default_Port);
+   procedure Run (Database_Path, Token_Path : String; Port : Listening_Port := Default_Port;
+                  Minute_History : Boolean := False);
 private
    --  A bearer token (`Market.Web.Server.Local_Auth.Token_Text`).
    subtype Token_Text is String (1 .. 64);
@@ -57,9 +66,12 @@ private
    --  @param Key History bearer token.
    --  @param Port Listening port on 127.0.0.1.
    --  @param Operations Collection and synchronization handler, or null.
+   --  @param Minute_History Whether to serve the minute routes;
+   --    `History.Collection` leaves this off.
    --  @exception Startup_Failure The path is not absolute, the composition
    --    is inconsistent with the embedded assets, or the server cannot
    --    start.
    procedure Run_With_Operations
-     (Database_Path : String; Key : Token_Text; Port : Listening_Port; Operations : Operation_Handler);
+     (Database_Path : String; Key : Token_Text; Port : Listening_Port; Operations : Operation_Handler;
+      Minute_History : Boolean := False);
 end Market.Web.Server.History;

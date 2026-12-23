@@ -26,6 +26,7 @@ package body Market.Web.Server is
    type Endpoint is (Health, Demo_Bars, Chart_Bars, Home, CSS, JavaScript,
                      Terminal, Terminal_CSS, Terminal_JS, Terminal_Notices,
                      History_Symbols, History_Series, History_Bars, History_Analysis, History_Availability,
+                     History_Minute_Bars, History_Minute_Availability,
                      Collection_Status, Collection_Job, Collection_Submit, Collection_Import,
                      Collection_Acknowledge, Collection_Check, Synchronization_Status, Synchronization_Windows,
                      Synchronization_Plan, Synchronization_Execute, Synchronization_Stop,
@@ -34,7 +35,7 @@ package body Market.Web.Server is
                      Research_Summary, Research_Equity, Research_Bars, Research_Events, Research_Decisions, Unknown);
    subtype Known_Endpoint is Endpoint range Health .. Research_Decisions;
    subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
-   subtype History_Endpoint is Endpoint range History_Symbols .. History_Availability;
+   subtype History_Endpoint is Endpoint range History_Symbols .. History_Minute_Availability;
    subtype Operation_Endpoint is Endpoint range Collection_Status .. Synchronization_Ack;
    subtype Research_Endpoint is Endpoint range Research_Config .. Research_Decisions;
    function Is_Mutation (Item : Endpoint) return Boolean is
@@ -59,6 +60,8 @@ package body Market.Web.Server is
          when History_Bars    => "/api/v1/history/bars",
          when History_Analysis => "/api/v1/history/analysis",
          when History_Availability => "/api/v1/history/availability",
+         when History_Minute_Bars => "/api/v1/history/minute-bars",
+         when History_Minute_Availability => "/api/v1/history/minute-availability",
          when Collection_Status => "/api/v1/collection/status",
          when Collection_Job => "/api/v1/collection/job",
          when Collection_Submit => "/api/v1/collection/jobs",
@@ -225,13 +228,15 @@ package body Market.Web.Server is
                Limit := Terminal_Assets.Max_Asset;
                Send_Terminal (This.Destination, Response);
             when History_Endpoint =>
-               Limit := (if This.Destination = History_Availability then Max_Content
+               Limit := (if This.Destination in History_Availability | History_Minute_Availability then Max_Content
                          elsif This.Destination = History_Analysis then 1_024 * 1_024 else 256 * 1_024);
                This.Historical
                   ((case History_Endpoint (This.Destination) is
                        when History_Symbols => Symbols, when History_Series => Series,
                        when History_Analysis => Analyze,
-                       when History_Bars => Observations, when History_Availability => Availability), Request, Response);
+                       when History_Bars => Observations, when History_Availability => Availability,
+                       when History_Minute_Bars => Minute_Observations,
+                       when History_Minute_Availability => Minute_Availability), Request, Response);
             when Operation_Endpoint =>
                This.Operations
                  ((case Operation_Endpoint (This.Destination) is

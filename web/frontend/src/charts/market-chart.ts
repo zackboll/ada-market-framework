@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, createChart } from 'lightweight-charts';
-import type { HistogramData, ISeriesApi, MouseEventParams, Time, UTCTimestamp } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, TickMarkType, createChart } from 'lightweight-charts';
+import type { CandlestickData, HistogramData, ISeriesApi, MouseEventParams, Time, UTCTimestamp, WhitespaceData } from 'lightweight-charts';
 import { chartDate, compareDecimal } from '../api/contracts.ts';
 import type { Bar } from '../api/contracts.ts';
 import type { Indicator } from '../api/analysis.ts';
+import { minuteSeconds } from '../api/minute-contracts.ts';
 import { chartNumber } from './chart-values.ts';
 
 const rising = '#36c8a3';
@@ -31,8 +32,26 @@ function dayCoordinate(bar: Bar): UTCTimestamp {
   return (Date.parse(chartDate(bar.timestamp) + 'T00:00:00Z') / 1000) as UTCTimestamp;
 }
 
+// All parts come from the UTC ISO text. The library's default tick formatter
+// goes through a local Date, which shifts labels in a skipped DST hour.
+function minuteText(time: Time): string {
+  return typeof time === 'number' ? new Date(time * 1000).toISOString().slice(0, 16).replace('T', ' ') : '';
+}
+
+function minuteTick(time: Time, type: TickMarkType): string {
+  const text = minuteText(time);
+  switch (type) {
+    case TickMarkType.Year: return text.slice(0, 4);
+    case TickMarkType.Month: return text.slice(0, 7);
+    case TickMarkType.DayOfMonth: return text.slice(5, 10);
+    default: return text.slice(11);
+  }
+}
+
 export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => void,
   onRange: (from: string, to: string) => void) {
+  let minutes = false; // Whether the current rows are one-minute rather than daily.
+  const coordinate = (bar: Bar) => minutes ? minuteSeconds(bar.timestamp) as UTCTimestamp : dayCoordinate(bar);
   const chart = createChart(host, {
     autoSize: true, // TradingView owns and disconnects its ResizeObserver in remove().
     layout: {
@@ -42,7 +61,8 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
     },
     grid: { vertLines: { color: '#21304a' }, horzLines: { color: '#21304a' } },
     rightPriceScale: { borderColor: '#3a4c68' },
-    timeScale: { borderColor: '#3a4c68', rightOffset: 2, timeVisible: false },
+    timeScale: { borderColor: '#3a4c68', rightOffset: 2, timeVisible: false, secondsVisible: false,
+      tickMarkFormatter: (point: Time, type: TickMarkType) => minutes ? minuteTick(point, type) : null },
     crosshair: { mode: CrosshairMode.Normal },
     localization: { dateFormat: 'yyyy-MM-dd' },
   });
@@ -52,7 +72,7 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
   }, 0);
   const time = chart.timeScale();
   let rows: readonly Bar[] = [];
-  let byDate = new Map<string, Bar>();
+  let byTime = new Map<Time, Bar>();
   let volume: ISeriesApi<'Histogram'> | undefined;
   let volumes: HistogramData[] = [];
   let volumeHeight: number | undefined;
@@ -105,7 +125,7 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
           }, index);
         group.push(series);
         series.setData(rows.map((bar, j) => {
-          const time = dayCoordinate(bar);
+          const time = coordinate(bar);
           const sample = output.values[j];
           return sample == null ? { time } : { time, value: Number(sample) };
         }));
@@ -124,30 +144,49 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
 
   function inspect(event: MouseEventParams) {
     if (event.time !== undefined && event.point) {
-      const bar = byDate.get(dateKey(event.time));
+      const bar = byTime.get(event.time);
       if (bar) onInspect(bar);
     }
   }
 
   function reportRange() {
     const visible = time.getVisibleRange();
-    if (visible) onRange(dateKey(visible.from), dateKey(visible.to));
+    const text = minutes ? minuteText : dateKey;
+    if (visible) onRange(text(visible.from), text(visible.to));
     else onRange('', '');
   }
 
-  function setBars(bars: readonly Bar[], indicators: readonly Indicator[], hidden: ReadonlySet<string>) {
+  function setBars(bars: readonly Bar[], indicators: readonly Indicator[], hidden: ReadonlySet<string>, minute: boolean) {
     for (const code of plotted.keys()) showStudy(code, false);
     studies = indicators;
     rows = bars;
-    byDate = new Map(bars.map(bar => [chartDate(bar.timestamp), bar]));
+    if (minutes !== minute) {
+      // Daily and minute points must never share one time scale. An empty
+      // plot between them also keeps the formatters from seeing old points.
+      volumes = [];
+      volume?.setData([]);
+      price.setData([]);
+      minutes = minute;
+      // 1,000 rows and their empty slots must also fit a narrow screen.
+      chart.applyOptions({ localization: { timeFormatter: minute ? (point: Time) => minuteText(point) + ' UTC' : null },
+        timeScale: { timeVisible: minute, minBarSpacing: minute ? 0.1 : 0.5 } });
+    }
+    byTime = new Map(bars.map(bar => [coordinate(bar), bar]));
     volumes = bars.map(bar => ({
-      time: dayCoordinate(bar), value: chartNumber(bar.volume, false),
+      time: coordinate(bar), value: chartNumber(bar.volume, false),
       color: compareDecimal(bar.close, bar.open) >= 0 ? rising : falling,
     }));
-    price.setData(bars.map(bar => ({
-      time: dayCoordinate(bar), open: chartNumber(bar.open, true), high: chartNumber(bar.high, true),
-      low: chartNumber(bar.low, true), close: chartNumber(bar.close, true),
-    })));
+    const candles: (CandlestickData | WhitespaceData)[] = [];
+    let previous = 0;
+    for (const bar of bars) {
+      const time = coordinate(bar);
+      // One empty slot, without a value, marks each jump between minute rows.
+      if (minute && candles.length && time - previous > 60) candles.push({ time: previous + 60 as UTCTimestamp });
+      candles.push({ time, open: chartNumber(bar.open, true), high: chartNumber(bar.high, true),
+        low: chartNumber(bar.low, true), close: chartNumber(bar.close, true) });
+      previous = time;
+    }
+    price.setData(candles);
     volume?.setData(volumes);
     for (const study of studies) if (!hidden.has(study.code)) showStudy(study.code, true);
     if (bars.length) time.fitContent();
@@ -158,7 +197,7 @@ export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => voi
     const first = rows[start];
     const last = rows.at(-1);
     if (!first || !last || start === 0) time.fitContent();
-    else time.setVisibleRange({ from: dayCoordinate(first), to: dayCoordinate(last) });
+    else time.setVisibleRange({ from: coordinate(first), to: coordinate(last) });
     reportRange();
   }
 

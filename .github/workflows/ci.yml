@@ -1,7 +1,11 @@
 name: Offline Ada checks
 
 on:
+  # Test the proposed merge once per PR update. Use workflow_dispatch
+  # for a branch without a PR or while a merge conflict is unresolved.
   push:
+    branches: [main]
+    tags: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -20,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [debian, debian-minute]
+        lane: [debian, debian-minute, debian-minute-statistics]
     runs-on: ubuntu-24.04
     container: debian:13-slim
     timeout-minutes: 20
@@ -54,13 +58,21 @@ jobs:
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
           make test-validation-stability test-validation-regimes test-external-validation-regimes
           make test-validation-inference test-validation-multiple-testing test-validation-overfitting test-external-validation-overfitting
+      - name: Continuous intraday session statistics
+        if: matrix.lane == 'debian-minute-statistics'
+        run: make test-validation-minute-statistics test-external-validation-minute-statistics
 
   alire:
     name: ${{ matrix.lane }}
     strategy:
       fail-fast: false
       matrix:
-        lane: [alire, alire-minute-portfolio, alire-minute-optimization, alire-minute-validation]
+        lane:
+          - alire
+          - alire-minute-portfolio
+          - alire-minute-optimization
+          - alire-minute-validation
+          - alire-minute-statistics
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -137,6 +149,11 @@ jobs:
         if: matrix.lane == 'alire-minute-validation'
         run: |
           alr -n exec -- make test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
+      - name: Continuous intraday session statistics
+        if: matrix.lane == 'alire-minute-statistics'
+        run: |
+          alr -n exec -- make test-validation-minute-statistics test-external-validation-minute-statistics
+          alr -n exec -- make test-validation-minute-statistics-sqlite
       - name: Daily research, examples, services and CLI smoke test
         if: matrix.lane == 'alire'
         run: |
@@ -209,11 +226,6 @@ jobs:
         run: |
           alr -n exec -- make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
           alr -n exec -- make test-validation-minute-benchmarks-sqlite
-      # VALIDATION-014 shares this job: it finished in 7m44s for VALIDATION-013.
-      - name: Continuous intraday session statistics
-        run: |
-          alr -n exec -- make test-validation-minute-statistics test-external-validation-minute-statistics
-          alr -n exec -- make test-validation-minute-statistics-sqlite
 
   minute-cost-sensitivity-debian:
     runs-on: ubuntu-24.04
@@ -232,5 +244,3 @@ jobs:
         run: make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
       - name: Continuous intraday passive benchmarks
         run: make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
-      - name: Continuous intraday session statistics
-        run: make test-validation-minute-statistics test-external-validation-minute-statistics

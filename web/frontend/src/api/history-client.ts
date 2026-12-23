@@ -7,9 +7,12 @@ import { availabilityBytes, decodeAvailability, decodeHistoricalBars, decodeSeri
 import type { HistoricalQuery, SeriesIdentity } from './history-contracts.ts';
 import { analysisBytes, decodeAnalysis, validateAnalysis } from './analysis.ts';
 import type { AnalysisQuery } from './analysis.ts';
+import { capabilityHeader, decodeMinuteAvailability, decodeMinuteBars, minuteCapability, minuteLabel,
+  supportsMinutes } from './minute-contracts.ts';
+import type { MinuteAnchor } from './minute-contracts.ts';
 
 export type HistoricalFailure = 'unauthorized' | 'unavailable' | 'timeout' | 'malformed' | 'duplicate_day'
-  | 'result_limit' | 'history_limit' | 'numerical_error' | 'unsupported_series' | 'database_busy' | 'overload';
+  | 'result_limit' | 'history_limit' | 'numerical_error' | 'unsupported_series' | 'minute_disabled' | 'database_busy' | 'overload';
 export type HistoricalResult<T> = { kind: 'success'; data: T }
   | { kind: 'error'; failure: HistoricalFailure } | { kind: 'obsolete' };
 
@@ -45,6 +48,7 @@ async function checkStatus(response: Response) {
   if (response.status === 400 && error.code === 'history_limit') throw new Failure('history_limit');
   if (response.status === 500 && error.code === 'numerical_error') throw new Failure('numerical_error');
   if (response.status === 422 && error.code === 'unsupported_series') throw new Failure('unsupported_series');
+  if (response.status === 403 && error.code === 'minute_history_disabled') throw new Failure('minute_disabled');
   if (response.status === 503 && error.code === 'database_busy') throw new Failure('database_busy');
   throw new Failure(response.status >= 500 ? 'unavailable' : 'malformed');
 }
@@ -53,6 +57,9 @@ async function checkStatus(response: Response) {
 export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 5_000) {
   let token: string | undefined;
   let active: AbortController | undefined;
+  // As advertised by the latest authorized symbol page, until a current
+  // response says that the server no longer offers it.
+  let minuteHistory = false;
 
   function cancel() {
     const prior = active;
@@ -60,9 +67,10 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
     prior?.abort();
   }
 
-  function lock() { token = undefined; cancel(); }
+  function lock() { token = undefined; minuteHistory = false; cancel(); }
 
-  async function request<T>(endpoint: 'symbols' | 'series' | 'bars' | 'availability' | 'analysis', params: URLSearchParams,
+  async function request<T>(endpoint: 'symbols' | 'series' | 'bars' | 'availability' | 'analysis'
+    | 'minute-bars' | 'minute-availability', params: URLSearchParams,
     decode: (value: unknown) => T, candidate?: string): Promise<HistoricalResult<T>> {
     cancel();
     const bearer = candidate ?? token;
@@ -78,11 +86,13 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       });
       if (active !== controller || signal.aborted) { discard(response); signal.throwIfAborted(); return { kind: 'obsolete' }; }
       await checkStatus(response);
-      const limit = endpoint === 'availability' ? availabilityBytes : endpoint === 'analysis' ? analysisBytes : historicalBytes;
+      const limit = endpoint === 'availability' || endpoint === 'minute-availability' ? availabilityBytes
+        : endpoint === 'analysis' ? analysisBytes : historicalBytes;
       const data = decode(await readJson(response, limit));
       if (active !== controller) return { kind: 'obsolete' };
       signal.throwIfAborted();
       if (candidate !== undefined) token = candidate;
+      if (endpoint === 'symbols') minuteHistory = response.headers.get(capabilityHeader) === minuteCapability;
       return { kind: 'success', data };
     } catch (error) {
       if (active !== controller) return { kind: 'obsolete' };
@@ -90,6 +100,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
         : error instanceof DuplicateChartDay ? 'duplicate_day'
         : error instanceof ContractError ? 'malformed' : 'unavailable';
       if (failure === 'unauthorized') lock();
+      if (failure === 'minute_disabled') minuteHistory = false;
       return { kind: 'error', failure };
     } finally {
       clearTimeout(timer);
@@ -105,6 +116,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
 
   return {
     cancel, lock,
+    minuteHistory: () => minuteHistory,
     unlock(candidate: string) {
       lock();
       if (!validToken(candidate)) throw new ContractError('Expected exactly 64 hexadecimal characters.');
@@ -136,6 +148,23 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       if (timestamp(start) > timestamp(end)) throw new ContractError('Invalid historical range.');
       const params = new URLSearchParams({ ...series, start, end, limit: String(historicalRows) });
       return request('bars', params, value => decodeHistoricalBars(value, { series, start, end }));
+    },
+    minuteAvailability(identity: SeriesIdentity, anchor?: MinuteAnchor) {
+      const series = decodeSeriesIdentity(identity);
+      if (!supportsMinutes(series)) return Promise.resolve({ kind: 'error', failure: 'unsupported_series' } as const);
+      const params = new URLSearchParams({ ...series });
+      if (anchor) {
+        if ('before' in anchor) params.set('before', minuteLabel(anchor.before));
+        else params.set('after', minuteLabel(anchor.after));
+      }
+      return request('minute-availability', params, value => decodeMinuteAvailability(value, series, anchor));
+    },
+    minuteBars({ series: identity, start, end }: HistoricalQuery) {
+      const series = decodeSeriesIdentity(identity);
+      if (!supportsMinutes(series)) return Promise.resolve({ kind: 'error', failure: 'unsupported_series' } as const);
+      if (minuteLabel(start) > minuteLabel(end)) throw new ContractError('Invalid minute range.');
+      return request('minute-bars', new URLSearchParams({ ...series, start, end }),
+        value => decodeMinuteBars(value, { series, start, end }));
     },
   };
 }

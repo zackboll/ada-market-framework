@@ -5,6 +5,8 @@ owns the data, validation and exact values. The browser renders them and never
 reads SQLite, uses broker credentials, or makes requests to a data provider.
 The optional [historical terminal](historical-terminal.md) reuses the chart,
 inspector and viewport controls but uses a separately built shell and API client.
+Its optional one-minute mode uses UTC minute coordinates in the same chart; the
+day coordinates described below apply to daily data.
 
 ![Ada Market Terminal showing three months of synthetic candlesticks, volume and exact inspection values](images/web-002-terminal.png)
 

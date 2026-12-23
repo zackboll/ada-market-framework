@@ -10,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "services/market_history/tests"))
 from test_history import BASE, MAX, WIDE_KEY, WIDE_TIMES, add, oracle, writable
+import test_minute_history
 
 
 def populate(db):
@@ -49,10 +50,12 @@ def populate(db):
 if __name__ == "__main__":
     action, file, *args = sys.argv[1:]
     db = Path(file)
-    if action in ("seed", "empty"):
+    if action in ("seed", "empty", "minute"):
         subprocess.run([ROOT / "build/bin/market-storage", "init", "--db", db], check=True, stdout=subprocess.DEVNULL)
         if action == "seed":
             populate(db)
+        elif action == "minute":
+            test_minute_history.populate(db)
     elif action == "oracle":
         query = json.loads(args[0])
         print(json.dumps(oracle(db, query["series"], query["start"], query["end"])))
