@@ -7,6 +7,7 @@ private package Market.Validation.Intraday.Stability_Builder is
    --  reports. Callers supply completed evidence; this unit has no access to a
    --  replay, sweep, strategy or portfolio run.
 
+   --  Public report, policy and evidence types.
    package St renames Intraday.Stability;
 
    --  Charge a homogeneous history; see Stability.Reserve.

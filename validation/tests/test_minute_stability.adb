@@ -733,8 +733,12 @@ procedure Test_Minute_Stability is
          end loop;
          Refuse ((1, (Total_Return, Maximize), (Approximate, 1.0 / Zero), 0, 0), "nonfinite");
          begin
-            pragma Assert (St.Compare (Pareto (Assessed (Ranking), Goals), Ranking, 1, 4).Rank = 0);
-            raise Program_Error with "frontier compared";
+            declare
+               Bad : constant St.Transition := St.Compare (Pareto (Assessed (Ranking), Goals), Ranking, 1, 4);
+               pragma Unreferenced (Bad);
+            begin
+               raise Program_Error with "frontier compared";
+            end;
          exception
             when Invalid_Configuration => null;
          end;
@@ -762,7 +766,21 @@ procedure Test_Minute_Stability is
             Whole : constant Live_St.Analysis := Live_St.Describe (Run, Policy (1));
             Part : constant Live_St.Scenario_Evidence := Live_St.Scenario (Base, Run);
             Other : Live_St.Analysis := Base;
+            procedure Refuse (Bounds : St.Limits; Name : String) is
+            begin
+               declare
+                  Bad : constant Live_St.Scenario_Evidence := Live_St.Scenario (Base, Run, Bounds);
+                  pragma Unreferenced (Bad);
+               begin
+                  raise Program_Error with "scenario admitted " & Name;
+               end;
+            exception
+               when Market.Validation.Limit_Exceeded => null;
+            end Refuse;
          begin
+            pragma Assert (Live_St.Scenario (Base, Run, Part.Used).ID = Part.ID, "scenario exact limits");
+            Refuse ((Part.Used with delta Folds => 1), "folds");
+            Refuse ((Part.Used with delta Cells => 3), "cells");
             pragma Assert (Whole.Report.Evidence_ID = Base.Report.Evidence_ID and Whole.Schedule_ID = Base.Schedule_ID,
                            "scenario training");
             pragma Assert (Part.ID = Whole.Report.ID and Part.ID /= Base.Report.ID and Part.Parent = Live.Identity (Run),

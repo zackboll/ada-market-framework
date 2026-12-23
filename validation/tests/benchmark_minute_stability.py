@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline Linux benchmark for VALIDATION-015, three fresh O2 processes per row.
 
-Only Describe is timed. The validation (sweeps, training and held-out runs) is completed first
-and reported separately. Retained bytes are the report's own estimate; peak RSS covers the whole
+Only Describe is measured, in wall and in task CPU time; CPU time is the one to compare on a
+shared host. The validation (sweeps, training and held-out runs) is completed first and
+reported separately. Retained bytes are the report's own estimate; peak RSS covers the whole
 process, including the validation. Charges, bytes and identities must repeat exactly, analysis
 must call no factory, and retained bytes must not depend on the number of releases per session,
 which would reveal a retained portfolio journal. Timings are observations; none is asserted.
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 PROBE = r'''with Ada.Calendar; with Ada.Calendar.Formatting;
 with Ada.Command_Line; use Ada.Command_Line;
+with Ada.Execution_Time;
 with Ada.Real_Time; use Ada.Real_Time;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO; use Ada.Text_IO;
@@ -149,12 +151,13 @@ procedure Bench is
    Rules : constant St.Policy := (Top, (Net_Profit, Maximize), (Monetary, 0), Boolean'Pos (Slices > 0),
                                   (if Slices > 1 then 2 else 0));
    Goals : constant Objectives := [(Final_Equity, Maximize)];
-   procedure Show (T0, T1, T2 : Time; Before : Natural; R : St.Report) is
+   procedure Show (T0, T1, T2 : Time; C1, C2 : Ada.Execution_Time.CPU_Time; Before : Natural; R : St.Report) is
    begin
       if Calls /= Before then
          raise Program_Error with "analysis executed a strategy";
       end if;
-      Put_Line (To_Duration (T1 - T0)'Image & To_Duration (T2 - T1)'Image & St.Retained_Bytes (R)'Image &
+      Put_Line (To_Duration (T1 - T0)'Image & To_Duration (T2 - T1)'Image &
+                To_Duration (Ada.Execution_Time."-" (C2, C1))'Image & St.Retained_Bytes (R)'Image &
                 R.Selected'Image & R.Used.Candidates'Image & R.Used.Queries'Image & R.Used.Cells'Image & " " & R.ID);
    end Show;
    Input : constant M.Snapshot := Fixture;
@@ -166,9 +169,10 @@ begin
            Live.Run_Fixed (Input, Split, Extent, Source, Config, 250, Filter, Goals, Create'Access);
          Before : constant Natural := Calls;
          T1 : constant Time := Clock;
+         C1 : constant Ada.Execution_Time.CPU_Time := Ada.Execution_Time.Clock;
          X : constant Live_St.Analysis := Live_St.Describe (Run, Rules);
       begin
-         Show (T0, T1, Clock, Before, X.Report);
+         Show (T0, T1, Clock, C1, Ada.Execution_Time.Clock, Before, X.Report);
       end;
    else
       declare
@@ -176,9 +180,10 @@ begin
            Walk.Run_Fixed (Input, Split, Extent, Source, Config, 250, Filter, Goals, Create'Access);
          Before : constant Natural := Calls;
          T1 : constant Time := Clock;
+         C1 : constant Ada.Execution_Time.CPU_Time := Ada.Execution_Time.Clock;
          X : constant Walk_St.Analysis := Walk_St.Describe (Run, Rules);
       begin
-         Show (T0, T1, Clock, Before, X.Report);
+         Show (T0, T1, Clock, C1, Ada.Execution_Time.Clock, Before, X.Report);
       end;
    end if;
 end Bench;
@@ -215,8 +220,8 @@ def sample(binary, row):
         if process.returncode:
             raise RuntimeError(row)
         output.seek(0)
-        run, analysis, *rest = output.read().decode().split()
-        return (float(run), float(analysis)), tuple(rest), usage.ru_maxrss
+        run, analysis, cpu, *rest = output.read().decode().split()
+        return (float(run), float(analysis), float(cpu)), tuple(rest), usage.ru_maxrss
 
 
 def main():
@@ -226,16 +231,16 @@ def main():
         (work / 'bench.gpr').write_text(PROJECT)
         subprocess.run(['gprbuild', '-q', '-p', '-j8', '-P', work / 'bench.gpr'],
                        env=dict(os.environ, GPR_PROJECT_PATH=str(ROOT / 'gpr')), check=True, stderr=subprocess.DEVNULL)
-        print('folds extent axes K slices sparse continuous releases | validation_ms analysis_ms us_per_row | '
+        print('folds extent axes K slices sparse continuous releases | validation_ms analysis_ms cpu_ms cpu_us_per_row | '
               'report_B B_per_row selected rows queries cells | peak_KiB')
         held = {}
         for row in MATRIX:
             runs = [sample(work / 'bench', row) for _ in range(3)]
             assert len({r[1] for r in runs}) == 1, ('nondeterministic report', row)
-            run, analysis = (statistics.median(column) * 1000 for column in zip(*(r[0] for r in runs)))
+            run, analysis, cpu = (statistics.median(column) * 1000 for column in zip(*(r[0] for r in runs)))
             size, selected, rows, queries, cells, _ = runs[0][1]
             assert held.setdefault(row[:-1], size) == size, ('retention depends on release density', row)
-            print(*row, '|', f'{run:.1f} {analysis:.3f} {1000 * analysis / int(rows):.3f}', '|', size,
+            print(*row, '|', f'{run:.1f} {analysis:.3f} {cpu:.3f} {1000 * cpu / int(rows):.3f}', '|', size,
                   int(size) // int(rows), selected, rows, queries, cells, '|', max(r[2] for r in runs), flush=True)
         print('identities, charges and retained bytes identical across three fresh processes per row;')
         print('no factory call during analysis; retained bytes equal at both release densities')
