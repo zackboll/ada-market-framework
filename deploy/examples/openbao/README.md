@@ -19,11 +19,11 @@ alr -n exec -- make test-openbao-provisioning
 
 | File | Evidence | Real components |
 | --- | --- | --- |
-| `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; the marker check reads only published files | Git, in a disposable repository |
+| `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; only a complete run of the recorded executable qualifies; the marker check reads only published files | Git, in a disposable repository |
 | `test_provisioning.py` | **Mock.** Response validation, pairing, injected failures, killed and competing processes, rollback, redaction | Local filesystem, processes and locks |
 | `test_systemd_creds.py` | **Actual `systemd-creds`.** Round trip, name binding, damage, wrong host key, pair rotation | `systemd-creds` with a throwaway host key in private namespaces |
 | `test_service.py` | **Actual Ada service.** Value contract, restart without a vault, rotation, rollback, preserved rate ledger and archives | Unmodified service, client and worker on loopback |
-| `integration_openbao.py` | **Actual OpenBao, optional.** The policy, versions, deletion, revocation | A `bao` executable that you supply |
+| `integration_openbao.py` | **Actual OpenBao 2.7.4, optional.** The policy, versions, deletion, rotation, outage, revocation, AppRole, audit redaction | The [recorded release](openbao-release.json), which you download and verify |
 
 No part starts a systemd unit, so the proof does not exercise
 `LoadCredentialEncrypted=` itself. The existing
@@ -86,11 +86,22 @@ metadata, delete, undelete and destroy, so none of those are granted.
 
 - The identity cannot list versions. The operator passes the version number that
   the writer reported.
+- The number must be at least 1. OpenBao answers a read of version 0 or of a
+  negative version with the **latest** one, so the example refuses such a number
+  before it sends a request.
+- A version number is not a permanent name. Deleting the record's metadata restarts
+  the numbers at 1, and `max_versions` removes old versions so completely that they
+  look as if they had never been written.
 - `read` covers every readable version of the record. A policy on this path does
   not limit it to the newest one; destroy versions that must not be read.
 - A response includes the record's `custom_metadata`, even without access to the
   metadata path. Put nothing sensitive there.
 - OpenBao attaches the `default` policy unless told otherwise. Exclude it.
+- Without `default`, the token cannot look up, renew or revoke itself. It ends by
+  use, by expiry or by the administrator.
+- The policy does not hide the mount. Any token that can reach a record can read the
+  mount's name and settings from `sys/internal/ui/mounts`. Choose a name that says
+  nothing sensitive.
 
 ### Bootstrap, expiry and recovery
 
@@ -98,7 +109,8 @@ Three roles, held separately where possible: a **vault administrator** manages
 policies and roles, a **secret writer** updates the record, and the
 **provisioner** reads it. One person may hold all three, but not in one token.
 
-The administrator creates the role once. These commands are untested here:
+The administrator creates the role once. The optional check creates the same role
+through the HTTP API; the commands themselves are untested here:
 
 ```sh
 bao policy write marketdata-provisioner policies/marketdata-provisioner.hcl
@@ -112,7 +124,8 @@ bao write auth/approle/role/marketdata-provisioner \
   short TTL. If unwrapping fails because the wrapper was already used, treat it as
   an incident and revoke.
 - The token expires after one request or five minutes. There is no standing
-  provisioning credential to store, renew or steal later.
+  provisioning credential to store, renew or steal later. A denied request also uses
+  it up, so check the path and version first.
 - To recover from a lost or expired SecretID or token, issue another one. Never
   fall back to a root token. Revoke the initial root token after setup.
 - Pass tokens and SecretIDs through owner-only files or stdin, never arguments,
@@ -193,7 +206,7 @@ the stored version, or revoking the vault token, does **not** disable it.
 | TLS trust | None for provisioning | A CA to protect, distribute and renew; the client must verify it |
 | Initialization, unseal | None | Shamir shares or auto-unseal; a restart leaves a Shamir-sealed server sealed until people act |
 | Backup, restore | Reprovision from the provider; ciphertext needs the same host key | Storage snapshots plus whatever unseals them ([below](#restoring-a-vault-backup)), with rehearsed restores. A restore can bring back old versions and policies |
-| Audit | Host logs of administrator actions | Per-request records, but only once an audit device is enabled. If no enabled device can record, requests fail |
+| Audit | Host logs of administrator actions | Per-request records, but only once an audit device is declared in the server's configuration. By default the API refuses to add one; leave the exception, [`unsafe_allow_api_audit_creation`](https://openbao.org/docs/configuration/), off. If no enabled device can record, requests fail |
 | Service authentication | None; systemd delivers files | A provisioning identity to bootstrap, expire and recover |
 | Revocation at the provider | Manual | **Still manual** |
 | Local copies | Delete the credential directory and backups | The same, plus stored versions and snapshots |
@@ -223,24 +236,119 @@ For one collector on one host, systemd alone is the smaller and sufficient
 option. Central storage starts to pay off with several hosts or integrations, or
 when a per-read audit trail is required. Adopting it is a separate decision.
 
-## Optional check against a disposable OpenBao
+## Before a production deployment
 
-This is not part of any Make target or CI job. Obtain and verify a `bao` release
-yourself, then run:
+Nothing here deploys a vault. The optional check below used one in-memory server
+without TLS, so each of these still needs a design, a rehearsal and approval:
 
-```sh
-OPENBAO_BIN=/absolute/path/to/bao python3 -B deploy/examples/openbao/integration_openbao.py
+| Area | Needed |
+| --- | --- |
+| Client | A reviewed `fetch` that verifies the server's certificate against a named CA, refuses redirects, bounds time and size, and takes its SecretID from a file or stdin |
+| Storage | [Integrated storage](https://openbao.org/docs/configuration/storage/raft/) on a dedicated, access-restricted dataset. The dev server keeps nothing |
+| TLS | A certificate for the listener, its private CA, and rehearsed renewal. No plain HTTP listener outside loopback |
+| Initialization | A supervised, one-time step. Hand each unseal share to its holder, then revoke the root token |
+| Unsealing | Who does it after each restart, or an auto-unseal key kept on another system |
+| Audit | At least two devices in the server's configuration, with rotation and space limits, because a full or blocked device can stop the vault |
+| Backup, recovery | Scheduled `bao operator raft snapshot save`, copies on another system, and a timed restore on an isolated host ([what opens a backup](#restoring-a-vault-backup)) |
+| Upgrades | A new release is recorded, verified and passes the optional check before use |
+
+### Suggested architecture on TrueNAS
+
+This is a recommendation for a later, separately approved task. It is untested, and
+no TrueNAS system was contacted.
+
+```text
+TrueNAS: one OpenBao node (custom app, or a small VM)
+  dataset: raft data | dataset: audit log | dataset: configuration, TLS (read-only)
+        | HTTPS 8200, admitted only from the administrator's host
+        v
+collector's host: provisioning run by the administrator --> sealed local generation
 ```
 
-The script accepts no server address. It starts its own in-memory dev server in a
-private network namespace that has only loopback, loads the example policy, checks
-that every other operation is denied, rotates, deletes, destroys and revokes, and
-then ends the server. It passes values in request bodies only. Dev mode has no TLS
-and starts unsealed, so this says nothing about TLS, unsealing, AppRole or audit.
+- **One node is enough.** The collector starts from its local generation, so a sealed
+  or stopped vault delays only the next rotation.
+- **Prefer Shamir unsealing by hand** for the same reason. A
+  [static key](https://openbao.org/docs/configuration/seal/static/) on the same NAS
+  would let anyone who copies its disks open the vault.
+- As a [custom app](https://apps.truenas.com/managing-apps/installing-custom-apps/):
+  the official image pinned by digest, its own unprivileged user, no added
+  capabilities, and host-path datasets that no share exports. The check covered the
+  Linux archive, not the image; repeat it for whatever is deployed.
+- **A NAS administrator can read the vault's memory and replace its program**, in an
+  app or a VM. Use another machine if that is not acceptable.
+- Treat ZFS snapshots and replication as a second copy, not as the backup. Use Raft
+  snapshots for recovery, and keep unseal shares away from both.
+- Do not publish the port to the internet or place it behind a proxy that ends TLS.
 
-The result line says that the supplied executable passed. It is evidence about
-OpenBao only if you established that the executable is an OpenBao release. This
-check has not been run against one.
+## Optional check against a disposable OpenBao
+
+This is not part of CI or of any other Make target. It needs Linux on x86-64 with
+unprivileged user namespaces, `curl` and `gpg`. Download and verify the release that
+[`openbao-release.json`](openbao-release.json) records, outside Git:
+
+```sh
+umask 077
+bao_dir=$(mktemp -d)
+(
+  set -eu
+  cd "$bao_dir"
+  archive=openbao_2.7.4_linux_amd64.tar.gz
+  for file in "$archive" "$archive.gpgsig" checksums.txt checksums.txt.gpgsig \
+    openbao-gpg-pub-20240618.asc; do
+    curl -fsSLO "https://github.com/openbao/openbao/releases/download/v2.7.4/$file"
+  done
+  mkdir gnupg
+  trap 'gpgconf --homedir gnupg --kill all' EXIT
+  gpg --homedir gnupg --batch --import openbao-gpg-pub-20240618.asc
+  for file in checksums.txt "$archive"; do
+    gpg --homedir gnupg --batch --status-file status --verify "$file.gpgsig" "$file"
+    grep '^\[GNUPG:\] GOODSIG ' status
+    grep '^\[GNUPG:\] VALIDSIG .* 66D15FDD87287219C8E15478D200CD702853E6D0$' status
+  done
+  grep " $archive\$" checksums.txt | sha256sum --check --strict
+  tar -xzf "$archive" bao
+)
+```
+
+The block ends at the first step that fails. That includes `gpg`, whose exit status no
+pipe hides. If it leaves no `bao` file in the directory, stop. Compare the fingerprint
+with the one in OpenBao's [installation guide](https://openbao.org/docs/install/).
+Then, from the repository root:
+
+```sh
+make qualify-openbao OPENBAO_BIN="$bao_dir/bao"
+rm -r "$bao_dir"
+```
+
+This is the mandatory qualification. Inside the namespaces the script copies the
+executable into sealed memory, refuses it unless its SHA-256 digest is the recorded
+one, and starts every server from that copy. It prints `ACTUAL_OPENBAO_QUALIFIED` only
+if every scenario named in the script passes, cleanup and leak checks included, and
+nothing is skipped. A missing test counts as a failure.
+
+To try another build, set `OPENBAO_BIN` and run `integration_openbao.py` without an
+argument. That run is exploratory: its result line always says `SUPPLIED bao
+executable, UNQUALIFIED` and is not evidence about a release.
+
+The script accepts no server address. It starts its own in-memory dev server in a
+private network namespace that has only loopback, loads the example policy and checks:
+
+- every other operation tried and every unrelated record is denied;
+- versions are read by number, and missing, deleted, destroyed, scheduled and trimmed
+  ones are refused;
+- pairs rotate and roll back as a whole, and no refused, sealed, stopped or revoked
+  read changes the live generation;
+- the documented AppRole works once per SecretID and once per token;
+- the server's log and audit log hold no value, and the audit log no token.
+
+Values travel in request and response bodies only. The dev server prints its root
+token and unseal key to its log, so that log stays in the run's scratch directory and
+output holding a token is withheld. The scratch directory is private memory: it and
+the server disappear with the namespaces, even if the run is killed.
+
+Dev mode has no TLS, keeps nothing on disk and starts unsealed. The check says nothing
+about TLS, initialization, unsealing, persistent storage, backup or upgrades.
+[SECRETS-002](../../../docs/tasks/SECRETS-002.md) records the results.
 
 ## Handling of synthetic values
 
@@ -254,8 +362,8 @@ places:
   are never opened. Stage a change to include it. Without Git metadata the check
   fails; it never walks the directory instead.
 - **The proof's own output:** its scratch directories, the arguments and
-  environments of the tools it starts, errors, and captured output. Output is
-  shown only after it has been checked.
+  environments of the tools it starts, errors, captured output, and the logs of the
+  optional server. Output is shown only after it has been checked.
 
 If a value appears, the run fails and names the place but withholds the text.
 `test_service.py` briefly writes the pair to an owner-only scratch directory,
