@@ -13,7 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Give each lane its own checkout and build directory. Keep multi-target
+  # make invocations together so each builds shared prerequisites once.
   debian:
+    name: ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [debian, debian-minute]
     runs-on: ubuntu-24.04
     container: debian:13-slim
     timeout-minutes: 20
@@ -26,7 +33,8 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Build and run offline checks
+      - name: Minute portfolios, performance and optimization
+        if: matrix.lane == 'debian-minute'
         run: |
           make test-strategies-minute-core test-external-strategies-minute
           make test-backtest-minute-core test-external-backtest-minute
@@ -37,6 +45,9 @@ jobs:
           make test-benchmarks-minute-core test-external-benchmarks-minute
           make test-optimization-minute-core test-external-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
           make test-optimization-minute-analysis test-external-optimization-minute-analysis
+      - name: Minute validation and daily checks
+        if: matrix.lane == 'debian'
+        run: |
           make test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
           make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
           make test-validation-statistics test-external-validation-statistics
@@ -45,6 +56,11 @@ jobs:
           make test-validation-inference test-validation-multiple-testing test-validation-overfitting test-external-validation-overfitting
 
   alire:
+    name: ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [alire, alire-minute-portfolio, alire-minute-optimization, alire-minute-validation]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -78,7 +94,8 @@ jobs:
           alr -n exec -- sh -ec 'command -v gnat | grep -F /gnat_native_14.2.1_; command -v gprbuild | grep -F /gprbuild_25.0.1_'
           alr -n exec -- gnat --version
           alr -n exec -- gprbuild --version
-      - name: Build, test, and run the Alire crate
+      - name: Build the crate and test core, replay and strategies
+        if: matrix.lane == 'alire'
         run: |
           alr -n build
           alr -n exec -- make test
@@ -88,15 +105,27 @@ jobs:
           alr -n exec -- make test-replay-minute
           alr -n exec -- make test-strategies
           alr -n exec -- make test-strategies-minute
+      - name: Minute backtests, portfolios, accounts and allocation
+        if: matrix.lane == 'alire-minute-portfolio'
+        run: |
           alr -n exec -- make test-backtest-minute
           alr -n exec -- make test-portfolio-minute
           alr -n exec -- make test-account-minute
           alr -n exec -- make test-allocation-minute
+      - name: Minute performance, benchmarks and optimization
+        if: matrix.lane == 'alire-minute-optimization'
+        run: |
           alr -n exec -- make test-performance-minute
           alr -n exec -- make test-benchmarks-minute
           alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
           alr -n exec -- make test-optimization-minute-analysis test-external-optimization-minute-analysis
+      - name: Minute holdouts, walk-forward and continuous validation
+        if: matrix.lane == 'alire-minute-validation'
+        run: |
           alr -n exec -- make test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
+      - name: Daily research, examples, services and CLI smoke test
+        if: matrix.lane == 'alire'
+        run: |
           alr -n exec -- make test-backtest
           alr -n exec -- make test-portfolio
           alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization test-external-optimization
@@ -125,8 +154,7 @@ jobs:
           alr -n exec -- make test-export-import
           alr -n run market --args="inspect tests/fixtures/synthetic_bars.csv"
 
-  # VALIDATION-012 runs beside the existing jobs instead of lengthening the
-  # serial Alire step, which already approaches its 30-minute budget.
+  # Run the more expensive continuous comparisons on dedicated runners.
   minute-cost-sensitivity:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
