@@ -12,6 +12,17 @@
   were reproduced in standalone Python, written from the documented algorithm,
   before any assertion was written.
 
+- **Integration (R2).** `origin/main` at `0bcc8a14dbb7f231e111e8ec754ed0331329349d`
+  (SECRETS-001, PR #83) was merged in `07b1811`. Only `docs/gnatdoc/enhance.toml`
+  conflicted, in the digest of the guide manifest. The merged `authored.json` keeps the 77
+  guides and 37 examples of this branch and the `docs/privacy.md` digest of `main`. All 116
+  input digests match their files. The manifest's SHA-256 is
+  `af6d93fad0ccc40bcf27bc237396c5801d48ac65789c3a6919b9a703038bc146`. The merged
+  `Makefile` and workflow keep the targets and steps of both tasks. `main` then advanced to
+  `b4c58f9e6e5445612892c22c834fad039c7f9eb3` (PRs #85, #87 and #86), merged without conflicts
+  in `e999b7f`. The manifest and its 116 inputs did not change. Compared with `main`, the
+  workflow differs only by this task's step in each of the two `minute-cost-sensitivity` jobs.
+
 ## Reuse decision
 
 Reused unchanged: `Statistics.Bootstrap`, `Random`, `Distributions`, the
@@ -198,11 +209,19 @@ cannot change it. Everywhere else it must equal the recount of the retained valu
 **Evidence rules.** A record is validated against the admitted plan before any
 comparison. Invalid evidence ends the reading and earns no credit. These rules are exact
 and come before any tolerance: a ratio must be representable, including the subnormal
-range; extrema must lie in their statistic's domain and be ordered; quantiles must lie
-between them in order; coverage and extrema must equal those of the retained replicates,
-or of the retained twin; and ruin must agree with zero wealth. A summary is accepted only
+range; extrema must lie in their statistic's domain and be ordered; coverage must equal that
+of the retained replicates, or of the retained twin; and ruin must agree with zero wealth.
+Extrema, median, percentiles and interval endpoints are judged together as quantiles of one
+sample. Their ranks come from the configured levels: 0, 500, 501, 10,000, 19,000, 19,499 and
+20,000 of 20,000. A lower rank may not have a larger value, one rank has one value, and each
+value must lie between the two retained replicates that its rank interpolates. Equal
+neighbors therefore allow one value only. The engine's interpolation keeps these rules
+under rounding, so they need no tolerance. A summary is accepted only
 with the captures, bootstraps, replicates and classifications that the admitted plans
-require, derived without the program's output.
+require, derived without the program's output. The supplemental summary must also report the event
+fields that its fixtures imply: 90 frequencies with four fields each, and a fraction for the
+81 that have a denominator, 441 in all. A reported change of availability moves that number
+by what it adds or removes.
 `test_minute_statistics_detection.py` runs the real oracle against its own
 prediction, six possible wrong values, twenty-six corruptions, four of them again
 beside a genuine discrepancy, failing exit statuses and a short campaign. The
@@ -212,15 +231,23 @@ replicate between valid and unavailable each way, and changes a fraction in its 
 bit. It moves a relative wealth from 1 to its lower neighbor without its count, and
 the count without the value. Each must be reported as exactly the affected fields.
 Sixteen impossible distributions are rejected for their named reason, alone and beside a
-genuine event discrepancy. Altered summaries are rejected as clean controls and as
-detections.
+genuine event discrepancy. Nine kinds of crossed or split quantiles are rejected in retained,
+unretained and twin reports of the campaign, and seven of them, each a change of one unit in
+the last place, in the supplemental fixtures too. Each is tried alone and beside a genuine
+event discrepancy, which alone stays detectable. Ties, missing intervals and insufficient
+coverage stay accepted. Altered summaries are rejected as clean controls and as detections.
 
 ## Mutations
 
 `make mutate-validation-minute-statistics` compiles 40 faults, each expected to fail
 for one named reason. Results are in `VALIDATION-014-mutations.txt`. Eleven faults alter
 event accounting. Each of those must be caught twice: by the directed recount's named
-assertion, and by the oracle reporting exactly the affected events and fields. Three
+assertion, and by the oracle reporting exactly the affected events and fields. The other 29
+are 28 named exceptions and one changed golden with its identity reconstruction. Until R2 the
+percentile taken at half its rank was detected by the oracle alone. It turns the 100%
+percentile into the median, below the interval's upper endpoint, which is now invalid evidence
+and no detection. The fault is unchanged; the directed check `percentile ranks` compares five
+percentiles of Case A3 with exact fractions and must name it. Three
 prescribed defects cannot be written as compiling faults:
 
 - **Another portfolio execution, active or passive, and a replay read.** The capture
@@ -292,6 +319,23 @@ standalone capture also hashes the ledger trace and takes 437 ms at 250 x 240.
   negative controls.
 - **Trace identity (R1).** The guide named the ordinary ledger trace for a validation. The
   ledger is segmented, and the directed capture now asserts the trace's first field.
+- **Crossed quantiles (R2).** Review raised the 2.5% percentile of a variance, zero in 9 of 32
+  replicates, to 2^-65 and left the interval's lower endpoint, one rank higher, at zero. The
+  oracle exited 0, and beside a genuine event discrepancy it exited 3 and gave credit.
+  One unit in the last place of a supplemental wealth was accepted too. The order of percentiles
+  and of endpoints was checked separately. All three now exit 4, and the event discrepancy
+  alone still exits 3.
+- **Supplemental event fields (R2).** A clean supplemental summary was accepted with
+  `event_fields` missing, 0, 440, 442 or true. All are now rejected.
+- **Corrections during R2.** The first run of the controls rejected an old one: it moved a
+  retained replicate past a printed quantile, which is now a contradiction. The control now moves
+  a replicate that no quantile interpolates. The second run looked for a campaign record with
+  replicates of a statistic whose historical value is missing. In all 202
+  such distributions the horizon is a scenario or coverage is insufficient, so the control
+  constructs one. A first qualification, at the unpublished `ad32711`, was stopped before any
+  test finished, because a comment in that control misdescribed this. Only the comment changed.
+- **Other roundings (R2).** The unmodified engine passed the directed checks and the new
+  rules at O2 under eight combinations of -4 to 4 units in `logl` and `expl`.
 - **Reuse in the controls.** To keep the negative controls short, runs inside one
   process reuse the result of a record whose lines are identical to one already judged
   clean. A test compares three of these reports, clean, wrong and truncated, with the
@@ -301,14 +345,22 @@ standalone capture also hashes the ledger trace and takes 437 ms at 250 x 240.
 
 ## Qualification
 
-Every gate ran in a clean detached worktree and left it clean. No production source,
-project, example, `Makefile` or workflow changed after `3cc1d95`. Later commits change
-this task's own tests, its guide, the guide evidence and `docs/tasks/`. No target outside
-this task uses those tests. The rerun covers them, the SQLite and external consumers, and
-the neighboring statistics and minute targets. The others keep their `3cc1d95` result. The
-results of the first published candidate, at `022c1bc`, are superseded.
+Every gate ran in a clean detached worktree and left it clean. The R2 lanes ran at `1bfd4ab`,
+which contains the first merge of `main`. No production source, project or compiled example
+changed after `3cc1d95`. Since then this task changed its own tests, its guide, the guide
+evidence and `docs/tasks/`. No target outside this task uses these tests. The targets that were
+not rerun therefore have the same inputs as at `3cc1d95` and keep that result. The results at
+`022c1bc` and `1bb8f42` are superseded.
 
-| Lane | Rerun at `1bb8f42` (R1) | Kept from `3cc1d95` |
+The second merge, `e999b7f`, changes the workflow, the OpenBao example and its targets, and
+`test-optimization-minute`, which can now run its two oracles concurrently. `make -n` prints the
+same commands before and after it for the test targets in the table and for this task's
+mutations and benchmark, and none of their sources changed. Their results are kept. Only the
+affected gates ran at `e999b7f`: `test-openbao-example` with system Python, and with the pinned
+tools `test-openbao-provisioning` and `test-optimization-minute` with
+`PARALLEL_MINUTE_ORACLES=1`, as in CI. All passed.
+
+| Lane | Rerun at `1bfd4ab` (R2) | Kept from `3cc1d95` |
 |---|---|---|
 | System GNAT 14.2.0 | 9 targets | 21 targets |
 | Pinned Alire | 7 targets | 7 targets |
@@ -320,13 +372,18 @@ results of the first published candidate, at `022c1bc`, are superseded.
   and the VALIDATION-011, 012 and 013 minute targets. System only:
   `test-external-validation-statistics`, `test-validation-overfitting` and
   `test-examples`. Alire only: `test-validation-minute-statistics-sqlite`.
+- **OpenBao.** The tests ran offline, with synthetic values and without an OpenBao server. The
+  opt-in `qualify-openbao` was not run.
 - **Pinned compilers.** `gnat_native_14.2.1_06bb3def/bin/gnat`, reporting GNAT 14.2.0, and
   `gprbuild_25.0.1_9a2e6cfb/bin/gprbuild`, reporting GPRBUILD 25.0.0.
 - **Checks.** The library and the tests are compiled with `-gnata -gnato` at O0 and O2.
 - **Failed runs.** At `3cc1d95`, `test-docs`, `docs-check` and `docs-browser` failed: the
   guide title was wrong, so no site was built for the browser. They pass from `2174b11`
   on. At `d4ae04a` the mutation campaign stopped as described under self-review. The first
-  published candidate, `6768ee0`, passed locally and failed in hosted CI at case 701.
+  published candidate, `6768ee0`, passed locally and failed in hosted CI at case 701. At
+  `1bfd4ab`, `test-openbao-provisioning` failed with the system compiler, because the Ada service
+  needs the Sparrow library, which only Alire supplies. CI runs it only through Alire, where it
+  passed. It was wrongly planned for the system lane, and no source was changed for it.
 - **Documentation.** The six gates run on the final commit, which cannot contain its own
   results. They are listed in the pull request.
 
@@ -334,9 +391,10 @@ results of the first published candidate, at `022c1bc`, are superseded.
 
 The focused targets are one more step in the parallel `minute-cost-sensitivity` and
 `minute-cost-sensitivity-debian` jobs. For VALIDATION-013 those took 7m44s of 30
-minutes and 5m53s of 20. The steps of the serial `alire` job are unchanged. On the first
-hosted runs of this task it took 27m34s once, and once was cancelled at its limit of 30
-minutes after 8 minutes of package installation. That is separate from case 701.
+minutes and 5m53s of 20. On the first hosted runs of this task the serial `alire` job took
+27m34s once, and once was cancelled at its limit of 30 minutes after 8 minutes of package
+installation. That is separate from case 701. PR #85 has since split that job and the Debian one
+into parallel lanes, which this task leaves as they are on `main`.
 Mutations and the benchmark stay local.
 
 ## Limitations

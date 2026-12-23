@@ -1,17 +1,19 @@
 VALIDATION-014 mutation campaign (make mutate-validation-minute-statistics)
-Revision 1bb8f42, clean worktree, exit status 0. Later commits change only documentation.
+Revision 1bfd4ab, clean worktree, exit status 0. The later merge of main (e999b7f) changes no input
+of the campaign, and the commit after it changes only documentation.
 System GNAT 14.2.0, -O0 -gnata -gnato, isolated copy of the source tree.
 Detection rules (validation/tests/minute_statistics_detection.py), one named reason per fault:
 - exit status 1 with exactly one GNAT report of the expected exception and whole message;
 - a changed golden plus an identity reconstruction naming exactly the expected disagreements;
-- an oracle discrepancy of the expected kind, with the campaign complete, structurally valid and
-  every event classification verified;
 - for the event faults, both the directed recount's named assertion and an oracle report of exactly
-  the named accounting fields, with nothing else beside them.
+  the named accounting fields, with nothing else beside them. The campaign and the supplemental
+  fixtures must be complete and structurally valid, with every event classification verified.
 Signals, timeouts, build failures, other exceptions or messages and invalid evidence abort the
 campaign and are never counted. Before the campaign and after every fault a clean control rebuilt
 and checked the golden, the identity reconstruction and the full oracle.
-By rule: 27 raised, 1 golden and identity, 1 oracle, 11 raised and oracle.
+By rule: 28 raised, 1 golden and identity, 11 raised and oracle. Before R2 the percentile taken at
+half its rank was detected by the oracle alone; its output is now invalid evidence, so a directed
+assertion names it.
 
 clean control: 1326 simulations, 2565 captures, 2275702 exact, 1268648 ratios
 releases captured instead of sessions: detected (raised: MARKET.VALIDATION.STATISTICS.INVALID_SOURCE : nonchronological_equity)
@@ -35,7 +37,7 @@ benchmark ruin treated as strategy ruin: detected (raised: ADA.ASSERTIONS.ASSERT
 unavailable paired statistic counted as available: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : information ratio coverage)
 circular block does not wrap: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : block index identity)
 final block not truncated: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : final block truncated)
-percentile taken at half its rank: detected (oracle {'quantile': 27169, 'ratio': 45846} in 836 cases over 1326 validated executions; first case 0 ratio expected 1.2751999191752983 observed 1.129247501292475; supplemental {'quantile': 48})
+percentile taken at half its rank: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : percentile ranks)
 validation provenance omitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : validation provenance)
 enclosing comparison provenance omitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : enclosing comparison provenance)
 passive policy provenance omitted: detected (raised: ADA.ASSERTIONS.ASSERTION_ERROR : comparison provenance)
