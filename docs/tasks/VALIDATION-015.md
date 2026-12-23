@@ -79,3 +79,160 @@ in the grid.
 The baseline is described once. Another scenario is accepted against that
 report only if its frozen schedule digest is equal. It then contributes its own
 parent identity, report identity and financial rows, and no ranking copy.
+
+## Financial acceptance (actual simulations)
+
+`test_minute_stability.adb` reproduces the VALIDATION-010 round-trip bars and the
+VALIDATION-011 Case A bars. The existing identities `6c02759e…4f74`, `06b2ef8a…b9e1`
+and `8d8ed296…f38f` are asserted. Every report is read after its replay, sweep,
+strategies and validation are finalized.
+
+| Case | Winners | Distinct / modal count / longest run | Changes | Held-out equity |
+|---|---|---|---|---|
+| A rolling | 1, 2, 2, 1 | 2 / 2 / 2 | 2 of 3 | $95, $100, $100, $98 |
+| B expanding | 1, 1, 1, 1 | 1 / 4 / 4 | 0 of 3 | $95, $101, $103, $98 |
+| C rolling, $1 training minimum | 1, none, none, 1 | 1 / 2 / 1 | no pairs, rate absent | $95, none, none, $98 |
+| D continuous | 1, 1 | 1 / 2 / 2 | 0 of 1 | $100 to $110 to $121, 10% each |
+| D independent | 1, 1 | same training digest | 0 of 1 | second test $100, three refusals |
+
+- **Case A top sets.** K = 1 overlaps 0, 1, 0. K = 2 overlaps fully.
+- **Case E.** Ordinal 1 to 6 on a 3 × 3 grid is (1,1) to (2,3): 2 axes, distance 3,
+  largest step 2. Top sets {1,2,4} and {6,2,4} intersect in 2 of 4: fraction 2/3,
+  Jaccard 1/2. Unequal and disjoint sets, end positions and singleton axes are
+  separate checks.
+- **Case F, directed.** Same parameter at other ordinals and another parameter at the
+  same ordinal; permuted axes, other names, extents and mappings; ties; excluded and
+  filtered previous winners; absent CAGR and Sharpe; missing bars and stale marks; a
+  session with a break that crosses UTC midnight; zero entry equity; one quantum above
+  a threshold; both directions; six invalid policies and a nonfinite threshold; one to
+  three workers.
+- **Cost scenarios.** With the baseline second of three, the $1 and 100 bps scenarios
+  keep the baseline's training digest and schedule and end at $100, not $121.
+- **No work.** Counters of factories, starts, finishes, all five grid callbacks and
+  replay reads do not change during any analysis.
+- **Limits.** Exact limits succeed and each of the five ceilings one unit short is
+  refused, as are both ceilings of `Scenario`. A reservation of `Work_Count'Last` folds
+  is refused without overflow.
+
+## Oracle
+
+`minute_stability_oracle.py` (seed 150115) settles 600 generated experiments with integers
+and fractions, ranks them, walks the grid and rebuilds the grid, training and report
+identities. Parameter, configuration, selection and parent digests are opaque inputs.
+
+| Quantity, at each optimization level | Count |
+|---|---|
+| Reports / declared selection failures | 519 / 81 |
+| Folds / transitions and standalone comparisons | 1,419 / 1,419 |
+| Identities rebuilt | 2,457 |
+| Exact metric values / ratios checked for accuracy | 9,333 / 4,764 |
+| Mismatches / evidence errors | 0 / 0 |
+
+- **Exact.** Counts, memberships, movement, ranks, neighborhoods, threshold counts, money,
+  digests and every fraction that is one correctly rounded division.
+- **Approximate.** Metric values, returns and means, within 1e-12 of the larger of one and
+  the expected value.
+- **Thresholds.** The program prints ratios without loss as 64-bit mantissas. Extrema,
+  differences and threshold counts are recomputed from those values, so no decision is
+  excused for being close to its threshold.
+- **Coverage.** Twenty-two behaviors must each occur, or the run is invalid.
+- **Evidence rules.** Layout, domains and contradictions are checked before any comparison.
+  Invalid evidence exits 4, a discrepancy in valid evidence 3.
+
+`test_minute_stability_detection.py` alters a correct prediction. Eight genuine errors must
+be reported as exactly their field. Seventeen kinds of impossible evidence, incomplete
+campaigns, wrong exit statuses and altered summaries must be rejected, also beside a genuine
+discrepancy.
+
+## Mutations
+
+`make mutate-validation-minute-stability` compiles 46 faults in a disposable copy. Each must
+fail for its one declared reason: 38 by a named exception of the directed program, 8 by
+exactly the declared oracle fields. A clean control, golden and full oracle, runs first and
+after every fault. The results are in [VALIDATION-015-mutations.txt](VALIDATION-015-mutations.txt).
+
+## Self-review
+
+- **Oracle coverage.** The first generator counted "previous winner excluded" whenever a
+  fold had any exclusion. Within one sweep a winner is never excluded later, so the case
+  never occurred. The comparison side now has its own exclusion and the behavior is judged
+  from the transition.
+- **Fixture.** The first stale-mark check removed the bar after the sale, which leaves a flat
+  stale mark. The missing bar now falls while the position is held.
+- **Faults without a named reason.** The first form of the frontier check failed with a source
+  location instead of its name, so the survey refused it. It now raises the named failure.
+- **Shared build directory.** Running the core and external targets at the same time corrupted
+  a static library, because both build `build/lib/v15-O*`. CI and the qualification run them
+  one after the other.
+
+## Performance
+
+All rows are in [VALIDATION-015-benchmark.txt](VALIDATION-015-benchmark.txt). Only `Describe`
+is measured; the validation before it is reported apart.
+
+| Folds x raw rows | Validation | Analysis CPU | Per raw row | Report bytes |
+|---|---|---|---|---|
+| 8 x 256 | 402 ms | 5.3 ms | 2.6 us | 2,705,216 |
+| 32 x 256 | 1,396 ms | 20.9 ms | 2.6 us | 10,821,440 |
+| 128 x 256 | 4,116 ms | 59.0 ms | 1.8 us | 43,286,336 |
+| 8 x 1,024 | 878 ms | 10.7 ms | 1.3 us | 10,630,976 |
+| 8 x 4,096 | 3,736 ms | 43.0 ms | 1.3 us | 42,334,016 |
+
+- **Growth.** Over all rows CPU time stays between 1.1 and 2.6 us per raw row, for 1 to 6 axes,
+  K from 1 to 4,096, a line and a full plane.
+- **Investigated.** The first run, on a busier host, showed 10.3 us per row of wall time at 128
+  folds and 17.2 us at 512 rows. Repeated in one process, the least CPU time was 1.5 to 2.1 us per
+  row at 8 to 128 folds. The excess was host load, so the benchmark now also reports CPU time.
+- **Retention.** About 1.3 KB per raw row, nearly all of it the ranking. The size is equal at 5
+  and 30 releases per session for both funding modes, so no portfolio journal is kept.
+- **No execution.** The probe fails if the analysis calls a factory.
+
+## CI
+
+PR #89 split the statistics lanes during this task. The new checks are one step in each of two
+existing parallel lanes, chosen from the run of `main` at `bbfac11`:
+
+| Lane | Before | Added |
+|---|---|---|
+| `debian-minute-statistics` | 278 s, the shortest lane | core and external targets |
+| `alire-minute-validation` | 387 s of 30 minutes | core, external and SQLite targets |
+
+The longest lanes were `debian` (481 s) and `alire` (474 s); they gain only the compiled example.
+No timeout, trigger or existing step changed. Mutations and the benchmark stay local.
+
+## Limitations
+
+- Results describe training selections on one history. They say nothing about future
+  profitability and correct no selection bias.
+- Grid distances count positions, not economic differences between parameter values.
+- A report keeps a full ranking per fold. At the default ceiling of 262,144 raw rows that is
+  about 340 MB, so set `Candidates` for the memory available.
+- The oracle's generated experiments use one instrument, no costs and at most 64 candidates.
+  Costs and inherited positions are covered by the directed cost scenarios and Case D.
+- Regime attribution, multiple-testing corrections, CSCV, release-level bootstrap, storage and
+  command or browser access are out of scope.
+
+## Qualification
+
+Every gate ran once in a clean detached worktree of `50d555e`, exited 0 and left the worktree
+clean. That commit contains `main` at `93b5089` (PRs #84 and #89), which merged without conflicts.
+The commit after it adds only this record and the two evidence files.
+
+| Lane | Gates |
+|---|---|
+| System GNAT 14.2.0, `/usr/bin/gnat` and `/usr/bin/gprbuild` | `test-validation-minute-stability`, `test-external-validation-minute-stability`, `demo-validation-minute-stability`, `test-examples` and the regressions |
+| Pinned Alire, `gnat_native_14.2.1_06bb3def/bin/gnat` and `gprbuild_25.0.1_9a2e6cfb/bin/gprbuild` | the same without the demo, and `test-validation-minute-stability-sqlite` |
+| Mutations | 46 of 46 |
+| Benchmark | 19 rows |
+| Documentation, GNATdoc 26.0.0 | the seven gates of the task; 119 of 119 packages described, 0 gaps, 79 guides, byte-identical regeneration |
+
+Regressions in both compiler lanes: `test-validation-stability`, `test-validation-regimes`,
+`test-validation-overfitting`, `test-optimization-minute-analysis`,
+`test-external-optimization-minute-analysis`, `test-validation-minute-core`,
+`test-minute-walk`, `test-validation-minute-continuous`,
+`test-validation-minute-continuous-sensitivity`, `test-validation-minute-benchmarks` and
+`test-validation-minute-statistics`.
+
+Memory and SQLite admission gave the same output and four report identities at O0 and O2.
+The documentation gates run again on the final commit, which cannot contain its own results.
+They are listed in the pull request.
