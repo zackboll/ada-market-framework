@@ -13,9 +13,11 @@ with Market.Web.Server.History; use Market.Web.Server;
 --  `market-history-research-assets`. See `docs/historical-api.md` and
 --  `docs/historical-terminal.md`.
 --
---  Usage: `NAME --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH [--port PORT]`;
---  each option appears at most once. Listens on 127.0.0.1, port 8080 by
---  default, until SIGINT or SIGTERM.
+--  Usage: `NAME --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH [--port PORT]
+--  [--minute-history]`; each option appears at most once. Listens on
+--  127.0.0.1, port 8080 by default, until SIGINT or SIGTERM.
+--  `--minute-history` also discloses stored one-minute series to holders of
+--  the token; without it only daily observations are served.
 --
 --  Exit status: 0 after a clean stop; 1 startup failure (configuration,
 --  database or listener) or service failure; 2 invalid arguments.
@@ -24,6 +26,8 @@ procedure Market_History_Server is
    Database_Path, Token_Path : Unbounded_String;
    Port : Listening_Port := Default_Port;
    Seen_Port : Boolean := False;
+   Minute_History : Boolean := False;
+   Next : Positive := 1;
    Invalid_Arguments : exception;
 
    procedure Set_Port (Value : String) is
@@ -48,33 +52,45 @@ procedure Market_History_Server is
    end Set_Path;
 begin
    if Argument_Count = 1 and then Argument (1) = "--help" then
-      Put_Line ("Usage: " & Name_Of_Program & " --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH [--port PORT]");
+      Put_Line ("Usage: " & Name_Of_Program & " --db ABSOLUTE_PATH --token-file ABSOLUTE_PATH [--port PORT]" &
+                " [--minute-history]");
       return;
-   elsif Argument_Count not in 4 | 6 then
+   elsif Argument_Count not in 4 .. 7 then
       raise Invalid_Arguments;
    end if;
 
-   for Pair in 1 .. Argument_Count / 2 loop
-      declare
-         Name : constant String := Argument (2 * Pair - 1);
-         Value : constant String := Argument (2 * Pair);
-      begin
-         if Name = "--db" then
-            Set_Path (Database_Path, Value);
-         elsif Name = "--token-file" then
-            Set_Path (Token_Path, Value);
-         elsif Name = "--port" then
-            Set_Port (Value);
-         else
+   while Next <= Argument_Count loop
+      if Argument (Next) = "--minute-history" then
+         if Minute_History then
             raise Invalid_Arguments;
          end if;
-      end;
+         Minute_History := True;
+         Next := Next + 1;
+      elsif Next = Argument_Count then
+         raise Invalid_Arguments;
+      else
+         declare
+            Name : constant String := Argument (Next);
+            Value : constant String := Argument (Next + 1);
+         begin
+            if Name = "--db" then
+               Set_Path (Database_Path, Value);
+            elsif Name = "--token-file" then
+               Set_Path (Token_Path, Value);
+            elsif Name = "--port" then
+               Set_Port (Value);
+            else
+               raise Invalid_Arguments;
+            end if;
+         end;
+         Next := Next + 2;
+      end if;
    end loop;
 
    if Length (Database_Path) = 0 or else Length (Token_Path) = 0 then
       raise Invalid_Arguments;
    end if;
-   History.Run (To_String (Database_Path), To_String (Token_Path), Port);
+   History.Run (To_String (Database_Path), To_String (Token_Path), Port, Minute_History);
    Put_Line (Name_Of_Program & ": stopped");
 exception
    when Invalid_Arguments =>

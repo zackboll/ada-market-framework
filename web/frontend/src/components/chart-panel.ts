@@ -3,6 +3,7 @@ import type { Bar } from '../api/contracts.ts';
 import type { Indicator } from '../api/analysis.ts';
 import { mountMarketChart, studyColors } from '../charts/market-chart.ts';
 import { bindInspector } from './inspection.ts';
+import { describeMinute } from './minutes.ts';
 import { rangeStart } from './range.ts';
 
 export function element<K extends keyof HTMLElementTagNameMap>(id: string, tag: K): HTMLElementTagNameMap[K] {
@@ -25,16 +26,18 @@ export function bindChartPanel(signal: AbortSignal) {
 
   for (const button of buttons) button.addEventListener('click', () => {
     const value = Number(button.dataset.months);
-    chart.showRange(value === 1 || value === 3 || value === 6 || value === 12 ? rangeStart(bars, value) : 0);
+    const recent = Number(button.dataset.rows);
+    if (recent) chart.showRange(Math.max(0, bars.length - recent));
+    else chart.showRange(value === 1 || value === 3 || value === 6 || value === 12 ? rangeStart(bars, value) : 0);
     for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
   }, { signal });
   volume.addEventListener('change', () => chart.setVolume(volume.checked), { signal });
 
   return {
-    setBars(rows: readonly Bar[], identity = '', indicators: readonly Indicator[] = [], hidden = new Set<string>()) {
+    setBars(rows: readonly Bar[], identity = '', indicators: readonly Indicator[] = [], hidden = new Set<string>(), minute = false) {
       bars = rows;
-      inspector.setBars(bars, identity, indicators);
-      chart.setBars(bars, indicators, hidden);
+      inspector.setBars(bars, identity, indicators, minute ? index => describeMinute(rows, index) : undefined);
+      chart.setBars(bars, indicators, hidden, minute);
       const legend = document.getElementById('legend');
       legend?.replaceChildren(...indicators.map(study => {
         const label = document.createElement('label');
@@ -57,6 +60,10 @@ export function bindChartPanel(signal: AbortSignal) {
         return label;
       }));
       ranges.disabled = bars.length === 0;
+      for (const button of buttons) {
+        if (button.dataset.rows) button.hidden = !minute;
+        else if (button.dataset.months !== 'all') button.hidden = minute;
+      }
       for (const button of buttons) button.setAttribute('aria-pressed', String(bars.length > 0 && button.dataset.months === 'all'));
     },
     dispose: chart.dispose,

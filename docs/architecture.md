@@ -369,6 +369,8 @@ Availability for a complete series uses one indexed statement on the same worker
 as discovery and bars. The browser requests it only on explicit series selection
 or retry, and uses its whole-day recommendation to load the chart from a separate
 read snapshot. Database query presets do not replace client-only viewport controls.
+One-minute browsing uses its own routes and `Market.Storage.Window_Reader`, only
+after a startup opt-in that the collection composition never sets.
 See [historical API](historical-api.md) and [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md).
 
 `market_collection_terminal.gpr` adds the typed IPC client, normalized storage

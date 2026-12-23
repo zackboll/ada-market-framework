@@ -65,10 +65,11 @@ const historical = fileURLToPath(new URL('../../../../build/bin/market-history-t
 const fixture = fileURLToPath(new URL('./history-fixture.py', import.meta.url));
 export const inventedToken = 'a0123456789BCDEF'.repeat(4);
 
-export async function withHistory<T>(seed: 'seed' | 'empty', use: (server: {
+export async function withHistory<T>(seed: 'seed' | 'empty' | 'minute', use: (server: {
   origin: string; oracle: (query: HistoricalQuery) => readonly Bar[];
   indicatorOracle: () => (number | null)[][];
   busy: (action: () => Promise<void>) => Promise<void>; stop: () => Promise<void>;
+  restart: (minuteHistory: boolean) => Promise<void>;
 }) => Promise<T>): Promise<T> {
   const port = await listen(0);
   const origin = `http://127.0.0.1:${port}`;
@@ -80,14 +81,15 @@ export async function withHistory<T>(seed: 'seed' | 'empty', use: (server: {
     execFileSync('/usr/bin/python3', ['-B', fixture, seed, db], { cwd, env, timeout: 5_000 });
     await writeFile(tokenFile, inventedToken + '\n', { mode: 0o600 });
     const before = await readFile(db);
-    const server = spawn(historical, ['--db', db, '--token-file', tokenFile, '--port', String(port)],
-      { cwd, env: { ...env, PATH: '/nonexistent' } });
-    let log = '';
-    for (const stream of [server.stdout, server.stderr]) stream.on('data', (data: Buffer) => { log += data.toString(); });
-    const closed = once(server, 'close');
-    let stopping: Promise<void> | undefined;
-    function stop() {
-      return stopping ??= (async () => {
+    // One server process at a time, always on the same port and database.
+    function launch(minuteHistory: boolean) {
+      const server = spawn(historical, ['--db', db, '--token-file', tokenFile, '--port', String(port),
+        ...(minuteHistory ? ['--minute-history'] : [])], { cwd, env: { ...env, PATH: '/nonexistent' } });
+      let log = '';
+      for (const stream of [server.stdout, server.stderr]) stream.on('data', (data: Buffer) => { log += data.toString(); });
+      const closed = once(server, 'close');
+      let stopping: Promise<void> | undefined;
+      const stop = () => stopping ??= (async () => {
         server.kill('SIGTERM');
         const timer = setTimeout(() => server.kill('SIGKILL'), 6_000);
         try {
@@ -96,16 +98,26 @@ export async function withHistory<T>(seed: 'seed' | 'empty', use: (server: {
           expect(await listen(port)).toBe(port);
         } finally { clearTimeout(timer); }
       })();
+      const ready = async () => {
+        for (let i = 0; i < 100 && server.exitCode === null; i++) {
+          const response = await fetch(`${origin}/api/v1/health`, { signal: AbortSignal.timeout(250) }).catch(() => undefined);
+          if (response?.ok) { await response.text(); return true; }
+          await delay(50);
+        }
+        return false;
+      };
+      return { stop, ready };
     }
+    let current = launch(seed === 'minute');
+    const stop = () => current.stop();
     try {
-      let ready = false;
-      for (let i = 0; i < 100 && server.exitCode === null; i++) {
-        const response = await fetch(`${origin}/api/v1/health`, { signal: AbortSignal.timeout(250) }).catch(() => undefined);
-        if (response?.ok) { await response.text(); ready = true; break; }
-        await delay(50);
-      }
-      expect(ready).toBe(true);
+      expect(await current.ready()).toBe(true);
       return await use({ origin, stop,
+        restart: async minuteHistory => {
+          await stop();
+          current = launch(minuteHistory);
+          expect(await current.ready()).toBe(true);
+        },
         indicatorOracle: () => JSON.parse(execFileSync('/usr/bin/python3', ['-B', fixture, 'indicators', db],
           { cwd, env, timeout: 5_000, encoding: 'utf8' })) as (number | null)[][],
         oracle: query => JSON.parse(execFileSync('/usr/bin/python3', ['-B', fixture, 'oracle', db, JSON.stringify(query)],
