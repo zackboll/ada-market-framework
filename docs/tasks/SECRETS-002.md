@@ -55,7 +55,7 @@ The unmodified SECRETS-001 harness passed first (2 tests). It was then extended.
 | Failure | Missing, deleted, destroyed, revoked, sealed (503) and stopped each leave the live generation byte-identical |
 | AppRole | The documented role gives a wrapped SecretID that unwraps once, logs in once, and a token that reads once |
 | Redaction | No value in the server log, audit log, errors or output; no token in the audit log or output |
-| Cleanup | The server's port and scratch directory are gone after each test. After `SIGKILL` of a run, no process or file remained |
+| Cleanup | A test ends its server and finds the port closed, the scratch directory gone and a new server empty. After one run was killed by hand with `SIGKILL`, no process or file remained |
 
 ### Discrepancies
 
@@ -91,7 +91,30 @@ systemd alone remains the smaller sufficient option.
 
 ## Commands and results
 
-Recorded after the qualified commit.
+Alire targets used `gnat_native=14.2.1` (reports GNAT 14.2.0) and
+`gprbuild=25.0.1`; the paths of both executables were checked. Documentation targets
+used GNATdoc 26.0.0 with the binary digest pinned in `toolchain.json`.
+
+| Command | Result |
+| --- | --- |
+| `make qualify-openbao OPENBAO_BIN=...` | Passed: `ACTUAL OpenBao 2.7.4`, 6 tests, none skipped |
+| `alr -n exec -- make test-openbao-provisioning` | Passed: 8 + 23 + 3 + 2 tests, none skipped |
+| `alr -n exec -- make test-data-access` | Passed: 7 tests |
+| `alr -n exec -- make test-https` | Passed: native receipt checks and 7 tests |
+| `make test-docs docs-guard` | Passed: 113 tests; no regressions against `0bcc8a1` |
+| `make docs-check docs-inventory` | Passed: 158 specifications and 288 bodies classified |
+| `alr -n exec -- make docs-coverage` | Passed: 0 gaps |
+| `make docs-browser` | Passed in Chromium; no request left loopback |
+| `git diff --check origin/main HEAD` | Passed |
+
+They ran on commit `3cd9553ad72385d12b1083ad2ada1dfe94feef76` (tree
+`3114fcce7e4a4e88e5372df785c7f7a7728be029`); the commit after it changes only this
+record. The README's download, verification and run commands were also executed as
+written. Logs stay outside Git.
+
+No published guide, source or example changed, so the documentation site's evidence
+pins are unchanged. The README and this record are read on GitHub only. CI does not
+run OpenBao; it runs the extended offline tests through the existing step.
 
 ## Limitations
 
