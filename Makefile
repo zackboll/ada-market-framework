@@ -891,8 +891,18 @@ optimization-minute-probe:
 
 test-optimization-minute: optimization-minute-probe test-optimization-minute-core test-external-optimization-minute
 	$(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_probe.gpr --subdirs=opt-minute-O0 -cargs:Ada -O0
+ifeq ($(PARALLEL_MINUTE_ORACLES),1)
+	$(MAKE) --no-print-directory --output-sync=target --keep-going -j2 check-opt-minute-O0 check-opt-minute-O2
+else
 	$(PYTHON) -B optimization/tests/optimization_minute_oracle.py opt-minute-O0
 	$(PYTHON) -B optimization/tests/optimization_minute_oracle.py opt-minute-O2
+endif
+
+# Only run the two read-only checks concurrently, after both binaries and
+# the audit library have been built. Each process creates a private fixture.
+.PHONY: check-opt-minute-O0 check-opt-minute-O2
+check-opt-minute-O0 check-opt-minute-O2:
+	$(PYTHON) -B optimization/tests/optimization_minute_oracle.py $(patsubst check-%,%,$@)
 
 benchmark-optimization-minute: optimization-minute-probe
 	$(PYTHON) -B optimization/tests/benchmark_optimization_minute.py
