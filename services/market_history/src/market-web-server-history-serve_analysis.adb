@@ -4,7 +4,7 @@ with Ada.Text_IO;
 
 separate (Market.Web.Server.History)
 procedure Serve_Analysis
-  (Reader : Bounded_Reader'Class; Selection : Filter; Response : in out Responses.Response)
+  (Reader : Bounded_Reader'Class; Route : Analysis_Route; Selection : Filter; Response : in out Responses.Response)
 is
    use Ada.Strings.Fixed;
    package A renames Market.Analysis;
@@ -118,6 +118,9 @@ is
       Json.Member ("schema_version", Long_Long_Integer'(1));
       Json.Key ("series");
       Write_Key (Json, Selection.Key);
+      if Route = Minute_Analyze then
+         Json.Member ("interval_seconds", Long_Long_Integer'(60));
+      end if;
       Json.Key ("calculation");
       Json.Begin_Object;
       if Length (Data.First_Timestamp) = 0 then
@@ -160,10 +163,16 @@ is
    end Write;
 begin
    Decode (To_String (Selection.Studies));
-   if Selection.Key.Timeframe /= "1Day" then
-      Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Day bars are supported.");
+   if not Supported (Route, Selection.Key, Response) then
       return;
    end if;
-   Write (A.Evaluate (Reader, Selection.Key, To_String (Selection.Start_At), To_String (Selection.End_At),
-                      Options (1 .. Last), To_String (Selection.Calculate_From)));
+   --  Only a complete snapshot is written, so a failure leaves no partial
+   --  analysis behind.
+   Write (case Route is
+             when Analyze => A.Evaluate
+               (Reader, Selection.Key, To_String (Selection.Start_At), To_String (Selection.End_At),
+                Options (1 .. Last), To_String (Selection.Calculate_From)),
+             when Minute_Analyze => A.Evaluate_Minutes
+               (Reader, Selection.Key, To_String (Selection.Start_At), To_String (Selection.End_At),
+                Options (1 .. Last), To_String (Selection.Calculate_From)));
 end Serve_Analysis;

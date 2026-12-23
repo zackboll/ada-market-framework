@@ -6,11 +6,14 @@ import { intervalEnd, minuteLabel, minuteSeconds } from '../api/minute-contracts
 
 // datetime-local values carry no zone. They are read as UTC text, never
 // through a Date in the browser's time zone.
+export function minuteFromInput(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new ContractError('Expected a whole UTC minute.');
+  return minuteLabel(value + ':00Z');
+}
+
 export function minuteRange(start: string, end: string): TimestampRange {
-  const [first, last] = [start, end].map(value => {
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new ContractError('Expected a whole UTC minute.');
-    return minuteLabel(value + ':00Z');
-  }) as [string, string];
+  const first = minuteFromInput(start);
+  const last = minuteFromInput(end);
   if (first > last) throw new ContractError('Start must not follow End.');
   return { start: first, end: last };
 }

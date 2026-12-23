@@ -95,6 +95,19 @@ def reference(rows, periods, k):
                None if g is None else m-g, mid, upper, lower, sd, atr[j-1])
 
 
+def tolerance(field, want, stddev, u, magnitude, window, k):
+    """INDICATOR-001 budgets. They scale by the problem's conditioning, not the
+    observed error: absolute at input scale for cancellation-prone levels and
+    oscillators, relative at dispersion scale for the centered sum of N terms."""
+    if field == "rsi":
+        return 32*u*100
+    if field == "stddev":
+        return (window + 8)*u*want
+    if field in ("upper", "lower"):
+        return 8*u*magnitude + (window + 8)*u*k*stddev
+    return 32*u*magnitude
+
+
 def csv(rows):
     for time, high, low, close in rows:
         # Decimal can use exponent notation for the smallest exact bar ticks.
@@ -111,9 +124,6 @@ def verify(rows, case, periods, k, max_error, max_budget):
     assert bits >= 53
     u = D(2)**-bits  # Round-to-nearest unit roundoff.
     magnitude = D(max((row[1] for row in rows), default=1)) / SCALE
-    # Error budgets scale by the problem's conditioning, not the observed
-    # error: absolute at input scale for cancellation-prone levels/oscillators,
-    # relative at dispersion scale for the centered sum of N positive terms.
     for row, stream, expected in zip(rows, data[1:], reference(rows, periods, k)):
         values = stream.split(",")
         assert len(values) == len(FIELDS), (case, row[0], stream)
@@ -129,15 +139,9 @@ def verify(rows, case, periods, k, max_error, max_budget):
             parsed[field] = got
             if field == "rsi":
                 assert 0 <= got <= 100
-                budget = 32*u*100
-            elif field == "stddev":
-                budget = (periods[6] + 8)*u*want
-            elif field in ("upper", "lower"):
-                budget = 8*u*magnitude + (periods[6] + 8)*u*k*expected[9]
-            else:
-                budget = 32*u*magnitude
-                if case == "near_limit" and field in ("macd", "signal", "histogram", "atr"):
-                    budget = 32*u*D("0.00000018")  # Exact close shifts/TR span at most 18 ticks.
+            budget = tolerance(field, want, expected[9], u, magnitude, periods[6], k)
+            if case == "near_limit" and field in ("macd", "signal", "histogram", "atr"):
+                budget = 32*u*D("0.00000018")  # Exact close shifts/TR span at most 18 ticks.
             error = abs(got - want)
             assert error <= budget, (case, row[0], field, got, want, error, budget)
             max_error[field] = max(max_error[field], error)

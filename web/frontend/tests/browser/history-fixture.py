@@ -10,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "services/market_history/tests"))
 from test_history import BASE, MAX, WIDE_KEY, WIDE_TIMES, add, oracle, writable
+import test_minute_analysis
 import test_minute_history
 
 
@@ -50,15 +51,21 @@ def populate(db):
 if __name__ == "__main__":
     action, file, *args = sys.argv[1:]
     db = Path(file)
-    if action in ("seed", "empty", "minute"):
+    if action in ("seed", "empty", "minute", "minute-studies"):
         subprocess.run([ROOT / "build/bin/market-storage", "init", "--db", db], check=True, stdout=subprocess.DEVNULL)
         if action == "seed":
             populate(db)
-        elif action == "minute":
+        elif action.startswith("minute"):
             test_minute_history.populate(db)
+            if action == "minute-studies":
+                test_minute_analysis.populate_browser(db)
     elif action == "oracle":
         query = json.loads(args[0])
         print(json.dumps(oracle(db, query["series"], query["start"], query["end"])))
+    elif action == "check":
+        query = json.loads(args[0])
+        rows = test_minute_analysis.stored(db, query["series"], query["from"] or "0001-01-01T00:00:00Z", query["end"])
+        test_minute_analysis.compare(rows, query["start"], query["configs"], json.load(sys.stdin))
     elif action == "indicators":
         sys.path.insert(0, str(ROOT / 'indicators/tests'))
         from test_reference import D, SCALE, reference

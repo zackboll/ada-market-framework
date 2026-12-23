@@ -1,121 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
-import type { Bar } from '../../src/api/contracts.ts';
 import { pane, pixels } from './chart.ts';
-import { inventedToken, withHistory } from './server.ts';
-
-const api = '/api/v1/history/';
-const day = { provider: 'alpaca', symbol: 'SYNTHA', feed: 'sip', adjustment: 'raw', timeframe: '1Day', currency: 'USD', asof: '2024-12-31' } as const;
-const minute = { ...day, timeframe: '1Min' } as const;
-const name = (symbol: string, timeframe = '1Min') => `alpaca | ${symbol} | sip | raw | ${timeframe} | USD | Asof 2024-12-31`;
-const shared = '2024-01-02T05:00:00Z';
-const status = (page: Page) => page.getByRole('status');
-const button = (page: Page, label: string) => page.getByRole('button', { name: label, exact: true });
-const cells = (page: Page) => page.locator('#observation td');
-const text = (bar: Bar) => [bar.timestamp, bar.open, bar.high, bar.low, bar.close, bar.volume];
-const load = (page: Page) => button(page, 'Load minute data');
-
-async function authorize(page: Page, token = inventedToken) {
-  await page.getByLabel('Local history token').fill(token);
-  await page.getByLabel('Local history token').press('Enter');
-}
-
-async function choose(page: Page, symbol: string, timeframe = '1Min') {
-  await page.getByLabel('Symbol', { exact: true }).selectOption(symbol);
-  await expect(status(page)).toHaveText('Select a complete stored series.');
-  await page.getByLabel('Complete series identity').selectOption({ label: name(symbol, timeframe) });
-}
-
-async function range(page: Page, start: string, end: string) {
-  await page.getByLabel('First label (UTC)').fill(start);
-  await page.getByLabel('Last label (UTC)').fill(end);
-}
-
-async function open(page: Page, origin: string) {
-  const requests: URL[] = [];
-  const violations: string[] = [];
-  page.on('pageerror', error => violations.push(`page error ${error.message}`));
-  page.on('request', request => {
-    const url = new URL(request.url());
-    requests.push(url);
-    if (url.origin !== origin || request.method() !== 'GET') violations.push(`unexpected request ${request.method()} ${url.origin}`);
-    if (url.href.includes(inventedToken)) violations.push('token in URL');
-  });
-  await page.goto(origin + '/history');
-  await authorize(page);
-  await expect(page.locator('#connection')).toHaveText('Local history API · unlocked');
-  return { requests, violations };
-}
-
-// Holds the first matching real response until released.
-async function hold(page: Page, route: string) {
-  const received = Promise.withResolvers<void>();
-  const released = Promise.withResolvers<void>();
-  const delivered = Promise.withResolvers<void>();
-  await page.route(`**${api}${route}?*`, async handler => {
-    try {
-      const response = await handler.fetch({ maxRedirects: 0 });
-      received.resolve();
-      await released.promise;
-      await handler.fulfill({ response }).catch(() => undefined);
-    } finally { delivered.resolve(); }
-  }, { times: 1 });
-  return { received: received.promise, deliver: async () => { released.resolve(); await delivered.promise; } };
-}
-
-// Reads the inspector back from the last to the first loaded observation. The
-// pointer may rest on the chart, where the crosshair has selected another row.
-async function walk(page: Page) {
-  await page.mouse.move(0, 0);
-  return page.evaluate(() => {
-    const previous = document.getElementById('previous') as HTMLButtonElement;
-    const next = document.getElementById('next') as HTMLButtonElement;
-    const read = () => Array.from(document.querySelectorAll('#observation td'), cell => cell.textContent);
-    while (!next.disabled) next.click();
-    const rows = [read()];
-    while (!previous.disabled) { previous.click(); rows.unshift(read()); }
-    return rows;
-  });
-}
-
-// Everything that describes the window on display. It must change as a whole.
-const displayed = (page: Page) => page.evaluate(() => {
-  const content = (id: string) => document.getElementById(id)!.textContent;
-  const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
-  return { inputs: [value('minute-start'), value('minute-end')], extent: content('extent'), jumps: content('jumps'),
-    visible: content('visible'), row: content('observation'), note: content('observation-note'), series: content('inspected-series') };
-});
-
-// Captures a window that has just loaded. The status is announced before the
-// chart fits its viewport in the next animation frame, so the snapshot waits for
-// the range that the fixture's first and last labels call for.
-async function loaded(page: Page, rows: number, first: string, last: string) {
-  await expect(status(page)).toHaveText(`${rows} one-minute observations loaded`);
-  await expect(page.locator('#visible')).toHaveText(`${first.replace('T', ' ')} — ${last.replace('T', ' ')} UTC`);
-  const window = await displayed(page);
-  expect(window.inputs).toEqual([first, last]);
-  return window;
-}
-
-// Lets an ignored late response reach the page before its state is checked.
-const settle = (page: Page) => page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => setTimeout(done))));
-
-const refusal = (status: number, code: string) => ({ status, contentType: 'application/json',
-  body: JSON.stringify({ error: { code, message: 'Invented.' } }) });
-
-const none = 'No observation selected';
-async function expectCleared(page: Page) {
-  await expect(page.locator('#observation')).toHaveText(none);
-  for (const id of ['availability', 'extent', 'jumps', 'observation-note', 'inspected-series']) {
-    await expect(page.locator('#' + id)).toBeEmpty();
-  }
-  await expect(page.locator('#visible')).toHaveText('No visible dates');
-  await expect(page.locator('#minute-query')).toBeHidden();
-  for (const id of ['minute-start', 'minute-end']) await expect(page.locator('#' + id)).toHaveValue('');
-  for (const id of ['minute-load', 'minute-previous', 'minute-next', 'minute-latest']) await expect(page.locator('#' + id)).toBeDisabled();
-  await expect(button(page, 'Retry availability')).toBeHidden();
-}
+import {
+  api, day, minute, name, shared, status, button, cells, text, load, authorize, choose, range, open, hold, walk,
+  displayed, loaded, settle, refusal, none, expectCleared,
+} from './minute-page.ts';
+import { withHistory } from './server.ts';
 
 const axes: string[] = [];
 for (const timezoneId of ['America/New_York', 'Asia/Kolkata']) test.describe(timezoneId, () => {
@@ -143,8 +33,8 @@ for (const timezoneId of ['America/New_York', 'Asia/Kolkata']) test.describe(tim
       await expect(page.locator('#jumps')).toContainText('2 time jumps');
       await expect(page.locator('#jumps')).toContainText('2024-01-03T16:09:00Z → 2024-01-03T16:11:00Z (1 minute label not stored)');
       await expect(page.locator('#jumps')).toContainText('2024-01-03T18:39:00Z → 2024-01-03T18:41:00Z (1 minute label not stored)');
-      await expect(page.locator('#studies')).toBeHidden();
-      await expect(page.locator('#minute-query')).toContainText('Technical indicators are unavailable here');
+      await expect(page.locator('#studies')).toBeVisible();
+      await expect(page.locator('#calculation')).toBeEmpty();
 
       const rows = await walk(page);
       expect(rows).toEqual(expected.map(text));
@@ -216,19 +106,22 @@ test('one label in both timeframes keeps its own values and identity in both dir
     expect(dailyBar!.close).toBe('110.00000003');
     expect(minuteBar!.close).toBe('41.00000007');
     const select = (timeframe: string) => page.getByLabel('Complete series identity').selectOption({ label: name('SYNTHA', timeframe) });
+    let studying = false; // Whether the indicator controls are expanded.
     const shows = async (timeframe: string) => {
       const isMinute = timeframe === '1Min';
       await expect(status(page)).toHaveText(isMinute ? '1 one-minute observations loaded' : '1 historical observations loaded');
       await expect(cells(page)).toHaveText(text(isMinute ? minuteBar! : dailyBar!));
       await expect(page.locator('#inspected-series')).toHaveText(name('SYNTHA', timeframe));
       await expect(page.locator('#visible')).toHaveText(isMinute ? '2024-01-02 05:00 — 2024-01-02 05:00 UTC' : '2024-01-02 — 2024-01-02 UTC');
-      await expect(page.locator('#studies')).toBeVisible({ visible: !isMinute });
+      await expect(page.getByLabel('Calculate from (optional UTC date)')).toBeVisible({ visible: !isMinute && studying });
+      await expect(page.getByLabel('Calculate from (optional UTC minute)')).toBeVisible({ visible: isMinute && studying });
       await expect(page.locator('#minute-query')).toBeVisible({ visible: isMinute });
     };
     await choose(page, 'SYNTHA', '1Day');
     await shows('1Day');
     // Applied daily studies neither reach minute data nor get lost.
     await page.locator('#studies summary').click();
+    studying = true;
     await button(page, 'Add indicator').click();
     await button(page, 'Apply indicators').click();
     await expect(page.locator('#derived')).toContainText('Not ready');

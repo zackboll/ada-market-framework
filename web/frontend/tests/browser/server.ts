@@ -65,9 +65,11 @@ const historical = fileURLToPath(new URL('../../../../build/bin/market-history-t
 const fixture = fileURLToPath(new URL('./history-fixture.py', import.meta.url));
 export const inventedToken = 'a0123456789BCDEF'.repeat(4);
 
-export async function withHistory<T>(seed: 'seed' | 'empty' | 'minute', use: (server: {
+export async function withHistory<T>(seed: 'seed' | 'empty' | 'minute' | 'minute-studies', use: (server: {
   origin: string; oracle: (query: HistoricalQuery) => readonly Bar[];
   indicatorOracle: () => (number | null)[][];
+  // Compares columns of server strings with the Decimal reference; throws on a difference.
+  checkSamples: (query: HistoricalQuery & { configs: string; from: string }, columns: (string | null)[][]) => void;
   busy: (action: () => Promise<void>) => Promise<void>; stop: () => Promise<void>;
   restart: (minuteHistory: boolean) => Promise<void>;
 }) => Promise<T>): Promise<T> {
@@ -108,7 +110,7 @@ export async function withHistory<T>(seed: 'seed' | 'empty' | 'minute', use: (se
       };
       return { stop, ready };
     }
-    let current = launch(seed === 'minute');
+    let current = launch(seed.startsWith('minute'));
     const stop = () => current.stop();
     try {
       expect(await current.ready()).toBe(true);
@@ -120,6 +122,10 @@ export async function withHistory<T>(seed: 'seed' | 'empty' | 'minute', use: (se
         },
         indicatorOracle: () => JSON.parse(execFileSync('/usr/bin/python3', ['-B', fixture, 'indicators', db],
           { cwd, env, timeout: 5_000, encoding: 'utf8' })) as (number | null)[][],
+        checkSamples: (query, columns) => {
+          execFileSync('/usr/bin/python3', ['-B', fixture, 'check', db, JSON.stringify(query)],
+            { cwd, env, timeout: 5_000, input: JSON.stringify(columns), encoding: 'utf8' });
+        },
         oracle: query => JSON.parse(execFileSync('/usr/bin/python3', ['-B', fixture, 'oracle', db, JSON.stringify(query)],
           { cwd, env, timeout: 5_000, encoding: 'utf8' })) as Bar[],
         busy: async action => {
