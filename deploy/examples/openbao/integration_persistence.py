@@ -139,6 +139,7 @@ class Persistence(qualification.Vault):
         self.base, self.home = self.scratch / "vault", self.scratch / "home"
         self.log = self.scratch / "server.log"
         self.server = self.root = None
+        self.covered = set()
         self.addCleanup(self.stop, signal.SIGKILL)
         self.home.mkdir()
         self.authority = Authority(self.scratch / "ca")
@@ -155,15 +156,21 @@ class Persistence(qualification.Vault):
         self.store = Store(self.scratch / "collector", MemorySealer())
 
     def tearDown(self):
+        """Inspects every file of the scenario, once the server has written its last."""
+        self.stop()
+        self.assertIn(self.log, self.inspect(self.scratch))
+
+    def inspect(self, directory):
         """Requires every file of the server, and every snapshot, to be private and free
         of values, tokens, shares and TLS keys. The TLS keys' own files and the
-        administrator's token file are the exceptions."""
-        files = [path for path in self.scratch.rglob("*") if path.is_file()]
-        self.assertIn(self.log, files)
+        administrator's token file are the exceptions. Returns the files. It cannot see
+        what a mount hides; `cover` and `uncover` take care of that."""
+        files = [path for path in directory.rglob("*") if path.is_file()]
         for path in files:
             self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o077, 0, path.name)
             if path.suffix != ".key" and path != self.home / ".vault-token":
                 self.clean(path.read_bytes(), path.name)
+        return files
 
     def clean(self, content, name):
         self.assertFalse(leaked(content), "a value is in " + name)
@@ -186,7 +193,7 @@ class Persistence(qualification.Vault):
     def launch(self):
         with open(self.log, "ab") as log:
             self.server = qualification.serve([f"-config={self.configuration}"], log, {
-                **ENV, "HOME": str(self.scratch), supervision.RUN: os.environ.get(supervision.RUN, "")})
+                **ENV, "HOME": str(self.scratch)})
 
     def start(self):
         self.launch()
@@ -198,9 +205,26 @@ class Persistence(qualification.Vault):
             self.server.send_signal(number)
             return self.server.wait(30)
 
-    def unmount(self, path):
-        self.stop(signal.SIGKILL)  # It has a file open there.
-        self.assertEqual(run(["umount", path]).returncode, 0)
+    def cover(self, path, size):
+        """Stops the server and mounts an empty file system over a directory. The files
+        there are inspected first, because nothing sees them afterwards. Returns them."""
+        self.stop()
+        files = self.inspect(path)
+        self.assertEqual(run(["mount", "-t", "tmpfs", "-o", f"mode=0700,size={size}", "scratch", path]).returncode, 0)
+        self.covered.add(path)
+        self.addCleanup(self.uncover, path)  # For a scenario that fails before its own call.
+        return files
+
+    def uncover(self, path):
+        """Stops the server, inspects what it wrote there to the last and removes the mount."""
+        if path in self.covered:
+            try:
+                self.stop()
+                self.inspect(path)
+            finally:
+                self.stop(signal.SIGKILL)  # A server that did not stop has a file open there.
+                self.assertEqual(run(["umount", path]).returncode, 0)
+                self.covered.remove(path)
 
     def until(self, condition):
         deadline = time.monotonic() + 30
@@ -241,8 +265,7 @@ class Persistence(qualification.Vault):
         (self.home / ".vault-token").write_text(self.root or "")
         arguments = [f"/proc/self/fd/{qualification.BAO}", *map(str, arguments)]
         env = {**ENV, "HOME": str(self.home), "BAO_ADDR": "https://127.0.0.1:8200", "BAO_TLS_SERVER_NAME": HOST,
-               "BAO_CACERT": str(self.authority.certificate),
-               supervision.RUN: os.environ.get(supervision.RUN, ""), **env}
+               "BAO_CACERT": str(self.authority.certificate), **env}
         shown = json.dumps([arguments, env])
         self.assertFalse(leaked(shown) or any(token in shown for token in TOKENS))
         result = subprocess.run(arguments, env=env, capture_output=True, timeout=60,
@@ -281,6 +304,13 @@ class Persistence(qualification.Vault):
         if "approle/" in self.admin("GET", "sys/auth")["data"]:
             paths += [ROLE, ROLE + "/role-id"]
         return {path: self.admin("GET", path)["data"] for path in paths}
+
+    def configured(self):
+        """The state of a server with an AppRole, none of which may be missing."""
+        state = self.state()
+        self.assertLessEqual({"sys/mounts", "sys/auth", f"{MOUNT}/metadata/{RECORD}", "sys/policies/acl/" + POLICY,
+                              ROLE, ROLE + "/role-id"}, set(state))
+        return state
 
     def pair(self, version, values=None):
         self.holds(parse_response(*self.fetch(KV_PATH, version), version), values or version)
@@ -394,17 +424,24 @@ class Persistence(qualification.Vault):
 
     def test_killed_server_recovers(self):
         """The process is killed; the kernel keeps every write. This is not a power loss."""
+        role = self.create_role()
         self.write(1)
         provision(self.fetch, 1, self.store)
         self.write(2)
-        before = self.state()
+        for version in (1, 2):
+            self.pair(version)
+        before = self.configured()
         self.assertEqual(self.stop(signal.SIGKILL), -signal.SIGKILL)
         self.refused("vault_unavailable", 2)
         self.start()
         self.unseal(self.shares[1:1 + THRESHOLD])
         self.assertEqual(self.state(), before)
+        for version in (1, 2):  # The metadata alone does not show that the values are there.
+            self.pair(version)
+        self.token = self.login(role)  # With the RoleID from before.
         provision(self.fetch, 2, self.store)
         self.serves(2)
+        self.refused("permission_denied", 1)  # The role still limits a token to one use.
 
     def test_outage_keeps_the_generation(self):
         self.write(1)
@@ -424,13 +461,18 @@ class Persistence(qualification.Vault):
         self.serves(1, self.store.previous)
 
     def test_restore_in_place(self):
+        role = self.create_role()
         for version in (1, 2):
             self.write(version)
-        before = self.state()
+        before = self.configured()
         snapshot = self.save("in-place.snap")
         self.write(3)
         self.change("destroy", 1)
-        # A damaged file is refused, also with -force, and changes nothing.
+        self.settings(custom_metadata={"note": "after the snapshot"})
+        # A damaged file is refused, also with -force, and changes nothing. Each refusal is
+        # followed by a comparison, so that a later one cannot hide what an earlier one did.
+        kept = self.configured()
+        self.assertNotEqual(kept, before)
         content = snapshot.read_bytes()
         middle = len(content) // 2
         damaged = self.scratch / "damaged.snap"
@@ -439,7 +481,10 @@ class Persistence(qualification.Vault):
             for options in ((), ("-force",)):
                 status, output = self.restore(damaged, *options)
                 self.assertEqual((status, b"failed to read snapshot file" in output), (2, True))
-        self.pair(3)
+                self.assertEqual(self.state(), kept)
+                for version in (2, 3):
+                    self.pair(version)
+                self.rejects("version_destroyed", parse_response, *self.fetch(KV_PATH, 1), 1)
         # The same server still has the right keys: no -force, and it stays unsealed.
         self.assertEqual(self.restore(snapshot)[0], 0)
         self.until(lambda: self.health() == 200)
@@ -447,6 +492,8 @@ class Persistence(qualification.Vault):
         self.assertEqual(self.state(), before)
         for version in (1, 2):
             self.pair(version)
+        self.token = self.login(role)
+        self.pair(2)
 
     def test_restore_after_losing_the_server(self):
         role = self.create_role()
@@ -563,13 +610,11 @@ class Persistence(qualification.Vault):
             self.assertNotEqual(self.health(), 200)
             time.sleep(0.05)
         self.configuration.write_text(text)
-        self.stop()
 
         # A full audit file system stops the vault, not the collector.
         size = 256 * 1024
         audit = self.base / "audit"
-        self.assertEqual(run(["mount", "-t", "tmpfs", "-o", f"mode=0700,size={size}", "scratch", audit]).returncode, 0)
-        self.addCleanup(self.unmount, audit)
+        self.assertLessEqual({"audit.log", "audit.1"}, {path.name for path in self.cover(audit, size)})
         self.start()
         self.unseal(self.shares[:THRESHOLD])
         provision(self.fetch, 1, self.store)
@@ -582,6 +627,9 @@ class Persistence(qualification.Vault):
         self.refused("vault_unavailable", 1)
         ballast.unlink()
         self.pair(1)
+        self.assertIn(KV_PATH.encode(), log.read_bytes())
+        self.uncover(audit)
+        self.assertTrue((audit / "audit.1").exists())  # So tearDown sees the older files again.
 
     def test_cleanup(self):
         self.write(1)
@@ -608,7 +656,7 @@ def rehearsal(ready):
             case.write(version, values=version % 3 + 1)
             case.save("interrupted.snap")
             if version == 1:
-                ready(supervision.READY)
+                ready(supervision.READY, server=case.server.pid)
     except Exception:
         sys.exit("the run to interrupt failed (details withheld)")
 

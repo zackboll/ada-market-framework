@@ -25,9 +25,16 @@ bundles were not checked. The unmodified `qualify-openbao` passed first.
 | `supervision.py` | The parent: interrupts two runs, looks for leftovers, gives the verdict |
 | `qualification.py` | Pinning, sealing, entry point and requests, moved out of `integration_openbao.py` so that both checks share them |
 | `test_persistence.py` | Offline regressions with stand-in processes; runs in CI through `test-openbao-example` |
+| `vault_double.py` | In-memory double of the server, against which the unchanged scenarios meet lost and leaked data |
 
 - **The child does not give the verdict.** It cannot see what outlives it. It reports the
   scenarios that passed, and the parent decides after looking for processes and files.
+- **The parent looks only at its own descendants.** While it supervises it is a child
+  subreaper (`prctl`), so the kernel gives it every orphaned descendant, also a detached
+  one with another environment. `waitid` answers whether any is left. It signals
+  the run that it started, which it has not yet reaped, and adopted ones through a pidfd
+  that `waitid` has confirmed as its child. It opens nothing of another process in
+  `/proc`.
 - **Sealing has a prerequisite check.** A Python build without `os.memfd_create` or the
   seals of `fcntl` ends as `NOT RUN` and names what is missing. The seals are also read
   back from the kernel, and a copy that is not sealed is never run.
@@ -40,15 +47,16 @@ bundles were not checked. The unmodified `qualify-openbao` passed first.
 | --- | --- |
 | `test_tls` | The right CA and name connect. Another CA, another name, the bare address, an expired and a not yet valid certificate are refused by Python's client and by `bao`. Plain HTTP gets status 400, TLS 1.2 is refused, a missing certificate prevents the start. A renewed certificate is loaded on `SIGHUP`. Only loopback sockets exist |
 | `test_initialization_and_restart` | Status 501, then one initialization; a second gets 400. Two graceful restarts on the same Raft storage: sealed each time, still sealed with two shares or a repeated one, open with three. Policies, mounts, versions, metadata and AppRole settings are equal before and after |
-| `test_killed_server_recovers` | The same after `SIGKILL` |
+| `test_killed_server_recovers` | After `SIGKILL`, three shares open it again. AppRole settings and RoleID, policies, mounts and metadata are equal, both versions hold their own values, and a new login with the role provisions version 2 |
 | `test_outage_keeps_the_generation` | Sealed, stopped and restarted but still sealed: the refresh fails and the collector's generation is byte-identical |
-| `test_restore_in_place` | Truncated and altered snapshots are refused, also with `-force`, and change nothing. The intact one brings back the earlier state |
+| `test_restore_in_place` | Truncated and altered snapshots are refused, also with `-force`. After each of the four refusals the metadata, policies, mounts and AppRole are equal to those before, versions 2 and 3 hold their values and version 1 is still destroyed. The intact one brings back the earlier state, and the role works |
 | `test_restore_after_losing_the_server` | See below |
-| `test_audit` | Same device and file after a restart, values only as HMACs, rotation by `SIGHUP`. A full audit file system stops the vault but not the collector |
+| `test_audit` | Same device and file after a restart, values only as HMACs, rotation by `SIGHUP`. All files are inspected before a mount hides them, and those on the mount before it goes. A full audit file system stops the vault but not the collector |
 | `test_cleanup` | Server, port and files are gone, and the next server is uninitialized |
 
-After each scenario, every file of the server and every unpacked snapshot is searched for
-values, tokens, shares and TLS keys, and must be private to its owner.
+After each scenario the server is stopped, so that its last writes count. Then every file
+of the server and every unpacked snapshot is searched for values, tokens, shares and TLS
+keys, and must be private to its owner.
 
 ### Recovery evidence
 
@@ -136,8 +144,10 @@ never runs OpenBao.
 - One node and one release. Upgrades, auto-unseal, rekeying, scheduled backups and copies
   on another system were not tested. The harness held all shares; real holders were not.
 - The restore ran in the same namespaces and with the same CA, not on another host.
-- The search for leftovers covers processes visible to the user and names in the usual
-  temporary directories. `tmpfs` pages can reach swap, which nothing here searches.
+- The search for leftovers covers descendants of the parent and names in the usual
+  temporary directories. A process that another service starts on request, such as a
+  systemd unit, is no descendant; the check asks no service for one. `tmpfs` pages can
+  reach swap, which nothing here searches.
 - The example still has no vault client for real use.
 - The limitations of [SECRETS-002](SECRETS-002.md#limitations) still apply, except those
   about dev mode.

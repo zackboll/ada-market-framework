@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline evidence about the persistence check: what it refuses to run or to report.
 
-No OpenBao is needed or started. Stand-in children play the isolated run.
+No OpenBao is needed or started. Stand-in children play the isolated run, and
+vault_double.py plays the server.
 """
 
 import contextlib
@@ -16,6 +17,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -23,26 +25,39 @@ import integration_persistence as persistence
 import isolation
 import qualification
 import supervision
-from synthetic import HERE, ROOT, main, run
+from synthetic import ENV, HERE, MARKERS, ROOT, main, run
+from test_safety import Opens
+import vault_double
 
 VERDICT = "ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED"
 SCRIPTS = ("integration_openbao.py", "integration_persistence.py")
 REQUIRED = ["a", "b"]
 
-# A stand-in for the isolated run. The last arguments are its mode and `server`, the
-# word by which the parent recognizes a running server.
+# A stand-in for the isolated run. The last arguments are its mode and what it reports
+# as its server: a process that `runs`, one that has `ended`, or `none`.
 CHILD = r'''
-import os, subprocess, sys, time
+import ctypes, os, signal, subprocess, sys, time
 sys.path.insert(0, sys.argv[1])
 import supervision
-def linger():
-    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+def dies_with_us():
+    # Stands in for the namespace, whose end ends the server.
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
+def linger(**options):
+    return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True, **options)
+def detach():
+    # Orphaned, in a session of its own, and with nothing of the run in its environment.
+    subprocess.run([sys.executable, "-c", "import subprocess; subprocess.Popen(['sleep', '60'], "
+                    "start_new_session=True, env={})"], env={"PATH": os.defpath}, check=True)
 def litter():
     open(os.path.join(sys.argv[2], "x-" + os.environ[supervision.RUN]), "w").close()
 send = supervision.attach()
 if sys.argv[3] == "interrupted":
     BEFORE
-    send(supervision.READY)
+    server = None if sys.argv[4] == "none" else subprocess.Popen(
+        ["sleep", "60" if sys.argv[4] == "runs" else "0"], preexec_fn=dies_with_us)
+    if sys.argv[4] == "ended":
+        os.waitid(os.P_PID, server.pid, os.WEXITED | os.WNOWAIT)
+    send(supervision.READY, server=server and server.pid)
     time.sleep(60)
 FINAL
 '''
@@ -218,12 +233,33 @@ class Child(unittest.TestCase):
             self.assertNotIn("qualify-openbao", workflow.read_text())
 
 
+WATCHED = []  # /proc and paths below /proc/<number> that this process opened or listed.
+
+
+def watch(event, arguments):
+    if event in ("open", "os.listdir", "os.scandir") and isinstance(arguments[0], (str, bytes)):
+        path = os.fsdecode(arguments[0])
+        if re.match(r"/proc(/\d+(/|$)|/?$)", path):
+            WATCHED.append(path)
+
+
+sys.addaudithook(watch)
+
+
 class Supervision(unittest.TestCase):
+    """Each test runs beside simulated unrelated processes, which have the run's name in
+    their environment and `server` in their command line. They are files in a scratch
+    directory that stands for /proc. Nobody may open or signal them, nor open anything of
+    a process by its number in the real /proc."""
+
+    NUMBERS = ("4194305", "4194306")  # Above the largest number that Linux gives.
+
     def setUp(self):
+        self.name = supervision.secrets.token_hex(16)  # So that concurrent runs do not meet.
+        self.simulate()
         scratch = tempfile.TemporaryDirectory(prefix="secrets-003-")
         self.addCleanup(scratch.cleanup)
         self.scratch = scratch.name
-        self.name = supervision.secrets.token_hex(16)  # So that concurrent runs do not meet.
         for name, value in (("GRACE", 1), ("PATIENCE", 10)):
             patch = mock.patch.object(supervision, name, value)
             patch.start()
@@ -231,8 +267,46 @@ class Supervision(unittest.TestCase):
         patch = mock.patch.object(tempfile, "gettempdir", return_value=self.scratch)
         patch.start()
         self.addCleanup(patch.stop)
+        self.assertFalse(supervision.remaining())
+        supervision.adopt(True)  # The tests also call parts of `supervise`.
+        self.addCleanup(supervision.adopt, False)
+        self.addCleanup(supervision.end)
 
-    def supervise(self, final="send('a', 'b')", before="", required=REQUIRED, server="server", whole=True):
+    def simulate(self):
+        processes = tempfile.TemporaryDirectory(prefix="secrets-003-")
+        self.addCleanup(processes.cleanup)
+        self.processes = Path(processes.name)
+        paths = []
+        for number in self.NUMBERS:
+            (self.processes / number).mkdir()
+            for name, content in (("environ", f"{supervision.RUN}={self.name}\0"), ("cmdline", "bao\0server\0")):
+                paths.append(self.processes / number / name)
+                paths[-1].write_text(content)
+        self.opens = Opens(*paths)
+        self.addCleanup(os.close, self.opens.descriptor)
+        self.paths, self.signaled = paths, []
+
+        def redirected(*parts):
+            path = Path(*parts)
+            if path.is_relative_to("/proc") and not path.is_relative_to("/proc/self"):
+                return self.processes / path.relative_to("/proc")
+            return path
+        handle, kill = os.pidfd_open, os.kill
+
+        def noted(real):
+            def call(number, *arguments):
+                if str(number) in self.NUMBERS:
+                    self.signaled.append(number)
+                return real(number, *arguments)
+            return call
+        for owner, name, new in ((supervision, "Path", redirected), (os, "pidfd_open", noted(handle)),
+                                 (os, "kill", noted(kill)), (os, "killpg", noted(os.killpg))):
+            patch = mock.patch.object(owner, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+        WATCHED.clear()
+
+    def supervise(self, final="send('a', 'b')", before="", required=REQUIRED, server="runs", whole=True):
         """Returns the parent's result, whether it gave the verdict, and its output.
         Unless `whole`, it omits the interrupted runs."""
         script = CHILD.replace("BEFORE", before or "pass").replace("FINAL", final)
@@ -242,24 +316,18 @@ class Supervision(unittest.TestCase):
             runs.append(mode)
             return [sys.executable, "-B", "-c", script, str(HERE), self.scratch, *(mode or ("complete",)), server]
         output = io.StringIO()
-        arguments = "TITLE", command, {**os.environ, supervision.RUN: self.name}, required, "VERDICT"
+        arguments = "TITLE", command, {**ENV, supervision.RUN: self.name}, required, "VERDICT"
         with mock.patch.object(supervision.secrets, "token_hex", return_value=self.name):
             try:
                 with contextlib.redirect_stdout(output):
                     result = (supervision.supervise if whole else supervision.complete)(*arguments)
             finally:
-                self.end()
+                supervision.adopt(True)
+                for path in Path(self.scratch).iterdir():  # Left on purpose.
+                    path.unlink()
+        self.assertFalse(supervision.remaining())  # What it reports, it also ends.
         self.runs = runs
         return result, "VERDICT" in output.getvalue(), str(result) + output.getvalue()
-
-    def end(self):
-        """Ends what a stand-in left on purpose."""
-        for entry in Path("/proc").iterdir():
-            with contextlib.suppress(OSError):
-                if entry.name.isdigit() and f"{supervision.RUN}={self.name}".encode() in (entry / "environ").read_bytes():
-                    os.kill(int(entry.name), signal.SIGKILL)
-        for path in Path(self.scratch).iterdir():
-            path.unlink()
 
     def test_complete_run(self):
         self.assertEqual(self.supervise()[:2], (0, True))
@@ -277,18 +345,20 @@ class Supervision(unittest.TestCase):
         self.assertEqual((bool(result), verdict), (True, False))
 
     def test_leftovers_of_the_complete_run(self):
-        for what, left in (("linger()", "processes"), ("litter()", "files"), ("linger(); litter()", "processes and files")):
+        for what, left in (("linger()", "processes"), ("linger(env={})", "processes"), ("detach()", "processes"),
+                           ("litter()", "files"), ("linger(); litter()", "processes and files")):
             result, verdict, _ = self.supervise(what + "; send('a', 'b')", whole=False)
             self.assertEqual((result, verdict), (f"TITLE: FAILED, the run left {left}", False))
 
     def test_leftovers_of_an_interrupted_run(self):
-        for what, left in (("linger()", "processes"), ("litter()", "files")):
+        for what, left in (("linger()", "processes"), ("detach()", "processes"), ("litter()", "files")):
             result, verdict, _ = self.supervise(before=what)
             self.assertEqual((result, verdict), (f"TITLE: FAILED, a run that was killed left {left}", False))
             self.assertEqual(self.runs, [("interrupted",)])  # The real run does not start.
 
     def test_an_interruption_needs_a_running_server(self):
-        for options in ({"before": "sys.exit(1)"}, {"before": "send('other')"}, {"server": "idle"}):
+        for options in ({"before": "sys.exit(1)"}, {"before": "send('other')"},
+                        {"server": "none"}, {"server": "ended"}):
             result, verdict, _ = self.supervise(**options)
             self.assertEqual((result, verdict), ("TITLE: FAILED, the run to interrupt did not start", False))
 
@@ -305,18 +375,153 @@ class Supervision(unittest.TestCase):
         """The parent is killed, so it can do nothing for its child."""
         parent = ("import os, sys; sys.path.insert(0, sys.argv[1]); import supervision\n"
                   "child = supervision.Child([sys.executable, '-B', '-c', sys.argv[3], *sys.argv[1:3],"
-                  " 'interrupted', 'server'], dict(os.environ))\n"
+                  " 'interrupted', 'runs'], dict(os.environ))\n"
                   "assert child.report(10) == [supervision.READY]\n"
                   "print('ready', flush=True); sys.stdin.read()")
         script = CHILD.replace("BEFORE", "pass").replace("FINAL", "pass")
-        self.addCleanup(self.end)
         with subprocess.Popen([sys.executable, "-B", "-c", parent, str(HERE), self.scratch, script],
-                              env={**os.environ, supervision.RUN: self.name}, stdin=subprocess.PIPE,
+                              env={**ENV, supervision.RUN: self.name}, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as process:
             self.assertEqual(process.stdout.readline(), b"ready\n")
-            self.assertEqual(len(supervision.carriers(self.name)), 2)
+            self.assertEqual(supervision.leftovers(self.name, process), ["processes"])
             process.kill()
+        # The run is now a child of this process, if it still exists.
         self.assertEqual(supervision.leftovers(self.name), [])
+
+    def test_a_verdict_needs_the_means(self):
+        self.assertEqual(supervision.lacking(), [])  # This machine has all of them.
+        with mock.patch.object(supervision, "lacking", return_value=["os.waitid"]):
+            self.assertIn("NOT RUN, processes cannot be owned here. This system lacks os.waitid", self.supervise()[2])
+        with subprocess.Popen(["sleep", "60"], env=ENV) as process:
+            result, verdict, _ = self.supervise_with_other_child()
+            process.kill()
+        self.assertEqual((result, verdict), ("TITLE: NOT RUN, this process already has children of its own", False))
+
+    def supervise_with_other_child(self):
+        command, output = mock.Mock(), io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = supervision.supervise("TITLE", command, ENV, REQUIRED, "VERDICT")
+        command.assert_not_called()
+        return result, "VERDICT" in output.getvalue(), output.getvalue()
+
+    def tearDown(self):
+        self.assertFalse(self.opens.any())
+        self.assertEqual((self.signaled, WATCHED), ([], []))
+
+    def test_control(self):
+        """An open of a simulated process and of a real /proc/<number> are both noticed."""
+        supervision.Path("/proc", self.NUMBERS[0], "environ").read_bytes()
+        self.assertTrue(self.opens.any())
+        Path(f"/proc/{os.getpid()}/stat").read_bytes()  # This process itself.
+        os.listdir(b"/proc")
+        self.assertEqual(WATCHED, [f"/proc/{os.getpid()}/stat", "/proc"])
+        WATCHED.clear()
+        self.assertRaises(ProcessLookupError, os.kill, int(self.NUMBERS[0]), 0)
+        self.assertEqual(self.signaled, [int(self.NUMBERS[0])])
+        self.signaled.clear()
+
+    def test_a_number_is_not_enough(self):
+        """A process that is not our child survives, even if its number is taken for one."""
+        parent = ("import subprocess, sys; p = subprocess.Popen(['sleep', '60']); print(p.pid, flush=True)\n"
+                  "sys.stdin.read(); p.kill(); p.wait()")
+        with subprocess.Popen([sys.executable, "-c", parent], env=ENV, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE) as process:
+            number = int(process.stdout.readline())
+            other = os.pidfd_open(number)
+            self.addCleanup(os.close, other)
+            with mock.patch.object(supervision, "children", return_value=[number]) as children, \
+                    mock.patch.object(signal, "pidfd_send_signal") as send:
+                supervision.end(process)
+            children.assert_called()
+            send.assert_not_called()
+            self.assertEqual(supervision.select.select([other], [], [], 0)[0], [])  # It still runs.
+            self.assertIn(process.pid, supervision.children())  # Control: this one is ours.
+
+
+class Scenarios(unittest.TestCase):
+    """Runs unchanged scenarios against a double of the server that loses or leaks
+    something. Each fault alone has to fail the scenario."""
+
+    def fails(self, scenario, fault, message=""):
+        case, failure = vault_double.outcome(scenario, fault)
+        self.assertIsNotNone(failure)
+        self.assertIn(message, failure)
+        self.assertNotIn("the double does not know", failure)
+        return case
+
+    def test_without_a_fault(self):
+        for scenario in ("test_audit", "test_killed_server_recovers", "test_restore_in_place"):
+            self.assertIsNone(vault_double.outcome(scenario)[1], scenario)
+
+    def test_every_audit_file_is_inspected(self):
+        """The server writes a value, or opens a file to others, as the last thing before
+        it ends. The third stop is the last one before the mount hides the older files,
+        and the fourth is the last one on the mount."""
+        for stop, name in ((3, "audit.1"), (3, "audit.log"), (3, "moved.log"), (4, "audit.log")):
+            def marked(event, case):
+                if (event, case.events[event]) == ("stop", stop):
+                    with open(case.audit.parent / name, "a", encoding="ascii") as file:
+                        file.write(MARKERS[0])
+
+            def shared(event, case):
+                if (event, case.events[event]) == ("stop", stop):
+                    (case.audit.parent / name).chmod(0o644)
+            with self.subTest(stop=stop, name=name):
+                case = self.fails("test_audit", marked, "a value is in " + name)
+                self.assertEqual((case.events["stop"], case.hidden), (stop, {}))
+                self.fails("test_audit", shared, name)
+
+    def test_a_killed_server_may_lose_nothing(self):
+        def lost(*path):
+            def fault(held):
+                for key in path[:-1]:
+                    held = held[key]
+                del held[path[-1]]
+            return fault
+
+        def changed(path, **values):
+            return lambda held: held["read"][path].update(values)
+        role = vault_double.ROLE
+        for name, change in {
+            "values of version 1": lost("values", 1), "values of version 2": lost("values", 2),
+            "version 1": lost("read", vault_double.METADATA, "versions", "1"),
+            "AppRole mount": lost("read", "sys/auth", "approle/"), "AppRole": lost("read", role),
+            "AppRole limit": changed(role, token_num_uses=0), "RoleID": changed(role + "/role-id", role_id="other"),
+            "policy": changed("sys/policies/acl/" + vault_double.POLICY, policy=""),
+            "mount": lost("read", "sys/mounts", vault_double.MOUNT + "/"),
+        }.items():
+            def fault(event, case):
+                if (event, case.events[event]) == ("start", 2):
+                    change(case.held)
+            with self.subTest(name):
+                self.assertEqual(self.fails("test_killed_server_recovers", fault).events["start"], 2)
+
+        def unusable(event, case):  # Its settings can be read, but nobody can log in.
+            if (event, case.events[event]) == ("start", 2):
+                answer = case.answer
+                case.answer = lambda method, path, *rest: (400, {}) if path == "auth/approle/login" \
+                    else answer(method, path, *rest)
+        self.fails("test_killed_server_recovers", unusable, "in login")
+
+    def test_a_refused_restore_may_change_nothing(self):
+        """Also not for a moment: the next refusal undoes each change."""
+        read = (vault_double.METADATA, vault_double.ROLE, "sys/policies/acl/" + vault_double.POLICY,
+                "sys/mounts", "sys/auth")
+        changes = [lambda held, path=path: held["read"][path].update(added={}) for path in read]
+        changes += [lambda held: held["values"].pop(2), lambda held: held["values"].pop(3),
+                    lambda held: held["read"][vault_double.METADATA]["versions"]["1"].update(destroyed=False)]
+        for number in range(1, 5):  # Two damaged files, each without and with -force.
+            for index, change in enumerate(changes):
+                kept = []
+
+                def fault(event, case):
+                    if event == "refused" and case.events[event] == number:
+                        kept.append(vault_double.copy.deepcopy(case.held))
+                        change(case.held)
+                    elif event == "refused" and kept:
+                        case.held = kept.pop()
+                with self.subTest(number=number, change=index):
+                    self.assertEqual(self.fails("test_restore_in_place", fault).events["refused"], number)
 
 
 if __name__ == "__main__":

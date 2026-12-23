@@ -20,7 +20,7 @@ alr -n exec -- make test-openbao-provisioning
 | File | Evidence | Real components |
 | --- | --- | --- |
 | `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; only a complete run of the recorded executable qualifies; the marker check reads only published files | Git, in a disposable repository |
-| `test_persistence.py` | **The persistence check itself.** Missing prerequisites, incomplete runs, leftovers and wrong reports never qualify | Stand-in processes |
+| `test_persistence.py` | **The persistence check itself.** Missing prerequisites, incomplete runs, leftovers, wrong reports, and lost or leaked data never qualify | Stand-in processes, and an [in-memory double](vault_double.py) of the server |
 | `test_provisioning.py` | **Mock.** Response validation, pairing, injected failures, killed and competing processes, rollback, redaction | Local filesystem, processes and locks |
 | `test_systemd_creds.py` | **Actual `systemd-creds`.** Round trip, name binding, damage, wrong host key, pair rotation | `systemd-creds` with a throwaway host key in private namespaces |
 | `test_service.py` | **Actual Ada service.** Value contract, restart without a vault, rotation, rollback, preserved rate ledger and archives | Unmodified service, client and worker on loopback |
@@ -384,6 +384,13 @@ the parent process, outside the namespaces, finds no process or file of the run 
 Before the real run it starts two others, each with keys, shares, a token and a
 snapshot on hand, and ends them midway: it kills one and closes the other's link to the
 parent, as the kernel does when the parent dies. Both must leave nothing.
+
+The parent looks only at its own descendants. The kernel hands it every one whose parent
+has ended, detached or not, so it needs no list of other processes. It never reads
+another process's environment or command line, and it signals only processes that the
+kernel confirms as its own children. Where Python or the kernel lacks what this needs,
+the check prints `NOT RUN` and names it.
+
 [SECRETS-003](../../../docs/tasks/SECRETS-003.md) records the results.
 
 **Persistence here means across server processes.** The files are in a private `tmpfs`,
@@ -422,8 +429,8 @@ certificate, which looks like an outage.
   of them on the server. A second attempt is refused.
 - **Every restart leaves the server sealed.** Three of the five shares open it; the check
   uses three different combinations. Fewer, or one share repeated, do not.
-- A graceful stop and a killed process both kept every version, policy, mount and
-  AppRole setting.
+- A graceful stop and a killed process both kept the values of both versions, the
+  metadata, policies, mounts and AppRole settings, and a new login with the role worked.
 - While the vault is sealed or stopped, a refresh fails and the collector's provisioned
   generation stays byte-identical.
 
@@ -448,7 +455,7 @@ the saved state and it stays unsealed.
    path the server unseals but never becomes active.
 2. Initialize and unseal it. These new shares and this root token are temporary.
 3. Restore with `-force`. Without it the server refuses, because the snapshot belongs to
-   other unseal keys. A damaged file is refused either way.
+   other unseal keys. A damaged file is refused either way and changes nothing.
 4. Wait until the server reports that it is sealed. It takes some seconds to notice that
    its keys no longer fit, and its health is misleading until then.
 5. Unseal with three of the **original** shares. The temporary ones no longer work, and
