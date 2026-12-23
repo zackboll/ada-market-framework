@@ -453,6 +453,13 @@ class Scenarios(unittest.TestCase):
         for scenario in ("test_audit", "test_killed_server_recovers", "test_restore_in_place"):
             self.assertIsNone(vault_double.outcome(scenario)[1], scenario)
 
+    def test_the_double_runs_only_with_its_interceptions(self):
+        result = unittest.TestResult()
+        with mock.patch.object(vault_double.Double, "setUp") as prepared:
+            unittest.defaultTestLoader.loadTestsFromModule(vault_double).run(result)
+        prepared.assert_not_called()
+        self.assertEqual(len(result.skipped), len(persistence.SCENARIOS))
+
     def test_every_audit_file_is_inspected(self):
         """The server writes a value, or opens a file to others, as the last thing before
         it ends. The third stop is the last one before the mount hides the older files,

@@ -85,7 +85,8 @@ class Full:
 
 
 class Double(persistence.Persistence):
-    __unittest_skip__ = False  # It needs no isolation, because nothing real is started.
+    """Answers instead of the server. It stays skipped like its base class, because only
+    `outcome` also intercepts the programs that a scenario starts."""
 
     def __init__(self, scenario, fault=None):
         super().__init__(scenario)
@@ -256,7 +257,8 @@ class Double(persistence.Persistence):
 
 def outcome(scenario, fault=None):
     """Runs the scenario; returns the case and the text of its failures, or None if it passed."""
-    case, result = Double(scenario, fault), unittest.TestResult()
+    enabled = type("Enabled", (Double,), {"__unittest_skip__": False})
+    case, result = enabled(scenario, fault), unittest.TestResult()
     real = open
 
     def opened(path, *arguments, **options):
