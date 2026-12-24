@@ -47,12 +47,12 @@ jobs:
           make test-allocation-minute-core test-external-allocation-minute
           make test-performance-minute-core test-external-performance-minute
           make test-benchmarks-minute-core test-external-benchmarks-minute
-          make test-optimization-minute-core test-external-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
+          make -j1 REUSE_MINUTE_OBJECTS=1 test-optimization-minute-core test-external-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
           make test-optimization-minute-analysis test-external-optimization-minute-analysis
       - name: Minute validation and daily checks
         if: matrix.lane == 'debian'
         run: |
-          make test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
+          make -j1 REUSE_MINUTE_OBJECTS=1 test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
           make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
           make test-validation-statistics test-external-validation-statistics
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
@@ -130,10 +130,7 @@ jobs:
       - name: Minute backtests, portfolios, accounts and allocation
         if: matrix.lane == 'alire-minute-portfolio'
         run: |
-          alr -n exec -- make test-backtest-minute
-          alr -n exec -- make test-portfolio-minute
-          alr -n exec -- make test-account-minute
-          alr -n exec -- make test-allocation-minute
+          alr -n exec -- make test-minute-portfolio-ci
       - name: Minute performance and benchmarks
         if: matrix.lane == 'alire-minute-optimization'
         run: |
@@ -146,7 +143,7 @@ jobs:
           PARALLEL_MINUTE_ORACLES: '1'
         run: |
           TIMEFORMAT='Minute sweeps real=%3Rs user=%3Us system=%3Ss CPU=%P%%'
-          time alr -n exec -- make OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
+          time alr -n exec -- make -j1 REUSE_MINUTE_OBJECTS=1 OPTIMIZATION_FAULT_RUNTIME=pinned test-optimization-minute test-optimization-minute-parallel test-external-optimization-minute-parallel
       - name: Minute optimization analysis
         if: matrix.lane == 'alire-minute-validation'
         run: |
@@ -154,7 +151,7 @@ jobs:
       - name: Minute holdouts, walk-forward and continuous validation
         if: matrix.lane == 'alire-minute-validation'
         run: |
-          alr -n exec -- make test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
+          alr -n exec -- make -j1 REUSE_MINUTE_OBJECTS=1 test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
       - name: Continuous intraday session statistics
         if: matrix.lane == 'alire-minute-statistics'
         env:
