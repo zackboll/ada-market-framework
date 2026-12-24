@@ -708,6 +708,7 @@ test-indicator-web: history-test-build
 	$(GPRBUILD) -p -j$(JOBS) -P services/market_history/tests/analysis_tests.gpr
 	./build/bin/test_analysis
 	python3 -B services/market_history/tests/test_indicator_web.py
+	python3 -B services/market_history/tests/test_minute_analysis.py
 
 test-https:
 	$(GPRBUILD) -p -j$(JOBS) -P providers/alpaca/tests/https/https_tests.gpr

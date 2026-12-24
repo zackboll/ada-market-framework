@@ -192,13 +192,14 @@ class CollectionTests(unittest.TestCase):
                 t.op("import", {"schema_version": 1, "submission_id": "invented-1"}, status=401, token=key)
             self.assertEqual(t.http("/api/v1/history/symbols")[0], 401)
             self.assertEqual(t.http("/api/v1/history/analysis", token=TOKEN)[0], 401)
-            # This composition never discloses one-minute history (WEB-007).
-            for route in ("minute-bars", "minute-availability"):
+            # This composition never discloses one-minute history (WEB-007, WEB-008).
+            for route in ("minute-bars", "minute-availability", "minute-analysis"):
                 self.assertEqual(t.http("/api/v1/history/" + route, token=TOKEN)[0], 401)
                 code, _, data = t.http("/api/v1/history/" + route, token=HISTORY)
                 self.assertEqual((code, json.loads(data)["error"]["code"]), (403, "minute_history_disabled"))
             code, headers, _ = t.http("/api/v1/history/symbols", token=HISTORY)
             self.assertEqual((code, headers.get("Market-History-Capabilities")), (200, None))
+            self.assertIsNone(headers.get("Market-History-Analysis-Capabilities"))
             for headers in ({"Origin": ""}, {"Origin": "http://localhost"}, {"Host": "localhost"}):
                 t.op("jobs", SUBMISSION, status=400, headers=headers)
             t.op(headers={"Origin": "http://localhost"}, status=400)

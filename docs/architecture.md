@@ -41,7 +41,9 @@ qualification](indicators.md).
 
 `market_analysis.gpr` composes that library with `market_storage_interface.gpr`.
 `Market.Analysis.Evaluate` takes a `Bounded_Reader`, full daily key, display
-interval, ordered typed settings and optional lower bound. It collects one
+interval, ordered typed settings and optional lower bound; `Evaluate_Minutes`
+takes the same for a one-minute key and also checks every label it reads. Both
+run one shared replay, which counts bars and resets nothing at gaps. It collects one
 bounded statement snapshot, releases the read lock, then feeds the selected
 states chronologically. Only display rows and their aligned samples leave the
 component. It has no HTTP or SQLite dependency. The history composition owns
@@ -375,7 +377,9 @@ as discovery and bars. The browser requests it only on explicit series selection
 or retry, and uses its whole-day recommendation to load the chart from a separate
 read snapshot. Database query presets do not replace client-only viewport controls.
 One-minute browsing uses its own routes and `Market.Storage.Window_Reader`, only
-after a startup opt-in that the collection composition never sets.
+after a startup opt-in that the collection composition never sets. One-minute
+indicators use a further route behind the same opt-in, advertised by a header of
+their own. The terminal replaces a window, its samples and its settings together.
 See [historical API](historical-api.md) and [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md).
 
 `market_collection_terminal.gpr` adds the typed IPC client, normalized storage

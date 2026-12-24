@@ -9,7 +9,7 @@ other projects; use the standalone GPR or `make build-indicators` when only
 the Ada toolchain and core are wanted.
 
 For historical visualization, [Market.Analysis and the terminals](https://github.com/zackboll/ada-market-framework/blob/main/docs/indicator-terminal.md)
-consume these same updates. The optional HTTP adapter restricts multiplier
+consume these same updates for stored daily and one-minute series. The optional HTTP adapter restricts multiplier
 syntax and work, not the library. It serializes approximate samples separately
 from exact quotes; the browser does not implement indicator algorithms.
 
@@ -46,7 +46,9 @@ exceptions. Its public children are [`SMA`](api:Market.Indicators.SMA),
   and decide when a bar really is complete/available: none of these is
   represented by `Bar`.
 - Gaps do not trigger resets or generated observations. Periods count accepted
-  bars, not calendar intervals. Corrections/reordering require caller-managed
+  bars, not calendar intervals; for one-minute bars, not elapsed minutes. A
+  session boundary is not known to the library. A caller that wants one calculation
+  per session calls `Reset` itself. Corrections/reordering require caller-managed
   replay, e.g. after `Reset`. No future observations are needed or consulted.
 - `Sample` has `Ready` and, only when ready, `At_Time` and `Amount`.
   [`MACD.Current`](api:Market.Indicators.MACD.Current) contains separate

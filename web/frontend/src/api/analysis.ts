@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { calendarDate, ContractError, timestamp } from './contracts.ts';
 import { decodeHistoricalBars, envelope, shape } from './history-contracts.ts';
+import type { Bar } from './contracts.ts';
 import type { HistoricalBars, HistoricalQuery } from './history-contracts.ts';
 
 export const analysisBytes = 1_048_576;
@@ -8,13 +9,15 @@ export const defaults = { s: '20', e: '50', b: '20_2', r: '14', m: '12_26_9', a:
 const names = { s: 'SMA', e: 'EMA', b: 'Bollinger', r: 'RSI', m: 'MACD', a: 'ATR' };
 export type Kind = keyof typeof names;
 export type Study = { code: string; kind: Kind; label: string; parameters: string[] };
-export interface AnalysisQuery extends HistoricalQuery { configs: readonly string[]; from: string }
+// Calculation lower bound: a date for daily and a minute label for one-minute
+// series. Empty means the full stored prefix.
+export interface StudySettings { readonly configs: readonly string[]; readonly from: string }
+export interface AnalysisQuery extends HistoricalQuery, StudySettings {}
 export type Output = { name: string; values: readonly (string | null)[] };
 export interface Indicator extends Study { outputs: readonly Output[] }
-export interface Analysis extends HistoricalBars {
-  indicators: readonly Indicator[];
-  calculation: { first: string | null; preceding: number; processed: number; full: boolean };
-}
+export interface Calculation { first: string | null; preceding: number; processed: number; full: boolean }
+export interface Samples { indicators: readonly Indicator[]; calculation: Calculation }
+export interface Analysis extends HistoricalBars, Samples {}
 
 function requireValid(ok: boolean): asserts ok {
   if (!ok) throw new ContractError('Invalid historical analysis.');
@@ -58,19 +61,36 @@ function derived(value: unknown): string {
   return value;
 }
 
+// Domain checks on text that `derived` has accepted: its leading digit is zero
+// only for zero itself. Number would round 100.0…07 to 100 and underflow a tiny
+// negative value to -0, which is a permitted zero.
+const negative = (text: string) => /^-[1-9]/.test(text);
+function aboveHundred(text: string) {
+  const exponent = Number(text.slice(-5));
+  return !text.startsWith('-') && (exponent > 2 || (exponent === 2 && !/^1\.0{20}E/.test(text)));
+}
+
 export function decodeAnalysis(value: unknown, query: AnalysisQuery): Analysis {
   const expected = validateAnalysis(query);
   const { indicators, calculation, ...base } = envelope(value, 'series', 'bars', 'indicators', 'calculation');
   const data = decodeHistoricalBars(base, query);
+  return { ...data, ...decodeSamples(indicators, calculation, data.bars, expected, query.start,
+    query.from && query.from + 'T00:00:00Z', timestamp) };
+}
+
+// The part shared by daily and one-minute analysis. The caller has checked the
+// bars; `lower` is the calculation start as a full label, or empty, and `label`
+// applies the timeframe's own timestamp rule.
+export function decodeSamples(indicators: unknown, calculation: unknown, bars: readonly Bar[], expected: readonly Study[],
+  start: string, lower: string, label: (value: unknown) => string): Samples {
   const meta = shape(calculation, ['first_timestamp', 'preceding_observations', 'observations_processed', 'full_stored_prefix']);
   const { preceding_observations: preceding, observations_processed: processed } = meta;
-  const full = query.from === '';
+  const full = lower === '';
   requireValid(meta.full_stored_prefix === full && typeof preceding === 'number' && Number.isInteger(preceding)
-    && preceding >= 0 && processed === preceding + data.bars.length && processed <= 16384);
-  const first = meta.first_timestamp === null ? null : timestamp(meta.first_timestamp);
+    && preceding >= 0 && processed === preceding + bars.length && processed <= 16384);
+  const first = meta.first_timestamp === null ? null : label(meta.first_timestamp);
   requireValid((first === null) === (processed === 0));
-  if (first) requireValid((full || first >= query.from + 'T00:00:00Z')
-    && (preceding ? first < query.start : first === data.bars[0]?.timestamp));
+  if (first) requireValid(first >= lower && (preceding ? first < start : first === bars[0]?.timestamp));
   requireValid(Array.isArray(indicators) && indicators.length === expected.length);
   const results = expected.map((study, index) => {
     const { kind, parameters } = study;
@@ -80,20 +100,20 @@ export function decodeAnalysis(value: unknown, query: AnalysisQuery): Analysis {
     requireValid(item.config === study.code);
     const outputs = fields.map(name => {
       const column = item[name];
-      requireValid(Array.isArray(column) && column.length === data.bars.length);
+      requireValid(Array.isArray(column) && column.length === bars.length);
       // Validate presence, never recompute or fill a sample.
       const ready = kind === 'm' ? Number(parameters[1]) + (name === 'line' ? 0 : Number(parameters[2]) - 1)
         : Number(parameters[0]) + (kind === 'r' ? 1 : 0);
       const values = Array.from(column, (sample: unknown, j) => {
         if (preceding + j + 1 < ready) { requireValid(sample === null); return null; }
         const text = derived(sample);
-        if (kind === 'r') requireValid(Number(text) >= 0 && Number(text) <= 100);
-        if (kind === 'a' || name === 'standard_deviation') requireValid(Number(text) >= 0);
+        if (kind === 'r' || kind === 'a' || name === 'standard_deviation') requireValid(!negative(text));
+        if (kind === 'r') requireValid(!aboveHundred(text));
         return text;
       });
       return { name, values };
     });
     return { ...study, outputs };
   });
-  return { ...data, indicators: results, calculation: { first, preceding, processed, full } };
+  return { indicators: results, calculation: { first, preceding, processed, full } };
 }

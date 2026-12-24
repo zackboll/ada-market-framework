@@ -35,9 +35,14 @@ package body Market.Analysis is
       end loop;
    end Validate;
 
-   function Evaluate
-     (Reader : Storage.Bounded_Reader'Class; Key : Storage.Series;
-      Start_At, End_At : String; Options : Settings; Calculate_From : String := "") return Snapshot
+   --  Bar interval of one evaluation.
+   type Interval is (Day, Minute);
+
+   --  The one replay behind both public functions. Only the timeframe and
+   --  the label rule depend on Step.
+   function Run
+     (Step : Interval; Reader : Storage.Bounded_Reader'Class; Key : Storage.Series;
+      Start_At, End_At : String; Options : Settings; Calculate_From : String) return Snapshot
    is
       Lower : constant String := (if Calculate_From = "" then "0001-01-01T00:00:00Z" else Calculate_From);
       History : Fixtures.Bar_Vectors.Vector;
@@ -52,6 +57,14 @@ package body Market.Analysis is
 
       procedure Collect (Item : Bars.Bar) is
       begin
+         --  Before the limits, so that the excess bar is checked too.
+         if Step = Minute then
+            if not Valid_Minute_Label (Bars.Timestamp (Item)) then
+               raise Storage.Invalid_Database with "invalid_minute_label";
+            elsif not History.Is_Empty and then Bars.Timestamp (Item) <= Bars.Timestamp (History.Last_Element) then
+               raise Storage.Invalid_Database with "unordered_minute_label";
+            end if;
+         end if;
          if History.Last_Index = Max_History then
             raise History_Limit;
          elsif Bars.Timestamp (Item) < Start_At then
@@ -123,7 +136,11 @@ package body Market.Analysis is
       Storage.Validate (Key);
       Storage.Validate_Range (Lower, Start_At);
       Storage.Validate_Range (Start_At, End_At);
-      if Key.Timeframe /= "1Day" then
+      if Key.Timeframe /= (case Step is when Day => "1Day", when Minute => "1Min")
+        or else (Step = Minute
+                 and then not (Valid_Minute_Label (Lower) and then Valid_Minute_Label (Start_At)
+                               and then Valid_Minute_Label (End_At)))
+      then
          raise Storage.Invalid_Input;
       end if;
       for C of Options loop
@@ -154,5 +171,15 @@ package body Market.Analysis is
             Replay (Item, Result);
          end loop;
       end return;
-   end Evaluate;
+   end Run;
+
+   function Evaluate
+     (Reader : Storage.Bounded_Reader'Class; Key : Storage.Series;
+      Start_At, End_At : String; Options : Settings; Calculate_From : String := "") return Snapshot
+   is (Run (Day, Reader, Key, Start_At, End_At, Options, Calculate_From));
+
+   function Evaluate_Minutes
+     (Reader : Storage.Bounded_Reader'Class; Key : Storage.Series;
+      Start_At, End_At : String; Options : Settings; Calculate_From : String := "") return Snapshot
+   is (Run (Minute, Reader, Key, Start_At, End_At, Options, Calculate_From));
 end Market.Analysis;

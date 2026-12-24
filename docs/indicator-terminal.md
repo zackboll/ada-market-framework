@@ -2,7 +2,9 @@
 
 Unlock the [historical terminal](historical-terminal.md) or the history side
 of the [collection terminal](collection-terminal.md). Select a stored symbol
-and a complete `1Day` identity. Nothing here collects data or issues orders.
+and a complete `1Day` identity, or a `1Min` identity if the operator enabled
+[one-minute series](#one-minute-series). Nothing here collects data or issues
+orders. The steps below describe daily series; the differences for minutes follow.
 
 1. Expand **Technical indicators**. Choose an indicator, enter the parameters,
    and **Add indicator**. Repeat to build the list. To revise an entry choose
@@ -60,8 +62,59 @@ first-ready counts](indicators.md#definitions-and-first-ready-observation).
   settlement. A fresh automatic load uses the same applied configuration.
   A retained explicit date may need adjustment on another series.
 
+## One-minute series
+
+The same six indicators, defaults and limits apply to stored `1Min` series in the
+historical terminal started with `--minute-history`. The collection terminal does
+not offer them.
+
+**What is calculated.** These are continuous indicators over stored observations.
+One period is one stored observation, not one elapsed minute. A missing minute
+adds nothing: no bar, no interpolated price, no zero. Gaps, midnight, closures and
+session boundaries reset nothing, and stored extended-hours observations count
+like any other. An SMA (20) shortly after the open can therefore include prices of
+the previous evening, and ATR compares the first bar after a gap with the last
+close before it. Calculations per session or without extended hours are not
+available. A line is drawn from one observation to the next, also across the empty
+slot that marks a gap.
+
+**Settings.** The minute list, **Calculate from** and the visibility of studies are
+separate from the daily ones, and each returns with its timeframe. **Calculate
+from** is a whole UTC minute here, whatever the browser's time zone.
+
+**Applying.** Editing the list or the calculation start leaves the loaded window in
+place. **Apply indicators** loads bars and samples together and then replaces the
+window, its samples and its settings in one step. If the request fails or is
+overtaken, all of them stay, and the paging buttons continue with the settings of
+the window shown. With an empty applied list, the ordinary minute request is used.
+Editing the query range clears the window but not the applied settings: **Load minute
+data** uses the last settings that loaded successfully, never those of a failed
+attempt. An empty result counts as success. If there is no range to load yet,
+**Apply indicators** says so and applies nothing. In each case your edited list and
+calculation start stay in the fields, so you can apply them again.
+
+**Long histories.** Blank **Calculate from** starts at the earliest stored
+observation. More than 16,384 observations up to the end of the range are refused;
+nothing is shortened for you. **Calculate from requested start** sets the
+calculation start to the first label of the range you last asked for and applies
+the list. You can also enter an earlier minute to keep some warm-up. A shorter
+history delays readiness and can change EMA, RSI, MACD and ATR values.
+
+An explicit start stays where you set it. If you page to a window that begins
+before it, the terminal refuses and keeps the current window. Then apply an earlier
+or blank start, or choose **Calculate from requested start**. If that fails, or you
+choose it again while it is loading, it asks for the same window again. Loading,
+applying, paging, editing the range or selecting another series gives that window up.
+
+![Invented one-minute series with six indicators, four gaps and aligned inspection](images/web-008-minute-indicators.png)
+
+![The same invented one-minute series and indicators on a narrow screen](images/web-008-minute-indicators-narrow.png)
+
+## Settings and authorization
+
 Settings survive symbol changes in the unlocked page only. Lock, a current
 history 401, navigation or reload clears private results, settings and tokens.
+If the server withdraws one-minute history, only the minute settings are cleared.
 Superseded replies, including obsolete 401s, do not own the chart or catalog
 controls. No automatic retries. Browser cancellation is not server cancellation.
 
