@@ -61,6 +61,15 @@ function derived(value: unknown): string {
   return value;
 }
 
+// Domain checks on text that `derived` has accepted: its leading digit is zero
+// only for zero itself. Number would round 100.0…07 to 100 and underflow a tiny
+// negative value to -0, which is a permitted zero.
+const negative = (text: string) => /^-[1-9]/.test(text);
+function aboveHundred(text: string) {
+  const exponent = Number(text.slice(-5));
+  return !text.startsWith('-') && (exponent > 2 || (exponent === 2 && !/^1\.0{20}E/.test(text)));
+}
+
 export function decodeAnalysis(value: unknown, query: AnalysisQuery): Analysis {
   const expected = validateAnalysis(query);
   const { indicators, calculation, ...base } = envelope(value, 'series', 'bars', 'indicators', 'calculation');
@@ -98,8 +107,8 @@ export function decodeSamples(indicators: unknown, calculation: unknown, bars: r
       const values = Array.from(column, (sample: unknown, j) => {
         if (preceding + j + 1 < ready) { requireValid(sample === null); return null; }
         const text = derived(sample);
-        if (kind === 'r') requireValid(Number(text) >= 0 && Number(text) <= 100);
-        if (kind === 'a' || name === 'standard_deviation') requireValid(Number(text) >= 0);
+        if (kind === 'r' || kind === 'a' || name === 'standard_deviation') requireValid(!negative(text));
+        if (kind === 'r') requireValid(!aboveHundred(text));
         return text;
       });
       return { name, values };

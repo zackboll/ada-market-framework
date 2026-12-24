@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Page helpers shared by the one-minute browser suites.
 import { expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import type { Bar } from '../../src/api/contracts.ts';
 import { inventedToken } from './server.ts';
 
@@ -48,17 +48,17 @@ export async function open(page: Page, origin: string) {
   return { requests, violations };
 }
 
-// Holds the first matching real response until released.
-export async function hold(page: Page, route: string) {
+// Holds the first matching real response, or the given reply, until released.
+export async function hold(page: Page, route: string, reply?: Parameters<Route['fulfill']>[0]) {
   const received = Promise.withResolvers<void>();
   const released = Promise.withResolvers<void>();
   const delivered = Promise.withResolvers<void>();
   await page.route(`**${api}${route}?*`, async handler => {
     try {
-      const response = await handler.fetch({ maxRedirects: 0 });
+      const answer = reply ?? { response: await handler.fetch({ maxRedirects: 0 }) };
       received.resolve();
       await released.promise;
-      await handler.fulfill({ response }).catch(() => undefined);
+      await handler.fulfill(answer).catch(() => undefined);
     } finally { delivered.resolve(); }
   }, { times: 1 });
   return { received: received.promise, deliver: async () => { released.resolve(); await delivered.promise; } };

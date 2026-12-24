@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { painted, pane, pixels } from './chart.ts';
 import { api, authorize, button, cells, choose, displayed, expectCleared, hold, load, loaded, minute, name, none, open, range,
   refusal, settle, shared, status, text } from './minute-page.ts';
@@ -468,6 +468,331 @@ test('withdrawal, an older server, Lock and 401 clear one-minute indicators', as
     }
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.search])).toEqual([0, 0, '']);
     expect(shared).toBe('2024-01-02T05:00:00Z');
+    expect(violations).toEqual([]);
+  });
+});
+
+// PAGED in three windows: one row, then two of 1,000.
+const latest = ['2024-03-11T16:41', '2024-03-12T09:20'] as const;
+const middle = ['2024-03-11T00:01', '2024-03-11T16:40'] as const;
+const busy = refusal(503, 'database_busy');
+const answer = (page: Page, reply: Parameters<Route['fulfill']>[0]) =>
+  page.route(`**${api}minute-analysis?*`, handler => handler.fulfill(reply), { times: 1 });
+// What the page has asked the server to calculate, in order.
+const calculations = (requests: URL[]) => requests.filter(url => url.pathname === api + 'minute-analysis').map(({ searchParams }) =>
+  ['start', 'end', 'from', 'indicators'].map(field => searchParams.get(field)));
+const calculated = (bounds: readonly [string, string], start: string | null, indicators: string) =>
+  [bounds[0] + ':00Z', bounds[1] + ':00Z', start && start + ':00Z', indicators];
+
+// The latest window with a hidden SMA (20) over the full prefix, successfully applied.
+async function applied(page: Page, origin: string) {
+  const { requests, violations } = await open(page, origin);
+  await choose(page, 'PAGED');
+  await loaded(page, 1000, ...latest);
+  await expand(page);
+  await add(page, 's');
+  await apply(page).click();
+  await expect(page.locator('#calculation')).toContainText('full stored prefix');
+  await page.getByRole('checkbox', { name: /SMA/ }).uncheck();
+  return { requests, violations, last: () => calculations(requests).at(-1) };
+}
+
+// Load must still use, and show, what `applied` has applied.
+async function unchanged(page: Page, requests: URL[], rows: number, bounds: readonly [string, string]) {
+  const count = requests.length;
+  await load(page).click();
+  const window = await loaded(page, rows, ...bounds);
+  expect(calculations(requests.slice(count))).toEqual([calculated(bounds, null, 's20')]);
+  expect(window.legend).toBe(' SMA (20)');
+  expect(window.calculation).toContain('full stored prefix');
+  await expect(page.getByRole('checkbox', { name: /SMA/ })).not.toBeChecked();
+}
+
+for (const control of ['Apply indicators', 'Calculate from requested start']) {
+  test(`${control}: settings of a failed or overtaken request are not applied after a range edit`, async ({ page }) => {
+    await withHistory('minute-studies', async ({ origin }) => {
+      const { requests, violations, last } = await applied(page, origin);
+      const start = control === 'Apply indicators' ? null : latest[0];
+      await add(page, 'e');
+      let minute = 19;
+      for (const reply of [busy, refusal(400, 'history_limit'), refusal(500, 'numerical_error'),
+        { status: 200, contentType: 'application/json', body: '{}' }]) {
+        const bounds = [latest[0], `2024-03-12T09:${minute}`] as const;
+        await range(page, ...bounds);
+        await expect(page.locator('#observation')).toHaveText(none); // Editing still clears the chart.
+        await answer(page, reply);
+        await button(page, control).click();
+        await expect(status(page)).toHaveAttribute('data-state', 'error');
+        expect(last()).toEqual(calculated(bounds, start, 's20-e50'));
+        await unchanged(page, requests, 980 + minute--, bounds);
+      }
+      // Overtaken by an edit of the range, then by another series.
+      for (const next of ['range', 'series']) {
+        const bounds = [latest[0], `2024-03-12T09:${minute}`] as const;
+        await range(page, ...bounds);
+        const late = await hold(page, 'minute-analysis');
+        await button(page, control).click();
+        await late.received;
+        const other = [latest[0], `2024-03-12T09:${--minute}`] as const;
+        if (next === 'range') await range(page, ...other);
+        else {
+          await choose(page, 'CROWDED');
+          await loaded(page, 1000, '2024-03-05T00:01', '2024-03-05T16:40');
+          expect(last()).toEqual(calculated(['2024-03-05T00:01', '2024-03-05T16:40'], null, 's20'));
+        }
+        await late.deliver();
+        await settle(page);
+        if (next === 'range') await unchanged(page, requests, 980 + minute, other);
+      }
+      // A valid empty result is a success: its settings are the applied ones now.
+      const empty = ['2024-03-12T10:00', '2024-03-12T11:00'] as const;
+      await range(page, ...empty);
+      await button(page, control).click();
+      await expect(status(page)).toContainText('No observations in the selected range');
+      await load(page).click();
+      await expect.poll(() => calculations(requests).slice(-2)).toEqual(
+        Array(2).fill(calculated(empty, start && empty[0], 's20-e50')));
+      expect(violations).toEqual([]);
+    });
+  });
+}
+
+test('a calculation start that is refused locally is not applied by a later load', async ({ page }) => {
+  await withHistory('minute-studies', async ({ origin }) => {
+    const { requests, violations } = await applied(page, origin);
+    const bounds = [latest[0], '2024-03-12T09:19'] as const;
+    await range(page, ...bounds);
+    await from(page).fill('2024-03-11T16:42');
+    const count = requests.length;
+    await apply(page).click();
+    await expect(status(page)).toContainText('The calculation start was not changed.');
+    expect(requests).toHaveLength(count);
+    await unchanged(page, requests, 999, bounds);
+    // The draft is still there, and applies once it fits.
+    await expect(from(page)).toHaveValue('2024-03-11T16:42');
+    await from(page).fill(latest[0]);
+    await apply(page).click();
+    await expect(page.locator('#calculation')).toContainText('explicit start 2024-03-11T16:41:00Z');
+    expect(violations).toEqual([]);
+  });
+});
+
+for (const control of ['Apply indicators', 'Calculate from requested start']) {
+  test(`${control} without a range keeps the applied settings`, async ({ page }) => {
+    await withHistory('minute-studies', async ({ origin }) => {
+      const { requests, violations, last } = await applied(page, origin);
+      const late = await hold(page, 'minute-availability');
+      await choose(page, 'PAGED');
+      await late.received;
+      await add(page, 'e');
+      const count = requests.length;
+      await button(page, control).click();
+      await expect(status(page)).toContainText('Indicators not applied: there is no range to load.');
+      await late.deliver();
+      await settle(page);
+      expect(requests).toHaveLength(count);
+      expect(await listed(page)).toEqual(['SMA (20)', 'EMA (50)']);
+      await button(page, 'Retry availability').click();
+      await loaded(page, 1000, ...latest);
+      expect(last()).toEqual(calculated(latest, null, 's20'));
+      await apply(page).click();
+      await expect(page.locator('#legend')).toContainText('EMA (50)');
+      expect(last()).toEqual(calculated(latest, null, 's20-e50'));
+      expect(violations).toEqual([]);
+    });
+  });
+}
+
+// The latest window from an explicit start, and the preceding one refused because of it.
+async function refusedWindow(page: Page, origin: string) {
+  const state = await applied(page, origin);
+  await from(page).fill(latest[0]);
+  await apply(page).click();
+  await expect(page.locator('#calculation')).toContainText('explicit start 2024-03-11T16:41:00Z');
+  const shown = await loaded(page, 1000, ...latest);
+  await refusePreceding(page);
+  expect(await displayed(page)).toEqual(shown);
+  return { ...state, shown };
+}
+async function refusePreceding(page: Page) {
+  await button(page, 'Load preceding window').click();
+  await expect(status(page)).toContainText('The calculation start was not changed.');
+}
+const recovery = calculated(middle, middle[0], 's20');
+
+test('a recovery keeps its window through failures, a timeout and repeated clicks', async ({ page }) => {
+  await page.clock.install(); // Time passes as usual; only the request timeout is fast-forwarded.
+  await withHistory('minute-studies', async ({ origin }) => {
+    const { requests, violations, shown } = await refusedWindow(page, origin);
+    const count = calculations(requests).length;
+    for (const reply of [busy, refusal(400, 'history_limit'), refusal(500, 'numerical_error')]) {
+      await answer(page, reply);
+      await shortcut(page).click();
+      await expect(status(page)).toHaveAttribute('data-state', 'error');
+      await expect(status(page)).toContainText('The last loaded window is still shown.');
+      expect(await displayed(page)).toEqual(shown);
+    }
+    let late = await hold(page, 'minute-analysis');
+    await shortcut(page).click();
+    await late.received;
+    await page.clock.fastForward(5_000);
+    await expect(status(page)).toContainText('timed out');
+    expect(await displayed(page)).toEqual(shown);
+    await late.deliver();
+    // Clicks while a recovery is pending repeat it, also after an edit of the list.
+    late = await hold(page, 'minute-analysis');
+    await shortcut(page).click();
+    await late.received;
+    const second = await hold(page, 'minute-analysis');
+    await shortcut(page).click();
+    await second.received;
+    await page.locator('#study-kind').selectOption('e');
+    expect(await displayed(page)).toEqual(shown);
+    await shortcut(page).click();
+    const window = await loaded(page, 1000, ...middle);
+    expect(window.calculation).toContain('explicit start 2024-03-11T00:01:00Z · first 2024-03-11T00:01:00Z · 0 preceding · 1000 processed');
+    await late.deliver();
+    await second.deliver();
+    await settle(page);
+    expect(await displayed(page)).toEqual(window);
+    expect(calculations(requests).slice(count)).toEqual(Array(7).fill(recovery));
+
+    // Done: the anchor has moved, and the shortcut means the window on display.
+    await shortcut(page).click();
+    await expect.poll(() => calculations(requests).length).toBe(count + 8);
+    expect(calculations(requests).at(-1)).toEqual(recovery);
+    expect(await loaded(page, 1000, ...middle)).toEqual(window);
+    await button(page, 'Load following window').click();
+    await loaded(page, 1000, ...latest);
+    expect(calculations(requests).at(-1)).toEqual(calculated(latest, middle[0], 's20'));
+    await shortcut(page).click();
+    await expect.poll(() => calculations(requests).at(-1)).toEqual(calculated(latest, latest[0], 's20'));
+    await expect(page.locator('#calculation')).toContainText('explicit start 2024-03-11T16:41:00Z');
+    expect(violations).toEqual([]);
+  });
+});
+
+test('an abandoned recovery is not resumed, whatever its late reply says', async ({ page }) => {
+  await withHistory('minute-studies', async ({ origin }) => {
+    const { requests, violations, shown } = await refusedWindow(page, origin);
+    // Each late reply would name the abandoned window as the one to recover.
+    const abandoned = async () => {
+      const late = await hold(page, 'minute-analysis', refusal(400, 'history_limit'));
+      await shortcut(page).click();
+      await late.received;
+      expect(calculations(requests).at(-1)).toEqual(recovery);
+      return late;
+    };
+    for (const control of ['Load following window', 'Load latest window', 'Load minute data', 'Apply indicators']) {
+      const late = await abandoned();
+      if (control === 'Apply indicators') await from(page).fill(latest[0]);
+      await button(page, control).click();
+      const message = control === 'Load following window' ? 'No stored observations follow the current window.'
+        : '1000 one-minute observations loaded';
+      await expect(status(page)).toHaveText(message);
+      await expect(page.locator('#visible')).toHaveText(shown.visible!);
+      expect(await displayed(page)).toEqual(shown);
+      await late.deliver();
+      await settle(page);
+      await expect(status(page)).toHaveText(message);
+      expect(await displayed(page)).toEqual(shown);
+      const count = calculations(requests).length;
+      await shortcut(page).click();
+      await expect.poll(() => calculations(requests).length).toBe(count + 1);
+      expect(calculations(requests).at(-1), control).toEqual(calculated(latest, latest[0], 's20'));
+      expect(await loaded(page, 1000, ...latest)).toEqual(shown);
+      await refusePreceding(page);
+    }
+
+    // The other action gives the window up even if it fails itself.
+    for (const control of ['Load minute data', 'Apply indicators']) {
+      const late = await abandoned();
+      await answer(page, busy);
+      await button(page, control).click();
+      await expect(status(page)).toContainText('database is busy');
+      await late.deliver();
+      await settle(page);
+      expect(await displayed(page)).toEqual(shown);
+      const count = calculations(requests).length;
+      await shortcut(page).click();
+      await expect.poll(() => calculations(requests).length).toBe(count + 1);
+      expect(calculations(requests).at(-1), control).toEqual(calculated(latest, latest[0], 's20'));
+      expect(await loaded(page, 1000, ...latest)).toEqual(shown);
+      await refusePreceding(page);
+    }
+
+    // A range typed instead is the operator's own, also through a failed recovery.
+    const typed = ['2024-03-11T10:00', '2024-03-11T10:09'] as const;
+    const late = await abandoned();
+    await range(page, ...typed);
+    await expect(page.locator('#observation')).toHaveText(none);
+    await late.deliver();
+    await settle(page);
+    await answer(page, busy);
+    for (const message of ['database is busy', '10 one-minute observations loaded']) {
+      await shortcut(page).click();
+      await expect(status(page)).toContainText(message);
+      expect(calculations(requests).at(-1)).toEqual(calculated(typed, typed[0], 's20'));
+    }
+    await loaded(page, 10, ...typed);
+    expect(violations).toEqual([]);
+  });
+});
+
+test('another series, withdrawal and Lock discard a pending recovery', async ({ page }) => {
+  await withHistory('minute-studies', async ({ origin, restart }) => {
+    const { requests, violations } = await refusedWindow(page, origin);
+    const crowded = ['2024-03-05T00:01', '2024-03-05T16:40'] as const;
+    let late = await hold(page, 'minute-analysis', refusal(400, 'history_limit'));
+    await shortcut(page).click();
+    await late.received;
+    // The applied start does not fit here, so this window becomes the target.
+    await choose(page, 'CROWDED');
+    await expect(status(page)).toContainText('The calculation start was not changed.');
+    await late.deliver();
+    await settle(page);
+    await shortcut(page).click();
+    await loaded(page, 1000, ...crowded);
+    expect(calculations(requests).at(-1)).toEqual(calculated(crowded, crowded[0], 's20'));
+
+    for (const end of ['withdrawal', 'lock'] as const) {
+      await choose(page, 'PAGED');
+      await loaded(page, 1000, ...latest);
+      if (end === 'lock') await add(page, 's');
+      await from(page).fill(latest[0]);
+      await apply(page).click();
+      await expect(page.locator('#calculation')).toContainText('explicit start 2024-03-11T16:41:00Z');
+      await refusePreceding(page);
+      if (end === 'withdrawal') {
+        await restart(false);
+        await shortcut(page).click();
+        await expect(status(page)).toContainText('not enabled by the operator');
+        await expectCleared(page);
+        await restart(true);
+        await button(page, 'First symbol page').click();
+        await expect(status(page)).toHaveText('Select a symbol to discover its stored series.');
+      } else {
+        late = await hold(page, 'minute-analysis', refusal(400, 'history_limit'));
+        await shortcut(page).click();
+        await late.received;
+        await button(page, 'Lock').click();
+        await expectCleared(page);
+        await late.deliver();
+        await settle(page);
+        await expectCleared(page);
+        await authorize(page);
+        await expect(page.getByLabel('Symbol', { exact: true })).toBeEnabled();
+      }
+    }
+    // Nothing is left: the shortcut recovers the window now on display.
+    await choose(page, 'PAGED');
+    await loaded(page, 1000, ...latest);
+    await expand(page);
+    expect(await listed(page)).toEqual([]);
+    await add(page, 's');
+    await shortcut(page).click();
+    await expect(page.locator('#calculation')).toContainText('explicit start 2024-03-11T16:41:00Z');
+    expect(calculations(requests).at(-1)).toEqual(calculated(latest, latest[0], 's20'));
     expect(violations).toEqual([]);
   });
 });

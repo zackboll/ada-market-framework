@@ -115,9 +115,11 @@ let minuteStored: MinuteAvailability | undefined;
 // a replacement loads, repeated clicks neither skip a window nor disable the
 // focused button, and a failed or superseded one leaves nothing to undo.
 let minuteApplied: TimestampRange | undefined;
-// The last requested range, if its calculation start was the obstacle. The
-// shortcut recovers this range, which is not on display.
-let minuteBlocked: TimestampRange | undefined;
+// The range that Calculate from requested start recovers: one refused because of
+// its calculation start, or the one being recovered. It need not be on display.
+// It stays through failures and repeated clicks, until a window has loaded or
+// another action asks for a range of its own.
+let minuteRecovery: TimestampRange | undefined;
 const collection = import.meta.env.MODE === 'collection' ? mountCollection(() => void refreshAfterImport(), signal) : undefined;
 
 function announce(text: string, kind: 'loading' | 'error' | 'success' | 'idle' = 'idle') {
@@ -158,7 +160,7 @@ function selectSeries(item?: SeriesIdentity) {
   availability = undefined;
   manualRange = false;
   startDate.value = endDate.value = minuteStart.value = minuteEnd.value = '';
-  minuteStored = minuteApplied = minuteBlocked = undefined;
+  minuteStored = minuteApplied = minuteRecovery = undefined;
   stored.textContent = '';
   retryAvailability.hidden = true;
   updateQueryControls();
@@ -428,7 +430,7 @@ async function loadMinuteWindow(target?: MinuteAnchor | 'latest') {
   if (!authorized || !selected || !chartsMinutes(selected)) return;
   const anchor = target === 'latest' ? undefined : target;
   const id = beginHistoryAction();
-  minuteBlocked = undefined;
+  minuteRecovery = undefined;
   retryAvailability.hidden = true;
   announce(anchor ? 'Finding the adjacent window…' : 'Checking stored availability…', 'loading');
   const info = complete(id, await client.minuteAvailability(selected, anchor));
@@ -454,23 +456,26 @@ async function loadMinuteWindow(target?: MinuteAnchor | 'latest') {
   }
 }
 
-// With a window on display, new settings take effect together with their result:
-// if it cannot be loaded, the window, its samples and its settings all stay.
+function refuseWithoutRange() {
+  beginHistoryAction();
+  if (!minuteStored) retryAvailability.hidden = false;
+  announce('Indicators not applied: there is no range to load. The list is kept; apply it again when there is one.', 'error');
+}
+
+// New settings take effect only together with their result, whether or not a
+// window is on display. Until then they are only the draft in the study panel.
 function applyMinutes(next: StudySettings) {
-  if (!minuteApplied) studies.commit(next);
-  if (minuteLoad.disabled) {
-    beginHistoryAction();
-    if (!minuteStored) retryAvailability.hidden = false;
-    announce('Settings applied. Choose a query range and load minute data.');
-  } else void loadMinuteBars(undefined, next);
+  if (minuteLoad.disabled) { refuseWithoutRange(); return; }
+  minuteRecovery = undefined;
+  void loadMinuteBars(undefined, next);
 }
 
 // Loads a found window, or the range in the query inputs, with its indicators if
-// there are any. Bars and samples then come from one response.
+// there are any. Bars and samples then come from one response. The settings are
+// pending until it has succeeded; every other outcome keeps the applied ones.
 async function loadMinuteBars(found?: TimestampRange, settings = studies.settings()) {
   if (!authorized || !selected || !chartsMinutes(selected) || (!found && minuteLoad.disabled)) return;
   const id = beginHistoryAction();
-  minuteBlocked = undefined;
   let range: TimestampRange;
   try { range = found ?? minuteRange(minuteStart.value, minuteEnd.value); }
   catch {
@@ -486,7 +491,7 @@ async function loadMinuteBars(found?: TimestampRange, settings = studies.setting
     updateQueryControls();
   }
   if (settings.from > range.start) {
-    minuteBlocked = range;
+    minuteRecovery = range;
     announce(`The requested range starts at ${range.start}, before Calculate from ${settings.from}. The calculation start was not changed.`
       + ' Apply an earlier or blank Calculate from, or choose Calculate from requested start.' + stillShown(), 'error');
     return;
@@ -497,13 +502,14 @@ async function loadMinuteBars(found?: TimestampRange, settings = studies.setting
     ? await client.minuteAnalysis({ ...request, ...settings }) : await client.minuteBars(request);
   const data = complete(id, result);
   if (!data) {
-    if (generation === id && result.kind === 'error' && result.failure === 'history_limit') minuteBlocked = range;
+    if (generation === id && result.kind === 'error' && result.failure === 'history_limit') minuteRecovery = range;
     return;
   }
   authorization();
   // From here to the end the window is replaced as a whole, without waiting.
   if (found) manualRange = false;
   minuteApplied = range;
+  minuteRecovery = undefined;
   studies.commit(settings);
   const analysis = 'indicators' in data ? data : undefined;
   minuteStart.value = minuteInput(range.start);
@@ -588,15 +594,19 @@ for (const input of [minuteStart, minuteEnd]) input.addEventListener('input', ()
   if (minuteQuery.disabled) return;
   beginHistoryAction();
   manualRange = true;
-  minuteApplied = minuteBlocked = undefined;
+  minuteApplied = minuteRecovery = undefined;
   if (!minuteStored) retryAvailability.hidden = false;
   updateQueryControls();
   clearObservations();
   announce('Query range changed. Load minute data to apply it.');
 }, { signal });
-minuteLoad.addEventListener('click', () => void loadMinuteBars(), { signal });
+minuteLoad.addEventListener('click', () => {
+  minuteRecovery = undefined;
+  void loadMinuteBars();
+}, { signal });
 minuteFromStart.addEventListener('click', () => {
-  let range = minuteBlocked;
+  if (!minuteRecovery && minuteLoad.disabled) { refuseWithoutRange(); return; }
+  let range = minuteRecovery;
   try { range ??= minuteRange(minuteStart.value, minuteEnd.value); }
   catch {
     announce('Enter valid whole UTC minutes, with the first label not after the last.' + stillShown(), 'error');
@@ -604,7 +614,7 @@ minuteFromStart.addEventListener('click', () => {
   }
   const next = studies.propose(minuteInput(range.start));
   if (!next) return;
-  if (!minuteApplied) studies.commit(next);
+  minuteRecovery = range;
   // A range in the inputs stays the operator's own; only another one is a found window.
   const entered = minuteStart.value === minuteInput(range.start) && minuteEnd.value === minuteInput(range.end);
   void loadMinuteBars(entered ? undefined : range, next);

@@ -19,6 +19,10 @@ FIELDS = ("sma", "ema", "rsi", "macd", "signal", "histogram",
 TYPICAL = (20, 20, 14, 12, 26, 9, 20, 14)
 WIDEST = (4096, 4096, 4096, 4095, 4096, 4096, 4096, 4096)
 ONES = (1, 1, 1, 1, 2, 1, 1, 1)
+# Exact span of the operands of a pattern (close shifts and true ranges) where
+# INDICATOR-001 scales the MACD and ATR budgets by it, not by the absolute price.
+SPANS = {"near_limit": D(18) / SCALE}
+SPAN_FIELDS = ("macd", "signal", "histogram", "atr")
 
 
 def observations(pattern, length):
@@ -95,10 +99,14 @@ def reference(rows, periods, k):
                None if g is None else m-g, mid, upper, lower, sd, atr[j-1])
 
 
-def tolerance(field, want, stddev, u, magnitude, window, k):
-    """INDICATOR-001 budgets. They scale by the problem's conditioning, not the
+def tolerance(field, want, stddev, u, magnitude, window, k, span):
+    """All INDICATOR-001 budgets. They scale by the problem's conditioning, not the
     observed error: absolute at input scale for cancellation-prone levels and
-    oscillators, relative at dispersion scale for the centered sum of N terms."""
+    oscillators, relative at dispersion scale for the centered sum of N terms.
+    `span` is SPANS.get(pattern): None unless the fixture has a tighter scale. It
+    has no default, so no caller can omit the tighter budget unnoticed."""
+    if span is not None and field in SPAN_FIELDS:
+        return 32*u*span
     if field == "rsi":
         return 32*u*100
     if field == "stddev":
@@ -115,10 +123,14 @@ def csv(rows):
         yield f"INVENTED,{time},{c},{h},{l},{c},0,synthetic,synthetic,raw\n"
 
 
-def verify(rows, case, periods, k, max_error, max_budget):
-    data = subprocess.run([str(ROOT / "build/bin/indicator_probe"),
+def probe(rows, periods, k):
+    return subprocess.run([str(ROOT / "build/bin/indicator_probe"),
                            *map(str, periods), str(k)], input="".join(csv(rows)),
                           text=True, stdout=subprocess.PIPE, check=True).stdout.splitlines()
+
+
+def verify(data, rows, case, periods, k, max_error, max_budget):
+    """Checks the lines of `probe` for `rows`, which follow the pattern `case`."""
     assert len(data) == len(rows) + 1, case
     bits = int(data[0])
     assert bits >= 53
@@ -139,9 +151,7 @@ def verify(rows, case, periods, k, max_error, max_budget):
             parsed[field] = got
             if field == "rsi":
                 assert 0 <= got <= 100
-            budget = tolerance(field, want, expected[9], u, magnitude, periods[6], k)
-            if case == "near_limit" and field in ("macd", "signal", "histogram", "atr"):
-                budget = 32*u*D("0.00000018")  # Exact close shifts/TR span at most 18 ticks.
+            budget = tolerance(field, want, expected[9], u, magnitude, periods[6], k, SPANS.get(case))
             error = abs(got - want)
             assert error <= budget, (case, row[0], field, got, want, error, budget)
             max_error[field] = max(max_error[field], error)
@@ -150,6 +160,42 @@ def verify(rows, case, periods, k, max_error, max_budget):
         if "signal" in parsed:
             assert abs(parsed["macd"] - parsed["signal"] - parsed["histogram"]) <= 8*u*magnitude
     return bits
+
+
+def controls():
+    """The near-limit check accepts the probe's output and rejects each output of
+    the tighter scale, by its budget, when it alone is zeroed or one tick off.
+    Timestamps and readiness markers stay."""
+    rows = list(observations("near_limit", 390))
+    closes = [row[3] for row in rows]
+    assert D(max(closes) - min(closes)) / SCALE == SPANS["near_limit"]
+    data = probe(rows, TYPICAL, D(2))
+
+    def failing_field(lines):
+        try:
+            verify(lines, rows, "near_limit", TYPICAL, D(2), defaultdict(D), defaultdict(D))
+        except AssertionError as failure:
+            *_, field, _, _, error, budget = failure.args[0]
+            assert error > budget
+            return field
+        return None
+
+    def changed(field, change, only=None):
+        column, lines = FIELDS.index(field), [line.split(",") for line in data]
+        ready = [line for line in lines[1:] if line[column] != "-"]
+        for line in ready if only is None else [ready[only]]:
+            stamp, text = line[column].rsplit(":", 1)
+            line[column] = f"{stamp}:{change(D(text))}"
+        return [",".join(line) for line in lines]
+
+    assert failing_field(data) is None
+    count = 0
+    for field in SPAN_FIELDS:
+        assert failing_field(changed(field, lambda x: x)) is None, field
+        for change, only in ((lambda x: D(0), None), (lambda x: x + D(1)/SCALE, 0), (lambda x: x + D(1)/SCALE, -1)):
+            assert failing_field(changed(field, change, only)) == field, (field, only)
+            count += 1
+    return count
 
 
 def main():
@@ -166,7 +212,8 @@ def main():
     ]
     for pattern, length, periods in cases:
         current_error, current_budget = defaultdict(D), defaultdict(D)
-        bits = verify(list(observations(pattern, length)), pattern, periods, D(2),
+        rows = list(observations(pattern, length))
+        bits = verify(probe(rows, periods, D(2)), rows, pattern, periods, D(2),
                       current_error, current_budget)
         for field in FIELDS:
             error[field] = max(error[field], current_error[field])
@@ -180,6 +227,7 @@ def main():
     print("Near-limit (<=18 ticks of movement) max absolute errors:")
     print("  " + ", ".join(f"{field}={near_error[field]:.8E}"
                           for field in ("macd", "signal", "histogram", "stddev", "atr")))
+    print(f"Near-limit controls: valid output accepted, {controls()} corruptions rejected")
 
 
 if __name__ == "__main__":

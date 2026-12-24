@@ -87,6 +87,11 @@ place. **Apply indicators** loads bars and samples together and then replaces th
 window, its samples and its settings in one step. If the request fails or is
 overtaken, all of them stay, and the paging buttons continue with the settings of
 the window shown. With an empty applied list, the ordinary minute request is used.
+Editing the query range clears the window but not the applied settings: **Load minute
+data** uses the last settings that loaded successfully, never those of a failed
+attempt. An empty result counts as success. If there is no range to load yet,
+**Apply indicators** says so and applies nothing. In each case your edited list and
+calculation start stay in the fields, so you can apply them again.
 
 **Long histories.** Blank **Calculate from** starts at the earliest stored
 observation. More than 16,384 observations up to the end of the range are refused;
@@ -97,7 +102,9 @@ history delays readiness and can change EMA, RSI, MACD and ATR values.
 
 An explicit start stays where you set it. If you page to a window that begins
 before it, the terminal refuses and keeps the current window. Then apply an earlier
-or blank start, or choose **Calculate from requested start**.
+or blank start, or choose **Calculate from requested start**. If that fails, or you
+choose it again while it is loading, it asks for the same window again. Loading,
+applying, paging, editing the range or selecting another series gives that window up.
 
 ![Invented one-minute series with six indicators, four gaps and aligned inspection](images/web-008-minute-indicators.png)
 

@@ -75,3 +75,33 @@ test('superseded analysis 401, Lock and current 401 cannot publish or reuse auth
   assert.deepEqual(await client.analysis(query), { kind: 'error', failure: 'unauthorized' });
   assert.deepEqual(await client.symbols(), { kind: 'error', failure: 'unauthorized' });
 });
+
+test('daily samples outside their domain are rejected from the text, without rounding or underflow', () => {
+  const accepts = (config: string, output: string, sample: string) => {
+    const names = config.startsWith('b') ? ['middle', 'upper', 'lower', 'standard_deviation']
+      : config.startsWith('m') ? ['line', 'signal', 'histogram'] : ['values'];
+    const item = { config, ...Object.fromEntries(names.map(name => [name, [null, name === output ? sample : zero, zero]])) };
+    const reply = { ...response, indicators: [config.startsWith('m') ? { ...item, signal: [null, null, output === 'signal' ? sample : zero],
+      histogram: [null, null, output === 'histogram' ? sample : zero] } : item] };
+    try { decodeAnalysis(reply, { ...query, configs: [config] }); return true; } catch { return false; }
+  };
+  const digits = (lead: string, exponent: string) => `${lead}.00000000000000000000E${exponent}`;
+  const underflow = digits('-1', '-0400');
+  const hundred = digits('1', '+0002');
+  const above = hundred.replace('0E', '7E');
+  assert.deepEqual([Number(underflow), Number(above)], [-0, 100]); // What Number makes of them.
+  const nonnegative = [['r1', 'values'], ['a2', 'values'], ['b2_2', 'standard_deviation']] as const;
+  for (const [config, output] of nonnegative) {
+    for (const bad of [underflow, digits('-1', '-4951'), digits('-1', '-0324'), digits('-1', '+0000')]) assert.equal(accepts(config, output, bad), false, config + bad);
+    for (const good of [zero, '-' + zero, digits('1', '-0400'), digits('1', '-4951'), digits('9', '+0001'), hundred]) assert.equal(accepts(config, output, good), true, config + good);
+  }
+  for (const bad of [above, hundred.replace('0E', '1E'), digits('2', '+0002'), digits('1', '+0003'), digits('1', '+0012')]) {
+    assert.equal(accepts('r1', 'values', bad), false, bad);
+    assert.equal(accepts('a2', 'values', bad), true, bad); // Only RSI has an upper bound.
+  }
+  assert.equal(accepts('r1', 'values', '9.99999999999999999999E+0001'), true);
+  for (const [config, output] of [['m1_2_2', 'line'], ['m1_2_2', 'signal'], ['m1_2_2', 'histogram'], ['b2_2', 'lower']] as const) {
+    for (const good of [underflow, digits('-1', '+0003'), '-' + zero]) assert.equal(accepts(config, output, good), true, output + good);
+  }
+  for (const bad of [digits('1', '-4952'), digits('1', '+0013'), digits('0', '-0400'), digits('1', '-0000')]) assert.equal(accepts('a2', 'values', bad), false, bad);
+});

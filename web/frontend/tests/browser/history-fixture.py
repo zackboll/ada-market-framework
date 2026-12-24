@@ -65,7 +65,7 @@ if __name__ == "__main__":
     elif action == "check":
         query = json.loads(args[0])
         rows = test_minute_analysis.stored(db, query["series"], query["from"] or "0001-01-01T00:00:00Z", query["end"])
-        test_minute_analysis.compare(rows, query["start"], query["configs"], json.load(sys.stdin))
+        test_minute_analysis.compare(rows, query["start"], query["configs"], json.load(sys.stdin), None)
     elif action == "indicators":
         sys.path.insert(0, str(ROOT / 'indicators/tests'))
         from test_reference import D, SCALE, reference

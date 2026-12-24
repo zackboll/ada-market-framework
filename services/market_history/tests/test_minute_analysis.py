@@ -19,7 +19,7 @@ import test_minute_history as m
 from test_indicator_web import MAX_CONFIG
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'indicators/tests'))
-from test_reference import FIELDS, SCALE, observations, reference, tolerance
+from test_reference import FIELDS, SCALE, SPAN_FIELDS, SPANS, observations, reference, tolerance
 
 PATH = '/api/v1/history/minute-analysis'
 CAPABILITY = 'Market-History-Analysis-Capabilities'
@@ -65,8 +65,10 @@ def expected_columns(rows, config):
     return [column for code in config.split('-') for column in passes[code]]
 
 
-def compare(rows, start, config, columns):
-    """Checks served columns, whose rows start at `start`, against a full replay of `rows`."""
+def compare(rows, start, config, columns, span):
+    """Checks served columns, whose rows start at `start`, against a full replay of `rows`.
+
+    `span` is that of the reference's fixture pattern (SPANS), or None."""
     magnitude = D(max((row[1] for row in rows), default=1)) / SCALE
     skipped = sum(row[0] < start for row in rows)
     wanted = expected_columns(rows, config)
@@ -78,12 +80,27 @@ def compare(rows, start, config, columns):
             if want is None:
                 continue
             error = abs(D(text) - want)
-            budget = tolerance(field, want, deviations[i], UNIT, magnitude, window, k)
+            budget = tolerance(field, want, deviations[i], UNIT, magnitude, window, k, span)
             assert error <= budget, (config, field, rows[i][0], text, want, error, budget)
             compared[field] += 1
             errors[field] = max(errors[field], error)
             if budget:
                 fractions[field] = max(fractions[field], error / budget)
+
+
+def rejected(rows, config, columns, span):
+    """The output that `compare` refuses first, or None. Its statistics are left alone."""
+    totals = (errors, fractions, compared)
+    before = [dict(total) for total in totals]
+    try:
+        compare(rows, rows[0][0], config, columns, span)
+    except AssertionError as error:
+        return error.args[0][1]
+    finally:
+        for total, saved in zip(totals, before):
+            total.clear()
+            total.update(saved)
+    return None
 
 
 def outputs(data):
@@ -136,7 +153,7 @@ class MinuteAnalysisTests(unittest.TestCase):
         self.private(body)
         return json.loads(body)
 
-    def analyze(self, port, config, key, start, end, since=''):
+    def analyze(self, port, config, key, start, end, since='', span=None):
         """One checked analysis: contract, exact bars, metadata and every sample."""
         data = self.fetch(port, target(config, key, start, end, **({'from': since} if since else {})))
         self.assertEqual(list(data), ['schema_version', 'series', 'interval_seconds', 'calculation', 'bars', 'indicators'])
@@ -149,7 +166,7 @@ class MinuteAnalysisTests(unittest.TestCase):
         self.assertEqual([item['config'] for item in data['indicators']], config.split('-'))
         for item in data['indicators']:
             self.assertEqual(set(item), {'config', *OUTPUTS[item['config'][0]]})
-        compare(rows, start, config, outputs(data))
+        compare(rows, start, config, outputs(data), span)
         return data
 
     def store(self, series):
@@ -221,21 +238,62 @@ class MinuteAnalysisTests(unittest.TestCase):
                            's1-e2-r3-m1_2_3-a1-b2_2-s3-e4-r2'):
                 self.error(self.get(port, target(config, m.MINUTE, m.SHARED, m.SHARED)), 400, 'invalid_query')
 
+    def corruptions(self, rows, columns, span, fields):
+        """Default columns are accepted as they are, and refused when one output is
+        zeroed or is one tick off in its first, a middle or its last ready row.
+        Every null stays."""
+        names = [name for code in DEFAULTS.split('-') for name in NAMES[code[0]]]
+        self.assertIsNone(rejected(rows, DEFAULTS, columns, span))
+        for field in fields:
+            at = names.index(field)
+            ready = [i for i, text in enumerate(columns[at]) if text is not None]
+            changes = {'zero': [text and '0.00000000000000000000E+0000' for text in columns[at]]}
+            for i in (ready[0], ready[len(ready) // 2], ready[-1]):
+                changes[i] = list(columns[at])
+                changes[i][i] = str(D(columns[at][i]) + D(1) / SCALE)
+            for change, column in changes.items():
+                with self.subTest(field=field, change=change):
+                    self.assertEqual(rejected(rows, DEFAULTS, [*columns[:at], column, *columns[at + 1:]], span), field)
+
+    def test_comparison_controls(self):
+        """The comparison itself, on wire text made from the reference."""
+        names = [name for code in DEFAULTS.split('-') for name in NAMES[code[0]]]
+        for pattern, fields in (('near_limit', SPAN_FIELDS), ('mixed', FIELDS)):
+            rows, span = list(observations(pattern, 390)), SPANS.get(pattern)
+            columns = [[None if v is None else f'{v:.20E}' for v in column[3]] for column in expected_columns(rows, DEFAULTS)]
+            self.corruptions(rows, columns, span, fields)
+            macd = [[text and '0' for text in column] if name in NAMES['m'] else column for name, column in zip(names, columns)]
+            self.assertEqual(rejected(rows, DEFAULTS, macd, span), 'macd')
+            for at, column in enumerate(columns):
+                first = next(i for i, text in enumerate(column) if text is not None)
+                for i, text in ((first, None), (first - 1, column[first])):
+                    changed = [*column[:i], text, *column[i + 1:]]
+                    self.assertEqual(rejected(rows, DEFAULTS, [*columns[:at], changed, *columns[at + 1:]], span), names[at])
+
     def test_every_output_against_the_reference(self):
         labels = m.stamps('2024-01-30T21:00:00Z', 390)
         quantum = [100 + i % 2 for i in range(390)]
-        shapes = {name.upper().replace('_', ''): [row[3] for row in observations(name, 390)]
-                  for name in ('flat', 'constant_limit', 'up', 'down', 'alternating', 'near_limit', 'mixed')}
+        patterns = {name.upper().replace('_', ''): name
+                    for name in ('flat', 'constant_limit', 'up', 'down', 'alternating', 'near_limit', 'mixed')}
+        shapes = {symbol: [row[3] for row in observations(name, 390)] for symbol, name in patterns.items()}
         self.store([(symbol, labels, closes) for symbol, closes in (shapes | {'ONETICK': quantum}).items()])
         m.populate(self.db)
         before = self.db.read_bytes()
         with self.server() as port:
             for symbol in (*shapes, 'ONETICK'):
                 with self.subTest(symbol=symbol):
-                    data = self.analyze(port, DEFAULTS, m.named(symbol), labels[0], labels[-1])
+                    span = SPANS.get(patterns.get(symbol))
+                    data = self.analyze(port, DEFAULTS, m.named(symbol), labels[0], labels[-1], span=span)
                     self.assertEqual(len(data['bars']), 390)
+                    if span is not None:
+                        rows = stored(self.db, m.named(symbol), labels[0], labels[-1])
+                        self.corruptions(rows, outputs(data), span, SPAN_FIELDS)
+                        print(f'\n{symbol} maximum errors:', ', '.join(
+                            f'{name}={max(abs(D(text) - want) for text, want in zip(served, values) if want is not None):.8E}'
+                            for served, (name, _, _, values, _) in zip(outputs(data), expected_columns(rows, DEFAULTS))
+                            if name in SPAN_FIELDS), flush=True)
                     self.assertEqual({row['volume'] for row in data['bars']}, {'0.00000000'})
-                    self.analyze(port, 's1-e1-b1_0.001-r1-m1_2_1-a1-s390-e391', m.named(symbol), labels[0], labels[-1])
+                    self.analyze(port, 's1-e1-b1_0.001-r1-m1_2_1-a1-s390-e391', m.named(symbol), labels[0], labels[-1], span=span)
             # Each kind alone gives what it gives among the others.
             key = m.named('MIXED')
             together = {item['config']: item for item in self.analyze(port, DEFAULTS, key, labels[0], labels[-1])['indicators']}
@@ -401,7 +459,7 @@ class MinuteAnalysisTests(unittest.TestCase):
             began = perf_counter()
             data = self.fetch(port, url)
             print(f'\n16384/1000, maximum configuration: {perf_counter() - began:.4f} s')
-            compare(stored(self.db, wide, labels[0], labels[-1]), labels[-1000], MAX_CONFIG, outputs(data))
+            compare(stored(self.db, wide, labels[0], labels[-1]), labels[-1000], MAX_CONFIG, outputs(data), None)
             self.assertEqual((len(data['bars']), [len(c) for c in outputs(data)]), (1000, [1000] * 13))
             self.assertEqual(len(self.fetch(port, raw)['bars']), 1000)
             size = len(json.dumps(data, separators=(',', ':')))
