@@ -433,6 +433,12 @@ def startup():
         directory = Path(directory)
         cfg, document, rows = fx.fixture_c(directory)
         config, token = fx.provision(directory, cfg, document, rows), directory / 'research-token'
+        #  The published example must stay valid; only its placeholder paths differ.
+        example, sessions = (json.loads((fx.ROOT / f'examples/minute-research-{n}.json').read_text()) for n in ('config', 'calendar'))
+        fx.write_private(directory / 'example-calendar.json', sessions)
+        fx.write_private(directory / 'example.json', example | dict(database=cfg['database'], calendar=str(directory / 'example-calendar.json')))
+        with serve(directory, directory / 'example.json', audit=False) as (port, *_):
+            assert get(port, 'configuration')['size'] == dict(releases=720, warmup_releases=50, slots=1440, runnable=True)
         series = cfg['series']
         for change in (dict(schema_version=1), dict(extra=1), dict(database='invented.db'), dict(availability_lag_seconds=604_801),
                        dict(availability_lag_seconds=-1), dict(series=[]), dict(series=[series[0], series[0]]),

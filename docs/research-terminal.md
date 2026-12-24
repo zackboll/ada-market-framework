@@ -1,7 +1,8 @@
 # Ada Research Terminal
 
-`market-backtest-terminal` configures and inspects **simulated** daily strategy
-executions. It shares the [offline runner](research-runner.md)'s typed Ada
+`market-backtest-terminal` configures and inspects **simulated** strategy
+executions on daily bars or, with `--minute-config`, on
+[one-minute bars](#intraday-mode). It shares the [offline runner](research-runner.md)'s typed Ada
 configuration, strategies, cash-constrained engine and hashes. It does not
 invoke the CLI, write the database, contact a provider or broker, or collect
 missing data. Nothing here places orders.
@@ -39,7 +40,7 @@ assets and health endpoint contain no research settings or observations.
 
 ## Apply settings, then run
 
-Choose a nonempty subset of complete approved daily raw USD identities and dates
+In daily mode, choose a nonempty subset of complete approved daily raw USD identities and dates
 within the fixed startup interval. Keep the supplied calendar, modeled availability
 cutoff and the exact approved openings for those dates. To expand the approved
 scope, edit the private configuration and restart; the browser cannot set paths,
@@ -111,6 +112,96 @@ There is no history of past runs or automatic export. These reference strategies
 and research assumptions do not model liquidity, corporate actions, or revisions
 to past observations. See [accounting](portfolio-accounting.md) and
 [performance](backtest-performance.md) for details.
+
+## Intraday mode
+
+Start the same executable with a minute configuration instead of a daily one:
+
+```sh
+./build/bin/market-backtest-terminal \
+    --minute-config /absolute/private/minute-research.json \
+    --token-file /absolute/private/research-token \
+    --port 8081
+```
+
+`--config` and `--minute-config` exclude each other. The page learns the mode only
+from the authenticated configuration. The [CLI](research-runner.md) stays daily.
+
+### Minute configuration
+
+Start from the [invented configuration](../examples/minute-research-config.json) and
+[calendar](../examples/minute-research-calendar.json). Both files follow the same
+owner-only policy as the daily files. All 17 members are required, and unknown or
+duplicate members are refused.
+
+| Member | Rule |
+| --- | --- |
+| `schema_version` | `2` |
+| `database`, `calendar` | Absolute paths: an existing storage v1 database and a [v2 session calendar](incremental-collection.md) |
+| `series` | 1–32 complete keys with distinct symbols, `raw`, `1Min`, `USD` |
+| `replay_start`, `evaluation_start`, `replay_end` | Inclusive UTC minute labels in this order, each scheduled by the calendar |
+| `availability_lag_seconds` | 0–604800, added after the bar's 60 seconds |
+| `availability_cutoff` | Not before the last release; equality is accepted |
+| `missing_policy` | `complete` or `allow-missing` |
+| `strategy` | A [reference strategy](reference-strategies.md) and its parameters, as in the daily file |
+| `starting_capital`, `maximum_target_quantity`, `fixed_commission` | Eight-place strings |
+| `commission_bps`, `slippage_bps`, `sessions_per_year` | Integers up to 10000, 9999 and 366 |
+
+One run has at most 32 series, 4,096 scheduled releases including warm-up, and
+131,072 slots (releases × series). The approved range may be larger. The page then
+shows its size and keeps **Run backtest** disabled until a smaller selection is
+applied. Nothing is truncated. The browser can narrow the series and the range;
+the calendar, lag, cutoff and paths stay fixed.
+
+### Chronology
+
+- A bar labeled T becomes available at T + 60 seconds + lag.
+- A decision can execute only at a scheduled opening **strictly later** than its
+  availability. An opening at the same second is too early.
+- A missing opening keeps the target pending. So does insufficient cash.
+- At one opening, sales settle before purchases.
+- Indicators run over the whole replay from its first minute. A missing bar does not
+  advance them, and midnight, breaks and new sessions do not reset them.
+- A missing close keeps the last known close as a stale mark. Every evaluation
+  release is valued, even if no bar arrived. Nothing is sold at the end.
+
+### Inspect an intraday run
+
+- **Prices:** candles use full UTC minutes. Warm-up candles are gray. Each gap is one
+  empty slot, and the gap list says whether minutes were unobserved or unscheduled.
+- **Markers:** arrows are fills and stand at the opening that executed. An orange
+  square is a cash deferral, not a trade. A violet dot marks a bar whose decision
+  changed the target. Click a marker, or use **Next execution**, to see quantities,
+  prices, costs, cash, and the decision with its delay.
+- **Valuation view:** choose every evaluation release or the last evaluated release
+  of each trading session. Each view has its own drawdown. A session keeps its
+  calendar date after UTC midnight. Only session statistics are annualized.
+- **Ledgers:** fills, missing openings, cash deferrals and accepted targets are
+  separate lists. An accepted target is not a trade.
+
+Applying, running, acknowledging, locking and recovery work as in daily mode.
+See [performance](intraday-performance.md) and [settlement](intraday-portfolio.md)
+for the definitions and the [API](research-api.md#minute-mode-v2) for the documents.
+
+### Intraday walkthrough
+
+These images show invented data from the embedded Chromium tests.
+
+![Intraday settings with approved series, UTC minutes, costs and scheduled size](images/web-009/strategy-configuration.png)
+
+![Minute candles with warm-up, moving averages, buy and sell arrows, cash deferrals and a break](images/web-009/candlesticks-executions.png)
+
+![Exact values of one simulated execution and its originating decision](images/web-009/execution-inspector.png)
+
+![Equity and drawdown for every evaluation release](images/web-009/performance-equity.png)
+
+![Equity and drawdown for the last evaluated release of each trading session](images/web-009/performance-sessions.png)
+
+![Simulated executions in settlement order](images/web-009/execution-ledger.png)
+
+![Final holdings with basis, marks and an outstanding target](images/web-009/final-holdings.png)
+
+![Price chart and inspector on a narrow screen](images/web-009/narrow-layout.png)
 
 ## Invented-data walkthrough
 

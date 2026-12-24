@@ -10,6 +10,10 @@ A portfolio can finish its only trading day up 16% and still lose more than
 `Market.Backtest.Intraday.Performance` to measure both paths over the same
 completed [cash portfolio](intraday-portfolio.md).
 
+The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md#intraday-mode)
+shows both views of `Analyze` for a stored-minute simulation and lets the operator
+switch between them.
+
 ## Choose the report
 
 Import `market_backtest.gpr`. Pass the limited result of `Run` or

@@ -21,6 +21,11 @@ The [minute allocation example](example-minute-allocation.md) applies shared
 limits before publication. Estimates do not change opening priority or
 reserve cash in this engine.
 
+The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md#intraday-mode)
+runs this engine once per request on stored minutes and shows each event with its
+originating decision. It allows at most 4096 releases and 131072 slots per run;
+the limits of this package are unchanged.
+
 ## Run and inspect
 
 Import `market_backtest.gpr` with the framework's `gpr` directory on

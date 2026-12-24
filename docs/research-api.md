@@ -4,8 +4,8 @@ Only the `market-backtest-terminal` composition registers these routes. Public
 GETs are `/api/v1/health`, `/research`, and `/charts-assets/terminal.css`,
 `/charts-assets/terminal.js`, `/charts-assets/notices.txt`. They allow no query.
 There are no history, collection, synchronization or synthetic demo routes.
-Approved series are daily. Data imported under `1Min` is not admitted to
-research; use the separate [offline retrieval path](intraday-market-data.md).
+The v1 documents below serve daily series. A server started with a minute
+configuration serves the [v2 documents](#minute-mode-v2) on the same paths.
 
 Every route below requires exactly one `Authorization: Bearer <research token>`
 and the canonical `Host` for `127.0.0.1:<port>` (port may be omitted on 80).
@@ -151,3 +151,79 @@ Sparrow's 1 MiB capacity. The server rejects over-budget encoding; it does not
 truncate a result. It keeps 16 connection slots and one Sparrow worker as in
 the synthetic profile, plus one dedicated Ada research worker; route handlers
 do no SQLite work. See [qualification](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/BACKTEST-003.md) for measurements.
+
+## Minute mode v2
+
+A server started with `--minute-config` uses the same paths, authorization,
+admission, revisions and error envelope. Every document has `schema_version` 2, and
+acknowledgement requires it too. Only the authenticated `configuration` announces
+the mode. A daily server is unchanged and answers `result/sessions` with 404.
+
+- `configuration` has `mode:"minute"`, `instance`, `approved_series`, `calendar`
+  (`calendar_id`, `timezone`, `from_date`, `through_date`, `intervals`, `sha256`),
+  `availability_lag_seconds`, `availability_cutoff`, `limits` (`series`, `releases`,
+  `slots`), `settings` and `size`.
+- `size` has `releases`, `warmup_releases`, `slots` and `runnable`, counted from the
+  trusted calendar.
+- Settings have the daily members with UTC minute labels for the three dates and
+  `sessions_per_year` instead of `periods_per_year`.
+- `apply` returns `{schema_version, settings, size}`. `apply` and `runs` answer 422
+  `run_too_large` above 4,096 releases or 131,072 slots, before any capture.
+- `status` keeps the v1 members.
+
+| Path | Additional query | Rows per page |
+| --- | --- | --- |
+| `result/summary` | None | — |
+| `result/bars` | `after`, required `slot` | 256 |
+| `result/equity` | `after` | 192, one per evaluation release |
+| `result/sessions` | `after` | 192, one per trading session |
+| `result/events` | `after`, `slot`, `disposition`, or `after` with `detail=1` | 48 |
+| `result/decisions` | `after`, `slot` | 64 |
+
+Cursors and page envelopes work as in v1. The clocks have separate names:
+
+- `sequence` counts scheduled releases, including warm-up; `evaluation` counts
+  evaluation releases only.
+- `day` is the trading-session date of the calendar, not the UTC date. `interval` is
+  the ordinal in the full calendar.
+- `label` is the UTC bar start and `available_at` its modeled release. `opens_at` is
+  the opening at which an event happened.
+
+Rows by resource:
+
+- **Summary:** `releases`, `warmup_releases`, `sessions`, `events`,
+  `baseline:{capital,opens_at,day}` and `report`. The report has `run`, `portfolio`,
+  `performance` (`releases`, `sessions`, annualized session metrics and CAGR),
+  `execution` and `positions`. Each view's `maximum_drawdown` has `loss`, `fraction`,
+  `peak`, `trough` and `recovery`, or null locations.
+- **Bars:** `index` is the release sequence. `decision` is the target accepted from
+  this bar or null. `event` is null or `[event_index, side, disposition]`, where the
+  disposition is `fill` or `insufficient_cash`.
+- **Equity and sessions:** exact `equity`, `cash`, `invested`, `change` and `loss`,
+  approximate `period_return` and nonpositive `drawdown`, `peak_evaluation` (0 is
+  the starting capital), `stale_held` and `stale_flat`. Session rows add
+  `first_evaluation`, `last_evaluation`, `count` and `any_stale`.
+- **Events:** in settlement order. `intent` adds `delay_seconds` from availability to
+  the opening. A deferral shows its proposed costs but unchanged cash and shares.
+
+### Minute run identity
+
+`run_sha256` is the SHA-256 of `N:value` framed ASCII fields, in this order:
+
+1. `market-research-minute-run-v1`, the replay digest, the financial trace digest.
+2. `cash-constrained-next-eligible-minute-open`, starting capital, target ceiling,
+   fixed commission, commission and slippage basis points.
+3. `release-and-session-returns-zero-risk-free-act365-v1` and sessions per year.
+4. The strategy, its implementation version and its parameters as name and value.
+
+The [replay digest](replay.md) covers bars, series, labels, lag, cutoff, missing policy
+and calendar. The [trace](intraday-portfolio.md#financial-identity) is hashed as it is
+streamed. Paths, timings and approximate metrics are not part of the identity.
+
+### Minute byte budgets
+
+With every field at its widest, a page needs 120,256 bytes for either equity view,
+118,016 for bars, 48,208 for events and 13,632 for decisions; a summary of 32
+positions needs 34,724. The v1 limits therefore still hold: 128 KiB for bars and
+equity views and 64 KiB for the rest. The run keeps one bar grid, the ledger and the
+performance report. It releases the replay snapshot before publication.

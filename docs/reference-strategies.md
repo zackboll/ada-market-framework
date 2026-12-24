@@ -1,4 +1,4 @@
-# Reference strategies for daily-bar qualification
+# Reference strategies for daily and minute bars
 
 Import `market_reference_strategies.gpr` to use the four `Market.Reference`
 children. They are ordinary limited tagged implementations of
@@ -55,5 +55,22 @@ alr exec -- make demo-reference-strategies
 
 See the [offline runner](research-runner.md) for configuration, reports and an
 external Ada consumer; see [indicators](indicators.md) for numerical conventions.
+
+## Minute versions
+
+`Market.Reference.Intraday` has `Cash`, `Buy_Hold`, `Dual_SMA` and `RSI` for the
+[minute strategy interface](intraday-strategies.md). They take the same parameter
+records and follow the same rules as the table above, with these points specific to
+minutes:
+
+- State belongs to one canonical series slot. `Start` clears it for each run.
+- Every present bar of a release is processed before any target is proposed.
+- Warm-up only updates indicators. A missing bar does nothing.
+- Periods count present bars. Midnight, breaks and new sessions do not reset them.
+
+`Market.Reference.Intraday.Implementation_Version` is separate from the daily
+version. The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md#intraday-mode)
+runs these strategies on stored minutes; the CLI runs only the daily ones.
+
 The [fixed-share optimization example](example-optimization-fixed.md)
 reuses this same dual-SMA implementation with typed periods and share targets.
