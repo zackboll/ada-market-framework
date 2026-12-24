@@ -241,6 +241,95 @@ checks repeated on it.
 | `make docs-browser` | Passed in Chromium; no request left loopback |
 | `git diff --check origin/main HEAD` | Passed |
 
+## Fixture, witness and adoption (SECRETS-003-R3)
+
+An independent review of `c0e8024ad27041fbd238034451b6a5a798d03d6e` confirmed the corrections
+above, also on Debian 13 with Linux 6.18.64, whose kernel does not list children. It found
+three more faults in the harness:
+
+| Finding | Correction |
+| --- | --- |
+| P1: `test_platforms.py` copied the whole directory for its mandatory checks, with ignored and untracked files and the targets of symlinks | It copies the nine files that the checks read, by name. It never lists the directory. Each file is opened without following a symlink, and the opened file has to be a regular one |
+| P2: the witness waited for the end of a pipe. A descendant that had inherited it held it open, and was gone when the witness looked | The output goes to memory. The witness waits for the command itself. Whatever it has to wait for afterwards counts as left |
+| P2: only `PR_GET_CHILD_SUBREAPER` was asked. Where `PR_SET_CHILD_SUBREAPER` was refused, `supervise` ended with an exception and the witness did not start | `lacking` tries the setting and puts it back. The persistent check is `NOT RUN` and names the request. The witness runs the command all the same and answers "unknown", and the test is then reported as skipped, not as passed |
+
+Two consequences in `supervision.py`: the parent's setting for orphans is afterwards what it
+was before, not simply off, and the verdict is printed only after that has succeeded.
+
+### Evidence
+
+- **Unrelated files.** Beside the nine files lay an invented `.env`, `local.db`, untracked files,
+  a backup of the release record, a private directory and symlinks to a file and a directory
+  elsewhere. `inotify` reported no open of any of them, nor of the private and the linked
+  directory, by any process, while a mandatory check ran from the copy. An open of each
+  file is noticed as a control. A symlink, a directory, a FIFO or nothing in place of a
+  named file is refused.
+- **Descendants.** Each stand-in is alive when the command ends and ends by itself after a
+  process handle has told it so. It holds the standard output, the error output, both or
+  neither, and is a direct child or detached. All eight are noticed. The reviewed witness
+  missed the six that hold an output, and 60 of 60 in a separate trial. It was a race: in
+  another small trial it noticed them, because a process closes its files just before it
+  ends. The new one does not depend on that. Only on a kernel without process handles does
+  the stand-in wait for a fixed time, five seconds. `test_platforms.py` passed 8 times in a
+  row beside the mutation runs.
+- **Adoption.** Played in memory: the question refused, the change refused, both, and full
+  support, each for a process that did and one that did not adopt orphans before; also a
+  change without effect and one that cannot be undone. The setting is afterwards as before,
+  unless the kernel refuses to undo it, which ends without a verdict. Nothing is started
+  unless adoption works, and a failed cleanup afterwards is still reported.
+- **The new tests distinguish the versions.** With the reviewed `supervision.py`, witness and
+  copying put back, they fail for each of the three findings.
+- **Harness, offline:** all 87 single-change mutations are detected and the baseline passed:
+  the 65 from before, four of them applied to rewritten lines, and 22 for the new code.
+- **Real server:** the 8 faults from before are detected again, and the control passed.
+
+### Supported and unsupported systems after R3
+
+`make test-openbao-example` and `unittest discover` ran as a whole on each system. All passed,
+no descendant was left and no verdict was printed:
+
+| System | Skipped by `make` | Skipped by discovery |
+| --- | --- | --- |
+| Everything present, Python 3.13 | 0 | 3 |
+| No `/proc/self/task/*/children` | 11 | 14 |
+| No names for file seals | 0 | 3 |
+| None of the names for ownership and seals, both requests refused | 19 | 22 |
+| `PR_SET_CHILD_SUBREAPER` refused, simulated in Python | 19 | 22 |
+| `PR_SET_CHILD_SUBREAPER` refused by the kernel (seccomp) | 19 | 22 |
+| `PR_GET_CHILD_SUBREAPER` refused by the kernel (seccomp) | 11 | 14 |
+| Python 3.11 build without the seals of `fcntl` | 0 | 3 |
+| Python 3.12 build without the seals of `fcntl` | 0 | 3 |
+
+The skips of `make` are the 11 tests in `Supervision`, which use real processes. Where
+`PR_SET_CHILD_SUBREAPER` is refused, 8 tests in `test_platforms.py` are added: 2 controls of
+the witness, and 6 that passed except that nobody could tell whether a process was left.
+Each skip names the missing capability. Discovery also skips the 3 tests of `systemd-creds`,
+which run only in their isolated child. In every row the whole run was itself watched by a
+witness that could adopt orphans.
+
+### Commands and results after R3
+
+`supervision.py` changed, so both checks with the real server were repeated, after the digests
+and signatures of the `bao` from before were verified again. All results are from
+`44183b15e6ac5675df40ab6beb05a939f1f851e2` (tree
+`7fb9ebb1760c0cb619a3a705dd5a60d14628b42f`), which includes `main` at
+`fff3625f7944a97808db6e622f084604b5a25d1b`. The commit after it changes only this
+record. The checks that read it were repeated there; the pull request names that commit.
+
+| Command | Result |
+| --- | --- |
+| `make test-openbao-example` | Passed: 15 + 42 + 12 + 23 + 3 tests, 0 skipped |
+| `make qualify-openbao OPENBAO_BIN=...` | Passed: `ACTUAL_OPENBAO_QUALIFIED`, 6 tests, 0 skipped |
+| `make qualify-openbao-persistent OPENBAO_BIN=...` | Passed: `ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED`, 8 tests, 0 skipped |
+| `alr -n exec -- make test-openbao-provisioning` | Passed: 15 + 42 + 12 + 23 + 3 + 2 tests, 0 skipped |
+| `alr -n exec -- make test-data-access` | Passed: 7 tests |
+| `alr -n exec -- make test-https` | Passed: native receipt checks and 7 tests |
+| `make test-docs docs-guard` | Passed: 113 tests, no regressions |
+| `make docs-check docs-inventory` | Passed |
+| `alr -n exec -- make docs-coverage` | Passed: 0 gaps |
+| `make docs-browser` | Passed in Chromium; no request left loopback |
+| `git diff --check origin/main HEAD` | Passed |
+
 ## Commands and results before the review
 
 Alire targets used `gnat_native=14.2.1` and `gprbuild=25.0.1`; the paths of both were
