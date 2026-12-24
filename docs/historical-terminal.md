@@ -126,8 +126,16 @@ row is stored. The terminal adds no bars and infers no closures.
 
 The inspector keeps the exact eight-place values and adds the interval start and
 end. Publication time is not stored. **Last 60 rows**, **Last 240 rows**, zoom
-and pan use only the loaded rows. Technical indicators are defined for daily
-series and are hidden here; applied daily settings return with a daily series.
+and pan use only the loaded rows.
+
+**Technical indicators** work here too, with their own list, calculation start and
+visibility. Daily settings are kept apart and return with a daily series. With
+applied indicators, one request loads the bars and the samples of a window
+together, and the paging buttons keep using the applied settings. Editing the list
+leaves the loaded window as it is until **Apply indicators** succeeds. See
+[one-minute series](indicator-terminal.md#one-minute-series) for the calculation
+rules and for histories over the limit. If the server offers minute bars without
+indicators, the controls are hidden and a note says so.
 
 ## Authorization, errors and limitations
 
@@ -176,7 +184,7 @@ TEST_FIREFOX=1 alr exec -- make test-history-terminal
 
 All qualification uses invented observations and tokens in temporary private
 DBs; the hosted Chromium job uploads screenshots made only from these fixtures.
-See [WEB-007](tasks/WEB-007.md), [WEB-005A](tasks/WEB-005A.md) and [WEB-004](tasks/WEB-004.md) for the verification records.
+See [WEB-008](tasks/WEB-008.md), [WEB-007](tasks/WEB-007.md), [WEB-005A](tasks/WEB-005A.md) and [WEB-004](tasks/WEB-004.md) for the verification records.
 
 ![Historical market terminal showing stored availability, query presets, and an automatically loaded invented chart](images/web-005a-history-terminal.png)
 

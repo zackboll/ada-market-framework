@@ -4,7 +4,8 @@ This guide describes the **synthetic** compositions. The separately built
 [`market-history-server`](historical-api.md) shares authority, request bounds,
 error encoding and response protections, but serves only health and authenticated
 history routes. Its SQLite queries run on a dedicated Sparrow worker. Its
-one-minute routes refuse every request unless enabled at startup.
+one-minute routes, including one-minute indicators, refuse every request unless
+enabled at startup.
 The optional [`market-history-terminal`](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md) adds an exact
 `/history` route and the three shared-named, query-free `/charts-assets/` routes
 to that composition; it does not register `/charts`, `/`, or any synthetic API.

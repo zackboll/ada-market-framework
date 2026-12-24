@@ -57,6 +57,10 @@ package body Market.Web.Server.History is
    Max_Length : constant array (Field) of Positive := [9, 32, 9, 8, 16, 3, 10, 20, 20, 4, 93, 64, 10, 20];
    Cursor_Separator : constant Character := '~';  --  Unreserved URI character, not present in keys.
 
+   --  `from` is a date for the daily analysis and a minute label otherwise.
+   function Longest (Route : History_Route; F : Field) return Positive is
+     (if Route = Minute_Analyze and then F = From_F then 20 else Max_Length (F));
+
    function Name (F : Field) return String is
      (case F is when Provider_F => "provider", when Symbol_F => "symbol", when Feed_F => "feed",
         when Adjustment_F => "adjustment", when Timeframe_F => "timeframe", when Currency_F => "currency",
@@ -136,15 +140,13 @@ package body Market.Web.Server.History is
                                            Bars.Raw, others => <>);
    end record;
 
-   subtype Minute_Route is History_Route range Minute_Observations .. Minute_Availability;
+   subtype Minute_Route is History_Route range Minute_Observations .. Minute_Analyze;
+   subtype Analysis_Route is History_Route
+     with Static_Predicate => Analysis_Route in Analyze | Minute_Analyze;
 
-   --  One-minute bars: label rule and the two enabled minute routes.
+   --  One-minute bars: label rule and the minute routes without indicators.
    package Minute is
-      --  Whether a canonical UTC timestamp can label a one-minute bar: a
-      --  whole minute whose interval end is still a four-digit year.
-      function Valid_Label (Stamp : String) return Boolean is
-        (Stamp'Length = 20 and then Stamp (Stamp'First + 17 .. Stamp'Last) = "00Z"
-         and then Stamp /= "9999-12-31T23:59:00Z");
+      function Valid_Label (Stamp : String) return Boolean renames Analysis.Valid_Minute_Label;
 
       procedure Serve_Availability
         (Reader : Window_Reader'Class; Selection : Filter; Response : in out Responses.Response);
@@ -164,12 +166,12 @@ package body Market.Web.Server.History is
       begin
          for F in Field loop
             if Key = Name (F) then
-               if Length (Values (F)) /= 0 or else Value'Length > Max_Length (F) or else
+               if Length (Values (F)) /= 0 or else Value'Length > Longest (Route, F) or else
                  not (case Route is
                          when Symbols => F in Limit_F | After_F,
                          when Series => F in Symbol_F | Limit_F | After_F,
                          when Observations => F in Provider_F .. Limit_F,
-                         when Analyze => F in Provider_F .. End_F | Studies_F | From_F,
+                         when Analysis_Route => F in Provider_F .. End_F | Studies_F | From_F,
                          when Availability => F in Key_Field,
                          when Minute_Observations => F in Provider_F .. End_F,
                          when Minute_Availability => F in Key_Field | Before_F | After_F)
@@ -215,7 +217,7 @@ package body Market.Web.Server.History is
                   Validate_Range (To_String (Result.Calculate_From), To_String (Result.Start_At));
                end if;
             end if;
-         when Minute_Observations =>
+         when Minute_Observations | Minute_Analyze =>
             Result.Key := Parse_Key (Values);
             Result.Start_At := Values (Start_F);
             Result.End_At := Values (End_F);
@@ -224,6 +226,14 @@ package body Market.Web.Server.History is
                     and then Minute.Valid_Label (To_String (Result.End_At)))
             then
                raise Invalid_Query;
+            end if;
+            Result.Studies := Values (Studies_F);
+            if Length (Values (From_F)) /= 0 then
+               Result.Calculate_From := Values (From_F);
+               Validate_Range (To_String (Result.Calculate_From), To_String (Result.Start_At));
+               if not Minute.Valid_Label (To_String (Result.Calculate_From)) then
+                  raise Invalid_Query;
+               end if;
             end if;
          when Minute_Availability =>
             Result.Key := Parse_Key (Values);
@@ -356,13 +366,32 @@ package body Market.Web.Server.History is
       if Route = Symbols and then Minute_Enabled then
          --  A header keeps the v1 body unchanged and needs no extra request.
          Set_Header (Response, "Market-History-Capabilities", "minute-bars-v1");
+         --  Clients of the first header compare its whole value, so a second
+         --  capability needs a header of its own.
+         Set_Header (Response, "Market-History-Analysis-Capabilities", "minute-analysis-v1");
       end if;
    end Serve;
 
    package body Minute is separate;
 
+   --  Whether Route serves the timeframe of Key; if not, Response is the
+   --  error. Discovery routes have no timeframe of their own.
+   function Supported
+     (Route : History_Route; Key : Storage.Series; Response : in out Responses.Response) return Boolean
+   is
+      Minutes : constant Boolean := Route in Minute_Route;
+   begin
+      if Route in Symbols | Series or else Key.Timeframe = (if Minutes then "1Min" else "1Day") then
+         return True;
+      end if;
+      Error_Response (Response, Unprocessable_Content, "unsupported_series",
+                      (if Minutes then "Only 1Min bars are supported." else "Only 1Day bars are supported."));
+      return False;
+   end Supported;
+
    procedure Serve_Analysis
-     (Reader : Bounded_Reader'Class; Selection : Filter; Response : in out Responses.Response) is separate;
+     (Reader : Bounded_Reader'Class; Route : Analysis_Route; Selection : Filter;
+      Response : in out Responses.Response) is separate;
 
    procedure Handle (Route : History_Route; Req : Request; Response : in out Responses.Response) is
    begin
@@ -377,12 +406,11 @@ package body Market.Web.Server.History is
          declare
             Selection : constant Filter := Parse (Route, Query (Req), Requests.Market_Local.Has_Query_Delimiter (Req));
          begin
-            if Route = Analyze then
-               Serve_Analysis (DB, Selection, Response);
-            elsif Route in Observations | Availability and then To_String (Selection.Key.Timeframe) /= "1Day" then
-               Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Day bars are supported.");
-            elsif Route in Minute_Route and then To_String (Selection.Key.Timeframe) /= "1Min" then
-               Error_Response (Response, Unprocessable_Content, "unsupported_series", "Only 1Min bars are supported.");
+            if Route in Analysis_Route then
+               --  Checks the indicators before the timeframe.
+               Serve_Analysis (DB, Route, Selection, Response);
+            elsif not Supported (Route, Selection.Key, Response) then
+               null;
             elsif Route = Minute_Availability then
                Minute.Serve_Availability (DB, Selection, Response);
             elsif Route = Minute_Observations then

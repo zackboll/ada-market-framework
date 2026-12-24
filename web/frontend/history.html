@@ -60,7 +60,7 @@
             <button id="minute-latest" type="button" disabled>Load latest window</button>
           </div>
           <p class="control-note">A label is the start of its minute, in UTC, not your local time. Each load returns at most 1,000 observations; a longer range is rejected, never shortened. Windows hold the nearest stored observations, up to 1,000.</p>
-          <p class="control-note">Technical indicators are unavailable here: they are defined for 1Day series only.</p>
+          <p id="minute-analysis-note" class="control-note" hidden>This server does not offer technical indicators for one-minute series.</p>
         </fieldset>
         <fieldset id="query" disabled>
           <legend>Database query range · inclusive UTC dates</legend>
@@ -76,6 +76,8 @@
             <button id="preset-all" type="button" disabled>All stored</button>
           </div>
           <p class="control-note">Presets set the dates; choose Load historical data to query SQLite. Month and year ranges may exceed 1,000 observations.</p>
+        </fieldset>
+        <fieldset id="study-fields" disabled aria-label="Technical indicators">
           <details id="studies">
             <summary>Technical indicators · overlays and panes</summary>
             <div class="page-controls">
@@ -90,10 +92,13 @@
             <div id="study-list" class="page-controls"></div>
             <div class="page-controls">
               <label>Calculate from (optional UTC date) <input type="date" id="calculate-from" min="0001-01-01" max="9999-12-31" autocomplete="off"></label>
+              <label hidden>Calculate from (optional UTC minute) <input type="datetime-local" id="minute-calculate-from" step="60" min="0001-01-01T00:00" max="9999-12-31T23:58" autocomplete="off"></label>
+              <button id="calculate-from-start" type="button" hidden>Calculate from requested start</button>
               <button id="apply-studies" type="button">Apply indicators</button>
             </div>
             <p class="control-note">Up to four averages and one each of the others. Periods 1–4,096; MACD fast &lt; slow. Multiplier 0.001–100 (three decimal places).</p>
             <p class="control-note">Blank replays the full stored prefix. Earlier backfills can change results. Choosing a later start can change recursive values. Maximum 16,384 observations including warm-up.</p>
+            <p id="minute-study-note" class="control-note" hidden>One period is one stored observation, not one elapsed minute. Missing minutes add nothing, and gaps, midnight and sessions reset nothing. Calculate from requested start applies the list with the first label of the requested range as the calculation start.</p>
           </details>
         </fieldset>
       </div>

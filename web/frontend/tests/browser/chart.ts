@@ -19,6 +19,16 @@ export const pixels = (canvas: Locator) => canvas.evaluate(node => {
   return { rising, falling, right };
 });
 
+// Opaque pixels of one exact study color.
+export const painted = (canvas: Locator, color: string) => canvas.evaluate((node, hex) => {
+  const { width, height } = node as HTMLCanvasElement;
+  const data = (node as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height).data;
+  const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === 255) count++;
+  return count;
+}, color);
+
 export function pane(page: Page, row: number) {
   // Pinned library: first canvas in the plot cell is its data layer, not the overlay or scale.
   return page.locator('#chart table tr').nth(row).locator('td').nth(1).locator('canvas').first();

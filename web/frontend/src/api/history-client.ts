@@ -10,6 +10,7 @@ import type { AnalysisQuery } from './analysis.ts';
 import { capabilityHeader, decodeMinuteAvailability, decodeMinuteBars, minuteCapability, minuteLabel,
   supportsMinutes } from './minute-contracts.ts';
 import type { MinuteAnchor } from './minute-contracts.ts';
+import { analysisCapabilityHeader, decodeMinuteAnalysis, minuteAnalysisCapability, validateMinuteAnalysis } from './minute-analysis.ts';
 
 export type HistoricalFailure = 'unauthorized' | 'unavailable' | 'timeout' | 'malformed' | 'duplicate_day'
   | 'result_limit' | 'history_limit' | 'numerical_error' | 'unsupported_series' | 'minute_disabled' | 'database_busy' | 'overload';
@@ -60,6 +61,8 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
   // As advertised by the latest authorized symbol page, until a current
   // response says that the server no longer offers it.
   let minuteHistory = false;
+  // Advertised separately: a server can offer minute bars without indicators.
+  let minuteAnalysis = false;
 
   function cancel() {
     const prior = active;
@@ -67,10 +70,10 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
     prior?.abort();
   }
 
-  function lock() { token = undefined; minuteHistory = false; cancel(); }
+  function lock() { token = undefined; minuteHistory = minuteAnalysis = false; cancel(); }
 
   async function request<T>(endpoint: 'symbols' | 'series' | 'bars' | 'availability' | 'analysis'
-    | 'minute-bars' | 'minute-availability', params: URLSearchParams,
+    | 'minute-bars' | 'minute-availability' | 'minute-analysis', params: URLSearchParams,
     decode: (value: unknown) => T, candidate?: string): Promise<HistoricalResult<T>> {
     cancel();
     const bearer = candidate ?? token;
@@ -87,12 +90,15 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       if (active !== controller || signal.aborted) { discard(response); signal.throwIfAborted(); return { kind: 'obsolete' }; }
       await checkStatus(response);
       const limit = endpoint === 'availability' || endpoint === 'minute-availability' ? availabilityBytes
-        : endpoint === 'analysis' ? analysisBytes : historicalBytes;
+        : endpoint === 'analysis' || endpoint === 'minute-analysis' ? analysisBytes : historicalBytes;
       const data = decode(await readJson(response, limit));
       if (active !== controller) return { kind: 'obsolete' };
       signal.throwIfAborted();
       if (candidate !== undefined) token = candidate;
-      if (endpoint === 'symbols') minuteHistory = response.headers.get(capabilityHeader) === minuteCapability;
+      if (endpoint === 'symbols') {
+        minuteHistory = response.headers.get(capabilityHeader) === minuteCapability;
+        minuteAnalysis = minuteHistory && response.headers.get(analysisCapabilityHeader) === minuteAnalysisCapability;
+      }
       return { kind: 'success', data };
     } catch (error) {
       if (active !== controller) return { kind: 'obsolete' };
@@ -100,7 +106,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
         : error instanceof DuplicateChartDay ? 'duplicate_day'
         : error instanceof ContractError ? 'malformed' : 'unavailable';
       if (failure === 'unauthorized') lock();
-      if (failure === 'minute_disabled') minuteHistory = false;
+      if (failure === 'minute_disabled') minuteHistory = minuteAnalysis = false;
       return { kind: 'error', failure };
     } finally {
       clearTimeout(timer);
@@ -117,6 +123,7 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
   return {
     cancel, lock,
     minuteHistory: () => minuteHistory,
+    offersMinuteAnalysis: () => minuteAnalysis,
     unlock(candidate: string) {
       lock();
       if (!validToken(candidate)) throw new ContractError('Expected exactly 64 hexadecimal characters.');
@@ -165,6 +172,15 @@ export function createHistoricalClient(fetcher: typeof fetch = fetch, timeout = 
       if (minuteLabel(start) > minuteLabel(end)) throw new ContractError('Invalid minute range.');
       return request('minute-bars', new URLSearchParams({ ...series, start, end }),
         value => decodeMinuteBars(value, { series, start, end }));
+    },
+    minuteAnalysis({ series: identity, start, end, configs, from }: AnalysisQuery) {
+      const series = decodeSeriesIdentity(identity);
+      if (!supportsMinutes(series)) return Promise.resolve({ kind: 'error', failure: 'unsupported_series' } as const);
+      const query = { series, start, end, configs: [...configs], from };
+      validateMinuteAnalysis(query);
+      const params = new URLSearchParams({ ...series, start, end, indicators: configs.join('-') });
+      if (from) params.set('from', from);
+      return request('minute-analysis', params, value => decodeMinuteAnalysis(value, query));
     },
   };
 }
