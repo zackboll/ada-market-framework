@@ -60,6 +60,8 @@ jobs:
           make test-validation-inference test-validation-multiple-testing test-validation-overfitting test-external-validation-overfitting
       - name: Continuous intraday session statistics
         if: matrix.lane == 'debian-minute-statistics'
+        env:
+          PARALLEL_MINUTE_CONTROLS: '1'
         run: make test-validation-minute-statistics test-external-validation-minute-statistics
       # VALIDATION-015 shares this lane: it was the shortest Debian lane.
       - name: Intraday parameter stability
@@ -155,6 +157,8 @@ jobs:
           alr -n exec -- make test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
       - name: Continuous intraday session statistics
         if: matrix.lane == 'alire-minute-statistics'
+        env:
+          PARALLEL_MINUTE_CONTROLS: '1'
         run: |
           alr -n exec -- make test-validation-minute-statistics test-external-validation-minute-statistics
           alr -n exec -- make test-validation-minute-statistics-sqlite
@@ -228,10 +232,14 @@ jobs:
           alr -n exec -- sh -ec 'command -v gnat | grep -F /gnat_native_14.2.1_; command -v gprbuild | grep -F /gprbuild_25.0.1_'
           alr -n exec -- gnat --version
       - name: Continuous intraday cost sensitivity
+        env:
+          PARALLEL_MINUTE_CONTROLS: '1'
         run: |
           alr -n exec -- make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
       # VALIDATION-013 shares this job: it measured well within its budget.
       - name: Continuous intraday passive benchmarks
+        env:
+          PARALLEL_MINUTE_CONTROLS: '1'
         run: |
           alr -n exec -- make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
           alr -n exec -- make test-validation-minute-benchmarks-sqlite
@@ -250,6 +258,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Continuous intraday cost sensitivity
+        env:
+          PARALLEL_MINUTE_CONTROLS: '1'
         run: make test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
       - name: Continuous intraday passive benchmarks
+        env:
+          PARALLEL_MINUTE_CONTROLS: '1'
         run: make test-validation-minute-benchmarks test-external-validation-minute-benchmarks
