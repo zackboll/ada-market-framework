@@ -25,6 +25,7 @@ bundles were not checked. The unmodified `qualify-openbao` passed first.
 | `supervision.py` | The parent: interrupts two runs, looks for leftovers, gives the verdict |
 | `qualification.py` | Pinning, sealing, entry point and requests, moved out of `integration_openbao.py` so that both checks share them |
 | `test_persistence.py` | Offline regressions with stand-in processes; runs in CI through `test-openbao-example` |
+| `test_platforms.py`, `platform_double.py` | The offline tests and the refusals on simulated systems that lack something |
 | `vault_double.py` | In-memory double of the server, against which the unchanged scenarios meet lost and leaked data |
 
 - **The child does not give the verdict.** It cannot see what outlives it. It reports the
@@ -157,6 +158,85 @@ checks repeated on it.
 | `alr -n exec -- make test-https` | Passed: native receipt checks and 7 tests |
 | `make test-docs docs-guard` | Passed: 113 tests, no regressions |
 | `make docs-check docs-inventory` | Passed: 162 specifications and 294 bodies classified |
+| `alr -n exec -- make docs-coverage` | Passed: 0 gaps |
+| `make docs-browser` | Passed in Chromium; no request left loopback |
+| `git diff --check origin/main HEAD` | Passed |
+
+## Portability of the offline proof (SECRETS-003-R2)
+
+An independent review of `f98e3b7d55db6f07a1468dab085eccbb569b1f65` confirmed the four
+corrections above and found one more fault (P2): the offline tests assumed that the machine
+offers everything that the real check needs. Without `/proc/self/task/*/children`, which
+depends on the kernel's `CONFIG_PROC_CHILDREN`, `make test-openbao-example` failed, and one
+test left a live process. A Python without the file seals of `fcntl` failed six tests.
+
+| Cause | Correction |
+| --- | --- |
+| Tests of one missing prerequisite met another one first | Each test provides the others and takes one away |
+| Tests of decisions used real processes | `Decisions` and `Ownership` in `test_persistence.py` run everywhere, with a double of the kernel's answers and the real decisions. The scenario faults never needed a process |
+| Tests called `complete` directly, past the check in `supervise`, and started processes that nobody could end | `Child`, the only place that starts a run, refuses unless its processes can be owned. The tests that need real ones are skipped as a class, before their setup, with the name of what is missing |
+| `end` gave up silently after its time | It raises `NotEnded`, and the check fails and says so |
+| Only the names in Python were checked | The kernel is asked too: whether it lists children, answers by process handle and lets a process adopt orphans |
+
+The [README](../../deploy/examples/openbao/README.md#what-the-system-has-to-offer) lists what
+is optional for the offline proof and what the real checks require. The rules for the real
+checks are unchanged: no unsealed executable, no search among other processes, no skip.
+
+### Supported and unsupported systems
+
+`test_platforms.py` runs the unchanged files in a Python that lacks the names, the `/proc`
+entry or the programs. A separate process adopts every orphan and reports whether one is
+left. In addition, `make test-openbao-example` and `unittest discover` ran as a whole on
+each of these systems. All passed, no descendant was left and no verdict was printed:
+
+| System | Skipped by `make` | Skipped by discovery |
+| --- | --- | --- |
+| Everything present, Python 3.13 | 0 | 3 |
+| No `/proc/self/task/*/children` | 11 | 14 |
+| No names for file seals | 0 | 3 |
+| None of the names for ownership and seals | 11 | 14 |
+| Python 3.11 build without the seals of `fcntl` | 0 | 3 |
+| Python 3.12 build without the seals of `fcntl` | 0 | 3 |
+
+The 11 skips are the tests in `Supervision`, which use real processes; each names what the
+system lacks. Discovery also skips the three tests of `systemd-creds`, because they run
+only in the isolated child that their file starts. The missing features of the middle three
+rows were simulated on Linux 6.12; the last two rows are Python builds that really lack the
+names. No kernel without `CONFIG_PROC_CHILDREN` was available here.
+
+### Controls
+
+- **The new tests distinguish the versions.** With the reviewed code, `test_platforms.py`
+  fails: without the list of children, 8 of the 25 tests in `test_persistence.py` and one in
+  `test_safety.py` fail, and a descendant is left. In a private PID namespace, process 1
+  confirmed with `waitid` that one survives the reviewed tests and none the corrected ones.
+- **Harness, offline:** all 65 single-change mutations are detected and the baseline passed.
+  They are the 46 from before and 19 for the new code, among them a start without ownership,
+  a silent failure of the cleanup, a verdict from an unsupported system, and native tests
+  that are always or never skipped.
+- **Real server:** the 8 faults from before are detected again, and the control passed.
+
+### Commands and results after R2
+
+`supervision.py` changed, so both checks with the real server were repeated. The `bao` from
+before was used after its digest, the archive's and both signatures were verified again.
+All results are from `7377340006e7e60972ecefaddde3522d1001857e` (tree
+`58aca2d559fdbd187fbc01ba3b71ca7a4bf0011e`), which includes `main` at
+`cb6150211071073cf45ca97a96c8c52525a26399` with PR #91. Afterwards came only this record and
+a merge of `main` at `49f148120f75c658b6328e2058d19b589a2e5f19` (PRs #94 and #95), which
+changed `Makefile` and the CI workflow. The pull request names the final commit and the
+checks repeated on it.
+
+| Command | Result |
+| --- | --- |
+| `make test-openbao-example` | Passed: 15 + 39 + 7 + 23 + 3 tests, 0 skipped |
+| `make qualify-openbao OPENBAO_BIN=...` | Passed: `ACTUAL_OPENBAO_QUALIFIED`, 6 tests, 0 skipped |
+| `make qualify-openbao-persistent OPENBAO_BIN=...` | Passed: `ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED`, 8 tests, 0 skipped |
+| `alr -n exec -- make test-openbao-provisioning` | Passed: 15 + 39 + 7 + 23 + 3 + 2 tests, 0 skipped |
+| `alr -n exec -- make test-data-access` | Passed: 7 tests |
+| `alr -n exec -- make test-https` | Passed: native receipt checks and 7 tests |
+| `make test-docs docs-guard` | Passed: 113 tests, no regressions |
+| `make docs-check docs-inventory` | Passed |
 | `alr -n exec -- make docs-coverage` | Passed: 0 gaps |
 | `make docs-browser` | Passed in Chromium; no request left loopback |
 | `git diff --check origin/main HEAD` | Passed |
