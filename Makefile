@@ -202,10 +202,25 @@ test-external-backtest-minute:
 	"$$scratch/bin/example_minute_backtest" > "$$scratch/result"; \
 	diff -u examples/ada/expected/example_minute_backtest.txt "$$scratch/result"
 
-test-backtest-minute: test-backtest-minute-core test-external-backtest-minute
+# The four suites build a common storage CLI and three also share a probe
+# and audit library. Finish those writes before running two Python checks
+# at a time. Each process creates its own temporary fixtures and database.
+.PHONY: test-minute-portfolio-ci
+test-minute-portfolio-ci:
+	$(MAKE) --no-print-directory -j1 prepare-backtest-minute prepare-portfolio-minute \
+	  prepare-account-minute prepare-allocation-minute
+	$(MAKE) --no-print-directory --output-sync=target --keep-going -j2 \
+	  check-allocation-minute-oracle check-account-minute-oracle \
+	  check-portfolio-minute-oracle check-backtest-minute-oracle
+
+.PHONY: prepare-backtest-minute check-backtest-minute-oracle
+prepare-backtest-minute: test-backtest-minute-core test-external-backtest-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/execution_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/execution_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-backtest-minute: prepare-backtest-minute
+test-backtest-minute check-backtest-minute-oracle:
 	$(PYTHON) -B backtest/tests/minute_oracle.py
 
 demo-backtest-minute:
@@ -313,10 +328,14 @@ test-external-allocation-minute:
 	  diff -u examples/ada/expected/example_minute_allocation.txt "$$scratch/result"; \
 	done
 
-test-allocation-minute: test-allocation-minute-core test-external-allocation-minute
+.PHONY: prepare-allocation-minute check-allocation-minute-oracle
+prepare-allocation-minute: test-allocation-minute-core test-external-allocation-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-allocation-minute: prepare-allocation-minute
+test-allocation-minute check-allocation-minute-oracle:
 	$(PYTHON) -B backtest/tests/allocation_minute_oracle.py
 
 demo-allocation-minute:
@@ -352,10 +371,14 @@ test-external-account-minute:
 	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_account_minute.gpr" --subdirs=account-opt test_cash_deferral.adb -cargs:Ada -O2 -gnata -gnato; \
 	"$$scratch/bin/account-opt/test_cash_deferral"
 
-test-account-minute: test-account-minute-core test-external-account-minute
+.PHONY: prepare-account-minute check-account-minute-oracle
+prepare-account-minute: test-account-minute-core test-external-account-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-account-minute: prepare-account-minute
+test-account-minute check-account-minute-oracle:
 	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py --account
 
 demo-account-minute:
@@ -389,10 +412,14 @@ test-external-portfolio-minute:
 	"$$scratch/bin/example_minute_portfolio" > "$$scratch/result"; \
 	diff -u examples/ada/expected/example_minute_portfolio.txt "$$scratch/result"
 
-test-portfolio-minute: test-portfolio-minute-core test-external-portfolio-minute
+.PHONY: prepare-portfolio-minute check-portfolio-minute-oracle
+prepare-portfolio-minute: test-portfolio-minute-core test-external-portfolio-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-portfolio-minute: prepare-portfolio-minute
+test-portfolio-minute check-portfolio-minute-oracle:
 	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py
 
 demo-portfolio-minute:
@@ -889,6 +916,11 @@ demo-validation-overfitting:
 benchmark-validation-overfitting: test-validation-overfitting
 	$(PYTHON) -B validation/tests/profile_overfitting.py
 
+# CI runs the selected Make goals serially. Within each family, the imported
+# projects have the same compiler settings. Share their objects per job and
+# optimization level. Keep local paths and the fault-runtime build separate.
+minute_build_dir = $(if $(filter 1,$(REUSE_MINUTE_OBJECTS)),$(1),$(2))-O$$opt
+
 .PHONY: test-optimization-minute-core test-external-optimization-minute test-optimization-minute
 .PHONY: demo-optimization-minute benchmark-optimization-minute mutate-optimization-minute optimization-minute-probe
 
@@ -927,14 +959,15 @@ test-external-optimization-minute:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
 	cp optimization/tests/external_optimization_minute.gpr examples/ada/example_minute_optimization.adb "$$scratch/"; \
 	for opt in 0 2; do \
-	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_optimization_minute.gpr" --subdirs=optimization-minute-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
-	  "$$scratch/bin/optimization-minute-O$$opt/example_minute_optimization" > "$$scratch/result"; \
+	  dir=$(call minute_build_dir,opt-minute,optimization-minute); \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_optimization_minute.gpr" --subdirs=$$dir -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/$$dir/example_minute_optimization" > "$$scratch/result"; \
 	  diff -u examples/ada/expected/example_minute_optimization.txt "$$scratch/result"; \
 	done
 
 test-optimization-minute-core:
 	@set -eu; for opt in 0 2; do \
-	  dir=minute-sweep-O$$opt; \
+	  dir=$(call minute_build_dir,opt-minute,minute-sweep); \
 	  $(GPRBUILD) -p -j$(JOBS) -P optimization/tests/optimization_minute_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
 	  $(PYTHON) -B optimization/tests/check_minute_ids.py ./build/bin/$$dir/test_optimization_minute; \
 	  ./build/bin/$$dir/test_sweep_allocation; \
@@ -1008,7 +1041,7 @@ benchmark-optimization-minute-analysis:
 
 test-validation-minute-core:
 	@set -eu; for opt in 0 2; do \
-	  dir=v9-O$$opt; \
+	  dir=$(call minute_build_dir,ci-holdouts,v9); \
 	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/validation_minute_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
 	  $(PYTHON) -B validation/tests/minute_validation_oracle.py ./build/bin/$$dir/test_validation_minute; \
 	done
@@ -1017,8 +1050,9 @@ test-external-validation-minute:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
 	cp validation/tests/external_validation_minute.gpr examples/ada/example_minute_validation.adb "$$scratch/"; \
 	for opt in 0 2; do \
-	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_validation_minute.gpr" --subdirs=v9-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
-	  "$$scratch/bin/v9-O$$opt/example_minute_validation" > "$$scratch/result"; \
+	  dir=$(call minute_build_dir,ci-holdouts,v9); \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_validation_minute.gpr" --subdirs=$$dir -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/$$dir/example_minute_validation" > "$$scratch/result"; \
 	  diff -u examples/ada/expected/example_minute_validation.txt "$$scratch/result"; \
 	done
 
@@ -1040,7 +1074,7 @@ mutate-validation-minute:
 
 test-minute-walk:
 	@set -eu; for opt in 0 2; do \
-	  dir=v10-O$$opt; \
+	  dir=$(call minute_build_dir,ci-holdouts,v10); \
 	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_walk_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
 	  $(PYTHON) -B validation/tests/minute_walk_oracle.py ./build/bin/$$dir/test_minute_walk; \
 	done
@@ -1049,8 +1083,9 @@ test-external-minute-walk:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
 	cp validation/tests/external_minute_walk.gpr examples/ada/example_minute_walk.adb "$$scratch/"; \
 	for opt in 0 2; do \
-	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_walk.gpr" --subdirs=v10-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
-	  "$$scratch/bin/v10-O$$opt/example_minute_walk" > "$$scratch/result"; \
+	  dir=$(call minute_build_dir,ci-holdouts,v10); \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_walk.gpr" --subdirs=$$dir -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/$$dir/example_minute_walk" > "$$scratch/result"; \
 	  diff -u examples/ada/expected/example_minute_walk.txt "$$scratch/result"; \
 	done
 
@@ -1070,7 +1105,7 @@ benchmark-minute-walk:
 
 test-validation-minute-continuous:
 	@set -eu; for opt in 0 2; do \
-	  dir=v11-O$$opt; \
+	  dir=$(call minute_build_dir,ci-holdouts,v11); \
 	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_continuous_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
 	  $(PYTHON) -B validation/tests/minute_continuous_oracle.py ./build/bin/$$dir/test_minute_continuous; \
 	done
@@ -1079,8 +1114,9 @@ test-external-validation-minute-continuous:
 	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
 	cp validation/tests/external_minute_continuous.gpr examples/ada/example_minute_continuous.adb "$$scratch/"; \
 	for opt in 0 2; do \
-	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_continuous.gpr" --subdirs=v11-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
-	  "$$scratch/bin/v11-O$$opt/example_minute_continuous" > "$$scratch/result"; \
+	  dir=$(call minute_build_dir,ci-holdouts,v11); \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_continuous.gpr" --subdirs=$$dir -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/$$dir/example_minute_continuous" > "$$scratch/result"; \
 	  diff -u examples/ada/expected/example_minute_continuous.txt "$$scratch/result"; \
 	done
 
