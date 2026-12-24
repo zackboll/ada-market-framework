@@ -457,10 +457,11 @@ sys.addaudithook(watch)
 
 @unittest.skipIf(LACKING, "processes cannot be owned here. This system lacks " + LACKING)
 class Supervision(unittest.TestCase):
-    """With real processes, some of which outlive their parent. Each test runs beside simulated unrelated processes, which have the run's name in
-    their environment and `server` in their command line. They are files in a scratch
-    directory that stands for /proc. Nobody may open or signal them, nor open anything of
-    a process by its number in the real /proc."""
+    """With real processes, some of which outlive their parent. Each test runs beside
+    simulated unrelated processes, which have the run's name in their environment and
+    `server` in their command line. They are files in a scratch directory that stands for
+    /proc. Nobody may open or signal them, nor open anything of a process by its number in
+    the real /proc."""
 
     NUMBERS = ("4194305", "4194306")  # Above the largest number that Linux gives.
 
