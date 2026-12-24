@@ -6,9 +6,12 @@ wrong values must be reported as exactly their field, and malformed, incomplete,
 or unrepresentable evidence must be rejected alone and beside a genuine discrepancy.
 """
 from fractions import Fraction
+import itertools
 import json
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -93,6 +96,16 @@ def judged(records):
     return code, json.dumps(record) + f'\nORACLE-COMPLETE {code}\n'
 
 
+def command_line(records):
+    """The real oracle command, judging a stand-in program that prints RECORDS."""
+    with tempfile.TemporaryDirectory() as directory:
+        program = Path(directory) / 'program'
+        (Path(directory) / 'output').write_text(''.join('case\n' + '\n'.join(r) + '\n' for r in records))
+        program.write_text('#!/bin/sh\ncat > /dev/null\ncat "${0%/*}/output"\n')
+        program.chmod(0o755)
+        return subprocess.run([sys.executable, '-B', oracle.__file__, str(program)], capture_output=True, text=True, timeout=300)
+
+
 def line_of(record, tag):
     return next((i for i, line in enumerate(record) if line.split()[0] == tag), None)
 
@@ -118,6 +131,13 @@ def altered(edits, records=None):
 def put(position, value):
     def change(items):
         items[position] = str(value(items[position]) if callable(value) else value)
+    return change
+
+
+def lay(position, *values):
+    """Replace consecutive fields."""
+    def change(items):
+        items[position:position + len(values)] = map(str, values)
     return change
 
 
@@ -189,6 +209,13 @@ FALL = first('V', lambda c, t: FALLS(c) and '-' not in t)
 CASE_1 = (0, line_of(CLEAN[0], 'T')), (0, line_of(CLEAN[0], 'C'))
 CASE_2, CASE_7 = (1, 0), (6, line_of(CLEAN[6], 'V'))
 
+#  Declared monetary bounds, stated apart from the oracle's.
+B = 10**37 - 1
+EQUITY = first('V', lambda c, t: c['metric'] == 1 and t[1] != '-')
+EQUITY_LINE = first('L', lambda c, t: c['metric'] == 1 and t[5] != '0')
+EQUITY_LEAD = first('D', lambda c, t: c['metric'] == 1 and t[1] != '-')
+HELD, ADVERSE_3 = first('H'), (2, line_of(CLEAN[2], 'L'))
+
 #  A wrong but possible value: place, change and the exact fields it must be reported as.
 GENUINE = {
     'longest run': (first('R', lambda c, t: int(t[11]) < int(t[5])), put(11, up), {'longest'}),
@@ -205,6 +232,23 @@ GENUINE = {
     'one quantum of a metric': (first('V', lambda c, t: MONEY(c) and t[1] != '-'), put(1, up), {'folds.values'}),
     'evidence identity': (REPORT, put(2, 'a' * 64), {'evidence'}),
     'report identity': (REPORT, put(3, 'b' * 64), {'id'}),
+    'smallest representable change rate': ((0, 0), lay(12, 2**63, -16381), {'rate'}),
+}
+
+#  Every monetary field: place, position, the range of its Ada type, the ends that valid evidence can show
+#  with nothing else changed, and the discrepancy they are. The other ends need related fields to change
+#  too, or are possible for the type but for no experiment, which the oracle's narrower rules refuse.
+BOUNDS = {
+    'metric value': (EQUITY, 1, -2 * B, 2 * B, (2 * B,), 'folds.values'),
+    'training profit': (first('V', lambda c, t: MONEY(c) and t[1] != '-'), 1, -2 * B, 2 * B, (2 * B,), 'folds.values'),
+    'opening equity': (HELD, 1, 0, B, (), None),
+    'closing equity': (HELD, 2, 0, B, (), None),
+    'held-out profit': (HELD, 3, -B, B, (), None),
+    'neighborhood minimum': (EQUITY_LINE, 7, -2 * B, 2 * B, (), None),
+    'neighborhood maximum': (EQUITY_LINE, 8, -2 * B, 2 * B, (), None),
+    'adverse movement': (ADVERSE_3, 11, 0, 4 * B, (0, 4 * B), 'folds.adverse'),
+    'runner-up': (EQUITY_LEAD, 1, -2 * B, 2 * B, (2 * B,), 'folds.runner'),
+    'lead': (EQUITY_LEAD, 2, -4 * B, 4 * B, (-4 * B, 4 * B), 'folds.lead'),
 }
 
 #  Evidence that no experiment can produce: edits of one case and the reason it must be refused for.
@@ -235,7 +279,10 @@ IMPOSSIBLE = {
     'fewer shared than overlapping': ([(COMPARED, put(7, 0))], 'shared candidates'),
     'maximum above total movement': ([(COMPARED, put(6, 99))], 'movement outside the grid'),
     'distance beyond its axes': ([(first('T', lambda c, t: t[1] == '2' and t[4] == '1' and len(c['grid']['shape']) > 1
-                                         and int(t[5]) < sum(c['grid']['shape']) - len(c['grid']['shape'])), put(5, up))], 'movement'),
+                                         and int(t[5]) < sum(c['grid']['shape']) - len(c['grid']['shape'])), put(5, up))], 'movement between'),
+    'two axes by two steps in all, one of them two': ([(place, lay(4, 2, 2, 2)) for place in CASE_1], 'movement between'),
+    'axes without steps': ([(CASE_1[0], lay(4, 1, 0, 0))], 'movement between'),
+    'steps without axes': ([(CASE_1[0], lay(4, 0, 1, 1))], 'movement between'),
     'overlap above both top sets': ([(COMPARED, put(10, 9))], 'overlap size'),
     'fraction above one': ([(COMPARED, lambda t: t.__setitem__(slice(11, 13), [str(2**63), '2']))], 'overlap range'),
     'movement across a gap': ([(first('T', lambda c, t: t[1] == '0'), put(5, 1))], 'movement without comparison'),
@@ -254,7 +301,7 @@ IMPOSSIBLE = {
     'more neighbors than axes allow': ([(CHOSEN, put(1, 7))], 'domain 7'),
     'crossed extrema': ([(CHOSEN, put(7, 10**15))], 'extrema'),
     'mean outside its extrema': ([(CHOSEN, lambda t: t.__setitem__(slice(9, 11), [str(2**63), '80']))], 'mean outside extrema'),
-    'negative adverse movement': ([(CHOSEN, put(11, -1))], 'adverse domain'),
+    'negative adverse movement': ([(CHOSEN, put(11, -1))], 'domain -1'),
     'meeting fraction above one': ([(CHOSEN, lambda t: t.__setitem__(slice(12, 14), [str(2**63), '2']))], 'fraction range'),
     'runner-up without a lead': ([(LEAD, put(2, '-'))], 'runner-up availability'),
     'line repeats a cell': ([(LINE, lambda t: t.__setitem__(3, t[2]))], 'slice members'),
@@ -263,6 +310,37 @@ IMPOSSIBLE = {
     'frequency of an unknown parameter': ([(PAIR, foreign_key)], 'frequencies'),
     'repeated frequency key': ([(PAIR, repeated_key)], 'frequencies'),
     'frequencies above the selections': ([(PAIR, put(3, up))], 'frequencies'),
+}
+
+
+for label, (place, position, low, high, *_) in BOUNDS.items():
+    for end, value in (('below', low - 1), ('above', high + 1)):
+        IMPOSSIBLE[f'{label} {end} its type'] = [(place, put(position, value))], f'domain {value}'
+IMPOSSIBLE.update({
+    'negative final equity': ([(EQUITY, put(1, -1))], 'metric domain'),
+    'negative neighboring equity': ([(EQUITY_LINE, put(7, -1))], 'extrema domain'),
+    'negative runner-up equity': ([(EQUITY_LEAD, put(1, -1))], 'runner-up domain'),
+})
+
+#  Impossible summaries of the campaign with one genuine discrepancy, 'mode count above'.
+SUMMARIES = {
+    'more discrepancies than reports': lambda r: r.update(kinds={'mode': 520}, mismatches=520),
+    'more discrepancies than comparisons': lambda r: r.update(kinds={'mode': 519}, mismatches=519),
+    'case above the campaign': lambda r: r.update(first='case 601 mode: expected 2, observed 3'),
+    'case zero': lambda r: r.update(first='case 0 mode: expected 2, observed 3'),
+    'case with a leading zero': lambda r: r.update(first='case 03 mode: expected 2, observed 3'),
+    'case without a report': lambda r: r.update(first=f"case {CLEAN.index(['N']) + 1} mode: expected 2, observed 3"),
+    'expected value of no model': lambda r: r.update(first='case 3 mode: expected 1, observed 3'),
+    'observed equals expected': lambda r: r.update(first='case 3 mode: expected 2, observed 2'),
+    'observed value refused as evidence': lambda r: r.update(first='case 3 mode: expected 2, observed 99'),
+    'observed no number': lambda r: r.update(first='case 3 mode: expected 2, observed many'),
+    'text after the discrepancy': lambda r: r.update(first=r['first'] + '\n'),
+    'unknown field': lambda r: r.update(kinds={'modes': 1}, first='case 3 modes: expected 2, observed 3'),
+    'field that evidence rules settle': lambda r: r.update(kinds={'scheduled': 1}, first='case 3 scheduled: expected 4, observed 3'),
+    'one discrepancy, every report tied': lambda r: r['behaviors'].update({'tied modes': 519}),
+    'one discrepancy, two behaviors gone': lambda r: r['behaviors'].update({'tied modes': 80}),
+    'discrepancy without its effect': lambda r: r['behaviors'].update({'tied modes': 82}),
+    'behavior that the field cannot change': lambda r: r['behaviors'].update({'gap': r['behaviors']['gap'] - 1}),
 }
 
 
@@ -320,6 +398,110 @@ class Controls(unittest.TestCase):
                 #  And beside one in another report, which alone would be credited.
                 place, change, kinds = next(g for g in GENUINE.values() if g[0][0] != case)
                 self.rejected(altered([(place, change), *edits]), kinds, reason)
+
+    def test_monetary_ends_are_representable(self):
+        for name, (place, position, _, _, ends, kind) in BOUNDS.items():
+            for value in ends:
+                with self.subTest(name, value=value):
+                    self.assertNotEqual(CLEAN[place[0]][place[1]].split()[position], str(value))
+                    code, text = judged(altered([(place, put(position, value))]))
+                    self.assertEqual(code, 3, text[:900])
+                    kinds = set(json.loads(text.splitlines()[0])['kinds'])
+                    self.assertIn(kind, kinds)
+                    detection.oracle_detection(code, text, kinds)
+        #  Opening, closing and profit are bound by their equation, so their ends are read together.
+        for opening, closing in ((0, B), (B, 0), (B, B), (0, 0)):
+            change = ['-'] if not opening else ratio(oracle.rounded(Fraction(closing - opening, opening))).split()
+            record = altered([(HELD, lambda t: t.__setitem__(slice(1, None), map(str, [opening, closing, closing - opening, *change])))])[HELD[0]]
+            if opening:
+                _, found, _ = oracle.judge_case(CAMPAIGN[HELD[0]], record)
+                self.assertLessEqual({'folds.opening', 'folds.profit'} - ({'folds.profit'} if opening == closing else set()),
+                                     {name for name, *_ in found})
+            else:
+                with self.assertRaisesRegex(oracle.Invalid, 'folds.change availability'):
+                    oracle.judge_case(CAMPAIGN[HELD[0]], record)
+        #  Both extrema at the ends, with a mean between them.
+        edit = [(EQUITY_LINE, lambda t: t.__setitem__(slice(7, 11), ['0', str(2 * B), str(2**63), '1']))]
+        self.assertEqual(judged(altered(edit))[0], 3)
+
+    def test_movements_against_every_pair_of_positions(self):
+        """The feasibility rule and the record reader against exhaustive enumeration."""
+        shapes = [s for axes in (1, 2, 3) for s in itertools.product(range(1, 5), repeat=axes)]
+        pairs = realizable = 0
+        for shape in shapes:
+            cells = list(itertools.product(*map(range, shape)))
+            real = set()
+            for a, b in itertools.product(cells, repeat=2):
+                steps = [abs(x - y) for x, y in zip(a, b)]
+                real.add((sum(s > 0 for s in steps), sum(steps), max(steps)))
+                pairs += 1
+            realizable += len(real)
+            case, half = {'grid': {'shape': list(shape), 'names': 0, 'turn': 0}}, f'{2**63} 1'
+            admitted = set()
+            for move in itertools.product(range(5), range(12), range(6)):
+                self.assertEqual(oracle.feasible(shape, *move), move in real, (shape, move))
+                for tag in 'TC':
+                    try:
+                        oracle.read_transition(' '.join(map(str, [tag, 2, 1, 0, *move, 1, 1, 1, 1, half, half, 1, 1, 0])), tag, case)
+                        admitted.add((tag, move))
+                    except oracle.Invalid:
+                        pass
+            self.assertEqual(admitted, {(tag, move) for tag in 'TC' for move in real}, shape)
+        self.assertEqual((len(shapes), pairs, realizable), (84, 27930, 646))
+
+    def test_command_line(self):
+        """The oracle command and the classifier together: clean, wrong, extreme and impossible output."""
+        run = command_line(CLEAN)
+        self.assertEqual((run.returncode, run.stderr), (0, ''))
+        detection.oracle_clean(run.returncode, run.stdout)
+        genuine = GENUINE['mode count above']
+        for place, change, kinds in (genuine, GENUINE['smallest representable change rate']):
+            run = command_line(altered([(place, change)]))
+            self.assertEqual((run.returncode, run.stderr), (3, ''))
+            self.assertLess(len(json.loads(run.stdout.splitlines()[0])['first']), 300)
+            detection.oracle_detection(run.returncode, run.stdout, kinds)
+        for name in ('two axes by two steps in all, one of them two', 'adverse movement above its type', 'unnormalized ratio'):
+            edits, reason = IMPOSSIBLE[name]
+            for more in ([], [genuine[:2]]):
+                with self.subTest(name, beside=len(more)):
+                    run = command_line(altered([*more, *edits]))
+                    self.assertEqual((run.returncode, run.stderr), (4, ''))
+                    self.assertIn(reason, json.loads(run.stdout.splitlines()[0])['first_error'])
+                    for kinds in (genuine[2], {'folds.adverse'}, set()):
+                        with self.assertRaises(detection.NotDetected):
+                            detection.oracle_detection(run.returncode, run.stdout, kinds)
+
+    def test_diagnostics_are_bounded(self):
+        limit = sys.get_int_max_str_digits()
+        for exponent in (-16381, -1000, 0, 1000, 16384):
+            for mantissa in (2**63, 2**64 - 1, -2**63):
+                value = Fraction(mantissa) * Fraction(2) ** (exponent - 64)
+                text = oracle.brief(value)
+                self.assertLess(len(text), 80)
+                self.assertEqual(detection.number_of(text), value)
+        self.assertTrue(oracle.brief(Fraction(3**9000, 7**9000)).startswith('about '))
+        self.assertLess(len(oracle.clipped('9' * 10**6)), 200)
+        self.assertEqual(sys.get_int_max_str_digits(), limit)
+
+    def test_extreme_ratios_are_reported(self):
+        """The ends of the representable range in every ratio field are judged and described, never an exception."""
+        tried = 0
+        for metric in (0, 6, 7, 8):
+            index = next(i for i, c in enumerate(CAMPAIGN) if c['metric'] == metric and line_of(CLEAN[i], 'T')
+                         and any(line.startswith('L') and line.split()[5] != '0' for line in CLEAN[i]))
+            for row, line in enumerate(CLEAN[index]):
+                items = line.split()
+                for position in range(1, len(items) - 1):
+                    if len(items[position]) == 64 or not items[position].lstrip('-').isdigit() or abs(int(items[position])) < 2**63:
+                        continue
+                    for pair in ((2**63, -16381), (-2**63, -16381), (2**64 - 1, 16384), (-2**64 + 1, 16384)):
+                        changed = altered([((index, row), lay(position, *pair))])[index]
+                        record = oracle.judge([CAMPAIGN[index]], 'case\n' + '\n'.join(changed) + '\n')
+                        with self.subTest(case=index + 1, line=line[:20], position=position, pair=pair):
+                            self.assertEqual(bool(record['evidence_errors']), not record['mismatches'])
+                            self.assertLess(len(record['first'] or record['first_error']), 300)
+                        tried += 1
+        self.assertGreater(tried, 100)
 
     def test_every_corrupted_token_is_judged(self):
         """No single-token corruption escapes as an exception, and none is overlooked unless it changes nothing."""
@@ -400,6 +582,36 @@ class Controls(unittest.TestCase):
                            text.replace(f'COMPLETE {code}', 'COMPLETE 1')):
                 with self.assertRaises(detection.NotDetected):
                     accept(code, output)
+
+    def test_impossible_summaries(self):
+        place, change, kinds = GENUINE['mode count above']
+        code, text = judged(altered([(place, change)]))
+        detection.oracle_detection(code, text, kinds)
+        for name, corrupt in SUMMARIES.items():
+            record = json.loads(text.splitlines()[0])
+            corrupt(record)
+            changed = json.dumps(record) + f'\nORACLE-COMPLETE {code}\n'
+            self.assertNotEqual(changed, text)
+            for declared in (kinds, set(record['kinds'])):
+                with self.subTest(name), self.assertRaises(detection.NotDetected):
+                    detection.oracle_detection(code, changed, declared)
+
+    def test_repeated_names(self):
+        """At every level, whichever value comes last, beside a genuine discrepancy and alone."""
+        place, change, kinds = GENUINE['mode count above']
+        for records, accept in ((altered([(place, change)]), lambda c, t: detection.oracle_detection(c, t, kinds)),
+                                (CLEAN, detection.oracle_clean)):
+            code, text = judged(records)
+            record = json.loads(text.splitlines()[0])
+            names = [*record, *record['behaviors'], *record['kinds']]
+            self.assertEqual(len(set(names)), len(names))
+            for name in names:
+                key = json.dumps(name) + ': '
+                value = json.dumps({**record, **record['behaviors'], **record['kinds']}[name])
+                self.assertEqual(text.count(key + value), 1, name)
+                for pair in (f'{key}0, {key}{value}', f'{key}{value}, {key}0', f'{key}{value}, {key}{value}'):
+                    with self.subTest(name, status=code), self.assertRaisesRegex(detection.NotDetected, 'repeated name'):
+                        accept(code, text.replace(key + value, pair))
 
     def test_assertions(self):
         good = '\nraised ADA.ASSERTIONS.ASSERTION_ERROR : A modes\n'

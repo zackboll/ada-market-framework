@@ -31,6 +31,11 @@ NAMES = ('NET_PROFIT', 'FINAL_EQUITY', 'TOTAL_FILLS', 'MISSING_OPENINGS', 'RELEA
          'SESSION_STALE_ENDPOINTS', 'TOTAL_RETURN', 'RELEASE_MAXIMUM_DRAWDOWN', 'SESSION_MAXIMUM_DRAWDOWN', 'CAGR')
 MONEY, RATIO, ABSENT = (0, 1), (6, 7, 8, 9), 9
 TOLERANCE = Fraction(1, 10**12)
+#  Declared ranges, in quanta: Market.Backtest.Money.Amount, Exact_Money and Money_Difference of
+#  Market.Optimization.Intraday_Analysis, and Money_Change of Market.Validation.Intraday.Stability.
+LARGEST = 10**37 - 1
+AMOUNT, EXACT_MONEY = (-LARGEST, LARGEST), (-2 * LARGEST, 2 * LARGEST)
+MONEY_DIFFERENCE, MONEY_CHANGE = (0, 4 * LARGEST), (-4 * LARGEST, 4 * LARGEST)
 
 
 class Invalid(Exception):
@@ -40,6 +45,20 @@ class Invalid(Exception):
 def need(condition, reason):
     if not condition:
         raise Invalid(reason)
+
+
+def brief(value):
+    """Text of bounded length. A ratio with long terms is shown as mantissa and binary exponent, exactly
+    for every value the program can print, so no huge integer is ever converted to decimal."""
+    if not isinstance(value, Fraction) or max(value.numerator.bit_length(), value.denominator.bit_length()) <= 128:
+        return str(value)
+    shift = value.numerator.bit_length() - value.denominator.bit_length() - 63
+    scaled = value / Fraction(2) ** shift
+    return f"{'' if scaled.denominator == 1 else 'about '}{round(scaled)}*2**{shift}"
+
+
+def clipped(token):
+    return repr(token) if len(token) <= 80 else f'{token[:80]!r}... of {len(token)} characters'
 
 
 def rounded(value):
@@ -126,6 +145,18 @@ def coordinates(shape, ordinal):
         out.append(rest % extent + 1)
         rest //= extent
     return out[::-1]
+
+
+def feasible(shape, axes, manhattan, maximum):
+    """Whether two positions of the grid differ on AXES axes, by MANHATTAN steps in all and MAXIMUM on one axis.
+
+    One axis moves MAXIMUM and every other changed axis at least one step. The longest axes allow the
+    greatest distance, and every distance between those two bounds can be reached one step at a time."""
+    caps = sorted((extent - 1 for extent in shape if extent > 1), reverse=True)
+    if not axes or not manhattan or not maximum:
+        return axes == manhattan == maximum == 0
+    return (1 <= axes <= len(caps) and 1 <= maximum <= caps[0]
+            and maximum + axes - 1 <= manhattan <= sum(min(maximum, cap) for cap in caps[:axes]))
 
 
 def ordinal_of(shape, position):
@@ -277,7 +308,7 @@ class Line:
 
     def int(self, low=None, high=None):
         token = self.token()
-        need(re.fullmatch(r'0|-?[1-9][0-9]{0,38}', token), f'integer {token!r}')
+        need(re.fullmatch(r'0|-?[1-9][0-9]{0,38}', token), f'integer {clipped(token)}')
         value = int(token)
         need((low is None or value >= low) and (high is None or value <= high), f'domain {token}')
         return value
@@ -287,7 +318,7 @@ class Line:
 
     def hex(self):
         token = self.token()
-        need(re.fullmatch('[0-9a-f]{64}', token), f'digest {token!r}')
+        need(re.fullmatch('[0-9a-f]{64}', token), f'digest {clipped(token)}')
         return token
 
     def ratio(self):
@@ -299,17 +330,14 @@ class Line:
         need(mantissa == exponent == 0 or 2**63 <= abs(mantissa) < 2**64, 'unnormalized ratio')
         return Fraction(mantissa) * Fraction(2) ** (exponent - 64)
 
-    def value(self, metric):
-        if metric in RATIO:
-            return self.ratio()
-        need(self.items and self.items[-1] != '-', 'absent exact metric')
-        return self.int(None if metric in MONEY else 0)
-
-    def optional(self, metric, signed=False):
+    def optional(self, metric, money=EXACT_MONEY, signed=False):
+        """Value in the metric's representation, with MONEY as the declared monetary range, or None for '-'."""
         if self.items and self.items[-1] == '-':
             self.items.pop()
             return None
-        return self.ratio() if metric in RATIO else self.int(None if signed or metric in MONEY else 0)
+        if metric in RATIO:
+            return self.ratio()
+        return self.int(*money) if metric in MONEY else self.int(None if signed else 0)
 
     def end(self):
         need(not self.items, 'surplus field')
@@ -353,7 +381,7 @@ def read_transition(text, tag, case):
     need(out['overlap'] <= out['shared'] <= total, 'shared candidates')
     need(out['axes'] <= len(shape) and out['maximum'] < max(shape) and out['manhattan'] <= sum(shape) - len(shape),
          'movement outside the grid')
-    need(max(out['axes'], out['maximum']) <= out['manhattan'] <= out['axes'] * out['maximum'], 'movement')
+    need(feasible(shape, out['axes'], out['manhattan'], out['maximum']), 'movement between no two positions')
     need(out['rejected'] <= out['executed'] and (out['rank'] > 0) == (out['executed'] > out['rejected']), 'previous winner')
     return out
 
@@ -388,7 +416,7 @@ def read_fold(lines, case, total):
     line.end()
     need(out['top'] and len(set(out['top'])) == len(out['top']), 'top members')
     line = Line(next(lines), 'H')
-    out['opening'], out['closing'], out['profit'] = line.int(0), line.int(0), line.int()
+    out['opening'], out['closing'], out['profit'] = line.int(0, AMOUNT[1]), line.int(0, AMOUNT[1]), line.int(*AMOUNT)
     out['change'] = line.ratio()
     line.end()
     need(out['opening'] + out['profit'] == out['closing'] and (out['change'] is None) == (out['opening'] == 0)
@@ -397,7 +425,7 @@ def read_fold(lines, case, total):
     names = ('potential', 'near_executed', 'near_eligible', 'available', 'usable', 'meeting')
     out.update({name: line.count(sum(min(2, extent - 1) for extent in case['grid']['shape'])) for name in names})
     out['minimum'], out['maximum'] = line.optional(metric), line.optional(metric)
-    out['mean'], out['adverse'], out['meeting_fraction'] = line.ratio(), line.optional(metric), line.ratio()
+    out['mean'], out['adverse'], out['meeting_fraction'] = line.ratio(), line.optional(metric, MONEY_DIFFERENCE), line.ratio()
     line.end()
     need(out['meeting'] <= out['usable'] <= min(out['near_eligible'], out['available'])
          and max(out['near_eligible'], out['available']) <= out['near_executed'] <= out['potential'], 'coverage')
@@ -412,7 +440,7 @@ def read_fold(lines, case, total):
         need(0 <= out['meeting_fraction'] <= 1, 'fraction range')
         need(out['adverse'] >= 0 and difference_in_domain(metric, out['adverse'], case), 'adverse domain')
     line = Line(next(lines), 'D')
-    out['runner'], out['lead'] = line.optional(metric), line.optional(metric, signed=True)
+    out['runner'], out['lead'] = line.optional(metric), line.optional(metric, MONEY_CHANGE, signed=True)
     line.end()
     second = out['eligible'] > 1 and metric != ABSENT
     need((out['runner'] is not None) == (out['lead'] is not None) == second, 'runner-up availability')
@@ -661,7 +689,7 @@ def judge(cases, output, one=judge_case):
             continue
         for name, want, got in found:
             kinds[name] += 1
-            first = first or f'case {number} {name}: expected {want}, observed {got}'
+            first = first or f'case {number} {name}: expected {brief(want)}, observed {brief(got)}'
         cover(case, seen, seen_behaviors)
     return {'cases': len(cases), **stats, 'evidence_errors': len(errors), 'mismatches': sum(kinds.values()),
             'kinds': dict(sorted(kinds.items())), 'first_error': errors[0] if errors else None, 'first': first,
