@@ -21,7 +21,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -354,6 +353,7 @@ class Ownership(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             for module, names in self.NAMES.items():
                 stack.enter_context(changed(module, **{name: mock.Mock() for name in names}))
+            os.waitid.side_effect = ChildProcessError  # There is no child, so nothing waits for one.
             stack.enter_context(mock.patch.multiple(supervision, **{
                 name: lambda answer=answer: answer
                 for name, answer in {"listed": True, "handles": True, "adopting": True, **answers}.items()}))
