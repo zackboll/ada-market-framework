@@ -308,3 +308,24 @@ removed, and both stability steps are intact.
 No published guide, example or source changed in R1, so the publication hashes are unchanged. The
 documentation gates run on the final commit, which cannot contain its own results. They are listed in the
 pull request.
+
+### Integration of PR #93 (WEB-008)
+
+`main` advanced to `fff3625` and was merged normally as `27614ad` (tree `f7de535`). `Makefile`, `README.md` and
+`docs/architecture.md` merged cleanly. Only the generated evidence, `docs/gnatdoc/authored.json` and
+`docs/gnatdoc/enhance.toml`, conflicted, and only in digests.
+
+- **Evidence.** The entries of both parents were kept and `make docs-source-pin-adopt` recomputed the digests. The
+  contract has 79 guides, 38 examples and 119 inputs; none of either parent was lost. Only `docs/architecture.md`
+  has a digest that neither parent had, because it is the only published file both changed. The source-view
+  evidence is identical in both parents and the result.
+- **Kept.** The expanded commands of the 18 VALIDATION-015 targets compared, including the mutation campaign and the
+  benchmark, are identical before and after the merge. PR #93 changes no Ada source that they compile. The eight
+  targets qualified by WEB-008 expand as on `main`, and this branch changes no source that they build.
+- **Repeated on pinned Alire, all passed.** `test-validation-minute-stability`,
+  `test-external-validation-minute-stability`, `test-validation-minute-stability-sqlite`, `test-examples`,
+  `test-indicators`, `test-indicator-web` and `test-history-web`.
+- **Repeated on system GNAT, all passed.** The two stability targets, `test-examples` and `test-indicators`. The
+  other three were also started there by mistake and stopped at the missing Sparrow projects, before compiling
+  anything. They need Alire, as in CI.
+- **Not repeated locally.** The browser targets of WEB-008.
