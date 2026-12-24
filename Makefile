@@ -1107,9 +1107,24 @@ mutate-validation-minute-continuous:
 benchmark-validation-minute-continuous:
 	$(PYTHON) -B validation/tests/benchmark_minute_continuous.py
 
+# The Python controls use synthetic inputs and private temporary files.
+# Only overlap them with the simulation. Complete both before the external
+# consumer can reuse the build directories. Keep local runs serial by default.
+MINUTE_VALIDATION_SUITES := test-validation-minute-continuous-sensitivity \
+                            test-validation-minute-benchmarks \
+                            test-validation-minute-statistics
+.PHONY: $(addsuffix -simulation,$(MINUTE_VALIDATION_SUITES)) $(addsuffix -controls,$(MINUTE_VALIDATION_SUITES))
+
+ifeq ($(PARALLEL_MINUTE_CONTROLS),1)
+$(MINUTE_VALIDATION_SUITES):
+	$(MAKE) --no-print-directory --output-sync=target --keep-going -j2 $@-simulation $@-controls
+else
+$(MINUTE_VALIDATION_SUITES): %: %-simulation %-controls
+endif
+
 .PHONY: test-validation-minute-continuous-sensitivity test-external-validation-minute-continuous-sensitivity
 
-test-validation-minute-continuous-sensitivity:
+test-validation-minute-continuous-sensitivity-simulation:
 	@set -eu; for opt in 0 2; do \
 	  dir=v12-O$$opt; \
 	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_continuous_sensitivity_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
@@ -1117,7 +1132,9 @@ test-validation-minute-continuous-sensitivity:
 	  diff -u validation/tests/minute_continuous_sensitivity_golden.txt build/v12-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_continuous_sensitivity_identity.py build/v12-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_continuous_sensitivity_oracle.py ./build/bin/$$dir/test_minute_continuous_sensitivity; \
-	done; \
+	done
+
+test-validation-minute-continuous-sensitivity-controls:
 	$(PYTHON) -B validation/tests/test_minute_continuous_sensitivity_detection.py
 
 test-external-validation-minute-continuous-sensitivity:
@@ -1148,7 +1165,7 @@ benchmark-validation-minute-continuous-sensitivity:
 
 .PHONY: test-validation-minute-benchmarks test-external-validation-minute-benchmarks
 
-test-validation-minute-benchmarks:
+test-validation-minute-benchmarks-simulation:
 	@set -eu; for opt in 0 2; do \
 	  dir=v13-O$$opt; \
 	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_continuous_benchmarks_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
@@ -1156,7 +1173,9 @@ test-validation-minute-benchmarks:
 	  diff -u validation/tests/minute_continuous_benchmarks_golden.txt build/v13-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_continuous_benchmarks_identity.py build/v13-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_continuous_benchmarks_oracle.py ./build/bin/$$dir/test_minute_continuous_benchmarks; \
-	done; \
+	done
+
+test-validation-minute-benchmarks-controls:
 	$(PYTHON) -B validation/tests/test_minute_continuous_benchmarks_detection.py
 
 test-external-validation-minute-benchmarks:
@@ -1187,7 +1206,7 @@ benchmark-validation-minute-benchmarks:
 
 .PHONY: test-validation-minute-statistics test-external-validation-minute-statistics
 
-test-validation-minute-statistics:
+test-validation-minute-statistics-simulation:
 	@set -eu; for opt in 0 2; do \
 	  dir=v14-O$$opt; \
 	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_statistics_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
@@ -1195,7 +1214,9 @@ test-validation-minute-statistics:
 	  diff -u validation/tests/minute_statistics_golden.txt build/v14-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_statistics_identity.py build/v14-$$opt.out; \
 	  $(PYTHON) -B validation/tests/minute_statistics_oracle.py ./build/bin/$$dir/test_minute_statistics; \
-	done; \
+	done
+
+test-validation-minute-statistics-controls:
 	$(PYTHON) -B validation/tests/test_minute_statistics_detection.py
 
 test-external-validation-minute-statistics:
