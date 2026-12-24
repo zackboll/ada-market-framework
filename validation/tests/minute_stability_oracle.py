@@ -7,8 +7,10 @@ opening of every day. It ranks, selects, walks the grid and rebuilds the identit
 from their framing, without reading Ada code or results. Parameter, configuration,
 selection, training and parent digests are opaque inputs taken from the program.
 
-A record is read by its layout and checked for contradictions first. Only then are
-values compared: integers, memberships, digests and single correctly rounded divisions
+A record is read by its layout and checked for contradictions first: domains, set sizes,
+unique members and availability. Those rules hold for every possible experiment and never
+state the expected number, so a wrong but possible value remains a discrepancy. Only then
+are values compared: integers, memberships, digests and single correctly rounded divisions
 exactly, and other ratios within 1e-12 of the larger of one and the expected value.
 Threshold decisions, extrema and differences are recomputed from the program's own
 metric values, which it prints as 64-bit mantissas, so none is excused near a threshold.
@@ -275,7 +277,7 @@ class Line:
 
     def int(self, low=None, high=None):
         token = self.token()
-        need(re.fullmatch(r'-?(0|[1-9][0-9]*)', token), f'integer {token!r}')
+        need(re.fullmatch(r'0|-?[1-9][0-9]{0,38}', token), f'integer {token!r}')
         value = int(token)
         need((low is None or value >= low) and (high is None or value <= high), f'domain {token}')
         return value
@@ -313,8 +315,24 @@ class Line:
         need(not self.items, 'surplus field')
 
 
-def read_transition(text, tag, total):
-    line = Line(text, tag)
+def in_domain(metric, value, case):
+    """Whether some training run of CASE could have this value."""
+    if value is None or metric == 0:
+        return value is None or value >= -CAPITAL * QUANTUM
+    if metric in (7, 8):
+        return 0 <= value <= 1
+    if metric in RATIO:
+        return value >= -1
+    return value >= 0 and (metric in MONEY or value <= 5 * case['days'])
+
+
+def difference_in_domain(metric, value, case):
+    limit = 1 if metric in (7, 8) else 5 * case['days'] if metric not in (*MONEY, *RATIO) else None
+    return value is None or limit is None or abs(value) <= limit
+
+
+def read_transition(text, tag, case):
+    line, total, shape = Line(text, tag), size(case['grid']), case['grid']['shape']
     out = dict(status=line.count(2), known=line.count(1), changed=line.count(1))
     for name in ('axes', 'manhattan', 'maximum', 'shared', 'left', 'right', 'overlap'):
         out[name] = line.count()
@@ -324,21 +342,32 @@ def read_transition(text, tag, total):
     compared = out['status'] == 2
     need(all((out[n] is not None) == compared for n in ('fraction', 'jaccard')), 'overlap availability')
     need(all(out[n] is None or 0 <= out[n] <= 1 for n in ('fraction', 'jaccard')), 'overlap range')
-    need(out['overlap'] <= min(out['left'], out['right']) <= max(out['left'], out['right']) <= total, 'top sizes')
-    need(out['maximum'] <= out['manhattan'] and out['axes'] <= out['manhattan'], 'movement')
-    need(not (out['rank'] and (out['rejected'] or not out['executed'])), 'ranked but ineligible')
-    need(not out['changed'] or out['known'], 'unknown change')
+    need(out['known'] == (out['status'] > 0) and out['changed'] <= out['known'], 'unknown change')
+    if not compared:
+        need(not any(out[n] for n in ('axes', 'manhattan', 'maximum', 'shared', 'left', 'right', 'overlap', 'rank',
+                                      'executed', 'rejected')), 'movement without comparison')
+        return out
+    need(1 <= min(out['left'], out['right']) and max(out['left'], out['right']) <= total, 'top sizes')
+    need(max(0, out['left'] + out['right'] - total) <= out['overlap'] <= min(out['left'], out['right']), 'overlap size')
+    #  Shared may exceed one side's eligible count only by an accounting error, which is compared.
+    need(out['overlap'] <= out['shared'] <= total, 'shared candidates')
+    need(out['axes'] <= len(shape) and out['maximum'] < max(shape) and out['manhattan'] <= sum(shape) - len(shape),
+         'movement outside the grid')
+    need(max(out['axes'], out['maximum']) <= out['manhattan'] <= out['axes'] * out['maximum'], 'movement')
+    need(out['rejected'] <= out['executed'] and (out['rank'] > 0) == (out['executed'] > out['rejected']), 'previous winner')
     return out
 
 
 def read_fold(lines, case, total):
     metric, line = case['metric'], Line(next(lines), 'F')
-    out = {'ordinal': line.int(1), 'window': [line.int(1) for _ in range(6)]}
+    out = {'ordinal': line.int(1, case['days']), 'window': [line.int(1, 5 * case['days']) for _ in range(6)]}
     for name in ('raw', 'executed', 'excluded', 'eligible', 'tied'):
         out[name] = line.count(total)
     selected = line.count(1)
     out['grid'], out['selection'], out['training'] = line.hex(), line.hex(), line.hex()
     line.end()
+    start, first, last, replay, begin, end = out['window']
+    need(start <= first <= last < begin <= end and replay <= begin, 'window order')
     need(out['raw'] == total and out['executed'] + out['excluded'] == total and out['eligible'] <= out['executed'], 'counts')
     need(selected == (out['eligible'] > 0) and (out['tied'] > 0) == bool(selected) and out['tied'] <= out['eligible'], 'selection')
     line = Line(next(lines), 'O')
@@ -348,38 +377,56 @@ def read_fold(lines, case, total):
     line = Line(next(lines), 'V')
     out['values'] = [line.optional(metric) for _ in range(total)]
     line.end()
+    need(sum(v is not None for v in out['values']) == (0 if metric == ABSENT else out['executed'])
+         and (metric == ABSENT or all(out['values'][o - 1] is not None for o in out['order'])), 'metric availability')
+    need(all(in_domain(metric, v, case) for v in out['values']), 'metric domain')
     if not selected:
         return out
     line = Line(next(lines), 'W')
     out['winner'], out['parameter'], out['configuration'] = line.int(1, total), line.hex(), line.hex()
     out['top'] = [line.int(1, total) for _ in range(line.count(total))]
     line.end()
+    need(out['top'] and len(set(out['top'])) == len(out['top']), 'top members')
     line = Line(next(lines), 'H')
     out['opening'], out['closing'], out['profit'] = line.int(0), line.int(0), line.int()
     out['change'] = line.ratio()
     line.end()
-    need(out['opening'] + out['profit'] == out['closing'] and (out['change'] is None) == (out['opening'] == 0), 'held-out')
+    need(out['opening'] + out['profit'] == out['closing'] and (out['change'] is None) == (out['opening'] == 0)
+         and (out['change'] is None or out['change'] >= -1), 'held-out')
     line = Line(next(lines), 'L')
     names = ('potential', 'near_executed', 'near_eligible', 'available', 'usable', 'meeting')
-    out.update({name: line.count(2 * len(case['grid']['shape'])) for name in names})
+    out.update({name: line.count(sum(min(2, extent - 1) for extent in case['grid']['shape'])) for name in names})
     out['minimum'], out['maximum'] = line.optional(metric), line.optional(metric)
     out['mean'], out['adverse'], out['meeting_fraction'] = line.ratio(), line.optional(metric), line.ratio()
     line.end()
     need(out['meeting'] <= out['usable'] <= min(out['near_eligible'], out['available'])
          and max(out['near_eligible'], out['available']) <= out['near_executed'] <= out['potential'], 'coverage')
+    need(out['near_executed'] < out['executed'] and out['near_eligible'] < out['eligible'], 'neighbor counts')
     present = out['usable'] > 0
-    need(all((out[n] is not None) == present for n in ('minimum', 'maximum', 'mean', 'meeting_fraction')), 'aggregates')
+    need(all((out[n] is not None) == present for n in ('minimum', 'maximum', 'mean', 'adverse', 'meeting_fraction')), 'aggregates')
     need(not present or out['minimum'] <= out['maximum'], 'extrema')
-    need(out['adverse'] is None or out['adverse'] >= 0, 'adverse sign')
+    if present:
+        need(all(in_domain(metric, out[n], case) for n in ('minimum', 'maximum')), 'extrema domain')
+        slack = TOLERANCE * max(1, abs(out['minimum']), abs(out['maximum']))
+        need(out['minimum'] - slack <= out['mean'] <= out['maximum'] + slack, 'mean outside extrema')
+        need(0 <= out['meeting_fraction'] <= 1, 'fraction range')
+        need(out['adverse'] >= 0 and difference_in_domain(metric, out['adverse'], case), 'adverse domain')
     line = Line(next(lines), 'D')
     out['runner'], out['lead'] = line.optional(metric), line.optional(metric, signed=True)
     line.end()
+    second = out['eligible'] > 1 and metric != ABSENT
+    need((out['runner'] is not None) == (out['lead'] is not None) == second, 'runner-up availability')
+    need(in_domain(metric, out['runner'], case) and difference_in_domain(metric, out['lead'], case), 'runner-up domain')
     line = Line(next(lines), 'S')
     out['line'] = [line.int(1, total) for _ in range(line.count(total))]
     first, last = line.count(total), line.count(total)
-    need(first * last <= total, 'plane size')
+    shape, a, b = case['grid']['shape'], case['axis'], case['second']
+    need(len(out['line']) == (shape[a - 1] if a else 0) and (first, last) == ((shape[a - 1], shape[b - 1]) if b else (0, 0)),
+         'slice size')
     out['plane'] = [[line.int(1, total) for _ in range(last)] for _ in range(first)]
     line.end()
+    cells = [o for row in out['plane'] for o in row]
+    need(len(set(out['line'])) == len(out['line']) and len(set(cells)) == len(cells), 'slice members')
     return out
 
 
@@ -396,20 +443,32 @@ def read_case(text, case):
         out['rate'], out['used'] = line.ratio(), [line.count() for _ in range(5)]
         line.end()
         need(1 <= out['scheduled'] <= case['days'] and out['selected'] + out['missing'] == out['scheduled'], 'fold counts')
-        need(out['changes'] <= out['adjacent'] < out['scheduled'] and out['longest'] <= out['selected'], 'pair counts')
+        need(out['changes'] <= out['adjacent'] <= max(0, out['selected'] - 1), 'pair counts')
+        chosen = out['selected'] > 0
+        need(chosen <= out['longest'] <= out['selected'], 'run length')
+        need(chosen <= out['distinct'] <= min(out['selected'], total), 'distinct count')
+        #  Some winner can have this count when every other one has at least one selection. That it
+        #  is the largest count is a prediction: a program that reports another winner's is wrong, not unreadable.
+        need(chosen <= out['mode'] <= out['selected'] - out['distinct'] + chosen, 'mode count')
         need((out['rate'] is not None) == (out['adjacent'] > 0), 'rate availability')
+        need(out['rate'] is None or 0 <= out['rate'] <= 1, 'rate range')
         line = Line(next(lines), 'P')
         out['parameters'] = [line.hex() for _ in range(total)]
         line.end()
         need(len(set(out['parameters'])) == total, 'repeated parameter')
         out['folds'] = [read_fold(lines, case, total) for _ in range(out['scheduled'])]
-        out['edges'] = [read_transition(next(lines), 'T', total) for _ in range(out['scheduled'] - 1)]
+        out['edges'] = [read_transition(next(lines), 'T', case) for _ in range(out['scheduled'] - 1)]
+        for edge, before, after in zip(out['edges'], out['folds'], out['folds'][1:]):
+            need((edge['status'] > 0) == bool(before['order'] and after['order']), 'gap')
+            need(edge['rank'] <= after['eligible'], 'rank outside the ranking')
+        need(sum(bool(f['order']) for f in out['folds']) == out['selected'], 'selected folds')
         line = Line(next(lines), 'Q')
         pairs = [(line.hex(), line.int(1)) for _ in range(line.count(total))]
         line.end()
         out['frequency'] = dict(pairs)
-        need(len(out['frequency']) == len(pairs) and sum(out['frequency'].values()) == out['selected'], 'frequencies')
-        out['compare'] = read_transition(next(lines), 'C', total)
+        need(len(out['frequency']) == len(pairs) and sum(out['frequency'].values()) == out['selected']
+             and set(out['frequency']) <= set(out['parameters']), 'frequencies')
+        out['compare'] = read_transition(next(lines), 'C', case)
         need(next(lines, None) is None, 'surplus record')
         return out
     except StopIteration:
@@ -512,6 +571,20 @@ def expected(case, folds, seen):
                               code, lambda o: code_at(case['variant'], o))}
 
 
+def foresee(case, folds):
+    """A correct program's opaque inputs, with stand-in digests, and its whole expected report."""
+    def fake(*parts):
+        return hashlib.sha256(repr(parts).encode()).hexdigest()
+    metric, ordinals = case['metric'], range(1, size(case['grid']) + 1)
+    values = [[None if o not in f['rows'] or f['rows'][o][metric] is None
+               else rounded(Fraction(f['rows'][o][metric])) if metric in RATIO else f['rows'][o][metric]
+               for o in ordinals] for f in folds]
+    seen = {'parent': fake('parent', case['shares']), 'parameters': [fake(code_at(case['grid'], o)) for o in ordinals],
+            'folds': [{'selection': fake('s', i), 'training': fake('t', i), 'configuration': fake('c', i), 'values': v}
+                      for i, v in enumerate(values)]}
+    return seen, expected(case, folds, seen)
+
+
 def differences(want, got, path=''):
     """Names of exact fields that differ; list positions are dropped from the name."""
     if isinstance(want, dict) and path not in ('frequency',):
@@ -556,6 +629,11 @@ def judge_case(case, block):
     if seen is None:
         return Counter({'selection failures': 1}), [], None
     need(seen['scheduled'] == len(folds), 'schedule')
+    #  Predictions below read the program's metric values, so their presence is settled first.
+    for fold, printed in zip(folds, seen['folds'], strict=True):
+        need(bool(fold['order']) == bool(printed['order']), 'fold selection')
+        need(all((got is not None) == (o in fold['rows'] and fold['rows'][o][case['metric']] is not None)
+                 for o, got in enumerate(printed['values'], 1)), 'metric availability')
     found = list(differences(expected(case, folds, seen), seen))
     for name, want, got, exact in approximate(case, folds, seen):
         need((want is None) == (got is None), f'{name} availability')
@@ -597,6 +675,17 @@ REQUIRED = ('gap', 'incompatible', 'comparable', 'same parameter, other mapping'
             'negative lead', 'stale mark')
 
 
+#  Compared fields that a behavior reads. The others depend on the experiment alone.
+READS = {'gap': {'status'}, 'incompatible': {'status'}, 'comparable': {'status'},
+         'same parameter, other mapping': {'status', 'changed'}, 'previous winner excluded': {'status', 'executed'},
+         'previous winner filtered': {'rejected'}, 'fewer than K': {'top'}, 'disjoint top sets': {'status', 'overlap'},
+         'tied objectives': {'tied'}, 'excluded neighbor': {'near_executed', 'potential'},
+         'filtered neighbor': {'near_eligible', 'near_executed'}, 'no usable neighbor': {'usable'},
+         'boundary value equal to threshold': {'minimum', 'maximum'}, 'negative held-out profit': {'profit'},
+         'tied modes': {'mode', 'frequency'}, 'missing selection': {'missing'}, 'negative lead': {'lead'},
+         'stale mark': {'values'}}
+
+
 def cover(case, seen, out):
     def note(name, condition):
         out[name] += bool(condition)
@@ -635,7 +724,10 @@ def status(record):
 def main(binary):
     cases = generate()
     text = '\n'.join(map(encode, cases)) + '\n'
-    run = subprocess.run([binary, 'generated'], input=text, capture_output=True, text=True, timeout=600)
+    try:
+        run = subprocess.run([binary, 'generated'], input=text, capture_output=True, text=True, errors='replace', timeout=600)
+    except subprocess.TimeoutExpired:
+        run = subprocess.CompletedProcess(binary, 'timeout', '', '')
     record = judge(cases, run.stdout)
     if run.returncode or run.stderr:
         record['evidence_errors'] += 1

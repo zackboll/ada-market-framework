@@ -34,7 +34,7 @@ procedure Test_Minute_Stability is
    package St renames Market.Validation.Intraday.Stability;
    package SC renames Market.Validation.Sensitivity.Scenarios;
    use Market.Validation.Windows, O.Intraday_Analysis;
-   use type Market.Replay.Phase, Money.Amount, Market.Bars.Price, Ratio;
+   use type Market.Replay.Phase, Money.Amount, Market.Bars.Price, Ratio, O.Extents, P.Balances;
    use type St.Availability, St.Work_Count, St.Money_Change, St.Limits, St.Outcome, St.Funding_Mode, St.Value_Count;
 
    type Event is (Factories, Starts, Finishes, Built, Shapes, Fields, Encoded, Admitted, Reads);
@@ -57,7 +57,7 @@ procedure Test_Minute_Stability is
    function Near (X, Y : Ratio) return Boolean is (abs (X - Y) < 1.0E-15);
 
    --  Fixture switches, written by the main task only between runs.
-   type Style is (Round_Trip, Ownership, Table, Tick, Overnight);
+   type Style is (Round_Trip, Ownership, Table, Tick, Overnight, Carry);
    Mode : Style := Round_Trip;
    Blocked : Natural := 0;
    Shares : array (1 .. 100, 1 .. 9) of Natural := [others => [others => 0]];
@@ -167,7 +167,7 @@ procedure Test_Minute_Stability is
       Size : constant S.Quantity :=
         (case Mode is
             when Round_Trip => (if Item = 1 then 1.0 else 0.0),
-            when Ownership => (if Item = 1 then 10.0 else 0.0),
+            when Ownership | Carry => (if Item = 1 then 10.0 else 0.0),
             when Table => S.Quantity (Shares (Item, Positive'Value (Clock.Day (9 .. 10)))),
             when Tick => 0.00000001,
             when Overnight => (if Item = 1 then 1.0 else 0.0));
@@ -177,6 +177,8 @@ procedure Test_Minute_Stability is
          return;
       elsif Minute = (if Mode = Overnight then 50 else 30) then
          S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), Size);
+      elsif Mode = Carry and Clock.Day = Date (3) and Minute = 32 then
+         S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), 0.0);
       elsif (Mode in Round_Trip | Table and Minute = 32) or (Mode = Ownership and Minute = 34) or
         (Mode = Overnight and Minute = 58)
       then
@@ -489,11 +491,12 @@ procedure Test_Minute_Stability is
          T : St.Transition renames X.Report.Edges.Constant_Reference (1).Element.all;
          F : St.Fold renames X.Report.Rows.Constant_Reference (2).Element.all;
          Above : St.Policy := Policy (3, 2);
-         Fewer : St.Policy := Policy (3, 2);
+         Fewer : St.Policy := Policy (3, 1);
       begin
          Show ("E", X.Report);
-         pragma Assert (T.Status = St.Comparable and T.Changed and T.Axes = 2 and T.Manhattan = 3 and T.Maximum = 2,
-                        "E movement");
+         pragma Assert (T.Status = St.Comparable and T.Changed and T.Axes = 2, "E movement");
+         pragma Assert (T.Manhattan = 3, "E total distance");
+         pragma Assert (T.Maximum = 2, "E largest step");
          pragma Assert (T.Overlap = 2 and Near (T.Fraction.Value, 2.0 / 3.0) and Near (T.Jaccard.Value, 0.5) and
                         T.Rank = 4 and T.Shared = 9, "E top sets");
          pragma Assert (F.Winner = 6 and F.Local.Potential = 3 and F.Local.Usable = 3 and F.Local.Meeting = 2 and
@@ -507,8 +510,9 @@ procedure Test_Minute_Stability is
          Above.Threshold.Amount := Above.Threshold.Amount + 1;
          pragma Assert (Walked (Square, Above).Report.Rows (2).Local.Meeting = 1, "one quantum above");
          Fewer.Target.Prefer := Minimize;
-         pragma Assert (Walked (Square, Fewer).Report.Rows (2).Local.Meeting = 2 and
-                        Walked (Square, Fewer).Report.Rows (2).Local.Maximum_Adverse.Amount = 0, "minimize threshold");
+         --  Neighbors 1, 2 and 5: one is at most 1, all are at least 1; none exceeds the center 9.
+         pragma Assert (Walked (Square, Fewer).Report.Rows (2).Local.Meeting = 1, "minimize threshold");
+         pragma Assert (Walked (Square, Fewer).Report.Rows (2).Local.Maximum_Adverse.Amount = 0, "minimize adverse movement");
          Blocked := 9;
          declare
             Y : constant Walk_St.Analysis := Walked (Square, Policy (3, 2));
@@ -521,7 +525,8 @@ procedure Test_Minute_Stability is
          declare
             Q : constant St.Transition := Pair (X.Report, Walked (Square, Policy (3)).Report);
          begin
-            pragma Assert (Q.Status = St.Comparable and Q.Rank = 0 and not Q.Decision.Executed, "excluded previous winner");
+            pragma Assert (Q.Status = St.Comparable and not Q.Decision.Executed, "excluded previous winner");
+            pragma Assert (Q.Rank = 0, "rank of an excluded previous winner");
          end;
          Blocked := 0;
          declare
@@ -537,8 +542,8 @@ procedure Test_Minute_Stability is
             Q := Pair (X.Report, Walked (Moved, Policy (3)).Report);
             N := Pair (X.Report, Walked (Renamed, Policy (3)).Report);
             W := Pair (X.Report, Walked (Wide, Policy (3)).Report);
-            pragma Assert (Q.Status = St.Incompatible and Q.Known and not Q.Changed and Q.Manhattan = 0 and
-                           not Q.Jaccard.Available, "changed mapping");
+            pragma Assert (Q.Status = St.Incompatible and Q.Manhattan = 0 and not Q.Jaccard.Available, "changed mapping");
+            pragma Assert (Q.Known and not Q.Changed, "same parameter at another ordinal");
             pragma Assert (N.Status = St.Incompatible and not N.Changed, "changed axis names");
             pragma Assert (W.Status = St.Incompatible and not W.Changed, "changed extents");
             --  Ordinal 1 wins both times but resolves to another parameter.
@@ -594,6 +599,50 @@ procedure Test_Minute_Stability is
          pragma Assert (Middle = (2, 2, 0) and Final = (2, 2, 2), "axis value frequencies");
       end;
    end Axis_Permutation;
+
+   --  Validations keep one grid, so a mixed history is assembled from detached
+   --  folds of separate completed runs. Every fold keeps its genuine ranking.
+   procedure Mixed_Grids is
+      Row : constant Space := (Shape => [1, 4, 1, 1], Rank => 2, others => <>);
+      Moved : Space := Row;
+      Mixed : St.Report;
+      procedure Take (Grid : Space; Day_1, Day_2 : Row_Shares) is
+      begin
+         Set_Day (1, Day_1);
+         Set_Day (2, Day_2);
+         declare
+            R : constant St.Report := Walked (Grid, Policy (1)).Report;
+         begin
+            for F of R.Rows loop
+               Mixed.Rows.Append (F);
+            end loop;
+         end;
+      end Take;
+      function At_Position (Index, Axis, Value : Positive) return St.Value_Count is
+        (St.Frequency_At (Mixed, Index, Axis, Value));
+   begin
+      Use_Table;
+      --  Equal shape and count, but ordinals 2 and 3 exchange their parameters.
+      Moved.Code (2) := 3;
+      Moved.Code (3) := 2;
+      Take (Row, [1, 9, 2, 3, others => 0], [9, 1, 2, 3, others => 0]);
+      Take (Moved, [1, 2, 9, 3, others => 0], [1, 2, 3, 9, others => 0]);
+      Take (Row, [1, 2, 9, 3, others => 0], [1, 2, 3, 9, others => 0]);
+      Take ((Shape => [2, 2, 1, 1], Rank => 2, others => <>), [1, 9, 2, 3, others => 0], [9, 1, 2, 3, others => 0]);
+      pragma Assert (([for F of Mixed.Rows => F.Winner] = O.Extents'[2, 1, 2, 4, 3, 4, 2, 1]) and
+                     (for all F of Mixed.Rows => F.Raw = 4), "mixed winners");
+      pragma Assert (Mixed.Rows (1).Grid_ID = Mixed.Rows (5).Grid_ID and Mixed.Rows (3).Grid_ID = Mixed.Rows (4).Grid_ID and
+                     Mixed.Rows (1).Grid_ID /= Mixed.Rows (3).Grid_ID and Mixed.Rows (7).Grid_ID /= Mixed.Rows (1).Grid_ID and
+                     Mixed.Rows (7).Grid_ID /= Mixed.Rows (3).Grid_ID, "mixed grids");
+      pragma Assert ((for all Value in 1 .. 4 => At_Position (1, 2, Value).Selections = 4 and
+                        At_Position (1, 2, Value).Matches = 1), "selections of other grids");
+      pragma Assert (At_Position (4, 2, 2).Selections = 2 and At_Position (4, 2, 2).Matches = 1 and
+                     At_Position (4, 2, 3).Matches = 0 and At_Position (8, 1, 1).Selections = 2 and
+                     At_Position (8, 1, 1).Matches = 2, "counts of the other grids");
+      --  Winners 2 and 3 are interior, 1 and 4 are the ends; one position is both ends once.
+      pragma Assert (At_Position (1, 2, 1).Endpoints = 2, "interior and end positions");
+      pragma Assert (At_Position (1, 1, 1) = (4, 4, 4), "singleton axis endpoints");
+   end Mixed_Grids;
 
    --  Each session has a break and ends after UTC midnight: seven releases,
    --  bought at opening 23:52 and sold at opening 00:00 of the next date.
@@ -700,6 +749,89 @@ procedure Test_Minute_Stability is
          when Invalid_Configuration => null;
       end;
    end Metric_Categories;
+
+   --  Six training sessions with changing gains and losses. Candidate 2 trades
+   --  most, 3 never. Expected values were computed apart from this program with
+   --  60 decimal digits from the equity path: each session marks the position
+   --  by the close of bar 32. The sale at opening 34 settles before bar 33 is
+   --  released at the same instant, so releases 33 and 34 both show the result.
+   --  Candidate order is 2, 1, 3 in both folds, so the center 2 has both
+   --  neighbors and 1 is the runner-up.
+   procedure Available_Metrics is
+      Gain : constant array (1 .. 8) of Integer := [6, 2, -5, 1, 3, -2, 4, 1];
+      Mark : constant array (1 .. 8) of Integer := [1, -1, -2, 0, 1, 1, -1, 0];
+      Held : constant array (1 .. 2, 1 .. 8) of Natural := [[1, 3, 0, 4, 3, 0, 2, 0], [5, 5, 2, 5, 5, 1, 3, 3]];
+      type Pair is array (1 .. 2) of Ratio;
+      type Row is record
+         Name : Metric_Name;
+         Winner, Runner : Pair;
+         Flat : Boolean;   --  Whether the candidate that never trades has a value, which is zero.
+      end record;
+      type Table is array (Positive range <>) of Row;
+      Expected : constant Table :=
+        [(CAGR, [29.6459884299142917212, 7.65201778456704872948], [5.06515876377015543563, 5.99265952168549388113], True),
+         (Release_Deviation, [5.88195212637333891441E-3, 4.76402543163291468323E-3],
+          [2.30369623780103513854E-3, 2.79690543736247607831E-3], True),
+         (Session_Deviation, [1.37647432676578505606E-2, 9.38164022790932783634E-3],
+          [3.55986058227823695283E-3, 3.83919323693572351989E-3], True),
+         (Release_Sharpe, [0.268711059752617325320, 0.209209261631869431474],
+          [0.358545955829353114492, 0.319003224035371358620], False),
+         (Session_Sharpe, [0.575573320122020976364, 0.530316256891953345011],
+          [1.15992611815385620036, 1.16074162509602101451], False),
+         (Annualized_Volatility, [0.217639700666337598140, 0.148336756542273251186],
+          [5.62863379632623378348E-2, 6.07029750311568306777E-2], True),
+         (Annualized_Sharpe, [9.10061326005405029383, 8.38503625996769696887],
+          [18.3400422544188374510, 18.3529365513434375427], False)];
+      function Close (X, Y : Ratio) return Boolean is (abs (X - Y) <= 1.0E-14 * Ratio'Max (1.0, abs Y));
+   begin
+      Use_Table;
+      Days := 8;
+      Split := (Rolling, 1, 40, 6, 1, 1, 0, 0, Reject);
+      for D in 1 .. 8 loop
+         Bars (D, 32).Close := Market.Bars.Price (10 + Mark (D));
+         Bars (D, 34) := (True, Market.Bars.Price (10 + Gain (D)), Market.Bars.Price (10 + Gain (D)));
+         Shares (1, D) := Held (1, D);
+         Shares (2, D) := Held (2, D);
+      end loop;
+      for X of Expected loop
+         declare
+            Name : constant String := X.Name'Image;
+            Best : constant Walk_St.Analysis := Walked (Line (3), (3, (X.Name, Maximize), (Approximate, X.Runner (1)), 1, 0));
+         begin
+            for I in 1 .. 2 loop
+               declare
+                  F : St.Fold renames Best.Report.Rows (I);
+                  Lead : constant Ratio := X.Winner (I) - X.Runner (I);
+                  Low : constant Ratio := (if X.Flat then 0.0 else X.Runner (I));
+               begin
+                  pragma Assert (F.Winner = 2 and F.Top.Element (2) = 1 and F.Top.Element (3) = 3, "ranking " & Name);
+                  pragma Assert (Close (F.Training (X.Name).Value, X.Winner (I)) and Close (F.Runner_Up.Value, X.Runner (I)) and
+                                 F.Local.Center_Cell.Value = F.Training (X.Name), "available " & Name);
+                  pragma Assert (F.Lead.Kind = Approximate and then
+                                   (Close (F.Lead.Value, Lead) and ((F.Lead.Value > 0.0) = (Lead > 0.0))), "lead " & Name);
+                  pragma Assert (F.Local.Potential = 2 and F.Local.Eligible = 2 and
+                                 F.Local.Available = (if X.Flat then 2 else 1) and F.Local.Usable = F.Local.Available and
+                                 Close (F.Local.Minimum.Value, Low) and Close (F.Local.Maximum.Value, X.Runner (I)) and
+                                 Close (F.Local.Mean.Value, (Low + X.Runner (I)) / 2.0) and
+                                 Close (F.Local.Maximum_Adverse.Value, Ratio'Max (0.0, X.Winner (I) - Low)),
+                                 "neighborhood " & Name);
+                  pragma Assert ((F.Line.Element.Data (3).Value.Kind /= Absent) = X.Flat, "flat candidate " & Name);
+               end;
+            end loop;
+            --  The first neighbor's own value is an inclusive bound; its machine neighbors are not equal to it.
+            declare
+               Exact : constant Ratio := Best.Report.Rows (1).Runner_Up.Value;
+               function Meeting (Prefer : Direction; Bound : Ratio) return Natural is
+                 (Walked (Line (3), (1, (X.Name, Prefer), (Approximate, Bound), 0, 0)).Report.Rows (1).Local.Meeting);
+               Zero : constant Natural := Boolean'Pos (X.Flat);
+            begin
+               pragma Assert (Meeting (Maximize, Exact) = 1 and Meeting (Maximize, Ratio'Succ (Exact)) = 0 and
+                              Meeting (Minimize, Exact) = 1 + Zero and Meeting (Minimize, Ratio'Pred (Exact)) = Zero,
+                              "inclusive " & Name);
+            end;
+         end;
+      end loop;
+   end Available_Metrics;
 
    procedure Invalid_Policies is
       Zero : Ratio := 0.0;
@@ -810,6 +942,69 @@ procedure Test_Minute_Stability is
          pragma Assert (Monitor.Snapshot = Before, "scenarios execute nothing");
       end;
    end Cost_Scenarios;
+
+   --  Funded with $200, both sessions buy ten shares at $10 and only the second
+   --  sells them, at $12. $1 plus 25 bps per fill and 100 bps of slippage:
+   --    fold 1  buy  10 x 10.10 = 101.00; fee 1.2525; slippage 1.00; cash 97.7475; marked at 11: 207.7475
+   --    fold 2  sell 10 x 11.88 = 118.80; fee 1.2970; slippage 1.20; cash 215.2505, all of the equity
+   procedure Charged_Costs is
+      Free : constant SC.Scenario := SC.Create (((0, 0), 0));
+      Paid : constant SC.Scenario := SC.Create (((USD (1), 25), 100));
+      function Amount (Text : String) return Money.Amount renames Money.Parse;
+   begin
+      Use_Ownership;
+      Mode := Carry;
+      Bars (2, 34).Close := 11.0;
+      for I in 30 .. 34 loop
+         Bars (3, I) := (True, 12.0, 12.0);
+      end loop;
+      Config.Starting_Capital := USD (200);
+      declare
+         Input : constant M.Snapshot := Fixture;
+         E : constant Cost.Experiment := Cost.Run_Fixed
+           (Input, Split, Line (2), Source, Config, 250, No_Filter, Goals,
+            SC.Create_Set ([Free, Paid], Baseline => 1, Limit => 2), Create'Access);
+         Base : Live_St.Analysis;
+         procedure Analyze (Run : Live.Result) is
+         begin
+            Base := Live_St.Describe (Run, Policy (1));
+         end Analyze;
+         procedure Check (One, Two : St.Outcome) is
+         begin
+            pragma Assert (One.Cash_Deferrals = 0 and Two.Cash_Deferrals = 0, "costs are affordable");
+            pragma Assert (One.Commissions = Amount ("1.2525") and Two.Commissions = Amount ("1.2970"), "charged commissions");
+            pragma Assert (One.Slippage = USD (1) and Two.Slippage = Amount ("1.2"), "charged slippage");
+            pragma Assert (One.Opening_Equity = USD (200) and One.Closing.Cash = Amount ("97.7475") and
+                           One.Closing.Basis = Amount ("102.2525") and One.Closing.Market_Value = USD (110) and
+                           One.Closing_Equity = Amount ("207.7475") and One.Profit = Amount ("7.7475"), "charged entry");
+            pragma Assert (Two.Opening = One.Closing and Two.Opening_Equity = One.Closing_Equity and
+                           Two.Incoming (1).Holding.Shares in 10.0 and Two.Incoming (1).Holding.Basis = Amount ("102.2525"),
+                           "carried balances");
+            pragma Assert (Two.Closing.Cash = Amount ("215.2505") and Two.Closing.Market_Value = 0 and
+                           Two.Closing_Equity = Amount ("215.2505") and Two.Profit = Amount ("7.5030") and
+                           Two.Closing.Realized = Amount ("15.2505") and Two.Outgoing (1).Holding.Shares in 0.0, "charged exit");
+            pragma Assert (Two.Closing.Commissions = Amount ("2.5495") and Two.Closing.Slippage = Amount ("2.2") and
+                           Two.Closing.Buy_Notional = USD (101) and Two.Closing.Sell_Notional = Amount ("118.8"),
+                           "cumulative costs");
+            pragma Assert (Near (Two.Change.Value, 7.5030 / 207.7475), "return after costs");
+         end Check;
+         procedure Attach (Run : Live.Result) is
+            Whole : constant Live_St.Analysis := Live_St.Describe (Run, Policy (1));
+            Part : constant Live_St.Scenario_Evidence := Live_St.Scenario (Base, Run);
+         begin
+            Check (Whole.Report.Rows (1).Held_Out, Whole.Report.Rows (2).Held_Out);
+            Check (Part.Folds (1), Part.Folds (2));
+            pragma Assert (Part.ID = Whole.Report.ID and Part.Evidence_ID = Base.Report.Evidence_ID, "charged provenance");
+         end Attach;
+      begin
+         Cost.Visit (E, 1, Analyze'Access);
+         pragma Assert ([for F of Base.Report.Rows => F.Winner] = O.Extents'[1, 1] and
+                        Base.Report.Rows (1).Held_Out.Closing_Equity = USD (210) and
+                        Base.Report.Rows (2).Held_Out.Closing_Equity = USD (220) and
+                        Base.Report.Rows (2).Held_Out.Closing.Commissions = 0, "free baseline");
+         Cost.Visit (E, 2, Attach'Access);
+      end;
+   end Charged_Costs;
 
    procedure Admission is
       Rules : constant St.Policy := Policy (3, 2, 2, 1);
@@ -1142,11 +1337,14 @@ begin
    Selection_Histories;
    Continuous_Funding;
    Grid_Movement;
+   Mixed_Grids;
    Axis_Permutation;
    Overnight_Sessions;
    Metric_Categories;
+   Available_Metrics;
    Invalid_Policies;
    Cost_Scenarios;
+   Charged_Costs;
    Admission;
    Imported_Rankings;
    Put_Line ("directed minute stability checks passed");
