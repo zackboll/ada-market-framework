@@ -202,10 +202,25 @@ test-external-backtest-minute:
 	"$$scratch/bin/example_minute_backtest" > "$$scratch/result"; \
 	diff -u examples/ada/expected/example_minute_backtest.txt "$$scratch/result"
 
-test-backtest-minute: test-backtest-minute-core test-external-backtest-minute
+# The four suites build a common storage CLI and three also share a probe
+# and audit library. Finish those writes before running two Python checks
+# at a time. Each process creates its own temporary fixtures and database.
+.PHONY: test-minute-portfolio-ci
+test-minute-portfolio-ci:
+	$(MAKE) --no-print-directory -j1 prepare-backtest-minute prepare-portfolio-minute \
+	  prepare-account-minute prepare-allocation-minute
+	$(MAKE) --no-print-directory --output-sync=target --keep-going -j2 \
+	  check-allocation-minute-oracle check-account-minute-oracle \
+	  check-portfolio-minute-oracle check-backtest-minute-oracle
+
+.PHONY: prepare-backtest-minute check-backtest-minute-oracle
+prepare-backtest-minute: test-backtest-minute-core test-external-backtest-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/execution_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/execution_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-backtest-minute: prepare-backtest-minute
+test-backtest-minute check-backtest-minute-oracle:
 	$(PYTHON) -B backtest/tests/minute_oracle.py
 
 demo-backtest-minute:
@@ -313,10 +328,14 @@ test-external-allocation-minute:
 	  diff -u examples/ada/expected/example_minute_allocation.txt "$$scratch/result"; \
 	done
 
-test-allocation-minute: test-allocation-minute-core test-external-allocation-minute
+.PHONY: prepare-allocation-minute check-allocation-minute-oracle
+prepare-allocation-minute: test-allocation-minute-core test-external-allocation-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-allocation-minute: prepare-allocation-minute
+test-allocation-minute check-allocation-minute-oracle:
 	$(PYTHON) -B backtest/tests/allocation_minute_oracle.py
 
 demo-allocation-minute:
@@ -352,10 +371,14 @@ test-external-account-minute:
 	GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_account_minute.gpr" --subdirs=account-opt test_cash_deferral.adb -cargs:Ada -O2 -gnata -gnato; \
 	"$$scratch/bin/account-opt/test_cash_deferral"
 
-test-account-minute: test-account-minute-core test-external-account-minute
+.PHONY: prepare-account-minute check-account-minute-oracle
+prepare-account-minute: test-account-minute-core test-external-account-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-account-minute: prepare-account-minute
+test-account-minute check-account-minute-oracle:
 	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py --account
 
 demo-account-minute:
@@ -389,10 +412,14 @@ test-external-portfolio-minute:
 	"$$scratch/bin/example_minute_portfolio" > "$$scratch/result"; \
 	diff -u examples/ada/expected/example_minute_portfolio.txt "$$scratch/result"
 
-test-portfolio-minute: test-portfolio-minute-core test-external-portfolio-minute
+.PHONY: prepare-portfolio-minute check-portfolio-minute-oracle
+prepare-portfolio-minute: test-portfolio-minute-core test-external-portfolio-minute
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
 	$(GPRBUILD) -p -j$(JOBS) -P backtest/tests/portfolio_minute_probe.gpr
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o build/obj/portfolio_minute_probe/audit.so replay/tests/sqlite/replay_audit.c -ldl -lsqlite3
+
+test-portfolio-minute: prepare-portfolio-minute
+test-portfolio-minute check-portfolio-minute-oracle:
 	$(PYTHON) -B backtest/tests/portfolio_minute_oracle.py
 
 demo-portfolio-minute:

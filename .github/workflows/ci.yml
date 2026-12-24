@@ -126,10 +126,7 @@ jobs:
       - name: Minute backtests, portfolios, accounts and allocation
         if: matrix.lane == 'alire-minute-portfolio'
         run: |
-          alr -n exec -- make test-backtest-minute
-          alr -n exec -- make test-portfolio-minute
-          alr -n exec -- make test-account-minute
-          alr -n exec -- make test-allocation-minute
+          alr -n exec -- make test-minute-portfolio-ci
       - name: Minute performance and benchmarks
         if: matrix.lane == 'alire-minute-optimization'
         run: |
