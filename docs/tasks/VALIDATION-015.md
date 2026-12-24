@@ -269,25 +269,30 @@ No timeout, trigger or existing step changed. Mutations and the benchmark stay l
 
 ## Qualification
 
-Every gate ran once in a clean detached worktree of `50d555e`, exited 0 and left the worktree
-clean. That commit contains `main` at `93b5089` (PRs #84 and #89), which merged without conflicts.
-The commit after it adds only this record and the two evidence files.
+R1 candidate `2d9aacc` contains `main` at `cb61502` (PR #91), merged normally without conflicts. Every
+gate below ran in a clean detached worktree of it, exited 0 and left the worktree clean. The commit after
+it adds only this record and the mutation results.
 
 | Lane | Gates |
 |---|---|
 | System GNAT 14.2.0, `/usr/bin/gnat` and `/usr/bin/gprbuild` | `test-validation-minute-stability`, `test-external-validation-minute-stability`, `demo-validation-minute-stability`, `test-examples` and the regressions |
 | Pinned Alire, `gnat_native_14.2.1_06bb3def/bin/gnat` and `gprbuild_25.0.1_9a2e6cfb/bin/gprbuild` | the same without the demo, and `test-validation-minute-stability-sqlite` |
-| Mutations | 46 of 46 |
-| Benchmark | 19 rows |
-| Documentation, GNATdoc 26.0.0 | the seven gates of the task; 119 of 119 packages described, 0 gaps, 79 guides, byte-identical regeneration |
+| Mutations | 56 of 56 |
 
-Regressions in both compiler lanes: `test-validation-stability`, `test-validation-regimes`,
-`test-validation-overfitting`, `test-optimization-minute-analysis`,
-`test-external-optimization-minute-analysis`, `test-validation-minute-core`,
-`test-minute-walk`, `test-validation-minute-continuous`,
-`test-validation-minute-continuous-sensitivity`, `test-validation-minute-benchmarks` and
-`test-validation-minute-statistics`.
+The core and external targets run at O0 and O2. Regressions in both compiler lanes: `test-validation-stability`,
+`test-validation-regimes`, `test-validation-overfitting`, `test-optimization-minute-analysis`,
+`test-external-optimization-minute-analysis`, `test-validation-minute-core`, `test-minute-walk`,
+`test-validation-minute-continuous`, `test-validation-minute-continuous-sensitivity`,
+`test-validation-minute-benchmarks` and `test-validation-minute-statistics`.
 
-Memory and SQLite admission gave the same output and four report identities at O0 and O2.
-The documentation gates run again on the final commit, which cannot contain its own results.
-They are listed in the pull request.
+The first run was interrupted at 03:11Z on 2026-12-24, when the OOM killer ended the editor session that
+contained it. No gate had failed. The 25 recorded gates were kept. `test-validation-minute-continuous` on
+system GNAT, `test-minute-walk` on Alire and the mutation campaign were cut off and ran again from their
+start, the first two with fresh build directories, followed by the gates that had not started.
+
+The benchmark was not repeated. Its results are from `50d555e`; the production sources and the benchmark
+program are identical in the R1 candidate.
+
+No published guide, example or source changed in R1, so the publication hashes are unchanged. The
+documentation gates run on the final commit, which cannot contain its own results. They are listed in the
+pull request.
