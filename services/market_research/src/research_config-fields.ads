@@ -5,11 +5,8 @@ with Market.Storage;
 with Market.Strategies;
 with Sparrow.Json;
 
-generic
-   --  Parsed document that every lookup reads.
+private generic
    Doc : in out Sparrow.Json.Document;
-   --  True for the browser grammar, whose RSI thresholds are canonical
-   --  eight-place strings rather than JSON numbers.
    Web : Boolean := False;
 package Research_Config.Fields is
    --  Strict JSON field decoding shared by the daily and the minute research
@@ -18,8 +15,12 @@ package Research_Config.Fields is
    --  checks of numeric subtypes raise `Constraint_Error` and malformed
    --  amounts `Market.Backtest.Money.Invalid_Amount`, which callers map.
    --  Requiring an exact member count and looking up every member also
-   --  rejects duplicate and unknown names. Internal to the research
-   --  applications.
+   --  rejects duplicate and unknown names. Private to the configuration
+   --  decoders.
+   --
+   --  @formal Doc Parsed document that every lookup reads.
+   --  @formal Web True for the browser grammar, whose RSI thresholds are
+   --  canonical eight-place strings rather than JSON numbers.
 
    --  `Sparrow.Json`, for document nodes and kinds.
    package J renames Sparrow.Json;
