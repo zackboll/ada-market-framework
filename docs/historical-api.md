@@ -8,9 +8,10 @@ The optional [historical terminal](https://github.com/zackboll/ada-market-framew
 and a same-origin `/history` dashboard from one executable.
 The database may also contain [minute series](intraday-market-data.md). The
 daily observation, availability and indicator endpoints only serve `1Day`; they
-reject a `1Min` key rather than aggregating it. Two separate
-[one-minute routes](#one-minute-history) serve `1Min` when the operator enables
-them at startup.
+reject a `1Min` key rather than aggregating it. Three separate one-minute routes,
+for [availability and bars](#one-minute-history) and for
+[indicators](#one-minute-analysis), serve `1Min` when the operator enables them at
+startup.
 
 ## Provision and run
 
@@ -104,6 +105,7 @@ are canonical decimal integers without signs or leading zeroes.
 | `/api/v1/history/bars` | Required `provider,symbol,feed,adjustment,timeframe,currency,asof,start,end`; optional `limit` (1–1,000, default 252) | `series` is the exact requested identity. `bars` is the chronological array within the inclusive range, or an error if over limit (no partial success). |
 | `/api/v1/history/minute-availability` | Exactly the seven series fields; optional `before` **or** `after` (exclusive minute label). Opt-in. | `series`, `observation_count`, `first_timestamp`, `last_timestamp`, `window`. |
 | `/api/v1/history/minute-bars` | Exactly the seven series fields, `start` and `end` (inclusive minute labels). No `limit`. Opt-in. | `series`, `interval_seconds` (60), `bars`. |
+| `/api/v1/history/minute-analysis` | Exactly the seven series fields, `start`, `end` and `indicators`; optional `from` minute label. No `limit`, `before` or `after`. Opt-in. | `series`, `interval_seconds` (60), `calculation`, `bars`, `indicators` from one bounded snapshot. |
 | `/api/v1/history/analysis` | Same required fields as bars plus `indicators`; optional `from` date, **no** `limit` | `series`, `calculation`, `bars`, `indicators` from one bounded daily snapshot. |
 
 Discovery uses binary order (ascending ASCII for valid keys). Series are ordered
@@ -199,9 +201,12 @@ lead to `result_limit`. Narrow the requested dates and retry explicitly.
 These routes exist in every history composition but answer an authorized request
 with 403 `minute_history_disabled`, without reading its query or the database,
 unless the server was started with `--minute-history`. When enabled, each
-successful symbol page carries the response header
-`Market-History-Capabilities: minute-bars-v1`. Response bodies of the daily
-routes are unchanged, and unauthorized responses do not carry the header.
+successful symbol page carries the response headers
+`Market-History-Capabilities: minute-bars-v1` and
+`Market-History-Analysis-Capabilities: minute-analysis-v1`. The second one is
+separate because clients compare the whole value of the first. A server that
+sends only the first offers minute bars without indicators. Response bodies of
+the daily routes are unchanged, and unauthorized responses carry neither header.
 
 Only the exact timeframe `1Min` is accepted; others are 422
 `unsupported_series`. Every label in a request or response is a canonical UTC
@@ -345,6 +350,48 @@ Maximum 131,072 updates. Bollinger scans its period on each ready update, at
 most `4096 × (16384 − 4096 + 1) = 50,335,744` deviations. The single worker
 can delay other requests; no hard execution deadline. See [qualification](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-006.md).
 
+### One-minute analysis
+
+`GET /api/v1/history/minute-analysis` calculates the same indicators over a stored
+`1Min` series. It has the opt-in, authorization and label rules of the other
+[one-minute routes](#one-minute-history) and the `indicators` grammar,
+`calculation` and `indicators` objects, derived-number format and limits of the
+[daily analysis](#daily-analysis). The differences are:
+
+- `start`, `end` and `from` are whole-minute labels `YYYY-MM-DDTHH:MM:00Z`. A date
+  is rejected. `from` must not be later than `start` and need not be stored.
+- The response adds `interval_seconds: 60`.
+- One period is one stored observation, not one elapsed minute. Missing minutes
+  add no observation, price or zero. Gaps, midnight, closures and session
+  boundaries reset nothing, and extended-hours rows count like any other. True
+  range therefore uses the close of the previous stored observation, across any
+  gap.
+- Every row read is checked, including warm-up rows and the row that shows an
+  overflow. A label that is not a valid whole minute gives 500 `database_failure`.
+
+Invented example target:
+
+```text
+/api/v1/history/minute-analysis?provider=alpaca&symbol=SYNTHA&feed=sip&adjustment=raw&timeframe=1Min&currency=USD&asof=2024-12-31&start=2024-01-03T14:30:00Z&end=2024-01-03T20:59:00Z&indicators=s20-r14&from=2024-01-03T09:00:00Z
+```
+
+Without `from` the calculation starts at the earliest stored observation. Sixteen
+thousand minutes are only some weeks of trading, so a longer history often gives
+400 `history_limit`. The server then never shortens the history or moves the
+start. Send a `from`, for example equal to `start`. This changes readiness and
+can change EMA, RSI, MACD and ATR values. With the same stored rows and the same
+start, overlapping ranges give identical samples. More than 1,000 displayed rows
+is 400 `result_limit`; if both limits are exceeded, the answer depends on which
+one the rows reach first in label order.
+
+The maximal configuration with the widest identity and `from` takes 323 raw target
+bytes, or 335 with browser-encoded colons, of the 512 allowed. Percent-encoding
+**every** value byte would take 721 and is rejected with 414. The largest
+response measured, 1,000 rows and 13 columns, has 589,712 bytes. With every sample
+at its maximum 29 characters it has 600,712, within the 604,096-byte bound derived
+above and the 1 MiB budget. See the
+[qualification](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-008.md).
+
 ### Errors and resource bounds
 
 Application errors use `{ "error": { "code": "result_limit", "message": "Choose a narrower historical range." } }`.
@@ -354,7 +401,7 @@ They never echo inputs, paths, headers, credentials, SQL or exception details.
 | --- | --- |
 | 400 | `invalid_authority`, `unexpected_body`, `invalid_query`, `result_limit` (display), `history_limit` (analysis prefix; use a later `from` or earlier `end`) |
 | 401 | `unauthorized` (`WWW-Authenticate: Bearer`) |
-| 403 | `minute_history_disabled` (authorized request to a minute route without the startup opt-in) |
+| 403 | `minute_history_disabled` (authorized request to any minute route without the startup opt-in) |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` (`Allow: GET`; no response body for HEAD) |
 | 414 | `target_too_long` |
@@ -378,7 +425,7 @@ symbol discovery, 428 for series discovery (including the full 93-byte cursor),
 maxima are 447 for minute bars and 391 for minute availability. Names,
 delimiters and paths are included.
 
-The application caps both availability success bodies and errors at 4 KiB, analysis at 1 MiB, and other
+The application caps both availability success bodies and errors at 4 KiB, both analysis routes at 1 MiB, and other
 historical success bodies at 256 KiB. A daily availability success is at most 400
 compact ASCII bytes: at most 167 bytes for the daily identity object, 19 for
 count digits, 80 for four timestamp values, and 134 for field names, quotes and
@@ -415,6 +462,6 @@ selected index range, and disk operations can block. No hard deadlines
 or resource isolation against a hostile local peer are claimed.
 
 `alr exec -- make test-history-web` uses invented rows and temporary private
-databases only, including both minute routes ([WEB-007](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-007.md)). See the [qualification record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md) for query
+databases only, including the minute availability and bars routes ([WEB-007](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-007.md)). `make test-indicator-web` covers both analysis routes. See the [qualification record](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md) for query
 plans and the baseline regression matrix, and [WEB-005A](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-005A.md) for
 availability query-plan and snapshot evidence.

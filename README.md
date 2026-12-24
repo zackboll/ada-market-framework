@@ -530,12 +530,13 @@ date range. Edit the dates or use a query preset to request a different range. S
 [historical terminal guide](docs/historical-terminal.md) for operator workflow,
 limits, and `make test-history-terminal`. The headless build still needs no Node.js.
 Add `--minute-history` to also browse stored `1Min` series in UTC, at most 1,000
-observations per load. It is off by default.
+observations per load, with the same technical indicators. It is off by default.
 
 Both database terminals support [historical indicators](docs/indicator-terminal.md).
 Choose **Technical indicators**, add price overlays or separate RSI, MACD and
 ATR panes, then **Apply indicators**. Ada computes a single bars-and-samples
-snapshot, normally initialized from the first stored observation. These are
+snapshot, normally initialized from the first stored observation. For `1Min`
+series a period counts stored observations, across gaps and sessions. These are
 visualization settings, not trading recommendations.
 
 For the optional operator-only workflow, see the [collection terminal guide](docs/collection-terminal.md).

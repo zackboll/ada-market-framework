@@ -19,11 +19,13 @@ package Market.Web.Server.History is
    --  `database_failure`, `history_limit`, `result_limit`,
    --  `unsupported_series`, `numerical_error`, `invalid_query`).
    --
-   --  One-minute bars are a separate disclosure with separate routes,
-   --  disabled unless `Run` is told otherwise. While disabled, an authorized
-   --  minute request is refused with `403 minute_history_disabled` before
-   --  its query is read. While enabled, successful symbol pages carry the
-   --  header `Market-History-Capabilities: minute-bars-v1`.
+   --  One-minute bars and their indicators are a separate disclosure with
+   --  separate routes, disabled unless `Run` is told otherwise. While
+   --  disabled, an authorized minute request is refused with `403
+   --  minute_history_disabled` before its query is read. While enabled,
+   --  successful symbol pages carry two headers:
+   --  `Market-History-Capabilities: minute-bars-v1` and
+   --  `Market-History-Analysis-Capabilities: minute-analysis-v1`.
 
    --  Program name for the readiness line and diagnostics.
    --  @return `market-history-terminal` or `market-history-server`,

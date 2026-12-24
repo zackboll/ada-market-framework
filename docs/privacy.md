@@ -60,7 +60,8 @@ compromised same-UID process or prevent authorized clients from copying data.
 The shared development identity disposition is unchanged. Only synthetic
 qualification is in scope; production selection and disclosure are separate
 operator decisions. Stored one-minute series are a further disclosure to every
-token holder: the server refuses them unless started with `--minute-history`.
+token holder: the server refuses them, and indicators calculated from them, unless
+started with `--minute-history`.
 
 The optional [historical terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/historical-terminal.md) sends the token only
 in same-origin historical API authorization headers. Lock, a current 401, reload
