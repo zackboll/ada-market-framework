@@ -293,6 +293,18 @@ start, the first two with fresh build directories, followed by the gates that ha
 The benchmark was not repeated. Its results are from `50d555e`; the production sources and the benchmark
 program are identical in the R1 candidate.
 
+### Integration of PRs #94 and #95
+
+`main` advanced to `49f1481` during qualification. It was merged normally, without conflicts, as `9ef17cc`
+(tree `5579172`). Only `Makefile` and `.github/workflows/ci.yml` changed; no line of `main` in either file was
+removed, and both stability steps are intact.
+
+- **Kept.** The expanded commands of all 24 qualified targets, including the mutation campaign and the benchmark,
+  are identical before and after the merge, and so are their sources. Their results were not repeated.
+- **Repeated.** CI now builds the holdout, walk-forward and continuous targets with shared objects, which include
+  this library's new units. That command, `make -j1 REUSE_MINUTE_OBJECTS=1` with its six goals, and then
+  `test-validation-minute-stability` in the same worktree passed on system GNAT and on pinned Alire.
+
 No published guide, example or source changed in R1, so the publication hashes are unchanged. The
 documentation gates run on the final commit, which cannot contain its own results. They are listed in the
 pull request.
