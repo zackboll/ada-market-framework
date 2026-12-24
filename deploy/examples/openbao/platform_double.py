@@ -14,6 +14,7 @@ import sys
 import sysconfig
 
 ABSENT = object()
+REQUESTS = {"prctl(PR_SET_CHILD_SUBREAPER)": 36, "prctl(PR_GET_CHILD_SUBREAPER)": 37}
 # The kernel's own numbers, the same on every architecture. A build of Python omits the
 # names if its C library's headers did, although the kernel seals all the same.
 SEALS = {
@@ -34,11 +35,24 @@ def status(path, *arguments, real=os.stat, **options):
 for module, numbers in SEALS.items():
     for name, number in numbers.items():
         vars(importlib.import_module(module)).setdefault(name, number)
+denied = {REQUESTS[name] for name in MISSING if name in REQUESTS}
+if denied:  # The C library's prctl fails for these requests, as under a filter.
+    import ctypes
+    class Library(ctypes.CDLL):
+        def __getattr__(self, name):
+            real = self[name]  # Unlike the original, this does not keep it as an attribute.
+            def prctl(option, *arguments):
+                if option not in denied:
+                    return real(option, *arguments)
+                ctypes.set_errno(1)  # EPERM
+                return -1
+            return prctl if name == "prctl" else real
+    ctypes.CDLL = Library
 for name in MISSING:
     if name.startswith("/proc/"):
         os.stat = status
         sys.addaudithook(refuse)
-    else:
+    elif name not in REQUESTS:
         module, _, name = name.partition(".")
         vars(importlib.import_module(module)).pop(name, None)
 os.defpath = PATH
@@ -96,6 +110,7 @@ def python(directory, missing, path):
     packages.mkdir(parents=True)
     executable.symlink_to(base)
     Path(directory, "pyvenv.cfg").write_text(f"home = {base.parent}\n")
-    (packages / "hide.py").write_text(f"MISSING, PATH, SEALS = {missing!r}, {path!r}, {seals!r}\n{HIDE}")
+    (packages / "hide.py").write_text(
+        f"MISSING, PATH, SEALS, REQUESTS = {missing!r}, {path!r}, {seals!r}, {REQUESTS!r}\n{HIDE}")
     (packages / "hide.pth").write_text("import hide\n")
     return executable

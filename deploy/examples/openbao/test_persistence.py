@@ -245,17 +245,24 @@ class Child(unittest.TestCase):
 
 class Machine:
     """Plays the kernel and the runs for supervision.py, whose decisions stay real.
-    `leaves` is what the run in the given mode leaves; without `ends` the cleanup fails."""
+    `leaves` is what the run in the given mode leaves; without `ends` the cleanup fails.
+    `adopts` is whether this process adopted orphans before, and the kernel refuses to set
+    that to a value in `denied`."""
 
     def __init__(self, status=0, passed=REQUIRED, ready=(supervision.READY,), serves=True, leaves=(),
-                 mode="complete", ending=None, ends=True, namespaces=True):
+                 mode="complete", ending=None, ends=True, namespaces=True, adopts=False, denied=()):
         self.status, self.reports = status, {"complete": list(passed), "interrupted": list(ready)}
         self.serves, self.leaves, self.mode, self.ending = serves, leaves, mode, ending
-        self.ends, self.namespaces = ends, namespaces
+        self.ends, self.namespaces, self.adopts, self.denied = ends, namespaces, adopts, denied
         self.present, self.started, self.adopted = set(), [], []
 
     def command(self, mode="complete"):
         return mode if self.namespaces else None
+
+    def adopt(self, enabled):
+        self.adopted.append(enabled)
+        if enabled in self.denied:
+            raise PermissionError
 
     def child(self, mode, env):
         self.started.append(mode)
@@ -280,7 +287,8 @@ class Machine:
         """Returns the parent's result and whether it gave the verdict."""
         output = io.StringIO()
         with mock.patch.multiple(
-                supervision, lacking=lambda: [], adopt=self.adopted.append, Child=self.child, GRACE=0,
+                supervision, lacking=lambda: [], adopting=lambda: self.adopts, adopt=self.adopt,
+                Child=self.child, GRACE=0,
                 remaining=lambda process=None: "processes" in self.present,
                 files=lambda run: [run] * ("files" in self.present)), contextlib.redirect_stdout(output):
             result = supervision.supervise("TITLE", self.command, ENV, required, "VERDICT")
@@ -322,6 +330,20 @@ class Decisions(unittest.TestCase):
         with mock.patch.multiple(supervision, remaining=lambda process=None: True, children=list, GRACE=0):
             self.assertRaisesRegex(supervision.NotEnded, "could not end every process", supervision.end)
 
+    def test_the_setting_for_orphans(self):
+        """It is refused, kept, or cannot be restored, which leaves no verdict."""
+        machine = Machine(denied=(True,))
+        self.assertEqual(machine.supervise(), (
+            "TITLE: NOT RUN, processes cannot be owned here. The kernel refused prctl(PR_SET_CHILD_SUBREAPER)", False))
+        self.assertEqual((machine.started, machine.adopted), ([], [True]))
+        machine = Machine(adopts=True)
+        self.assertEqual((machine.supervise(), machine.adopted), ((0, True), [True, True]))
+        failure = "TITLE: FAILED, the setting for orphaned processes could not be restored"
+        for required in (REQUIRED, None):
+            self.assertEqual(Machine(denied=(False,)).supervise(required), (failure, False))
+        for plan, result in (({"ends": False}, "TITLE: FAILED, not ended"), ({"status": 1}, 1)):
+            self.assertEqual(Machine(denied=(False,), **plan).supervise(), (result, False))  # The first fault.
+
     def test_an_interruption_needs_a_running_server(self):
         for plan in ({"ready": ()}, {"ready": ("other",)}, {"serves": False}):
             machine = Machine(**plan)
@@ -340,40 +362,63 @@ class Decisions(unittest.TestCase):
         self.assertEqual((machine.started, machine.adopted), ([], []))
 
 
+class Kernel:
+    """Plays the C library with the kernel's setting for orphans, and nothing else of it. A
+    request in `denied` fails, given as its number or as the number and the value to set.
+    With `ignores`, setting it succeeds but has no effect."""
+
+    def __init__(self, enabled, denied=(), ignores=False):
+        self.enabled, self.denied, self.ignores = enabled, denied, ignores
+
+    def prctl(self, option, argument, *rest):
+        if option in self.denied or (option, getattr(argument, "value", None)) in self.denied:
+            return -1
+        if option == supervision.PR_GET_CHILD_SUBREAPER:
+            argument._obj.value = self.enabled
+        elif not self.ignores:
+            self.enabled = bool(argument.value)
+        return 0
+
+
 class Ownership(unittest.TestCase):
     """What this process needs before it starts a run. No process is started here, except
     one that ends by itself."""
 
     NAMES = {os: ("waitid", "pidfd_open", "P_PIDFD"), signal: ("pidfd_send_signal",),
              supervision.socket: ("send_fds", "recv_fds")}
+    GET, SET = supervision.PR_GET_CHILD_SUBREAPER, supervision.PR_SET_CHILD_SUBREAPER
 
     @contextlib.contextmanager
-    def system(self, **answers):
+    def system(self, kernel=None, **answers):
         """Has all names, and the given answers of the kernel or else good ones."""
+        self.kernel = kernel or Kernel(True)
         with contextlib.ExitStack() as stack:
             for module, names in self.NAMES.items():
                 stack.enter_context(changed(module, **{name: mock.Mock() for name in names}))
             os.waitid.side_effect = ChildProcessError  # There is no child, so nothing waits for one.
+            stack.enter_context(mock.patch.object(supervision.ctypes, "CDLL", return_value=self.kernel))
             stack.enter_context(mock.patch.multiple(supervision, **{
                 name: lambda answer=answer: answer
-                for name, answer in {"listed": True, "handles": True, "adopting": True, **answers}.items()}))
+                for name, answer in {"listed": True, "handles": True, **answers}.items()}))
             yield
 
     def refuses(self, *missing):
-        """Requires that exactly this is named and that nothing starts, by any way."""
+        """Requires that exactly this is named, that nothing starts, by any way, and that
+        the setting for orphans stays."""
+        before = self.kernel.enabled
         self.assertEqual(supervision.lacking(), list(missing))
+        self.assertEqual(self.kernel.enabled, before)
         command = mock.Mock()
-        with mock.patch.object(supervision.subprocess, "Popen") as start, \
-                mock.patch.object(supervision, "adopt") as adopt:
+        with mock.patch.object(supervision.subprocess, "Popen") as start:
             self.assertEqual(supervision.supervise("TITLE", command, ENV, REQUIRED, "VERDICT"),
                              "TITLE: NOT RUN, processes cannot be owned here. This system lacks " + ", ".join(missing))
             command.assert_not_called()
             for part in (supervision.interrupt, supervision.complete):
                 arguments = "TITLE", mock.Mock(return_value=["unused"]), {**ENV, supervision.RUN: "unused"}
                 self.assertRaisesRegex(RuntimeError, "could not be owned", part, *arguments,
-                                       *((REQUIRED, "VERDICT") if part is supervision.complete else ()))
+                                       *((REQUIRED,) if part is supervision.complete else ()))
         start.assert_not_called()
-        adopt.assert_not_called()
+        self.assertEqual(self.kernel.enabled, before)
 
     def test_each_missing_name(self):
         with self.system():
@@ -385,13 +430,34 @@ class Ownership(unittest.TestCase):
 
     def test_each_missing_answer_of_the_kernel(self):
         for answer, name in (({"listed": False}, "/proc/self/task/*/children"),
-                             ({"handles": False}, "process handles in the kernel"),
-                             ({"adopting": None}, "prctl(PR_SET_CHILD_SUBREAPER)")):
+                             ({"handles": False}, "process handles in the kernel")):
             with self.subTest(name), self.system(**answer):
                 self.refuses(name)
 
+    def test_adoption_that_is_unavailable(self):
+        for enabled in (False, True):
+            for name, options in (("GET", {"denied": (self.GET,)}), ("GET", {"denied": (self.GET, self.SET)}),
+                                  ("SET", {"denied": (self.SET,)}), ("SET", {"denied": ((self.SET, 1),)})):
+                with self.subTest(name, enabled=enabled, **options), self.system(Kernel(enabled, **options)):
+                    self.refuses(f"prctl(PR_{name}_CHILD_SUBREAPER)")
+        with self.system(Kernel(False, ignores=True)):
+            self.refuses("prctl(PR_SET_CHILD_SUBREAPER)")
+        with self.system(Kernel(False, denied=((self.SET, 0),))):  # It could not be undone.
+            self.assertEqual(supervision.lacking(), ["prctl(PR_SET_CHILD_SUBREAPER)"])
+        with self.system(mock.Mock(spec=["enabled"])):  # A C library without prctl.
+            self.refuses("prctl(PR_GET_CHILD_SUBREAPER)")
+
+    def test_adoption_that_is_available(self):
+        """The probe leaves the setting as it was, and never turns it off meanwhile."""
+        for enabled in (False, True):
+            kernel = Kernel(enabled)
+            with self.system(kernel), mock.patch.object(supervision, "adopt", side_effect=supervision.adopt) as adopt:
+                self.assertEqual(supervision.lacking(), [])
+            self.assertEqual(kernel.enabled, enabled)
+            self.assertEqual([call.args for call in adopt.call_args_list], [(True,), (enabled,)])
+
     def test_nothing_starts_before_orphans_are_adopted(self):
-        with self.system(adopting=False), mock.patch.object(supervision.subprocess, "Popen") as start:
+        with self.system(Kernel(False)), mock.patch.object(supervision.subprocess, "Popen") as start:
             self.assertEqual(supervision.lacking(), [])
             self.assertRaisesRegex(RuntimeError, "could not be owned", supervision.Child, ["unused"], {})
         start.assert_not_called()
@@ -416,8 +482,10 @@ class Ownership(unittest.TestCase):
     def works():
         """Does with a child what the supervision does, without asking `lacking`. The child
         ends when its input does, so it cannot stay."""
-        libc, child = supervision.ctypes.CDLL(None), None
+        libc, child, before = supervision.ctypes.CDLL(None), None, supervision.ctypes.c_int()
         try:
+            if libc.prctl(supervision.PR_GET_CHILD_SUBREAPER, supervision.ctypes.byref(before), 0, 0, 0):
+                return False
             child = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
             handle = os.pidfd_open(child.pid)
             try:
@@ -426,7 +494,7 @@ class Ownership(unittest.TestCase):
             finally:
                 os.close(handle)
             listed = Path(f"/proc/self/task/{supervision.threading.get_native_id()}/children").read_text().split()
-            for enabled in (1, 0):
+            for enabled in (1, before.value):
                 if libc.prctl(supervision.PR_SET_CHILD_SUBREAPER, enabled, 0, 0, 0):
                     return False
             return str(child.pid) in listed and all(hasattr(supervision.socket, n) for n in ("send_fds", "recv_fds"))
@@ -475,8 +543,8 @@ class Supervision(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.assertFalse(supervision.remaining())
-        supervision.adopt(True)  # The tests also call parts of `supervise`.
-        self.addCleanup(supervision.adopt, False)
+        self.addCleanup(supervision.adopt, supervision.adopting())
+        supervision.adopt(True)  # For what a test starts itself.
         self.addCleanup(supervision.end)
 
     def simulate(self):
@@ -528,13 +596,13 @@ class Supervision(unittest.TestCase):
             runs.append(mode)
             return [sys.executable, "-B", "-c", script, str(HERE), self.scratch, *(mode or ("complete",)), server]
         output = io.StringIO()
-        arguments = "TITLE", command, {**ENV, supervision.RUN: self.name}, required, "VERDICT"
+        omitted = contextlib.nullcontext() if whole else mock.patch.object(supervision, "interrupt", return_value=None)
         with mock.patch.object(supervision.secrets, "token_hex", return_value=self.name):
             try:
-                if whole:
-                    supervision.adopt(False)  # It has to do this itself.
-                with contextlib.redirect_stdout(output):
-                    result = (supervision.supervise if whole else supervision.complete)(*arguments)
+                supervision.adopt(False)  # It has to do this itself.
+                with contextlib.redirect_stdout(output), omitted:
+                    result = supervision.supervise("TITLE", command, ENV, required, "VERDICT")
+                self.assertIs(supervision.adopting(), False)  # And undo it.
             finally:
                 supervision.adopt(True)
                 for path in Path(self.scratch).iterdir():  # Left on purpose.

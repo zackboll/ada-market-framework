@@ -88,14 +88,39 @@ def lacking():
         (socket, ("send_fds", "recv_fds"))) for name in names if not hasattr(module, name)]
     return ["/proc/self/task/*/children"] * (not listed()) + names \
         + ["process handles in the kernel"] * (not names and not handles()) \
-        + ["prctl(PR_SET_CHILD_SUBREAPER)"] * (adopting() is None)
+        + unadoptable()
 
 
 def adopt(enabled):
-    """Sets whether this process becomes the parent of its orphaned descendants."""
+    """Sets whether this process becomes the parent of its orphaned descendants. Raises
+    OSError if the kernel refuses."""
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.prctl(PR_SET_CHILD_SUBREAPER, *map(ctypes.c_ulong, (enabled, 0, 0, 0))):
         raise OSError(ctypes.get_errno(), "prctl")
+
+
+def restored(enabled):
+    """Sets it back and returns whether the kernel accepted that."""
+    try:
+        adopt(enabled)
+        return True
+    except OSError:
+        return False
+
+
+def unadoptable():
+    """Names the request about orphans that the kernel does not serve, if any. A kernel or
+    a filter can answer the question and still refuse the change, so this tries it, and
+    leaves the setting as it was. A process that adopts orphans never stops meanwhile."""
+    before = adopting()
+    if before is None:
+        return ["prctl(PR_GET_CHILD_SUBREAPER)"]
+    try:
+        adopt(True)
+        works = adopting()
+    except OSError:
+        works = False
+    return [] if restored(before) and works else ["prctl(PR_SET_CHILD_SUBREAPER)"]
 
 
 def remaining(process=None):
@@ -254,7 +279,7 @@ def interrupt(title, command, env):
     return None
 
 
-def complete(title, command, env, required, verdict):
+def complete(title, command, env, required):
     """Does the real run; returns 0, its exit status or a message."""
     arguments = command()
     if arguments is None:
@@ -274,7 +299,6 @@ def complete(title, command, env, required, verdict):
     if not required or missing:
         return f"{title}: FAILED, not reported as passed: {', '.join(missing) or 'any scenario'}"
     print(title + ": the complete run left nothing", flush=True)
-    print(verdict, flush=True)
     return 0
 
 
@@ -284,7 +308,8 @@ def supervise(title, command, env, required, verdict):
     `command` returns the command line for a child with the given mode, or None if
     there are no namespaces. `required` is None for an exploratory run, which goes
     through the same steps but never prints the verdict. The caller must have no other
-    children, because they could not be told from what a run left.
+    children, because they could not be told from what a run left. Whether this process
+    adopts orphans is afterwards as before; without that there is no verdict either.
     """
     missing = lacking()
     if missing:
@@ -292,10 +317,19 @@ def supervise(title, command, env, required, verdict):
     if remaining():
         return title + ": NOT RUN, this process already has children of its own"
     env = {**env, RUN: secrets.token_hex(16)}
-    adopt(True)
+    before = adopting()
     try:
-        return interrupt(title, command, env) or complete(title, command, env, required, verdict)
+        adopt(True)
+    except OSError:  # It was possible a moment ago.
+        return title + ": NOT RUN, processes cannot be owned here. The kernel refused prctl(PR_SET_CHILD_SUBREAPER)"
+    try:
+        result = interrupt(title, command, env) or complete(title, command, env, required)
     except NotEnded as error:
-        return f"{title}: FAILED, {error}"
+        result = f"{title}: FAILED, {error}"
     finally:
-        adopt(False)
+        kept = restored(before)
+    if not kept and not result:
+        result = title + ": FAILED, the setting for orphaned processes could not be restored"
+    if result == 0 and required is not None:
+        print(verdict, flush=True)
+    return result
