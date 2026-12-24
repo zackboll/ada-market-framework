@@ -10,6 +10,10 @@ descendant whose own parent has ended, also one that is detached or has another
 environment. So it has a child as long as any descendant exists, and `waitid` answers
 whether it has one. No other process is listed, read or signaled. Files are found by the
 run's random name, which is in the path of its scratch directories.
+
+Nothing is started that could not be owned: `Child` refuses where `lacking` names
+something or this process does not adopt orphans. If a process survives the cleanup all
+the same, `NotEnded` says so.
 """
 
 import ctypes
@@ -30,15 +34,61 @@ READY = "ready"
 PATIENCE = 90  # Seconds for a prepared run to be ready.
 GRACE = 10  # Seconds for the kernel to end the processes of a namespace.
 PR_SET_CHILD_SUBREAPER = 36
+PR_GET_CHILD_SUBREAPER = 37
 WALL = 0x40000000  # __WALL: children of every kind. Python does not name it.
+
+
+class NotEnded(RuntimeError):
+    """A descendant is still there after the cleanup."""
+
+
+def listed():
+    """Whether the kernel lists the children of a thread (CONFIG_PROC_CHILDREN)."""
+    try:
+        Path(f"/proc/self/task/{threading.get_native_id()}/children").read_text()
+        return True
+    except OSError:
+        return False
+
+
+def handles():
+    """Whether the kernel, and not only this Python, has process handles and answers by
+    one whether it is of a child. Asks about this process, which is not its own child."""
+    try:
+        handle = os.pidfd_open(os.getpid())
+    except OSError:
+        return False
+    try:
+        signal.pidfd_send_signal(handle, 0)  # Sends nothing.
+        os.waitid(os.P_PIDFD, handle, os.WEXITED | os.WNOHANG | os.WNOWAIT | WALL)
+    except ChildProcessError:
+        return True
+    except OSError:
+        pass
+    finally:
+        os.close(handle)
+    return False
+
+
+def adopting():
+    """Whether this process adopts its orphaned descendants; None if it cannot."""
+    enabled = ctypes.c_int()
+    try:
+        failed = ctypes.CDLL(None).prctl(PR_GET_CHILD_SUBREAPER, ctypes.byref(enabled),
+                                         *map(ctypes.c_ulong, (0, 0, 0)))
+    except AttributeError:
+        return None
+    return None if failed else bool(enabled.value)
 
 
 def lacking():
     """Names what this Python build or kernel does not offer for owning processes."""
-    listed = Path(f"/proc/self/task/{threading.get_native_id()}/children").exists()
-    return ["/proc/self/task/*/children"] * (not listed) + [f"{module.__name__}.{name}" for module, names in (
+    names = [f"{module.__name__}.{name}" for module, names in (
         (os, ("waitid", "pidfd_open", "P_PIDFD")), (signal, ("pidfd_send_signal",)),
         (socket, ("send_fds", "recv_fds"))) for name in names if not hasattr(module, name)]
+    return ["/proc/self/task/*/children"] * (not listed()) + names \
+        + ["process handles in the kernel"] * (not names and not handles()) \
+        + ["prctl(PR_SET_CHILD_SUBREAPER)"] * (adopting() is None)
 
 
 def adopt(enabled):
@@ -78,9 +128,12 @@ def children():
 def end(process=None):
     """Kills the remaining descendants. The children of a killed one become ours, so this
     repeats until none is left. A number is never enough: the signal goes through a
-    handle, and only after `waitid` has confirmed that the handle is of our child."""
+    handle, and only after `waitid` has confirmed that the handle is of our child.
+    Raises NotEnded if one is still there after GRACE seconds."""
     deadline = time.monotonic() + GRACE
-    while remaining(process) and time.monotonic() < deadline:
+    while remaining(process):
+        if time.monotonic() > deadline:
+            raise NotEnded("the cleanup could not end every process of the run")
         for number in children():
             try:
                 handle = os.pidfd_open(number)
@@ -141,9 +194,12 @@ def attach():
 
 
 class Child:
-    """A started run and a socket, which brings its report and shows it that we live."""
+    """A started run and a socket, which brings its report and shows it that we live.
+    Raises RuntimeError, and starts nothing, if this process could not own the run."""
 
     def __init__(self, command, env):
+        if lacking() or not adopting():
+            raise RuntimeError("not started, because its processes could not be owned")
         self.handles = []
         self.channel, channel = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         with channel:
@@ -230,13 +286,16 @@ def supervise(title, command, env, required, verdict):
     through the same steps but never prints the verdict. The caller must have no other
     children, because they could not be told from what a run left.
     """
-    if lacking():
-        return f"{title}: NOT RUN, processes cannot be owned here. This system lacks {', '.join(lacking())}"
+    missing = lacking()
+    if missing:
+        return f"{title}: NOT RUN, processes cannot be owned here. This system lacks {', '.join(missing)}"
     if remaining():
         return title + ": NOT RUN, this process already has children of its own"
     env = {**env, RUN: secrets.token_hex(16)}
     adopt(True)
     try:
         return interrupt(title, command, env) or complete(title, command, env, required, verdict)
+    except NotEnded as error:
+        return f"{title}: FAILED, {error}"
     finally:
         adopt(False)

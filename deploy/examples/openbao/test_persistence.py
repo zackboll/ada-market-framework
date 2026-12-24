@@ -3,6 +3,10 @@
 
 No OpenBao is needed or started. Stand-in children play the isolated run, and
 vault_double.py plays the server.
+
+Only the tests in `Supervision` start processes that outlive their parent. They need a
+system on which this process can own them, and elsewhere they are skipped with the name of
+what is missing. All others give the same answer everywhere; test_platforms.py checks that.
 """
 
 import contextlib
@@ -23,6 +27,7 @@ from unittest import mock
 
 import integration_persistence as persistence
 import isolation
+from platform_double import ABSENT, SEALS, changed, seals_named
 import qualification
 import supervision
 from synthetic import ENV, HERE, MARKERS, ROOT, main, run
@@ -32,6 +37,8 @@ import vault_double
 VERDICT = "ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED"
 SCRIPTS = ("integration_openbao.py", "integration_persistence.py")
 REQUIRED = ["a", "b"]
+LACKING = ", ".join(supervision.lacking())  # For owning processes, on this machine.
+HANDLES = supervision.handles  # The real one, also where a test replaces it.
 
 # A stand-in for the isolated run. The last arguments are its mode and what it reports
 # as its server: a process that `runs`, one that has `ended`, or `none`.
@@ -68,7 +75,8 @@ import fcntl, hashlib, json, os, runpy, socket, subprocess, sys
 from pathlib import Path
 here, scratch, content, *words = sys.argv[1:]
 sys.path.insert(0, here)
-import isolation, qualification, supervision, synthetic
+import isolation, platform_double, qualification, supervision, synthetic
+platform_double.name_seals()  # This build may lack them; the kernel seals all the same.
 qualification.RELEASE["binary_sha256"] = hashlib.sha256(b"recorded").hexdigest()
 tool = Path(scratch, "bao")
 tool.write_text(content)
@@ -96,10 +104,10 @@ except SystemExit as end:
 
 class Prerequisites(unittest.TestCase):
     def setUp(self):
-        # These tests start no other program, so this machine need not have any.
-        patch = mock.patch.object(qualification.shutil, "which", return_value="/synthetic")
-        patch.start()
-        self.addCleanup(patch.stop)
+        # Everything is there, whatever this machine has. Each test takes one thing away.
+        self.enterContext(mock.patch.object(qualification.shutil, "which", return_value="/synthetic"))
+        self.enterContext(mock.patch.object(supervision, "lacking", return_value=[]))
+        self.enterContext(seals_named())
 
     def ends(self, name, *words):
         """Runs a script and returns its message. Nothing may be sealed or started."""
@@ -107,22 +115,21 @@ class Prerequisites(unittest.TestCase):
                 mock.patch.dict(os.environ, OPENBAO_BIN=sys.executable), \
                 mock.patch.object(qualification, "pinned", return_value=True), \
                 mock.patch.object(isolation, "launch") as launch, mock.patch.object(isolation, "command") as command, \
+                mock.patch.object(supervision, "Child") as child, \
                 mock.patch.object(qualification, "main") as tests, self.assertRaises(SystemExit) as end:
             runpy.run_path(str(HERE / name), run_name="__main__")
-        for call in (launch, command, tests):
+        for call in (launch, command, child, tests):
             call.assert_not_called()
         self.assertNotIn(VERDICT, str(end.exception.code))
         return str(end.exception.code)
 
     def test_python_without_sealing_is_named(self):
-        self.assertEqual(qualification.lacking(), [])  # This machine has all of them.
-        names = [(os, name) for name in ("memfd_create", "MFD_CLOEXEC", "MFD_ALLOW_SEALING")]
-        names += [(fcntl, "F_" + name) for name in (
-            "ADD_SEALS", "GET_SEALS", "SEAL_WRITE", "SEAL_GROW", "SEAL_SHRINK", "SEAL_SEAL")]
+        self.enterContext(changed(os, memfd_create=mock.Mock()))
+        self.assertEqual(qualification.lacking(), [])
+        names = [(os, "memfd_create"), *((module, name) for module in SEALS for name in SEALS[module])]
+        self.assertEqual(len(names), 9)
         for module, name in names:
-            value = getattr(module, name)
-            delattr(module, name)
-            try:
+            with self.subTest(name), changed(module, **{name: ABSENT}):
                 for script in SCRIPTS:
                     for words in ((), ("pinned",)):
                         self.assertRegex(self.ends(script, *words), "NOT RUN, this Python cannot seal .* It lacks "
@@ -131,8 +138,6 @@ class Prerequisites(unittest.TestCase):
                             mock.patch.object(qualification, "sealed") as sealed:
                         self.assertIn("cannot seal", self.ends(script, "isolated", "pinned"))
                     sealed.assert_not_called()
-            finally:
-                setattr(module, name, value)
 
     def test_an_unsealed_copy_is_never_used(self):
         real = fcntl.fcntl
@@ -161,6 +166,11 @@ class Prerequisites(unittest.TestCase):
         with mock.patch.object(qualification.shutil, "which",
                                lambda name, **options: None if name == "openssl" else "/synthetic"):
             self.assertRegex(self.ends(SCRIPTS[1], "pinned"), "NOT RUN, these programs are missing: openssl$")
+
+    def test_processes_that_cannot_be_owned(self):
+        with mock.patch.object(supervision, "lacking", return_value=["os.waitid"]):
+            for words in ((), ("pinned",)):
+                self.assertRegex(self.ends(SCRIPTS[1], *words), "NOT RUN, processes cannot be owned .* os.waitid$")
 
     def test_arguments(self):
         for words in (("interrupted",), ("pinned", "pinned"), ("address",)):
@@ -200,6 +210,7 @@ class Child(unittest.TestCase):
                 mock.patch.object(qualification, "isolated", return_value=True), \
                 mock.patch.object(qualification, "sealed", return_value=0), \
                 mock.patch.object(qualification, "pinned", return_value=True), \
+                mock.patch.object(qualification, "lacking", return_value=[]), \
                 mock.patch.object(qualification, "loopback_up"), mock.patch.object(tempfile, "tempdir"), \
                 mock.patch.object(qualification, "BAO"), \
                 mock.patch.object(qualification.shutil, "which", return_value="/synthetic"), \
@@ -233,6 +244,204 @@ class Child(unittest.TestCase):
             self.assertNotIn("qualify-openbao", workflow.read_text())
 
 
+class Machine:
+    """Plays the kernel and the runs for supervision.py, whose decisions stay real.
+    `leaves` is what the run in the given mode leaves; without `ends` the cleanup fails."""
+
+    def __init__(self, status=0, passed=REQUIRED, ready=(supervision.READY,), serves=True, leaves=(),
+                 mode="complete", ending=None, ends=True, namespaces=True):
+        self.status, self.reports = status, {"complete": list(passed), "interrupted": list(ready)}
+        self.serves, self.leaves, self.mode, self.ending = serves, leaves, mode, ending
+        self.ends, self.namespaces = ends, namespaces
+        self.present, self.started, self.adopted = set(), [], []
+
+    def command(self, mode="complete"):
+        return mode if self.namespaces else None
+
+    def child(self, mode, env):
+        self.started.append(mode)
+        self.present = {"processes"}
+
+        def ended(how):
+            left = mode == self.mode and self.ending in (None, how)
+            self.present = set(self.leaves) if left else set()
+            return self.status
+
+        def close():
+            if not self.ends:
+                raise supervision.NotEnded("not ended")
+            self.present = set()
+        child = mock.Mock(close=close, abandon=lambda: ended("abandoned"))
+        child.process.kill, child.process.wait = lambda: ended("killed"), lambda: ended("complete")
+        child.report = lambda patience=0: self.reports[mode]
+        child.serving.return_value = self.serves
+        return child
+
+    def supervise(self, required=REQUIRED):
+        """Returns the parent's result and whether it gave the verdict."""
+        output = io.StringIO()
+        with mock.patch.multiple(
+                supervision, lacking=lambda: [], adopt=self.adopted.append, Child=self.child, GRACE=0,
+                remaining=lambda process=None: "processes" in self.present,
+                files=lambda run: [run] * ("files" in self.present)), contextlib.redirect_stdout(output):
+            result = supervision.supervise("TITLE", self.command, ENV, required, "VERDICT")
+        return result, "VERDICT" in output.getvalue()
+
+
+class Decisions(unittest.TestCase):
+    """What the parent makes of a run, on every system: no process is started."""
+
+    def test_complete_run(self):
+        for passed in (REQUIRED, [*REQUIRED, "c"]):
+            machine = Machine(passed=passed)
+            self.assertEqual(machine.supervise(), (0, True))
+            self.assertEqual(machine.started, ["interrupted", "interrupted", "complete"])
+            self.assertEqual(machine.adopted, [True, False])
+        self.assertEqual(Machine().supervise(required=None), (0, False))
+
+    def test_incomplete_or_failed_run(self):
+        for plan in ({"passed": []}, {"passed": ["a"]}, {"passed": ["a", "other"]}, {"passed": ["ab"]},
+                     {"status": 1}, {"status": -9}):
+            result, verdict = Machine(**plan).supervise()
+            self.assertEqual((bool(result), verdict), (True, False), plan)
+        result, verdict = Machine().supervise(required=[])
+        self.assertEqual((bool(result), verdict), (True, False))
+
+    def test_leftovers(self):
+        for leaves in (("processes",), ("files",), ("processes", "files")):
+            text = " and ".join(leaves)
+            self.assertEqual(Machine(leaves=leaves).supervise(), ("TITLE: FAILED, the run left " + text, False))
+            for ending in ("killed", "abandoned"):
+                machine = Machine(leaves=leaves, mode="interrupted", ending=ending)
+                self.assertEqual(machine.supervise(), (f"TITLE: FAILED, a run that was {ending} left {text}", False))
+                self.assertNotIn("complete", machine.started)
+
+    def test_a_failed_cleanup_is_reported(self):
+        machine = Machine(ends=False)
+        self.assertEqual(machine.supervise(), ("TITLE: FAILED, not ended", False))
+        self.assertEqual(machine.adopted, [True, False])
+        with mock.patch.multiple(supervision, remaining=lambda process=None: True, children=list, GRACE=0):
+            self.assertRaisesRegex(supervision.NotEnded, "could not end every process", supervision.end)
+
+    def test_an_interruption_needs_a_running_server(self):
+        for plan in ({"ready": ()}, {"ready": ("other",)}, {"serves": False}):
+            machine = Machine(**plan)
+            self.assertEqual(machine.supervise(), ("TITLE: FAILED, the run to interrupt did not start", False))
+            self.assertEqual(machine.started, ["interrupted"])
+
+    def test_unavailable_namespaces(self):
+        machine = Machine(namespaces=False)
+        self.assertEqual(machine.supervise(), ("TITLE: NOT RUN, private namespaces are unavailable", False))
+        self.assertEqual((machine.started, machine.adopted), ([], [True, False]))
+
+    def test_other_children(self):
+        machine = Machine()
+        machine.present = {"processes"}
+        self.assertEqual(machine.supervise(), ("TITLE: NOT RUN, this process already has children of its own", False))
+        self.assertEqual((machine.started, machine.adopted), ([], []))
+
+
+class Ownership(unittest.TestCase):
+    """What this process needs before it starts a run. No process is started here, except
+    one that ends by itself."""
+
+    NAMES = {os: ("waitid", "pidfd_open", "P_PIDFD"), signal: ("pidfd_send_signal",),
+             supervision.socket: ("send_fds", "recv_fds")}
+
+    @contextlib.contextmanager
+    def system(self, **answers):
+        """Has all names, and the given answers of the kernel or else good ones."""
+        with contextlib.ExitStack() as stack:
+            for module, names in self.NAMES.items():
+                stack.enter_context(changed(module, **{name: mock.Mock() for name in names}))
+            stack.enter_context(mock.patch.multiple(supervision, **{
+                name: lambda answer=answer: answer
+                for name, answer in {"listed": True, "handles": True, "adopting": True, **answers}.items()}))
+            yield
+
+    def refuses(self, *missing):
+        """Requires that exactly this is named and that nothing starts, by any way."""
+        self.assertEqual(supervision.lacking(), list(missing))
+        command = mock.Mock()
+        with mock.patch.object(supervision.subprocess, "Popen") as start, \
+                mock.patch.object(supervision, "adopt") as adopt:
+            self.assertEqual(supervision.supervise("TITLE", command, ENV, REQUIRED, "VERDICT"),
+                             "TITLE: NOT RUN, processes cannot be owned here. This system lacks " + ", ".join(missing))
+            command.assert_not_called()
+            for part in (supervision.interrupt, supervision.complete):
+                arguments = "TITLE", mock.Mock(return_value=["unused"]), {**ENV, supervision.RUN: "unused"}
+                self.assertRaisesRegex(RuntimeError, "could not be owned", part, *arguments,
+                                       *((REQUIRED, "VERDICT") if part is supervision.complete else ()))
+        start.assert_not_called()
+        adopt.assert_not_called()
+
+    def test_each_missing_name(self):
+        with self.system():
+            self.assertEqual(supervision.lacking(), [])
+        for module, names in self.NAMES.items():
+            for name in names:
+                with self.subTest(name), self.system(), changed(module, **{name: ABSENT}):
+                    self.refuses(f"{module.__name__}.{name}")
+
+    def test_each_missing_answer_of_the_kernel(self):
+        for answer, name in (({"listed": False}, "/proc/self/task/*/children"),
+                             ({"handles": False}, "process handles in the kernel"),
+                             ({"adopting": None}, "prctl(PR_SET_CHILD_SUBREAPER)")):
+            with self.subTest(name), self.system(**answer):
+                self.refuses(name)
+
+    def test_nothing_starts_before_orphans_are_adopted(self):
+        with self.system(adopting=False), mock.patch.object(supervision.subprocess, "Popen") as start:
+            self.assertEqual(supervision.lacking(), [])
+            self.assertRaisesRegex(RuntimeError, "could not be owned", supervision.Child, ["unused"], {})
+        start.assert_not_called()
+
+    def test_the_list_of_children(self):
+        with tempfile.TemporaryDirectory(prefix="secrets-003-") as scratch:
+            file = Path(scratch, "children")
+            with mock.patch.object(supervision, "Path", return_value=file):
+                self.assertFalse(supervision.listed())
+                file.touch()
+                self.assertTrue(supervision.listed())
+
+    def test_process_handles(self):
+        for refusal, answer in ((ChildProcessError, True), (OSError, False), (None, False)):
+            with self.system(), mock.patch.object(os, "waitid", side_effect=refusal), \
+                    mock.patch.object(os, "pidfd_open", side_effect=lambda number: os.open(os.devnull, os.O_RDONLY)):
+                self.assertEqual(HANDLES(), answer)
+        with self.system(), mock.patch.object(os, "pidfd_open", side_effect=PermissionError):
+            self.assertFalse(HANDLES())
+
+    @staticmethod
+    def works():
+        """Does with a child what the supervision does, without asking `lacking`. The child
+        ends when its input does, so it cannot stay."""
+        libc, child = supervision.ctypes.CDLL(None), None
+        try:
+            child = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            handle = os.pidfd_open(child.pid)
+            try:
+                os.waitid(os.P_PIDFD, handle, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                signal.pidfd_send_signal(handle, 0)
+            finally:
+                os.close(handle)
+            listed = Path(f"/proc/self/task/{supervision.threading.get_native_id()}/children").read_text().split()
+            for enabled in (1, 0):
+                if libc.prctl(supervision.PR_SET_CHILD_SUBREAPER, enabled, 0, 0, 0):
+                    return False
+            return str(child.pid) in listed and all(hasattr(supervision.socket, n) for n in ("send_fds", "recv_fds"))
+        except (AttributeError, OSError):
+            return False
+        finally:
+            if child:
+                child.communicate()
+
+    def test_support_is_recognized(self):
+        """So the tests with real processes are skipped only where they cannot work."""
+        self.assertEqual(not supervision.lacking(), self.works())
+        self.assertEqual(getattr(Supervision, "__unittest_skip__", False), not self.works())
+
+
 WATCHED = []  # /proc and paths below /proc/<number> that this process opened or listed.
 
 
@@ -246,8 +455,9 @@ def watch(event, arguments):
 sys.addaudithook(watch)
 
 
+@unittest.skipIf(LACKING, "processes cannot be owned here. This system lacks " + LACKING)
 class Supervision(unittest.TestCase):
-    """Each test runs beside simulated unrelated processes, which have the run's name in
+    """With real processes, some of which outlive their parent. Each test runs beside simulated unrelated processes, which have the run's name in
     their environment and `server` in their command line. They are files in a scratch
     directory that stands for /proc. Nobody may open or signal them, nor open anything of
     a process by its number in the real /proc."""
@@ -379,7 +589,7 @@ class Supervision(unittest.TestCase):
 
     def test_a_run_ends_with_its_parent(self):
         """The parent is killed, so it can do nothing for its child."""
-        parent = ("import os, sys; sys.path.insert(0, sys.argv[1]); import supervision\n"
+        parent = ("import os, sys; sys.path.insert(0, sys.argv[1]); import supervision; supervision.adopt(True)\n"
                   "child = supervision.Child([sys.executable, '-B', '-c', sys.argv[3], *sys.argv[1:3],"
                   " 'interrupted', 'runs'], dict(os.environ))\n"
                   "assert child.report(supervision.PATIENCE) == [supervision.READY]\n"
@@ -395,10 +605,7 @@ class Supervision(unittest.TestCase):
         # The run is now a child of this process, if it still exists.
         self.assertEqual(supervision.leftovers(self.name), [])
 
-    def test_a_verdict_needs_the_means(self):
-        self.assertEqual(supervision.lacking(), [])  # This machine has all of them.
-        with mock.patch.object(supervision, "lacking", return_value=["os.waitid"]):
-            self.assertIn("NOT RUN, processes cannot be owned here. This system lacks os.waitid", self.supervise()[2])
+    def test_another_child_prevents_a_verdict(self):
         with subprocess.Popen(["sleep", "60"], env=ENV) as process:
             result, verdict, _ = self.supervise_with_other_child()
             process.kill()
@@ -438,7 +645,7 @@ class Supervision(unittest.TestCase):
             self.addCleanup(os.close, other)
             with mock.patch.object(supervision, "children", return_value=[number]) as children, \
                     mock.patch.object(signal, "pidfd_send_signal") as send, self.brief():
-                supervision.end(process)
+                self.assertRaises(supervision.NotEnded, supervision.end, process)
             children.assert_called()
             send.assert_not_called()
             self.assertEqual(supervision.select.select([other], [], [], 0)[0], [])  # It still runs.

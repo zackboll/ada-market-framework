@@ -21,6 +21,7 @@ alr -n exec -- make test-openbao-provisioning
 | --- | --- | --- |
 | `test_safety.py` | **The proof itself.** Real-tool tests do nothing outside isolation; only a complete run of the recorded executable qualifies; the marker check reads only published files | Git, in a disposable repository |
 | `test_persistence.py` | **The persistence check itself.** Missing prerequisites, incomplete runs, leftovers, wrong reports, and lost or leaked data never qualify | Stand-in processes, and an [in-memory double](vault_double.py) of the server |
+| `test_platforms.py` | **Other systems.** Without process ownership, file seals, programs or namespaces the offline tests still pass and leave no process, and the mandatory checks refuse without a verdict | The unchanged files, in a [Python that lacks the names](platform_double.py) |
 | `test_provisioning.py` | **Mock.** Response validation, pairing, injected failures, killed and competing processes, rollback, redaction | Local filesystem, processes and locks |
 | `test_systemd_creds.py` | **Actual `systemd-creds`.** Round trip, name binding, damage, wrong host key, pair rotation | `systemd-creds` with a throwaway host key in private namespaces |
 | `test_service.py` | **Actual Ada service.** Value contract, restart without a vault, rotation, rollback, preserved rate ledger and archives | Unmodified service, client and worker on loopback |
@@ -31,6 +32,24 @@ No part starts a systemd unit, so the proof does not exercise
 `LoadCredentialEncrypted=` itself. The existing
 [guest harness](../../../docs/tasks/DATA-ACCESS-001.md#reproduce-the-synthetic-checks)
 covers that. A part whose tools or namespaces are missing prints `NOT RUN`.
+
+### What the system has to offer
+
+The offline proof needs Linux, Python 3.11 or later with `os.memfd_create`, and Git. The
+rest is optional for it, but not for the checks against a real OpenBao:
+
+| Capability | Without it, the offline proof | Without it, a check against OpenBao |
+| --- | --- | --- |
+| Owning processes: `/proc/self/task/*/children` (a kernel with `CONFIG_PROC_CHILDREN`), process handles (`os.pidfd_open`, `signal.pidfd_send_signal`, `os.waitid` with `os.P_PIDFD`), `prctl(PR_SET_CHILD_SUBREAPER)`, `socket.send_fds` and `recv_fds` | Skips the tests in `test_persistence.py` whose processes outlive their parent, and names what is missing | The persistent one is `NOT RUN`; the other does not use it |
+| File seals: `os.MFD_ALLOW_SEALING` and the `F_SEAL_*`, `F_ADD_SEALS` and `F_GET_SEALS` of `fcntl`, which some portable builds lack | Skips nothing: the tests use the kernel's numbers | Both are `NOT RUN`. An unsealed copy is never run |
+| Unprivileged user, mount, PID and network namespaces | Prints `NOT RUN` for `test_systemd_creds.py` | Both are `NOT RUN` |
+| `systemd-creds` | Prints `NOT RUN` for the same file | Not used |
+| `openssl`, `mount`, `umount` | Not used; `test_service.py` needs `openssl` | The persistent one is `NOT RUN` |
+
+**A skip is acceptable only offline.** The last line of each file counts the skipped tests.
+A mandatory check never skips: it ends with status 1 and prints no verdict if anything is
+missing, and every scenario has to run and pass. On a system that offers everything, the
+offline proof skips nothing, and a test verifies that support is recognized.
 
 Run the three real-tool files directly, as the commands here do. Each starts a child
 in private namespaces, and its tests are enabled only if the kernel's own tables
@@ -366,9 +385,8 @@ about TLS, initialization, unsealing, persistent storage, backup or upgrades; th
 next one covers all of these except upgrades.
 [SECRETS-002](../../../docs/tasks/SECRETS-002.md) records the results.
 
-Both checks need a Python build with `os.memfd_create` and the file seals of `fcntl`.
-Some portable builds lack them. The check then prints `NOT RUN`, names what is missing
-and never runs an unsealed copy instead.
+Where the system lacks [what a check needs](#what-the-system-has-to-offer), it prints
+`NOT RUN` and names what is missing.
 
 ## Optional check of a persistent server
 
@@ -388,8 +406,8 @@ parent, as the kernel does when the parent dies. Both must leave nothing.
 The parent looks only at its own descendants. The kernel hands it every one whose parent
 has ended, detached or not, so it needs no list of other processes. It never reads
 another process's environment or command line, and it signals only processes that the
-kernel confirms as its own children. Where Python or the kernel lacks what this needs,
-the check prints `NOT RUN` and names it.
+kernel confirms as its own children. It starts nothing where Python or the kernel lacks
+what this needs. If a process survived the cleanup, the check would fail and say so.
 
 [SECRETS-003](../../../docs/tasks/SECRETS-003.md) records the results.
 

@@ -713,6 +713,7 @@ test-data-access: build-data-access
 test-openbao-example:
 	$(PYTHON) -B deploy/examples/openbao/test_safety.py
 	$(PYTHON) -B deploy/examples/openbao/test_persistence.py
+	$(PYTHON) -B deploy/examples/openbao/test_platforms.py
 	$(PYTHON) -B deploy/examples/openbao/test_provisioning.py
 	$(PYTHON) -B deploy/examples/openbao/test_systemd_creds.py
 
