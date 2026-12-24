@@ -2,5 +2,6 @@
 import { defineConfig } from '@playwright/test';
 import terminal from './playwright.config.ts';
 
-export default defineConfig({ ...terminal, testMatch: 'research.spec.ts', timeout: 65_000,
+export default defineConfig({ ...terminal, testMatch: ['research.spec.ts', 'research-minute.spec.ts'], timeout: 65_000,
+  globalTimeout: 1_800_000, retries: 0,
   outputDir: '../../build/research-terminal/browser-results' });

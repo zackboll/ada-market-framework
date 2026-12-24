@@ -3,12 +3,14 @@ import { discard, readJson } from './client.ts';
 import { ContractError } from './contracts.ts';
 import { runId } from './research-contracts.ts';
 import type { Dataset, Query, Settings } from './research-contracts.ts';
+import type { MinuteSettings } from './research-minute-contracts.ts';
 
 export class ResearchRequestError extends Error {}
 export class ObsoleteRequest extends Error {}
 class Unauthorized extends ResearchRequestError {}
 type Channel = 'unlock' | 'status' | 'mutation' | 'result' | 'price' | 'ledger' | 'fill';
-type Endpoint = 'configuration' | 'status' | 'apply' | 'runs' | 'acknowledge' | `result/${Dataset | 'summary'}`;
+export type Body = Settings | MinuteSettings;
+type Endpoint = 'configuration' | 'status' | 'apply' | 'runs' | 'acknowledge' | `result/${Dataset | 'sessions' | 'summary'}`;
 
 export function createResearchClient(onLock: () => void, fetcher: typeof fetch = fetch, timeout = 5_000) {
   let token: string | undefined;
@@ -24,7 +26,7 @@ export function createResearchClient(onLock: () => void, fetcher: typeof fetch =
     onLock();
   }
   async function request<T>(channel: Channel, endpoint: Endpoint, decode: (value: unknown) => T,
-    params?: URLSearchParams, body?: Settings | { schema_version: 1; run_id: string }, candidate?: string): Promise<T> {
+    params?: URLSearchParams, body?: Body | { schema_version: 1 | 2; run_id: string }, candidate?: string): Promise<T> {
     cancel(channel);
     const bearer = candidate ?? token;
     if (!bearer) throw new ObsoleteRequest();
@@ -48,10 +50,11 @@ export function createResearchClient(onLock: () => void, fetcher: typeof fetch =
           throw new Unauthorized('A valid dedicated research token is required.');
         }
         throw new ResearchRequestError(response.status === 409 ? 'Run conflict. Refresh status before taking another action.'
+          : response.status === 422 ? 'The selection exceeds the release or slot limit of one run. Choose a shorter range or fewer series.'
           : response.status === 400 ? 'Ada rejected the settings or page selection.' : 'Research service unavailable.');
       }
       if (response.status !== (endpoint === 'runs' ? 202 : 200)) throw new ContractError('Unexpected research status code.');
-      const raw = await readJson(response, endpoint === 'result/bars' || endpoint === 'result/equity' ? 131_072 : 65_536);
+      const raw = await readJson(response, ['result/bars', 'result/equity', 'result/sessions'].includes(endpoint) ? 131_072 : 65_536);
       check();
       const data = decode(raw);
       if (candidate !== undefined) token = candidate;
@@ -73,14 +76,14 @@ export function createResearchClient(onLock: () => void, fetcher: typeof fetch =
       return request('unlock', 'configuration', decode, undefined, undefined, key);
     },
     status: <T>(decode: (value: unknown) => T) => request('status', 'status', decode),
-    apply: <T>(body: Settings, decode: (value: unknown) => T) => request('mutation', 'apply', decode, undefined, body),
-    run: <T>(body: Settings, idle: string, decode: (value: unknown) => T) =>
+    apply: <T>(body: Body, decode: (value: unknown) => T) => request('mutation', 'apply', decode, undefined, body),
+    run: <T>(body: Body, idle: string, decode: (value: unknown) => T) =>
       request('mutation', 'runs', decode, new URLSearchParams({ idle }), body),
-    acknowledge: <T>(id: string, decode: (value: unknown) => T) =>
-      request('mutation', 'acknowledge', decode, undefined, { schema_version: 1, run_id: runId(id) }),
+    acknowledge: <T>(id: string, decode: (value: unknown) => T, version: 1 | 2 = 1) =>
+      request('mutation', 'acknowledge', decode, undefined, { schema_version: version, run_id: runId(id) }),
     summary: <T>(id: string, decode: (value: unknown) => T) =>
       request('result', 'result/summary', decode, new URLSearchParams({ run_id: runId(id) })),
-    page<T>(channel: 'result' | 'price' | 'ledger' | 'fill', kind: Dataset, id: string, q: Query, decode: (value: unknown) => T) {
+    page<T>(channel: 'result' | 'price' | 'ledger' | 'fill', kind: Dataset | 'sessions', id: string, q: Query, decode: (value: unknown) => T) {
       const params = new URLSearchParams({ run_id: runId(id), after: String(q.after) });
       if (q.slot) params.set('slot', String(q.slot));
       if (q.disposition) params.set('disposition', q.disposition);

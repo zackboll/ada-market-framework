@@ -3,12 +3,12 @@ import { ObsoleteRequest, ResearchRequestError, type createResearchClient } from
 import { decodePage, percent, type Dataset, type DecisionRow, type Disposition, type EquityRow,
   type EventRow, type PriceRow, type Query, type Summary } from '../api/research-contracts.ts';
 import { equityCharts, priceChart } from '../charts/research-charts.ts';
-import { block, button, details, el, identity, label, live, select, table, toggle, values } from './research-ui.ts';
+import { block, button, details, el, identity, label, live, select, stepper, table, toggle, values } from './research-ui.ts';
 
 export interface ResultView { dispose(): void }
 type Client = ReturnType<typeof createResearchClient>;
 const none = '—';
-function failure(node: HTMLElement, error: unknown) {
+export function failure(node: HTMLElement, error: unknown) {
   if (!(error instanceof ObsoleteRequest)) node.textContent = error instanceof ResearchRequestError ? error.message
     : error instanceof RangeError ? 'A coordinate cannot be plotted safely. Use the exact-value table.'
       : 'The page could not be validated. No unverified rows are displayed.';
@@ -33,16 +33,6 @@ export function renderResult(host: HTMLElement, client: Client, summary: Summary
   const invested = toggle('Show invested value', show => equity?.invested(show));
   const volume = toggle('Show volume', show => price?.volume(show));
 
-  function stepper<T>(rows: T[], inspect: (row: T) => void) {
-    const node = el('div'); let index = 0;
-    const previous = button('Previous observation', () => show(index - 1));
-    const next = button('Next observation', () => show(index + 1));
-    function show(i: number) {
-      index = i; previous.disabled = i <= 0; next.disabled = i + 1 >= rows.length;
-      if (rows.length) inspect(rows[i]!);
-    }
-    node.append(previous, next); show(0); return node;
-  }
   async function pages(channel: 'result' | 'price', kind: 'equity' | 'bars', slot: number, owns: () => boolean) {
     const gathered: (EquityRow | PriceRow)[] = [];
     let after: number | null = 0;
@@ -69,7 +59,7 @@ export function renderResult(host: HTMLElement, client: Client, summary: Summary
         (rows[0]!.available <= summary.opens! || rows.at(-1)!.equity !== portfolio.final_equity))) throw new Error('Equity alignment');
       const inspect = (row: EquityRow) => equityInspector.replaceChildren(values({ date: row.date, available_at: row.available,
         equity: row.equity, cash: row.cash, invested_value: row.invested, drawdown: percent(row.drawdown), stale_holdings: row.stale }));
-      equityData.replaceChildren(stepper(rows, inspect));
+      equityData.replaceChildren(stepper(rows, inspect).node);
       // Keep the accessible table bounded independently of the rendered chart.
       const tabular = el('div');
       let offset = 0;
@@ -129,7 +119,7 @@ export function renderResult(host: HTMLElement, client: Client, summary: Summary
           ...(summary.rule.type === 'rsi' ? { rsi: row.fast } : summary.rule.type === 'dual_sma' ? { fast_sma: row.fast, slow_sma: row.slow } : {}) }));
         if (row.fill) priceInspector.append(button(`Inspect simulated ${row.fill[1]} on ${row.date}`, () => void inspectFill(slot, row)));
       };
-      priceData.replaceChildren(stepper(rows, inspect));
+      priceData.replaceChildren(stepper(rows, inspect).node);
       const tabular = el('div'); let offset = 0;
       const back = button('Previous price page', () => { offset -= 64; renderTable(); });
       const next = button('Next price page', () => { offset += 64; renderTable(); });

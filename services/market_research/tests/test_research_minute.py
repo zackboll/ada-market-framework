@@ -508,7 +508,58 @@ def measure(name, **shape):
             return summary
 
 
+def widest_rows():
+    """Every field at its widest must fit the page, so no result can overflow."""
+    money, price, time, ratio = '-' + '9' * 29 + '.' + '9' * 8, '9' * 10 + '.' + '9' * 8, '2399-12-31T23:59:59Z', '-1.' + '1' * 24 + 'E+4932'
+    count, label = 999_999, dict(sequence=4096, day='2399-12-31', interval=16_384)
+    target = dict(sequence=4096, label=time, available_at=time, target=price)
+    point = dict(index=4096, **label, label=time, available_at=time, equity=money, cash=money, invested=money, stale_held=32, stale_flat=32,
+                 change=money, period_return=ratio, peak_evaluation=4096, loss=money, drawdown=ratio, first_evaluation=4096,
+                 last_evaluation=4096, count=4096, any_stale=False)
+    attempt = {k: money for k in ('notional', 'commission', 'slippage', 'cash_before', 'cash_after', 'basis_before', 'basis_after',
+                                  'released_basis', 'realized_pnl')} | {k: price for k in ('quantity', 'before', 'after', 'open', 'price')}
+    rows = dict(equity=point, sessions=point,
+                bars=dict(index=4096, day='2399-12-31', interval=16_384, available_at=time, warmup=False,
+                          bar=dict(timestamp=time, open=price, high=price, low=price, close=price, volume=price), fast=ratio, slow=ratio,
+                          decision=price, event=[count, 'sell', 'insufficient_cash']),
+                events=dict(index=count, **label, slot=32, opens_at=time, disposition='insufficient_cash',
+                            intent=target | dict(delay_seconds=10**11), attempt=attempt | dict(side='sell')),
+                decisions=dict(index=count, **label, evaluation=4096, slot=32, label=time, available_at=time, target=price))
+    for name, row in rows.items():
+        total = 1024 + PAGE[name] * (len(json.dumps(row, separators=(',', ':'))) + 1)
+        assert total <= BUDGET[name], (name, total)
+        print(f'widest {name} page: {total} of {BUDGET[name]} bytes')
+    place = dict(evaluation=4096, **label, label=time, at=time, equity=money)
+    series = dict(provider='synthetic', symbol='Z' * 32, feed='synthetic', adjustment='raw', timeframe='1Min', currency='USD', asof='2399-12-31')
+    position = dict(series=series, shares=price, remaining_basis=money, invested_value=money, realized_pnl=money, unrealized_pnl=money,
+                    mark=target | dict(day='2399-12-31', stale=False), desired=target, unresolved=target)
+    total = 32 * (len(json.dumps(position, separators=(',', ':'))) + 1) + 6 * len(json.dumps(place)) + 12 * 70 + 20 * 60 + 4096
+    assert total <= 64_512 - 1024, total
+    print(f'widest summary: {total} of {BUDGET["summary"]} bytes')
+
+
+def published(name, directory):
+    """Provision a fixture and print the oracle's documents for the browser."""
+    if name == 'max' or name == 'over':
+        built = fx.large(directory) if name == 'max' else fx.large(directory, series=2, releases=4097)
+        fx.provision(directory, *built)
+        print('{}')
+        return
+    cfg, document, rows = built = fx.FIXTURES[name](directory)
+    fx.provision(directory, *built)
+    want = oracle.expected(cfg, document, rows)
+    texts = {k: [r | {f: fx.money(r[f]) for f in ('equity', 'change', 'loss')} | dict(period=None, fraction=float(r['fraction']))
+                 for r in want[k]] for k in ('equity', 'sessions')}
+    bars = {s: [b | {k: None if b[k] is None else float(b[k]) for k in ('fast', 'slow')} for b in r] for s, r in want['bars'].items()}
+    print(json.dumps(dict(texts, bars=bars, events=want['events'], decisions=want['decisions'], positions=want['positions'],
+                          account=want['account'], counts=want['counts'], run_sha256=want['run_sha256'])))
+
+
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == '--fixture':
+        published(sys.argv[2], Path(sys.argv[3]).resolve())
+        return
+    widest_rows()
     if '--benchmark' in sys.argv:
         measure('typical')
         measure('dense', dense=True)

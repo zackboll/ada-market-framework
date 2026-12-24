@@ -21,28 +21,28 @@ const attemptQuantities = ['quantity', 'before', 'after', 'open', 'price'] as co
 export const activeStates = ['accepted', 'capturing', 'simulating', 'finalizing'] as const;
 const states = ['idle', ...activeStates, 'completed', 'failed'] as const;
 
-function requireValue(test: unknown): asserts test {
+export function requireValue(test: unknown): asserts test {
   if (!test) throw new ContractError('Invalid research response or selection.');
 }
-function pattern(value: unknown, expression: RegExp): string {
+export function pattern(value: unknown, expression: RegExp): string {
   requireValue(typeof value === 'string' && expression.test(value));
   return value;
 }
-function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
+export function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
   requireValue(typeof value === 'string' && allowed.includes(value as T));
   return value as T;
 }
-function integer(value: unknown, low: number, high: number): number {
+export function integer(value: unknown, low: number, high: number): number {
   requireValue(typeof value === 'number' && Number.isInteger(value) && value >= low && value <= high);
   return value;
 }
-function flag(value: unknown): boolean { requireValue(typeof value === 'boolean'); return value; }
-function list(value: unknown, high: number): unknown[] {
+export function flag(value: unknown): boolean { requireValue(typeof value === 'boolean'); return value; }
+export function list(value: unknown, high: number): unknown[] {
   requireValue(Array.isArray(value) && value.length <= high);
   return value;
 }
-function nullable<T>(value: unknown, decode: (value: unknown) => T): T | null { return value === null ? null : decode(value); }
-function fields<K extends string, T>(value: Record<string, unknown>, keys: readonly K[], decode: (value: unknown) => T) {
+export function nullable<T>(value: unknown, decode: (value: unknown) => T): T | null { return value === null ? null : decode(value); }
+export function fields<K extends string, T>(value: Record<string, unknown>, keys: readonly K[], decode: (value: unknown) => T) {
   return Object.fromEntries(keys.map(key => [key, decode(value[key])])) as Record<K, T>;
 }
 export function money(value: unknown): string {
@@ -50,7 +50,7 @@ export function money(value: unknown): string {
   requireValue(text !== '-0.00000000');
   return text;
 }
-function unsignedMoney(value: unknown): string {
+export function unsignedMoney(value: unknown): string {
   const text = money(value); requireValue(!text.startsWith('-')); return text;
 }
 export function ratio(value: unknown): string {
@@ -71,8 +71,8 @@ export function percent(text: string | null): string {
   if (!/[1-9]/.test(significand!)) return '0%';
   return e === 0 ? `${significand}%` : `${significand}e${e}%`;
 }
-const digest = (value: unknown) => pattern(value, /^[0-9a-f]{64}(?![\s\S])/);
-const instanceId = (value: unknown) => pattern(value, /^[0-9a-f]{32}(?![\s\S])/);
+export const digest = (value: unknown) => pattern(value, /^[0-9a-f]{64}(?![\s\S])/);
+export const instanceId = (value: unknown) => pattern(value, /^[0-9a-f]{32}(?![\s\S])/);
 function revision(value: unknown): string {
   const s = pattern(value, /^(?:0|[1-9]\d{0,18})(?![\s\S])/);
   requireValue(BigInt(s) <= 9223372036854775807n);
@@ -98,7 +98,7 @@ function interval(data: Record<string, unknown>) {
   requireValue(replay_start <= evaluation_start && evaluation_start <= replay_end);
   return { replay_start, evaluation_start, replay_end, missing_policy: oneOf(data.missing_policy, ['complete', 'allow-missing']) };
 }
-function finance(data: Record<string, unknown>) {
+export function finance(data: Record<string, unknown>) {
   const starting_capital = unsignedMoney(data.starting_capital), fixed_commission = unsignedMoney(data.fixed_commission);
   requireValue(starting_capital !== '0.00000000' && compareDecimal(starting_capital, '1000000000000000000000000000.00000000') <= 0
     && compareDecimal(fixed_commission, '100000000000000000000.00000000') <= 0);
@@ -106,7 +106,7 @@ function finance(data: Record<string, unknown>) {
     commission_bps: integer(data.commission_bps, 0, 10_000), slippage_bps: integer(data.slippage_bps, 0, 9_999),
     periods_per_year: integer(data.periods_per_year, 1, 366) };
 }
-function strategy(type: unknown, value: unknown, ceiling: string, report = false) {
+export function strategy(type: unknown, value: unknown, ceiling: string, report = false) {
   const kind = oneOf(type, strategies);
   if (kind === 'cash') { shape(value, []); return { type: kind, parameters: {} }; }
   const p = shape(value, ['target_shares', ...(kind === 'dual_sma' ? ['fast_period', 'slow_period']
@@ -152,8 +152,9 @@ export function decodeConfiguration(value: unknown) {
     sessions: integer(data.approved_sessions, 0, maxSessions) };
 }
 export type Configuration = ReturnType<typeof decodeConfiguration>;
-export function decodeStatus(value: unknown, instance: string) {
-  const data = envelope(value, 'instance', 'revision', 'state', 'run_id', 'run_sha256', 'diagnostic', 'elapsed_ms');
+export function decodeStatus(value: unknown, instance: string, version: 1 | 2 = 1) {
+  const data = shape(value, ['schema_version', 'instance', 'revision', 'state', 'run_id', 'run_sha256', 'diagnostic', 'elapsed_ms']);
+  requireValue(data.schema_version === version);
   const state = oneOf(data.state, states), id = nullable(data.run_id, runId), hash = nullable(data.run_sha256, digest);
   const n = revision(data.revision);
   const failure = nullable(data.diagnostic, v => oneOf(v, ['capture_failed', 'incomplete_replay', 'simulation_failed', 'finalization_failed']));
