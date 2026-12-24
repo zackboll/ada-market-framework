@@ -106,12 +106,14 @@ private
    --  @enum Result_Bars `GET /api/v1/research/result/bars`.
    --  @enum Result_Events `GET /api/v1/research/result/events`.
    --  @enum Result_Decisions `GET /api/v1/research/result/decisions`.
+   --  @enum Result_Sessions `GET /api/v1/research/result/sessions`, only in
+   --    the minute mode.
    type Research_Route is (Configuration, Run_Status, Apply, Runs, Acknowledge_Run,
-                           Result_Summary, Result_Equity, Result_Bars, Result_Events, Result_Decisions);
+                           Result_Summary, Result_Equity, Result_Bars, Result_Events, Result_Decisions, Result_Sessions);
 
    --  Handles one research request after the common checks. Runs on the
    --  reactor task, so it must not block; successful bodies may be up to
-   --  64 KiB (128 KiB for equity and bars).
+   --  64 KiB (128 KiB for equity, sessions and bars).
    type Research_Handler is access procedure
      (Route : Research_Route; Request : Sparrow.Http.Requests.Request;
       Response : in out Sparrow.Http.Responses.Response);
@@ -139,11 +141,12 @@ private
    --    open and close a per-worker database connection.
    --  @param Operations Collection and synchronization handler, or null.
    --  @param Research Research handler, or null.
+   --  @param Minute Also register the research routes of the minute mode.
    --  @exception Startup_Failure The handlers and the embedded asset
    --    profile do not form a valid composition, or the listener could
    --    not be opened.
    procedure Run_Server
      (Port : Listening_Port; History : History_Handler;
       Hooks : Sparrow.Http.Servers.Worker_Hooks; Operations : Operation_Handler := null;
-      Research : Research_Handler := null);
+      Research : Research_Handler := null; Minute : Boolean := False);
 end Market.Web.Server;

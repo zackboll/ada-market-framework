@@ -32,12 +32,12 @@ package body Market.Web.Server is
                      Synchronization_Plan, Synchronization_Execute, Synchronization_Stop,
                      Synchronization_Retry, Synchronization_Ack,
                      Research_Config, Research_Status, Research_Apply, Research_Run, Research_Ack,
-                     Research_Summary, Research_Equity, Research_Bars, Research_Events, Research_Decisions, Unknown);
-   subtype Known_Endpoint is Endpoint range Health .. Research_Decisions;
+                     Research_Summary, Research_Equity, Research_Bars, Research_Events, Research_Decisions, Research_Sessions, Unknown);
+   subtype Known_Endpoint is Endpoint range Health .. Research_Sessions;
    subtype Terminal_Endpoint is Endpoint range Terminal .. Terminal_Notices;
    subtype History_Endpoint is Endpoint range History_Symbols .. History_Minute_Analysis;
    subtype Operation_Endpoint is Endpoint range Collection_Status .. Synchronization_Ack;
-   subtype Research_Endpoint is Endpoint range Research_Config .. Research_Decisions;
+   subtype Research_Endpoint is Endpoint range Research_Config .. Research_Sessions;
    function Is_Mutation (Item : Endpoint) return Boolean is
      (Item in Collection_Submit .. Collection_Check | Synchronization_Plan .. Synchronization_Ack |
               Research_Apply .. Research_Ack);
@@ -85,7 +85,8 @@ package body Market.Web.Server is
          when Research_Equity => "/api/v1/research/result/equity",
          when Research_Bars => "/api/v1/research/result/bars",
          when Research_Events => "/api/v1/research/result/events",
-         when Research_Decisions => "/api/v1/research/result/decisions");
+         when Research_Decisions => "/api/v1/research/result/decisions",
+         when Research_Sessions => "/api/v1/research/result/sessions");
 
    procedure Send_Terminal (Destination : Terminal_Endpoint; Response : in out Responses.Response) is
       use Terminal_Assets;
@@ -208,7 +209,7 @@ package body Market.Web.Server is
          Error_Response (Response, Not_Found, "not_found", "No such route.");
       elsif Has_Query and then This.Destination not in Demo_Bars | Chart_Bars | History_Endpoint |
                                                          Synchronization_Windows | Research_Run |
-                                                         Research_Summary .. Research_Decisions then
+                                                         Research_Summary .. Research_Sessions then
          Error_Response (Response, Bad_Request, "invalid_query", "This route does not accept query parameters.");
       elsif Mutation and then (Header_Count (Request, "Content-Type") /= 1
         or else Header (Request, "Content-Type") /= "application/json"
@@ -252,14 +253,15 @@ package body Market.Web.Server is
                     when Synchronization_Ack => Sync_Ack),
                   Request, Response);
             when Research_Endpoint =>
-               Limit := (if This.Destination in Research_Bars | Research_Equity then 131_072 else 65_536);
+               Limit := (if This.Destination in Research_Bars | Research_Equity | Research_Sessions then 131_072 else 65_536);
                This.Research
                  ((case Research_Endpoint (This.Destination) is
                       when Research_Config => Configuration, when Research_Status => Run_Status,
                       when Research_Apply => Apply, when Research_Run => Runs, when Research_Ack => Acknowledge_Run,
                       when Research_Summary => Result_Summary, when Research_Equity => Result_Equity,
                       when Research_Bars => Result_Bars, when Research_Events => Result_Events,
-                      when Research_Decisions => Result_Decisions), Request, Response);
+                      when Research_Decisions => Result_Decisions,
+                      when Research_Sessions => Result_Sessions), Request, Response);
             when Unknown    => raise Program_Error;
          end case;
       end if;
@@ -314,7 +316,8 @@ package body Market.Web.Server is
 
    procedure Run_Server
      (Port : Listening_Port; History : History_Handler; Hooks : Servers.Worker_Hooks;
-       Operations : Operation_Handler := null; Research : Research_Handler := null)
+       Operations : Operation_Handler := null; Research : Research_Handler := null;
+       Minute : Boolean := False)
    is
       Routes : Routers.Router (Known_Endpoint'Pos (Known_Endpoint'Last) + 1);
    begin
@@ -337,6 +340,7 @@ package body Market.Web.Server is
                  elsif History = null then Terminal_Assets.Synthetic else Terminal_Assets.Historical)
             elsif Destination in History_Endpoint then History /= null
             elsif Destination in Operation_Endpoint then Operations /= null
+             elsif Destination = Research_Sessions then Research /= null and then Minute
              elsif Destination in Research_Endpoint then Research /= null
              else History = null and then Research = null)
          then

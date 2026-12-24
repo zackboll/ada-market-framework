@@ -2,8 +2,8 @@
 
 with Ada.Unchecked_Deallocation;
 
-package body Research_Jobs is
-   procedure Dispose is new Ada.Unchecked_Deallocation (Research_Config.Configuration, Settings_Access);
+package body Research_Jobs.Slots is
+   procedure Dispose is new Ada.Unchecked_Deallocation (Slots.Settings, Settings_Access);
    procedure Free_Settings (Settings : in out Settings_Access) is
    begin
       Dispose (Settings);
@@ -30,14 +30,14 @@ package body Research_Jobs is
          Pending := null;
       end Take;
 
-      procedure Advance (Current : Research_Results.Phase) is
+      procedure Advance (Current : Phase) is
       begin
-         Snapshot.Current := (case Current is when Research_Results.Capturing => Capturing,
-                               when Research_Results.Simulating => Simulating,
-                               when Research_Results.Hashing | Research_Results.Projecting => Finalizing);
+         Snapshot.Current := (case Current is when Research_Jobs.Capturing => Capturing,
+                               when Research_Jobs.Simulating => Simulating,
+                               when Research_Jobs.Hashing | Research_Jobs.Projecting => Finalizing);
       end Advance;
 
-      procedure Publish (Data : Research_Results.Result_Access; Diagnostic : Failure; Elapsed : Timings) is
+      procedure Publish (Data : Result_Access; Diagnostic : Failure; Elapsed : Timings) is
       begin
          Snapshot.Data := Data;
          Snapshot.Diagnostic := Diagnostic;
@@ -45,7 +45,7 @@ package body Research_Jobs is
          Snapshot.Current := (if Diagnostic = None then Completed else Failed);
       end Publish;
 
-      procedure Acknowledge (Expected : Revision; Data : out Research_Results.Result_Access; Ok : out Boolean) is
+      procedure Acknowledge (Expected : Revision; Data : out Result_Access; Ok : out Boolean) is
       begin
          Ok := Expected = Snapshot.Number and then Snapshot.Current in Completed | Failed;
          Data := null;
@@ -60,4 +60,4 @@ package body Research_Jobs is
          Closing := True;
       end Close;
    end Slot;
-end Research_Jobs;
+end Research_Jobs.Slots;

@@ -10,6 +10,7 @@ with Market.Filesystem.Privacy;
 with Market.Indicators;
 with Market.Storage;
 with Market.Strategies;
+with Research_Config.Fields;
 with Sparrow.Json;
 
 package body Research_Config is
@@ -45,130 +46,14 @@ package body Research_Config is
       Doc : in out J.Document;
       Web : Boolean := False;
    package Decode is
-      procedure Shape (Node : J.Node_Count; Kind : J.Kind; First, Last : Natural);
-      function Field (Node : J.Node_Count; Key : Sparrow.UTF8_String) return J.Node_Count;
-      function Text (Node : J.Node_Count; Key : Sparrow.UTF8_String) return String;
-      function Number (Node : J.Node_Count; Key : Sparrow.UTF8_String) return Natural;
+      package Values is new Fields (Doc, Web);
+      use Values;
       procedure Decode_Settings
         (Root : J.Node_Count; Cutoff : C.Timestamp; Scope : out R.Scope;
          Finance : out P.Configuration; Rule_Settings : out Rule);
    end Decode;
 
    package body Decode is
-      procedure Shape (Node : J.Node_Count; Kind : J.Kind; First, Last : Natural) is
-      begin
-         if J.Kind_Of (Doc, Node) /= Kind or else J.Child_Count (Doc, Node) not in First .. Last then
-            raise Invalid_Config;
-         end if;
-      end Shape;
-
-      function Field (Node : J.Node_Count; Key : Sparrow.UTF8_String) return J.Node_Count is
-         Result : constant J.Node_Count := J.Member (Doc, Node, Key);
-      begin
-         if Result = J.No_Node then
-            raise Invalid_Config;
-         end if;
-         return Result;
-      end Field;
-
-      function Text (Node : J.Node_Count; Key : Sparrow.UTF8_String) return String is
-         Item : constant J.Node_Count := Field (Node, Key);
-      begin
-         if J.Kind_Of (Doc, Item) /= J.String_Kind then
-            raise Invalid_Config;
-         end if;
-         return String (J.Value (Doc, Item));
-      end Text;
-
-      function Number (Node : J.Node_Count; Key : Sparrow.UTF8_String) return Natural is
-         Value : Long_Long_Integer;
-         Valid : Boolean;
-      begin
-         J.Get_Integer (Doc, Field (Node, Key), Value, Valid);
-         if not Valid then
-            raise Invalid_Config;
-         end if;
-         return Natural (Value);
-      end Number;
-
-      function Exact (Node : J.Node_Count; Key : Sparrow.UTF8_String) return M.Amount is
-         Value : constant String := Text (Node, Key);
-         Amount : constant M.Amount := M.Parse (Value);
-      begin
-         if Amount < 0 or else M.Image (Amount) /= Value then
-            raise Invalid_Config;
-         end if;
-         return Amount;
-      end Exact;
-
-      function Shares (Node : J.Node_Count; Key : Sparrow.UTF8_String) return S.Target_Quantity is
-         Ticks : constant M.Amount := Exact (Node, Key);
-      begin
-         --  Divide on a fixed-point grid, never through a float.
-         return S.Quantity'Fixed_Value (Long_Long_Integer (Ticks));
-      end Shares;
-
-      function Threshold (Node : J.Node_Count; Key : Sparrow.UTF8_String) return I.Value is
-         Item : constant J.Node_Count := Field (Node, Key);
-         Value : constant String := String (J.Value (Doc, Item));
-      begin
-         if J.Kind_Of (Doc, Item) /= (if Web then J.String_Kind else J.Number_Kind) or else Value'Length > 12 then
-            raise Invalid_Config;
-         end if;
-         --  Decimal numeric thresholds, up to eight fractional places.
-         declare
-            Ticks : constant M.Amount := M.Parse (Value);
-         begin
-            if Ticks not in 0 .. 10_000_000_000 or else (Web and then M.Image (Ticks) /= Value) then
-               raise Invalid_Config;
-            end if;
-            return I.Value'Value (M.Image (Ticks));
-         end;
-      end Threshold;
-
-      function Strategy (Node : J.Node_Count; Ceiling : S.Target_Quantity) return Rule is
-         Kind : constant String := Text (Node, "type");
-         Params : constant J.Node_Count := Field (Node, "parameters");
-         Target : S.Target_Quantity;
-      begin
-         Shape (Node, J.Object_Kind, 2, 2);
-         if Kind = "cash" then
-            Shape (Params, J.Object_Kind, 0, 0);
-            return (Kind => Cash);
-         end if;
-         Target := Shares (Params, "target_shares");
-         if Target > Ceiling then
-            raise Invalid_Config;
-         end if;
-         if Kind = "buy_hold" then
-            Shape (Params, J.Object_Kind, 1, 1);
-            return (Buy_Hold, (Long_Target => Target));
-         elsif Kind = "dual_sma" then
-            Shape (Params, J.Object_Kind, 3, 3);
-            declare
-               Fast : constant I.Period_Type := Number (Params, "fast_period");
-               Slow : constant I.Period_Type := Number (Params, "slow_period");
-            begin
-               if Fast >= Slow then
-                  raise Invalid_Config;
-               end if;
-               return (Dual_SMA, (Fast, Slow, Target));
-            end;
-         elsif Kind = "rsi" then
-            Shape (Params, J.Object_Kind, 4, 4);
-            declare
-               Entry_Level : constant I.Value := Threshold (Params, "entry_threshold");
-               Exit_Level : constant I.Value := Threshold (Params, "exit_threshold");
-            begin
-               if Entry_Level >= Exit_Level then
-                  raise Invalid_Config;
-               end if;
-               return (RSI, (Number (Params, "period"), Entry_Level, Exit_Level, Target));
-            end;
-         end if;
-         raise Invalid_Config;
-      end Strategy;
-
       procedure Decode_Settings
         (Root : J.Node_Count; Cutoff : C.Timestamp; Scope : out R.Scope;
          Finance : out P.Configuration; Rule_Settings : out Rule) is
@@ -216,7 +101,7 @@ package body Research_Config is
          Doc : J.Document (64 + 8 * R.Max_Series + 3 * R.Max_Sessions, Max_Bytes);
 
          package Parser is new Decode (Doc);
-         use Parser;
+         use Parser, Parser.Values;
 
          Root : constant J.Node_Index := J.Root;
          Valid : Boolean;
@@ -243,13 +128,7 @@ package body Research_Config is
                              Result.Scope, Result.Finance, Result.Strategy);
             Item := J.First_Child (Doc, Keys);
             for Slot in Result.Keys'Range loop
-               Shape (Item, J.Object_Kind, 7, 7);
-               Result.Keys (Slot) :=
-                 (B.Parse_Source (Text (Item, "provider")), To_Unbounded_String (Text (Item, "symbol")),
-                  B.Parse_Feed (Text (Item, "feed")), B.Parse_Adjustment (Text (Item, "adjustment")),
-                  To_Unbounded_String (Text (Item, "timeframe")), To_Unbounded_String (Text (Item, "currency")),
-                  To_Unbounded_String (Text (Item, "asof")));
-               Market.Storage.Validate (Result.Keys (Slot));
+               Result.Keys (Slot) := Series_Key (Item);
                if Result.Keys (Slot).Adjustment /= B.Raw or else Result.Keys (Slot).Currency /= "USD" or else
                  Result.Keys (Slot).Timeframe /= "1Day"
                then
@@ -286,7 +165,7 @@ package body Research_Config is
    function Select_Scope (Approved : Configuration; JSON : String) return Configuration is
       Doc : J.Document (64, 2_048);
       package Parser is new Decode (Doc, Web => True);
-      use Parser;
+      use Parser, Parser.Values;
       Root : constant J.Node_Index := J.Root;
       Valid : Boolean;
       Keys, Item : J.Node_Count;

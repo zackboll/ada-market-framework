@@ -4,10 +4,10 @@ with "../../gpr/market_backtest.gpr";
 project Reference_Tests is
    for Languages use ("Ada");
    for Source_Dirs use (".", "../../replay/tests");
-   for Source_Files use ("test_reference_strategies.adb", "replay_test_data.ads", "replay_test_data.adb");
+   for Source_Files use ("test_reference_strategies.adb", "test_reference_minute.adb", "replay_test_data.ads", "replay_test_data.adb");
    for Object_Dir use "../../build/obj/reference_tests";
    for Exec_Dir use "../../build/bin";
-   for Main use ("test_reference_strategies.adb");
+   for Main use ("test_reference_strategies.adb", "test_reference_minute.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use

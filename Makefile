@@ -131,6 +131,7 @@ build-reference-strategies:
 test-reference-strategies:
 	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/reference_tests.gpr
 	./build/bin/test_reference_strategies
+	./build/bin/test_reference_minute
 
 build-backtest-cli:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_backtest_cli.gpr
