@@ -357,21 +357,23 @@ class Fixture(Platform):
         opens = self.watch(self.outside, self.outside / "file")
         for name in (FIXTURE[0], FIXTURE[-1]):
             path = self.source / name
+            content = path.read_bytes()
             for kind, make in (("symlink", lambda: path.symlink_to(self.outside / "file")),
                                ("dangling", lambda: path.symlink_to("nowhere")), ("directory", path.mkdir),
                                ("fifo", lambda: os.mkfifo(path)), ("missing", lambda: None)):
                 with self.subTest(name, kind=kind):
-                    content = path.read_bytes()
                     path.unlink()
                     make()
-                    self.assertRaises(OSError, copied, self.source, self.target)
-                    self.assertFalse((self.target / name).exists())
-                    if kind == "directory":
-                        path.rmdir()
-                    path.unlink(missing_ok=True)
-                    path.write_bytes(content)
-                    for file in self.target.iterdir():
-                        file.unlink()
+                    try:
+                        self.assertRaises(OSError, copied, self.source, self.target)
+                        self.assertFalse((self.target / name).exists())
+                    finally:  # A FIFO that stayed would block the next one.
+                        if kind == "directory":
+                            path.rmdir()
+                        path.unlink(missing_ok=True)
+                        path.write_bytes(content)
+                        for file in self.target.iterdir():
+                            file.unlink()
         self.assertFalse(opens.any())
         copied(self.source, self.target)  # Control: they are regular files again.
         self.assertEqual(sorted(os.listdir(self.target)), sorted(FIXTURE))
