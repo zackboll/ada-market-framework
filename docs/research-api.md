@@ -206,6 +206,33 @@ Rows by resource:
 - **Events:** in settlement order. `intent` adds `delay_seconds` from availability to
   the opening. A deferral shows its proposed costs but unchanged cash and shares.
 
+### Relations a client can check
+
+The documents of one minute run satisfy these relations exactly, in units of
+0.00000001. The page refuses documents that do not.
+
+- **Clock:** labels, availability times and `interval` increase with `sequence`. Within
+  an interval minutes are consecutive. An interval opens on the UTC date of its `day`
+  and lasts at most 24 hours.
+- **Bars:** with `missing_policy` `complete` there is one row per release. The last row
+  is the final `mark`. A moving average of N is present from the Nth admitted bar and an
+  RSI of N from bar N + 1; an RSI lies in 0 through 100.
+- **Markers:** a bar has an `event` exactly when the latest target available strictly
+  before its label differs from the shares then held.
+- **Fills:** `quantity` is the absolute difference of `target` and `before`. A purchase
+  changes cash by −(`notional` + `commission`) and adds the same amount to basis. A sale
+  changes cash by `notional` − `commission`; `realized_pnl` is that amount less
+  `released_basis`.
+- **Cash deferrals:** cash, shares and basis are unchanged, and the proposed cash flow
+  would overdraw the account. A sale is deferred when its commission exceeds its proceeds
+  and the cash.
+- **Valuations:** `equity` is `cash` + `invested`, `change` is the difference from the
+  previous row or the starting capital, and `loss` is the difference from the highest
+  earlier equity. Sessions cover every evaluation once, and each ends with the values of
+  its last release.
+- **Counts:** `report.execution` gives the number of rows of each unfiltered or
+  disposition-filtered ledger. For one of several instruments the API gives no total.
+
 ### Minute run identity
 
 `run_sha256` is the SHA-256 of `N:value` framed ASCII fields, in this order:

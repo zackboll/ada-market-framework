@@ -7,6 +7,8 @@ import { minuteLabel } from './minute-contracts.ts';
 import { chartCoordinate, digest, fields, finance, flag, instanceId, integer, list, maxSlots, money, nullable, oneOf, pattern,
   ratio, requireValue, runId, strategy, unsignedMoney } from './research-contracts.ts';
 import type { Disposition, Identity, Query } from './research-contracts.ts';
+import { attemptAmounts, attemptQuantities, checkDecisions, checkEvents, checkFills, checkPoints, checkPrices, checkSummary, expectedRows,
+  secondsBetween, type Trail } from './research-minute-checks.ts';
 
 export const minuteLimits = { series: 32, releases: 4_096, slots: 131_072 } as const;
 export const minuteFinance = ['starting_capital', 'maximum_target_quantity', 'fixed_commission', 'commission_bps',
@@ -17,10 +19,7 @@ const accountKeys = ['starting_capital', 'final_cash', 'final_invested_value', '
 const executionKeys = ['scheduled_slots', 'observations', 'accepted_intentions', 'buy_fills', 'sell_fills', 'cash_deferrals',
   'missing_openings', 'unresolved_final_targets'] as const;
 const positionAmounts = ['remaining_basis', 'invested_value', 'realized_pnl', 'unrealized_pnl'] as const;
-const attemptAmounts = ['notional', 'commission', 'slippage', 'cash_before', 'cash_after', 'basis_before', 'basis_after',
-  'released_basis', 'realized_pnl'] as const;
-const attemptQuantities = ['quantity', 'before', 'after', 'open', 'price'] as const;
-const rowLimits = { bars: 256, equity: 192, sessions: 192, events: 48, decisions: 64 } as const;
+export const rowLimits = { bars: 256, equity: 192, sessions: 192, events: 48, decisions: 64 } as const;
 export type MinuteDataset = keyof typeof rowLimits;
 export type Execution = 'fill' | 'missing' | 'insufficient_cash';
 const executions = ['fill', 'missing', 'insufficient_cash'] as const;
@@ -35,7 +34,6 @@ function minuteSeries(value: unknown): SeriesIdentity {
   requireValue(key.adjustment === 'raw' && key.timeframe === '1Min' && key.currency === 'USD');
   return key;
 }
-export function secondsBetween(from: string, to: string): number { return (Date.parse(to) - Date.parse(from)) / 1000; }
 function range(data: Record<string, unknown>) {
   const labels = fields(data, minuteLabels, minuteLabel);
   requireValue(labels.replay_start <= labels.evaluation_start && labels.evaluation_start <= labels.replay_end);
@@ -128,8 +126,7 @@ export function decodeMinuteSummary(value: unknown, who: Identity, config: Minut
   const releases = integer(data.releases, 1, minuteLimits.releases), warmup = integer(data.warmup_releases, 0, releases - 1);
   const valuations = releases - warmup, sessions = integer(data.sessions, 1, valuations), lag = config.lag;
   const b = shape(data.baseline, ['capital', 'opens_at', 'day']);
-  const capital = unsignedMoney(b.capital), opens = minuteLabel(b.opens_at);
-  calendarDate(b.day);
+  const capital = unsignedMoney(b.capital), opens = minuteLabel(b.opens_at), day = calendarDate(b.day);
   const report = shape(data.report, ['run', 'portfolio', 'performance', 'execution', 'positions']);
   const portfolio = fields(shape(report.portfolio, accountKeys), accountKeys, money);
   const execution = fields(shape(report.execution, executionKeys), executionKeys, v => integer(v, 0, minuteLimits.slots));
@@ -167,11 +164,13 @@ export function decodeMinuteSummary(value: unknown, who: Identity, config: Minut
     && positions.filter(q => q.unresolved).length === execution.unresolved_final_targets
     && capital === portfolio.starting_capital && opens === labels.evaluation_start
     && performance.releases.net_profit === portfolio.net_profit && performance.sessions.net_profit === portfolio.net_profit);
-  return { who, releases, warmup, valuations, sessions, events, capital, opens, lag, portfolio, execution, performance, positions, rule, labels,
+  const summary = { who, releases, warmup, valuations, sessions, events, capital, opens, day, lag, calendar: config.calendar, portfolio, execution, performance, positions, rule, labels,
     effective: { ...labels, ...terms, strategy: rule.type, strategy_version: 1, ...rule.parameters, availability_lag_seconds: lag,
       availability_cutoff: config.cutoff, execution_model: r.execution_model as string, accounting_model: r.accounting_model as string,
       performance_model: r.performance_model as string, calendar_sha256: config.calendar.sha256, replay_sha256: digest(r.replay_sha256),
       financial_trace_sha256: digest(r.financial_trace_sha256), run_sha256: who.hash } };
+  checkSummary(summary);
+  return summary;
 }
 export type MinuteSummary = ReturnType<typeof decodeMinuteSummary>;
 
@@ -211,6 +210,11 @@ function decodePoint(row: Record<string, unknown>, index: number, s: MinuteSumma
 }
 export type MinutePoint = ReturnType<typeof decodePoint>;
 
+function decodeAttempt(value: unknown) {
+  const a = shape(value, ['side', ...attemptAmounts, ...attemptQuantities]);
+  return { side: oneOf(a.side, ['buy', 'sell']), ...fields(a, attemptAmounts, money), ...fields(a, attemptQuantities, x => decimal(x, false)) };
+}
+export type Attempt = ReturnType<typeof decodeAttempt>;
 function decodeEvent(row: Record<string, unknown>, index: number, s: MinuteSummary, prior: { sequence: number; order: number }) {
   const sequence = integer(row.sequence, 1, s.releases), slot = integer(row.slot, 1, s.positions.length);
   const opens_at = minuteLabel(row.opens_at), disposition = oneOf(row.disposition, executions);
@@ -221,15 +225,10 @@ function decodeEvent(row: Record<string, unknown>, index: number, s: MinuteSumma
     requireValue(from.available_at < opens_at && from.sequence > s.warmup && delay === secondsBetween(from.available_at, opens_at));
     return { ...from, delay };
   });
-  const attempt = nullable(row.attempt, v => {
-    const a = shape(v, ['side', ...attemptAmounts, ...attemptQuantities]);
-    return { side: oneOf(a.side, ['buy', 'sell']), ...fields(a, attemptAmounts, money), ...fields(a, attemptQuantities, x => decimal(x, false)) };
-  });
+  const attempt = nullable(row.attempt, decodeAttempt);
   const order = (attempt?.side === 'buy' ? 2 : attempt ? 1 : 0) * maxSlots + slot;
   requireValue((disposition === 'missing') === (attempt === null) && (!attempt || intent)
     && (sequence > s.warmup ? opens_at >= s.labels.evaluation_start : disposition === 'missing' && !intent)
-    && (disposition !== 'insufficient_cash' || attempt!.before === attempt!.after && attempt!.cash_before === attempt!.cash_after)
-    && (disposition !== 'fill' || attempt!.after === intent!.target && attempt!.before !== attempt!.after)
     && (sequence > prior.sequence || sequence === prior.sequence && order > prior.order));
   prior.sequence = sequence; prior.order = order;
   return { index, sequence, slot, day: calendarDate(row.day), interval: integer(row.interval, 1, 16_384), opens_at, disposition, intent, attempt };
@@ -256,14 +255,16 @@ const rowKeys: Record<MinuteDataset, readonly string[]> = {
 };
 
 // A page is accepted only for the run, resource, instrument and filter asked for.
-export function decodeMinutePage<K extends MinuteDataset>(value: unknown, kind: K, s: MinuteSummary, q: Query): { rows: Rows[K][]; next: number | null } {
+// `trail` says what the preceding ledger pages held; a first page needs none.
+export function decodeMinutePage<K extends MinuteDataset>(value: unknown, kind: K, s: MinuteSummary, q: Query,
+  trail: Trail | undefined = q.after ? undefined : { seen: 0, cash: s.capital }): { rows: Rows[K][]; next: number | null } {
   const data = versioned(value, 'run_id', 'run_sha256', 'after', 'extent', 'slot', 'series', 'disposition', 'rows', 'next_after');
   const total = { bars: s.releases, equity: s.valuations, sessions: s.sessions, events: s.events, decisions: s.releases * s.positions.length }[kind];
   const limit = q.detail ? 1 : rowLimits[kind], key = nullable(data.series, minuteSeries);
   requireValue(runId(data.run_id) === s.who.id && digest(data.run_sha256) === s.who.hash && data.after === q.after && data.extent === total
     && data.slot === q.slot && data.disposition === (q.disposition ?? null)
     && (q.slot === 0 ? key === null : key && s.positions[q.slot - 1] && sameSeries(s.positions[q.slot - 1]!.key, key)));
-  const dense = kind === 'equity' || kind === 'sessions' || Boolean(q.detail) || kind === 'events' && !q.slot && !q.disposition;
+  const dense = kind === 'equity' || kind === 'sessions' || kind === 'bars' && s.labels.missing_policy === 'complete' || Boolean(q.detail) || kind === 'events' && !q.slot && !q.disposition;
   const fresh = { before: '' }, prior = { last: 0, day: '' }, ledger = { sequence: 0, order: 0 };
   const matches = (d: Execution, wanted: Disposition | undefined) => !wanted || wanted === d || wanted === 'deferred' && d !== 'fill';
   let previous = q.after;
@@ -280,5 +281,15 @@ export function decodeMinutePage<K extends MinuteDataset>(value: unknown, kind: 
   const next = nullable(data.next_after, v => integer(v, q.after + 1, total - 1));
   requireValue((next === null || rows.length === limit && next === previous) && (!q.detail || rows.length === 1 && next === null)
     && (!dense || q.detail || rows.length === Math.min(limit, total - q.after) && (next === null) === (previous === total)));
+  if (kind === 'bars') checkPrices(rows as MinutePrice[], s, q.slot, q.after, false);
+  else if (kind === 'equity' || kind === 'sessions') checkPoints(rows as MinutePoint[], s, kind === 'sessions', q.after === 0, next === null);
+  else {
+    if (kind === 'events') checkEvents(rows as MinuteEvent[], s);
+    else checkDecisions(rows as MinuteDecision[], s);
+    if (q.detail) return { rows, next };
+    const expected = expectedRows(kind, s, q), through = (trail?.seen ?? 0) + rows.length;
+    requireValue(expected === null || through <= expected && (!trail || (next === null) === (through === expected)));
+    if (q.disposition === 'fill') checkFills(rows as MinuteEvent[], s, !q.slot || s.positions.length === 1, trail, next === null);
+  }
   return { rows, next };
 }

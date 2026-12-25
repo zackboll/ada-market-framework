@@ -74,7 +74,7 @@ def provision(directory, count=4, sessions=90, incomplete=True):
 
 
 @contextmanager
-def server(directory, config, audit=True, pause=False, option='--config'):
+def server(directory, config, audit=True, pause=False, option='--config', extra=None, inherit=()):
     with socket.socket() as reservation:
         reservation.bind(('127.0.0.1', 0))
         port = reservation.getsockname()[1]
@@ -85,8 +85,9 @@ def server(directory, config, audit=True, pause=False, option='--config'):
         env |= {'LD_PRELOAD': str(AUDIT), 'RESEARCH_EVENTS': str(emit)}
     if pause:
         env['RESEARCH_RELEASE'] = str(release)
+    env |= extra or {}
     proc = subprocess.Popen([EXE, option, config, '--token-file', directory / 'research-token', '--port', str(port)],
-                            env=env, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(emit, release))
+                            env=env, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(emit, release, *inherit))
     os.close(emit)
     os.close(release)
     try:

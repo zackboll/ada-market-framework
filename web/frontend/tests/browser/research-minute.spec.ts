@@ -5,6 +5,7 @@ import { api, apply, areas, block, editor, equity, hold, inspected, ledgers, ope
 
 const colors = { buy: '#00e5a8', sell: '#ff5c8a', deferred: '#ffb347' };
 const day = '2024-01-02T14:3';
+const refused = 'The page could not be validated. No unverified rows are displayed.';
 const near = (shown: string, wanted: number | null) => wanted === null ? expect(shown).toBe('Not ready')
   : expect(Math.abs(Number(shown) - wanted)).toBeLessThanOrEqual(Math.max(Math.abs(wanted), 1e-9) * 1e-12);
 const share = (shown: string) => Number(shown.replace('%', '')) / 100;
@@ -59,8 +60,9 @@ test('strict minute timing: decisions, markers and inspected executions', async 
       [day + '0:00Z', day + '1:00Z', 'Warm-up', 'No new target'], [day + '1:00Z', day + '2:00Z', 'Evaluation', '1.00000000'],
       [day + '2:00Z', day + '3:00Z', 'Evaluation', '0.00000000'], [day + '3:00Z', day + '4:00Z', 'Evaluation', '0.00000000'],
       [day + '4:00Z', day + '5:00Z', 'Evaluation', '0.00000000']]);
-    // Keyboard only.
-    await prices(page).getByRole('button', { name: 'Next execution' }).focus();
+    // Keyboard only, from the sale that the mouse selected last.
+    await expect(prices(page).getByRole('button', { name: 'Next execution' })).toBeDisabled();
+    await prices(page).getByRole('button', { name: 'Previous execution' }).focus();
     await page.keyboard.press('Enter');
     await expect(prices(page).getByText(`Filled at the ${day}3:00Z opening.`)).toBeVisible();
     await page.screenshot({ path: info.outputPath('intraday-page.png'), fullPage: true });
@@ -241,7 +243,6 @@ test('late, mixed and altered responses never replace the selected view', async 
     await missing.deliver(); await settle(page);
     await expect(book.getByRole('table', { name: 'Openings without a fill' })).toHaveCount(0);
     // Defective pages show no rows at all.
-    const refused = 'The page could not be validated. No unverified rows are displayed.';
     const first = (disposition: string) => (d: any) => d.rows.find((r: any) => r.disposition === disposition);
     const defects: [string, (d: any) => void][] = [
       ['another run', d => { d.run_id = d.run_id.slice(0, 33) + '2'; }], ['another content identity', d => { d.run_sha256 = '0'.repeat(64); }],
@@ -274,6 +275,152 @@ test('late, mixed and altered responses never replace the selected view', async 
     await press(panel, 'Next execution'); await swapped.received; await swapped.deliver();
     await expect(panel.getByText(refused)).toBeVisible();
     await expect(page.getByRole('group', { name: 'Selected execution' })).toBeEmpty();
+  });
+});
+
+test('one execution selection is shared by markers, tables, inspectors and the keyboard', async ({ page }) => {
+  await withMinute('a', async ({ origin, oracle }) => {
+    const traffic = await open(page, origin);
+    await run(page);
+    const panel = prices(page), chart = panel.locator('.chart'), [bought, sold] = oracle.events as [OracleEvent, OracleEvent];
+    const back = panel.getByRole('button', { name: 'Previous execution' }), next = panel.getByRole('button', { name: 'Next execution' });
+    const chosen = async (event: OracleEvent) => {
+      await expect(panel.getByText(`Filled at the ${event.opens_at} opening.`)).toBeVisible();
+      checkExecution(await inspected(page, 'Selected execution'), event, 'INVENTA');
+      expect((await inspected(page, 'Selected observation'))['Bar label (UTC)']).toBe(event.opens_at);
+      await expect(back).toBeEnabled({ enabled: event === sold }); await expect(next).toBeEnabled({ enabled: event === bought });
+    };
+    const mark = async (color: string) => {
+      await chart.scrollIntoViewIfNeeded();
+      await expect.poll(async () => (await areas(chart, color)).length).toBe(1);
+      const [spot] = await areas(chart, color);
+      await page.mouse.move(spot!.x, spot!.y); await page.mouse.click(spot!.x, spot!.y);
+    };
+    await expect(next).toBeEnabled(); await expect(back).toBeDisabled();
+    await mark(colors.buy); await chosen(bought);
+    await next.click(); await chosen(sold);
+    await back.click(); await chosen(bought);
+    await mark(colors.sell); await chosen(sold);
+    // Each button gives the keyboard focus to the other at an end.
+    await back.focus(); await page.keyboard.press('Enter'); await chosen(bought);
+    await expect(next).toBeFocused();
+    await page.keyboard.press('Enter'); await chosen(sold);
+    await expect(back).toBeFocused();
+    await panel.getByText('Exact OHLCV and indicators table').click();
+    await press(panel, `simulated buy at ${bought.opens_at}`); await chosen(bought);
+    await next.press('Enter'); await chosen(sold);
+    await press(panel, 'Previous observation');
+    await press(panel, `Inspect simulated buy at ${bought.opens_at}`); await chosen(bought);
+    await next.click(); await chosen(sold);
+    // The latest choice wins over a delayed answer for an earlier one.
+    const late = await hold(page, /after=0&detail=1/);
+    await back.click(); await late.received;
+    await expect(back).toBeDisabled(); await expect(next).toBeEnabled();
+    await mark(colors.sell); await chosen(sold);
+    await late.deliver(); await settle(page); await chosen(sold);
+    // A refused answer keeps the position, so that the choice can be repeated.
+    const bad = await hold(page, /after=0&detail=1/, body => { body.rows[0].attempt.commission = '0.00000001'; return body; });
+    await back.click(); await bad.received; await bad.deliver();
+    await expect(panel.getByText(refused)).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Selected execution' })).toBeEmpty();
+    await next.click(); await chosen(sold);
+    await back.click(); await chosen(bought);
+    await press(page, 'Lock'); await unlock(page);
+    await expect(next).toBeEnabled(); await expect(back).toBeDisabled();
+    await expect(page.getByRole('group', { name: 'Selected execution' })).toBeEmpty();
+    await next.click(); await chosen(bought);
+    await press(page, 'Acknowledge and clear run');
+    await expect(panel).toHaveCount(0);
+    expect(traffic.violations).toEqual([]);
+  });
+});
+
+test('incomplete or contradictory pages publish no chart, marker, table or inspector', async ({ page }) => {
+  await withMinute('a', async ({ origin }) => {
+    await open(page, origin); await run(page);
+    const panel = prices(page), box = equity(page), book = ledgers(page);
+    await expect(panel.getByText(/5 admitted minutes/)).toBeVisible();
+    const bars: [string, (rows: any[]) => void][] = [['buy candle missing', r => { r.splice(3, 1); }], ['marker moved to 14:32', r => { r[2].event = r[3].event; r[3].event = null; }],
+      ['marker repeated', r => { r[4].event = r[3].event; }], ['reading before it is ready', r => { r[0].slow = r[1].slow; }], ['reading missing', r => { r[2].fast = null; }]];
+    for (const [name, change] of bars) {
+      const bad = await hold(page, /result\/bars\?/, body => { change(body.rows); return body; });
+      await press(panel, 'Reload prices'); await bad.received; await bad.deliver();
+      await expect(panel.getByText(refused), name).toBeVisible();
+      for (const gone of [panel.locator('canvas'), panel.getByRole('table'), panel.getByRole('button', { name: /execution$/ })]) await expect(gone).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Selected observation' })).toBeEmpty();
+      await press(panel, 'Reload prices');
+      await expect(panel.getByText('5 admitted minutes, 2 simulated fills, 0 cash deferrals.')).toBeVisible();
+    }
+    for (const [name, change] of [['second fill missing', (r: any[]) => { r.pop(); }], ['both fills missing', (r: any[]) => { r.length = 0; }],
+      ['purchase as a sale', (r: any[]) => { r[0].attempt.side = 'sell'; }], ['decision at its own opening', (r: any[]) => { r[0].intent.sequence = r[0].sequence; }],
+      ['one tick of cash', (r: any[]) => { r[0].attempt.cash_after = '90.00000001'; }]] as const) {
+      const bad = await hold(page, /disposition=fill/, body => { change(body.rows); return body; });
+      await press(book, 'Reload ledger'); await bad.received; await bad.deliver();
+      await expect(book.getByText(refused), name).toBeVisible();
+      await expect(book.getByRole('table')).toHaveCount(0);
+      await press(book, 'Reload ledger');
+      await expect(book.getByText('Page 1 · 2 rows in settlement order.')).toBeVisible();
+    }
+    const lost = await hold(page, /result\/sessions\?/, body => { body.rows[0].first_evaluation = 2; body.rows[0].count--; return body; });
+    await box.getByLabel('Valuation view').selectOption('sessions'); await lost.received; await lost.deliver();
+    await expect(box.getByText(refused)).toBeVisible();
+    await expect(box.locator('canvas')).toHaveCount(0); await expect(box.getByRole('table')).toHaveCount(0);
+  });
+});
+
+test('sparse and absent instruments page completely, and page boundaries are checked', async ({ page }) => {
+  await withMinute('long', async ({ origin, oracle }) => {
+    const traffic = await open(page, origin); await run(page);
+    const panel = prices(page), box = equity(page), book = ledgers(page), views = box.getByLabel('Valuation view');
+    for (const [i, bars] of Object.values(oracle.bars).entries()) {
+      await panel.getByLabel('Completed-run instrument').selectOption(String(i + 1));
+      await expect(panel.getByText(bars.length ? `${bars.length} admitted minutes` : 'No admitted observations for this instrument.')).toBeVisible();
+    }
+    for (const [view, noun, rows] of [['equity', 'evaluation releases', oracle.equity], ['sessions', 'trading sessions', oracle.sessions]] as const) {
+      await views.selectOption(view);
+      await expect(box.getByText(`${rows.length} ${noun}`)).toBeVisible();
+      expect((await walk(box, 'Selected valuation', 'valuation')).map(r => [r['Trading session'], r['Modeled availability (UTC)'], r.Equity]))
+        .toEqual(rows.map(p => [p.day, p.available_at, p.equity]));
+      const change = (p: any) => { if (view === 'sessions') { p.first_evaluation++; p.count--; } else p.change = '0.00000001'; };
+      const bad = await hold(page, new RegExp(`result/${view}\\?.*after=192`), body => { change(body.rows[0]); return body; });
+      await press(box, 'Reload valuations'); await bad.received; await bad.deliver();
+      await expect(box.getByText(refused)).toBeVisible();
+      await expect(box.locator('canvas')).toHaveCount(0);
+      await press(box, 'Reload valuations');
+      await expect(box.getByText(`${rows.length} ${noun}`)).toBeVisible();
+    }
+    // Every ledger is read to its end, for all instruments and for each.
+    const choose = book.getByRole('combobox', { name: 'Ledger', exact: true }), more = book.getByRole('button', { name: 'Next ledger page' });
+    for (const kind of ['fill', 'missing', 'insufficient_cash', 'deferred']) for (const slot of [0, 1, 2, 3]) {
+      await choose.selectOption(kind); await book.getByLabel('Ledger instrument').selectOption(String(slot));
+      const wanted = oracle.events.filter(e => (!slot || e.slot === slot) && (e.disposition === kind || kind === 'deferred' && e.disposition !== 'fill')).length;
+      for (let n = 1, seen = 0; ; n++) {
+        const count = Math.min(48, wanted - seen); seen += count;
+        await expect(book.getByText(count ? `Page ${n} · ${count} rows in settlement order.` : 'No matching rows.')).toBeVisible();
+        if (seen === wanted) { await expect(more).toBeDisabled(); break; }
+        await more.click();
+      }
+    }
+    expect(traffic.violations).toEqual([]);
+  });
+});
+
+test('the epoch minute keeps its empty slot and valuations keep their seconds', async ({ page }) => {
+  await withMinute('epoch', async ({ origin }) => {
+    const traffic = await open(page, origin); await run(page);
+    await expect(prices(page).getByText('1 gap between observations, each drawn as one empty slot. No price is filled in.')).toBeVisible();
+    // Four candles and one empty slot share the plot. The crosshair selects no
+    // observation in the slot, so the one selected before it stays.
+    const chart = prices(page).locator('.chart');
+    await chart.scrollIntoViewIfNeeded();
+    await expect(prices(page).getByText('1969-12-31 23:59 — 1970-01-01 00:03 UTC')).toBeVisible();
+    const plot = (await chart.locator('canvas').first().boundingBox())!, minutes = ['1969-12-31T23:59', '1969-12-31T23:59', '1970-01-01T00:01', '1970-01-01T00:02', '1970-01-01T00:03'];
+    for (const [i, minute] of minutes.entries()) {
+      await page.mouse.move(plot.x + plot.width * (i + 0.5) / minutes.length, plot.y + plot.height / 2); await settle(page);
+      expect((await inspected(page, 'Selected observation'))['Bar label (UTC)'], `slot ${i}`).toBe(`${minute}:00Z`);
+    }
+    expect((await inspected(page, 'Selected valuation'))['Modeled availability (UTC)']).toBe('1970-01-01T00:00:01Z');
+    expect(traffic.violations).toEqual([]);
   });
 });
 

@@ -172,12 +172,20 @@ the calendar, lag, cutoff and paths stay fixed.
 - **Markers:** arrows are fills and stand at the opening that executed. An orange
   square is a cash deferral, not a trade. A violet dot marks a bar whose decision
   changed the target. Click a marker, or use **Next execution**, to see quantities,
-  prices, costs, cash, and the decision with its delay.
+  prices, costs, cash, and the decision with its delay. Markers, the table, the
+  observation inspector and the two execution buttons share one selection, so
+  **Previous** and **Next** always continue from the execution shown.
 - **Valuation view:** choose every evaluation release or the last evaluated release
   of each trading session. Each view has its own drawdown. A session keeps its
-  calendar date after UTC midnight. Only session statistics are annualized.
+  calendar date after UTC midnight. Only session statistics are annualized. The
+  crosshair shows the seconds of an availability time when the lag is not a whole
+  number of minutes.
 - **Ledgers:** fills, missing openings, cash deferrals and accepted targets are
   separate lists. An accepted target is not a trade.
+- **Refused pages:** the page checks that the documents of a run agree with each
+  other: counts, clocks, cash, shares, basis, markers and final values. If they do
+  not, it says that the page could not be validated and shows no chart, table or
+  inspector for it. Use the **Reload** button of that section.
 
 Applying, running, acknowledging, locking and recovery work as in daily mode.
 See [performance](intraday-performance.md) and [settlement](intraday-portfolio.md)

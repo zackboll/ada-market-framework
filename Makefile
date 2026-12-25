@@ -145,6 +145,7 @@ build-backtest-terminal:
 
 test-backtest-web: build-backtest-terminal build-research-fixture
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o $(RESEARCH_TERMINAL)/research_audit.so services/market_research/tests/research_audit.c -ldl -lsqlite3
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o $(RESEARCH_TERMINAL)/research_fault.so services/market_research/tests/research_fault.c -ldl -lsqlite3
 	$(PYTHON) -B services/market_research/tests/test_research_web.py
 	$(PYTHON) -B services/market_research/tests/test_research_minute.py
 	cd $(FRONTEND) && $(NPM) run test:unit

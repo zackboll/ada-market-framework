@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { SeriesMarker, Time } from 'lightweight-charts';
 import type { MinutePrice, MinuteSummary } from '../api/research-minute-contracts.ts';
-import { minuteText } from './chart-values.ts';
+import { emptySlots, minuteText } from './chart-values.ts';
 import { candleChart, time } from './research-charts.ts';
 
 export const markerColors = { buy: '#00e5a8', sell: '#ff5c8a', deferred: '#ffb347', decision: '#b9a7ff' } as const;
@@ -28,10 +28,7 @@ export function minuteMarkers(rows: readonly MinutePrice[], decisions: boolean):
 
 export function minuteChart(node: HTMLElement, summary: MinuteSummary, rows: MinutePrice[], decisions: boolean,
   inspect: (row: MinutePrice) => void, choose: (row: MinutePrice) => void, range: (text: string) => void) {
-  const slots = rows.flatMap((row, i) => {
-    const after = i && (time(rows[i - 1]!.bar.timestamp) as number) + 60;
-    return after && after < (time(row.bar.timestamp) as number) ? [after as Time] : [];
-  });
+  const slots = emptySlots(rows.map(row => time(row.bar.timestamp) as number)) as Time[];
   const view = candleChart(node, summary.rule, rows.map(row => ({ ...row, time: time(row.bar.timestamp) })), minuteMarkers(rows, decisions), true, slots);
   const index = new Map(rows.map(row => [time(row.bar.timestamp), row])), axis = view.api.timeScale();
   let pointed: MinutePrice | undefined, down = { x: 0, y: 0 };

@@ -23,6 +23,10 @@ from test_research_web import INSERT, PREFIX, get, idle, read_event, request, su
 PAGE = dict(bars=256, equity=192, sessions=192, events=48, decisions=64)
 BUDGET = dict(summary=65_536, bars=131_072, equity=131_072, sessions=131_072, events=65_536, decisions=65_536)
 LEDGERS = ('fill', 'missing', 'insufficient_cash', 'deferred')
+FRONTEND = fx.ROOT / 'web/frontend'
+FAULTS = fx.ROOT / 'build/research-terminal/research_fault.so'
+REPLIES = []
+REFUSED = set()
 
 
 def serve(directory, config, **options):
@@ -61,6 +65,7 @@ def pages(port, name, summary, **query):
         indices = [r['index'] for r in data['rows']]
         assert indices == sorted(set(indices)) and len(indices) <= PAGE[name]
         assert not indices or after < indices[0] <= indices[-1] <= data['extent']
+        REPLIES.append(dict(kind=name, query=dict(after=after, slot=query.get('slot', 0)) | query, document=data))
         after = data['next_after']
         assert after is None or len(indices) == PAGE[name] and after == indices[-1]
         result += data['rows']
@@ -82,6 +87,23 @@ def collect(port, run_id):
     return data
 
 
+def accepted(configuration, summary, port):
+    """The browser's own decoders accept a verified run and refuse its defects."""
+    for index in range(min(summary['events'], 60)):
+        REPLIES.append(dict(kind='events', query=dict(after=index, slot=0, detail=True),
+                            document=read(port, 'events', summary['run_id'], after=index, detail=1)))
+    with TemporaryDirectory(prefix='research-minute-pages-invented-') as directory:
+        path = Path(directory) / 'documents.json'
+        path.write_text(json.dumps(dict(configuration=configuration, summary=summary, pages=REPLIES)))
+        done = subprocess.run(['node', '--disable-warning=ExperimentalWarning', '--experimental-strip-types',
+                               'tests/research-minute-documents.ts', path], cwd=FRONTEND, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-3000:]
+    found = json.loads(done.stdout)
+    assert found['pages'] == len(REPLIES) and not found['accepted'], found['accepted']
+    REFUSED.update(found['refused'])
+    return set(found['controls'])
+
+
 def browser(settings):
     """A startup strategy as browser settings: thresholds become exact strings."""
     return dict(settings, parameters={k: fx.money(fx.ticks(v)) if k.endswith('threshold') else v
@@ -96,6 +118,7 @@ def narrowed(cfg, settings):
 def run(port, settings):
     run_id = submit(port, settings)
     status = settle(port, run_id)
+    REPLIES.clear()
     data = collect(port, run_id)
     assert status['run_sha256'] == data['summary']['run_sha256']
     return run_id, data
@@ -107,6 +130,7 @@ def qualify(port, cfg, document, rows, settings=None):
     run_id, data = run(port, settings)
     want = oracle.expected(narrowed(cfg, settings), document, rows)
     oracle.verify(data, want, narrowed(cfg, settings))
+    data['controls'] = accepted(get(port, 'configuration'), data['summary'], port)
     clear(port, run_id)
     return data, want
 
@@ -192,6 +216,89 @@ def settlement():
         assert settle(port, failed, 'failed')['diagnostic'] == 'incomplete_replay'
         get(port, f'result/summary?run_id={failed}', code=409)
         clear(port, failed)
+
+
+def boundaries():
+    """Every view across its page boundary, and a gap at the Unix epoch."""
+    with fixture('long') as (port, cfg, document, rows):
+        data, want = qualify(port, cfg, document, rows)
+        assert len(data['equity']) > 2 * PAGE['equity'] and len(data['sessions']) > PAGE['sessions'] and len(data['bars'][1]) > PAGE['bars']
+        counts = data['summary']['report']['execution']
+        assert counts['buy_fills'] + counts['sell_fills'] > PAGE['events'] and counts['cash_deferrals'] and not data['bars'][3]
+        assert all(s['label'][:10] > s['day'] for s in data['sessions'])
+        controls(data, want, cfg)
+        base = get(port, 'configuration')['settings']
+        qualify(port, cfg, document, rows, base | dict(strategy=browser(fx.rsi(14, 40, 60, '1.00000000'))))
+        qualify(port, cfg, document, rows, base | dict(series=[1], missing_policy='complete', strategy=fx.buy_hold('2.00000000')))
+        qualify(port, cfg, document, rows, base | dict(series=[3]))
+    with fixture('epoch') as (port, cfg, document, rows):
+        data, _ = qualify(port, cfg, document, rows)
+        assert [b['bar']['timestamp'] for b in data['bars'][1]][:2] == ['1969-12-31T23:59:00Z', '1970-01-01T00:01:00Z']
+        assert data['equity'][0]['available_at'] == '1970-01-01T00:00:01Z'
+
+
+def browser_controls():
+    """Each browser control must have applied to at least one of the runs above."""
+    with fixture('a') as (port, cfg, document, rows):
+        data, _ = qualify(port, cfg, document, rows)
+    assert data['controls'] == REFUSED, sorted(data['controls'] - REFUSED)
+    print(f'browser decoders refused all {len(REFUSED)} controls')
+
+
+def finalization():
+    """After one clean run, run N + 1 loses its Nth large allocation after capture.
+    Every failure is classified, publishes nothing, frees its memory and can be
+    retired; the sweep ends with the first run that no fault reaches."""
+    with TemporaryDirectory(prefix='research-minute-fault-invented-') as directory:
+        directory = Path(directory)
+        cfg, document, rows = fx.fixture_a(directory)
+        config = fx.provision(directory, cfg, document, rows)
+        want, seen, retired = oracle.expected(cfg, document, rows), [], []
+        with (directory / 'faults').open('w+') as log:
+            with serve(directory, config, audit=False, extra={'LD_PRELOAD': str(FAULTS), 'RESEARCH_FAULTS': str(log.fileno())},
+                       inherit=(log.fileno(),)) as (port, *_):
+                settings = get(port, 'configuration')['settings']
+                first, data = run(port, settings)
+                oracle.verify(data, want, cfg)
+                clear(port, first)
+                retired.append(first)
+                while True:
+                    start = idle(get(port, 'status'))
+                    run_id = submit(port, settings, start)
+                    while (status := get(port, 'status'))['state'] not in ('completed', 'failed'):
+                        sleep(.001)
+                    if status['state'] == 'completed':
+                        break
+                    seen.append(status['diagnostic'])
+                    assert status['run_id'] == run_id and status['run_sha256'] is None and status['elapsed_ms'] is None, status
+                    if status['diagnostic'] == 'finalization_failed':
+                        for old in (run_id, retired[-1]):
+                            for name in BUDGET:
+                                get(port, f'result/{name}?run_id={old}' + ('&slot=1' if name == 'bars' else ''), code=409)
+                        for revision in (start, idle(status)):
+                            get(port, 'runs?' + urlencode({'idle': revision}), settings, 409)
+                        assert get(port, 'status') == status
+                    assert clear(port, run_id)['state'] == 'idle'
+                    get(port, 'acknowledge', {'schema_version': 2, 'run_id': run_id}, 409)
+                    retired.append(run_id)
+                data = collect(port, run_id)
+                oracle.verify(data, want, cfg)
+                for old in retired:
+                    get(port, f'result/summary?run_id={old}', code=409)
+                clear(port, run_id)
+                last, again = run(port, settings)
+                oracle.verify(again, want, cfg)
+                clear(port, last)
+            log.seek(0)
+            lines = [line.split() for line in log.read().splitlines() if line.startswith(('run ', 'fault '))]
+        faults = [(int(n), int(size)) for kind, n, size in lines if kind == 'fault']
+        blocks = [int(live) for kind, _, live in lines if kind == 'run']
+        print('allocation faults:', {k: seen.count(k) for k in sorted(set(seen))}, 'live blocks at run start:', sorted(set(blocks[1:])))
+        assert [n for n, _ in faults] == list(range(1, len(seen) + 1)), (len(faults), len(seen))
+        assert seen == sorted(seen, reverse=True) and set(seen) == {'simulation_failed', 'finalization_failed'}, seen
+        #  The report buffer is allocated last, when every other object exists.
+        assert any(size > 64_512 and seen[n - 1] == 'finalization_failed' for n, size in faults)
+        assert len(set(blocks[1:])) == 1, blocks
 
 
 def controls(data, want, cfg):
@@ -571,7 +678,7 @@ def main():
         measure('dense', dense=True)
         measure('wide', wide=True)
         return
-    for check in (strict_timing, dual_clocks, settlement, selection, startup, lifecycle, failures, clocks, limits):
+    for check in (strict_timing, dual_clocks, settlement, boundaries, browser_controls, selection, startup, lifecycle, failures, finalization, clocks, limits):
         check()
         print('passed:', check.__name__, flush=True)
     summary = measure('maximum', dense=True)

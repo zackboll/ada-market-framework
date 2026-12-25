@@ -141,7 +141,29 @@ def fixture_c(directory):
     return cfg, document, rows
 
 
-FIXTURES = dict(a=fixture_a, b=fixture_b, c=fixture_c)
+def fixture_long(directory):
+    """200 overnight sessions of two minutes, so that every view and the fill
+    ledger cross a page. AAA is complete, BBB sparse and CCC never observed."""
+    start = datetime(2024, 1, 2, 23, 59, tzinfo=timezone.utc)
+    document = calendar([(str((start + timedelta(days=n)).date()), [(stamp(start + timedelta(days=n)), 2)]) for n in range(200)])
+    labels = [label for _, _, label in schedule(document)]
+    rows = [bar(key('AAA'), label, 10 + n % 5, 10 + (n * 3) % 7) for n, label in enumerate(labels)]
+    rows += [bar(key('BBB'), label, 20 + n % 3, 20 + (n * 5) % 9) for n, label in enumerate(labels) if n % 4 != 1]
+    cfg = config(directory, document, [key(s) for s in ('AAA', 'BBB', 'CCC')], labels[0], labels[3], labels[-1],
+                 dual_sma(1, 2, '1.50000000'), policy='allow-missing', capital='45.00000000', fixed='0.01000000', rate=5, slippage=9, lag=1)
+    return cfg, document, rows
+
+
+def fixture_epoch(directory):
+    """The minute of the Unix epoch is unscheduled, between two sessions."""
+    document = calendar([('1969-12-31', [('1969-12-31T23:59:00Z', 1)]), ('1970-01-01', [('1970-01-01T00:01:00Z', 3)])])
+    labels = [label for _, _, label in schedule(document)]
+    rows = [bar(key('A'), label, 10, 12 + n) for n, label in enumerate(labels)]
+    cfg = config(directory, document, [key('A')], labels[0], labels[0], labels[-1], dict(type='cash', parameters={}), lag=1)
+    return cfg, document, rows
+
+
+FIXTURES = dict(a=fixture_a, b=fixture_b, c=fixture_c, long=fixture_long, epoch=fixture_epoch)
 
 
 def large(directory, series=32, releases=4096, dense=False, wide=False):

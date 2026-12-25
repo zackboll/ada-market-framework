@@ -19,7 +19,7 @@ export function selected<T>(api: IChartApi, rows: Map<Time, T>, inspect: (row: T
     }
   });
 }
-// Exact UTC minutes, independent of the browser's time zone.
+// Exact UTC times, independent of the browser's time zone.
 export const minuteAxis = { localization: { timeFormatter: (point: Time) => minuteText(point) + ' UTC' },
   timeScale: { timeVisible: true, minBarSpacing: 0.05, tickMarkFormatter: (point: Time, type: TickMarkType) => minuteTick(point, type) } };
 export type CurveRow = Pick<EquityRow, 'available' | 'equity' | 'cash' | 'invested' | 'drawdown' | 'stale'>;
