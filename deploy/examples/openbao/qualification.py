@@ -79,12 +79,13 @@ def serve(arguments, log, env):
                             stdout=log, stderr=log, pass_fds=(BAO,), env=env)
 
 
-def enter(script, setting, case, scenarios, verdict, rehearsal=None, tools=()):
+def enter(script, setting, case, scenarios, verdict, rehearsal=None, tools=(), inputs=()):
     """Runs the check in `script`, whose tests are in the class named `case`.
 
     Without `rehearsal` the child prints the verdict. With it the parent does, after
     it has also interrupted two runs that `rehearsal` prepares; see supervision.py.
-    `tools` names other programs that the tests need.
+    `tools` names other programs that the tests need, and `inputs` other variables that the
+    child gets.
     """
     global BAO
     words = sys.argv[1:]
@@ -131,7 +132,7 @@ def enter(script, setting, case, scenarios, verdict, rehearsal=None, tools=()):
     if mandatory and not pinned(binary):
         sys.exit(title + other)
     options = "--pid", "--fork", "--kill-child"
-    env = {**ENV, "OPENBAO_BIN": binary}
+    env = {**ENV, **{name: os.environ.get(name, "") for name in inputs}, "OPENBAO_BIN": binary}
     if rehearsal:
         def command(*mode):
             return isolation.command(script, HIDDEN, *options, words=(*mode, *words))

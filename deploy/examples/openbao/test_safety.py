@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 import isolation
+import machine
 from provisioning import NAMES
 import qualification
 import supervision
@@ -23,7 +24,7 @@ import synthetic
 from synthetic import HERE, MARKERS, ROOT, VERSIONS, check_published, leaked, main, marker, run
 
 REAL = {"test_systemd_creds.py": 3, "integration_openbao.py": 6,
-        "integration_persistence.py": 8}  # Tests in each file.
+        "integration_persistence.py": 8, "integration_systemd.py": 11}  # Tests in each file.
 
 # Loads the real-tool tests as a developer might, in a process whose audit hook
 # refuses and records every operation that could have an effect, before it runs.
@@ -140,6 +141,7 @@ class Isolation(unittest.TestCase):
         refused = subprocess.CompletedProcess([], 1)
         with mock.patch.object(isolation.shutil, "which", return_value="/synthetic"), \
                 mock.patch.object(qualification, "lacking", return_value=[]), \
+                mock.patch.object(machine, "lacking", return_value=[]), \
                 mock.patch.multiple(supervision, lacking=lambda: [], remaining=lambda: False, adopt=mock.DEFAULT), \
                 mock.patch.object(isolation.subprocess, "run", return_value=refused) as call:
             self.assertIsNone(isolation.launch("unused", ["/run"]))
