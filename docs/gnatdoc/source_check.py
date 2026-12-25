@@ -48,6 +48,9 @@ SOURCE_CSS = "api/gnatdoc-source.css"
 #: Rendered declarations the enhancer gives no specification link (exceptions,
 #: named numbers, package instantiations); listed by ``unlinked``.
 LINK_TEXTS = {1: ("View source",), 2: ("View specification", "View body")}
+#: The one link of every source page to its package's reference page (enhancer
+#: 0.1.10, MARKET-DOC-028); it works without the API frame or JavaScript.
+RETURN_TEXT = "Back to API documentation"
 #: How to refresh the evidence; appended once to every evidence failure.
 PIN_HINT = ("refresh it with `make docs-source-pin`, review the candidate report, then `make "
             "docs-source-pin-adopt` and commit the evidence with docs/gnatdoc/enhance.toml for "
@@ -506,6 +509,7 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
     body_of = {name.lower(): path for path, name in bodies.items()}
     allowed: dict[str, set[tuple[str, int]]] = {}    # source page -> (target page, line)
     pairs: dict[str, set[tuple[int, int]]] = {}       # package -> (spec line, body line)
+    reference: dict[str, str] = {}                    # package -> its reference page
 
     def link_target(href: str, base: str) -> tuple[str, int] | None:
         parts = urlsplit(href)
@@ -526,6 +530,7 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
         if package.lower() not in units:
             problems.append(f"{relative}: {package} has no source evidence")
             continue
+        reference[package.lower()] = relative
         spec_path, unit = units[package.lower()]
         spec_page = f"api/source/{spec_path}.html"
         body_path = body_of.get(package.lower())
@@ -602,7 +607,8 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                 allowed.setdefault(spec_page, set()).update({destination, (spec_page, target[1])})
                 allowed.setdefault(body_page, set()).update({target, destination})
 
-    # Navigation inside source pages: only verified package and operation pairs.
+    # Navigation inside source pages: one return to the package's reference
+    # page, and otherwise only verified package and operation pairs.
     for package, (spec_path, unit) in units.items():
         body_path = body_of.get(package)
         for path in filter(None, (spec_path, body_path)):
@@ -611,7 +617,14 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                 continue
             parsed = _SourcePage((site / page).read_text(encoding="utf-8"))
             seen = set()
+            returns = [posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(href)))
+                       for href, text in parsed.links if text.strip() == RETURN_TEXT]
+            if returns != [reference.get(package)]:
+                problems.append(f"{page}: return links open {returns}, not exactly the reference "
+                                f"page of {unit.name} ({reference.get(package)})")
             for href, text in parsed.links:
+                if text.strip() == RETURN_TEXT:
+                    continue
                 target = link_target(href, page)
                 if target is None or target not in allowed.get(page, set()):
                     problems.append(f"{page}: navigation link {href} ({text.strip()!r}) is not a "

@@ -22,7 +22,7 @@ Coverage and planned work: [campaign progress](gnatdoc-campaign-progress.md).
 | Tool | Pin | Verification |
 | --- | --- | --- |
 | GNATdoc | Alire `gnatdoc_bin=26.0.0` (`gnatdoc-x86_64-linux-26.0.0-1.tar.gz`) | `--version` must print `GNATdoc 26.0.0 (20260415)` and the executable's SHA-256 must match `docs/gnatdoc/toolchain.json` |
-| ada-gnatdoc-enhancer | v0.1.9 wheel from the GitHub release | SHA-256 from the release's `SHA256SUMS`, installed with `pip --require-hashes --no-deps --no-index` |
+| ada-gnatdoc-enhancer | v0.1.10 wheel from the GitHub release | SHA-256 from the release's `SHA256SUMS`, installed with `pip --require-hashes --no-deps --no-index` |
 | Guide renderer | `markdown-it-py` 3.0.0 and `mdurl` 0.1.2 wheels from PyPI (MIT licence), the exact versions the enhancer's `guides` extra requires | SHA-256 recorded in `toolchain.json` from PyPI, installed together with the enhancer |
 | Python | 3.11 or newer, with `venv` (`python3-venv` on Debian) | the standard library only, outside the enhancer's environment |
 | GNAT | the compiler used for the regular build (Debian `gnat` 14 or Alire), with the `gcc` driver on `PATH` (Debian package `gcc`) | GNATdoc locates the Ada runtime through `gcc`; nothing is compiled |
@@ -313,7 +313,7 @@ git add docs/gnatdoc/source-native-bodies.json docs/gnatdoc/enhance.toml
 ```
 
 `docs-source-pin` builds fresh pristine GNATdoc output and runs the
-enhancer's own `pin_source_view.py`, which v0.1.9 ships only in its source
+enhancer's own `pin_source_view.py`, which v0.1.10 ships only in its source
 distribution (pinned with the wheel in `toolchain.json`; the archive and the
 script are digest-checked). It then recomputes every entry independently and
 refuses a candidate that disagrees, and prints the specifications, bodies

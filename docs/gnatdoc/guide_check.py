@@ -2,7 +2,7 @@
 """Published guides: the authored contract and its independent checks
 (MARKET-DOC-025, 026 and 027).
 
-ada-gnatdoc-enhancer 0.1.9 highlights Ada examples and links them to the
+ada-gnatdoc-enhancer 0.1.10 highlights Ada examples and links them to the
 reference pages only in its ``authored-markdown`` guide mode. In that mode
 ``enhance.toml`` pins the SHA-256 of a schema-2 contract,
 ``docs/gnatdoc/authored.json``, which names every published guide and binds

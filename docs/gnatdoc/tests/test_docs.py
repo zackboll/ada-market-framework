@@ -478,7 +478,7 @@ class ToolPinTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             wheel = write(Path(tmp), name, "not the published wheel")
             with mock.patch.dict(os.environ, {"ENHANCER_WHEEL": str(wheel)}), \
-                    self.assertRaisesRegex(docs.DocsError, "published v0.1.9 digest"):
+                    self.assertRaisesRegex(docs.DocsError, "published v0.1.10 digest"):
                 docs.acquire_wheel(pin)
             self.assertTrue(wheel.exists())          # a supplied file is never deleted
             other = write(Path(tmp), "other.whl", "x")
@@ -488,20 +488,20 @@ class ToolPinTests(unittest.TestCase):
 
     def test_pins_match_the_reviewed_release(self):
         pins = docs.load_json(docs.TOOLCHAIN)
-        self.assertEqual(pins["enhancer"]["version"], "0.1.9")
+        self.assertEqual(pins["enhancer"]["version"], "0.1.10")
         self.assertRegex(pins["enhancer"]["wheel_sha256"], r"^[0-9a-f]{64}$")
-        self.assertIn("/v0.1.9/", pins["enhancer"]["wheel_url"])
+        self.assertIn("/v0.1.10/", pins["enhancer"]["wheel_url"])
         self.assertTrue(pins["gnatdoc"]["version_output"].startswith("GNATdoc 26.0.0 "))
         # The source-view pin utility ships only in the same release's sdist.
-        self.assertIn("/v0.1.9/", pins["enhancer"]["sdist_url"])
-        self.assertTrue(pins["enhancer"]["sdist_url"].endswith("-0.1.9.tar.gz"))
+        self.assertIn("/v0.1.10/", pins["enhancer"]["sdist_url"])
+        self.assertTrue(pins["enhancer"]["sdist_url"].endswith("-0.1.10.tar.gz"))
         self.assertRegex(pins["enhancer"]["sdist_sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual(pins["enhancer"]["pin_script"]["path"],
-                         "ada_gnatdoc_enhancer-0.1.9/scripts/pin_source_view.py")
+                         "ada_gnatdoc_enhancer-0.1.10/scripts/pin_source_view.py")
 
     def test_guide_renderer_pins_match_the_enhancer_requirement(self):
         renderer = docs.load_json(docs.TOOLCHAIN)["guide_renderer"]
-        # ada-gnatdoc-enhancer 0.1.9 refuses any other renderer versions.
+        # ada-gnatdoc-enhancer 0.1.10 refuses any other renderer versions.
         self.assertEqual([(r["name"], r["version"]) for r in renderer],
                          [("markdown-it-py", "3.0.0"), ("mdurl", "0.1.2")])
         for r in renderer:
@@ -928,7 +928,8 @@ def source_page(path: str, text: str, nav: str = "") -> str:
                    for n, line in enumerate(lines, 1))
     digest = hashlib.sha256(text.encode()).hexdigest()
     return (f'<!DOCTYPE html><html><head><link rel="stylesheet" href="x.css"></head>'
-            f'<body><h1>{path}</h1><p>SHA-256: <samp>{digest}</samp></p>{nav}'
+            f'<body><h1>{path}</h1><p>SHA-256: <samp>{digest}</samp></p>'
+            f'<p><a href="../../{A1}.html">Back to API documentation</a></p>{nav}'
             f'<pre class="source-code"><code>{body}</code></pre></body></html>')
 
 
@@ -1093,6 +1094,15 @@ class SourceViewTests(unittest.TestCase):
                 "<pre class=ada-code-snippet><code>Failure"),
             "package links of Demo": edit(package_page, 'demo.adb.html#L1"', 'demo.adb.html#L2"'),
             "is not a verified correspondence": edit(body_page, 'demo.ads.html#L6">x', 'demo.ads.html#L5">x'),
+            # Every source page returns to its own package's reference page, once.
+            "return links open []": edit(
+                body_page, f'<p><a href="../../{A1}.html">Back to API documentation</a></p>', ""),
+            f"return links open ['api/{A2}.html']": edit(
+                spec_page, f'../../{A1}.html', f'../../{A2}.html'),
+            f"return links open ['api/{A1}.html#{A2}']": edit(
+                spec_page, f'../../{A1}.html', f'../../{A1}.html#{A2}'),
+            f"return links open ['api/{A1}.html', 'api/{A1}.html']": edit(
+                spec_page, "<nav>", f'<a href="../../{A1}.html">Back to API documentation</a><nav>'),
             "no corresponding-operation link": edit(
                 spec_page, '<li><a href="#L11">Demo.Next (line 11)</a> <a href="demo.adb.html#L2">x</a></li>', ""),
         }
@@ -1147,7 +1157,7 @@ class SourceViewTests(unittest.TestCase):
             fake = write(Path(tmp), name, "not the release")
             with mock.patch.object(docs, "TOOLS", Path(tmp) / "tools"), \
                     mock.patch.dict(os.environ, {"ENHANCER_SDIST": str(fake)}), \
-                    self.assertRaisesRegex(docs.DocsError, "published v0.1.9 digest"):
+                    self.assertRaisesRegex(docs.DocsError, "published v0.1.10 digest"):
                 docs.pin_tool()
             # An archive with the right digest but another script is refused.
             archive = Path(tmp) / "x" / name
@@ -1195,7 +1205,7 @@ class PagesTests(unittest.TestCase):
         source = {k: self.IDENTITY[k] for k in ("commit", "tree")} | {"modified": False}
         tools = {"gnatdoc": {"path": "/local/gnatdoc", "version": "GNATdoc 26.0.0", "release": "r",
                              "sha256": "c" * 64, "archive_sha256": "d" * 64},
-                 "enhancer": {"path": "/local/enhancer", "version": "0.1.9",
+                 "enhancer": {"path": "/local/enhancer", "version": "0.1.10",
                               "wheel_sha256": "e" * 64, "wheel_url": "https://example.invalid/w"}}
         self.build = {"source": source, "tools": tools, "site_files": files,
                       "site_sha256": pages.tree_digest(files), "native_sha256": "f" * 64}
