@@ -155,9 +155,10 @@ identities. Parameter, configuration, selection and parent digests are opaque in
 - **Evidence rules.** Layout, domains and contradictions are checked before any comparison.
   Invalid evidence exits 4, a discrepancy in valid evidence 3.
 
-`test_minute_stability_detection.py` alters a correct prediction. 14 genuine errors must be reported
-as exactly their field. 49 kinds of impossible evidence must be refused with exit 4 for their named
-reason: alone, beside a genuine error in the same report, and beside one in another report.
+`test_minute_stability_detection.py` alters a correct prediction. 15 genuine errors must be reported
+as exactly their field. 75 kinds of impossible evidence must be refused with exit 4 for their named
+reason: alone, beside a genuine error in the same report, and beside one in another report. 17 impossible
+summaries and repeated JSON names at every level must earn no credit.
 
 ## Mutations
 
@@ -216,6 +217,40 @@ was reproduced on that commit first. No production source, API, golden or identi
   sale at the 14:34 opening settles before the bar labelled 14:33 is released at the same instant, as
   `docs/intraday-backtest.md` states, so only one release shows it. The calculation was wrong, not the program.
 
+## R2: corrections after the second independent review
+
+The review of `cf6770b` found four remaining defects of the test harness. Each was reproduced on that commit
+first. No production source, API, golden, example or identity changed.
+
+| Finding at `cf6770b` | Before | Now |
+|---|---|---|
+| Case 1, 2 x 3 grid, 2 axes, distance 2, largest step 2 | credited | exit 4 |
+| Case 3, adverse movement of 4 x (10^37 - 1) + 1 quanta | credited | exit 4 |
+| 520 mode discrepancies in 519 reports | credited | refused |
+| First discrepancy in case 601 of 600 | credited | refused |
+| One mode discrepancy, tied modes 82 to 519 | credited | refused |
+| Repeated JSON name, at the top or nested | credited | refused |
+| Case 1, change rate 2^63 x 2^-16445 | traceback, exit 1 | exit 3 |
+
+- **Movement.** With each axis able to move its extent less one, a movement needs a distance of at least the
+  largest step plus one for every other changed axis, and at most the sum over the longest axes, each capped at
+  the largest step. Enumeration of all 27,930 ordered pairs of positions in the 84 shapes of one to three axes of
+  extent one to four gives 646 possible combinations. The rule and the record reader admit exactly those. The
+  reviewed reader admitted 358 more, in 68 shapes. The enumeration is now a test.
+- **Money.** Each field is read in the range of its Ada type: opening, closing and profit as `Amount`, metric
+  values, extrema and runner-up as `Exact_Money`, adverse movement as `Money_Difference`, and lead as
+  `Money_Change`. Every field is refused one quantum outside its range at both ends. Ends that some valid record
+  can show are accepted as evidence and reported as discrepancies.
+- **Summaries.** The generator and model give every place where a field is compared, and the evidence rules say
+  which wrong values can reach that comparison. The first discrepancy must be such a place with the model's
+  expected value. The count of each field is bounded by the places from there on. A behavior count may move only
+  as far as the reported discrepancies can move it; for a mode count the effect of the first one is known exactly.
+  No observed mutant output is used.
+- **Diagnostics.** A ratio with long terms is described as mantissa and binary exponent, without converting a huge
+  integer to decimal. Python's conversion limit is unchanged and comparisons stay exact.
+- **Check for over-refusal.** 1,950 campaigns with random valid wrong values in one to 40 reports, produced by the
+  oracle itself, were all accepted for their own fields. This check is not part of the test target.
+
 ## Performance
 
 All rows are in [VALIDATION-015-benchmark.txt](VALIDATION-015-benchmark.txt). Only `Describe`
@@ -264,6 +299,8 @@ No timeout, trigger or existing step changed. Mutations and the benchmark stay l
   notional, buy and sell fills, cash deferrals, unresolved targets, both mean returns, both undefined-return
   counts and flat stale marks. They use the same generic path as the 18 that are.
 - The available risk metrics are checked on one instrument and independently funded folds.
+- The summary bounds are necessary conditions. Where evidence rules interact a bound can be wider than what a
+  program could cause, so they do not prove that some program produced a summary.
 - Regime attribution, multiple-testing corrections, CSCV, release-level bootstrap, storage and
   command or browser access are out of scope.
 
@@ -329,3 +366,25 @@ pull request.
   other three were also started there by mistake and stopped at the missing Sparrow projects, before compiling
   anything. They need Alire, as in CI.
 - **Not repeated locally.** The browser targets of WEB-008.
+
+### R2 candidate
+
+R2 candidate `55aad99` (tree `6d4d554`) contains `main` at `fff3625`. Every gate ran once, one after another, as a
+systemd user service with a memory limit, in clean detached worktrees of that commit. All 14 exited 0 and left the
+worktrees clean. The commit after it adds only this record and the mutation results.
+
+| Lane | Gates |
+|---|---|
+| System GNAT 14.2.0, `/usr/bin/gnat` and `/usr/bin/gprbuild` | reproduction of the findings, `test-validation-minute-stability`, `test-external-validation-minute-stability` |
+| Pinned Alire, `gnat_native_14.2.1_06bb3def/bin/gnat` and `gprbuild_25.0.1_9a2e6cfb/bin/gprbuild` | the same two targets and `test-validation-minute-stability-sqlite` |
+| Mutations, system GNAT | 56 of 56: 46 raised, 10 oracle |
+
+- **Clean campaign.** The four oracle summaries, at O0 and O2 on both compilers, are identical and have the totals
+  listed under Oracle. All 22 behaviors occur. The 16 control tests passed on both.
+- **Mutations.** The declared reasons did not change, and all 56 result lines are identical to those of R1.
+- **Kept.** R2 changes only the oracle, the detection classifier and its controls. No other target reads these files
+  and the expanded commands are unchanged, so the other regressions, `test-examples` and the benchmark were not
+  repeated.
+
+No published guide, example or source changed in R2, so the publication hashes are unchanged. The documentation gates
+run on the final commit and are listed in the pull request.
