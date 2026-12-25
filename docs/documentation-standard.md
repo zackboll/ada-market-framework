@@ -47,7 +47,8 @@ These rules were measured with GNATdoc 26.0.0 (see
   Repeat or reword shared rules for each declaration that needs them, or
   document them once in the package description and refer to it.
 - **Unattached comments** (for example, at the end of the visible part before
-  `private`) are not published. Move them.
+  `private`) do not appear on the reference page, only on the source page.
+  Move them.
 - **Record components and enumeration literals:** a comment immediately above
   the component or literal documents it. A same-line comment after a
   component also documents it (existing `Market.Storage` records use this);
@@ -136,7 +137,8 @@ An example in documentation must compile against the current API.
 - Present tense, active voice, complete sentences. Start with what the
   declaration does or represents, not its name.
 - Use the declared names exactly (`Max_Period`, `Invalid_Stream`).
-- Keep comments in the specification; bodies are not published.
+- Keep the contract in the specification: comments in a body appear only on
+  its source page, not on the reference page.
 - Prefer one precise sentence to a vague paragraph.
 
 ## Documentation in feature work

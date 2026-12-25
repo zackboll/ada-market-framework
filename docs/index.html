@@ -27,82 +27,236 @@ source pages, publishes the guides, and verifies the result. Colors follow
 your system's light or dark preference.</p>
 
 <h2 id="libraries">Published libraries</h2>
+<p>Import a library by its project file and use the packages listed with it.
+A reference page links to the package's specification and, where the
+destination is verified, to the bodies of its operations.</p>
+<h3><code>gpr/market_framework.gpr</code></h3>
+<p>Validated daily and minute bars, exact prices and the synthetic CSV datasets.</p>
 <ul>
-<li><code>gpr/market_framework.gpr</code>: the market-data core:
-<a href="api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html">Market</a>,
-<a href="api/8b49134e8fb46e713d007b6e6debd1572115f3693da65108626cecaecfc85bd9.html">Market.Bars</a> and
-<a href="api/2d3b2455f01b74d8af30b8f4bd0072db412e263b59d34cd1f9dc5bc9a54638f8.html">Market.Fixtures</a>.</li>
-<li><code>gpr/market_indicators.gpr</code>: provider-independent streaming
-indicators:
-<a href="api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html">Market.Indicators</a>
-and its public children
+<li><a href="api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html">Market</a>,
+<a href="api/8b49134e8fb46e713d007b6e6debd1572115f3693da65108626cecaecfc85bd9.html">Market.Bars</a>,
+<a href="api/2d3b2455f01b74d8af30b8f4bd0072db412e263b59d34cd1f9dc5bc9a54638f8.html">Market.Fixtures</a></li>
+</ul>
+<h3><code>gpr/market_indicators.gpr</code></h3>
+<p>Provider-independent streaming indicators.</p>
+<ul>
+<li><a href="api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html">Market.Indicators</a>,
 <a href="api/de1e4d4cf299e87d2998c9c2733343ed29e46811facc6c6148b45b4d10e1f24a.html">Market.Indicators.SMA</a>,
 <a href="api/07d0bc0a6dc783e427a83327d354c0f96d6fc65639d53979ddca9f5d024ba4dd.html">Market.Indicators.EMA</a>,
 <a href="api/afdc287c7c18af9279bc139a6e741fff1f6cb5039259590551644866a823353e.html">Market.Indicators.RSI</a>,
 <a href="api/e0e085cc6d88ea683462b2df428e274771f02e03ef771335b37d640294512399.html">Market.Indicators.MACD</a>,
-<a href="api/2f93b5aa216c39478e38d3af319c0fe4bcbb522e09accb1fb4424cda6867e079.html">Market.Indicators.Bollinger</a> and
-<a href="api/4229923f0b251645755bd4c054fb41a7a21c149e260d6cd36d65a30f9fc8648a.html">Market.Indicators.ATR</a>.</li>
+<a href="api/2f93b5aa216c39478e38d3af319c0fe4bcbb522e09accb1fb4424cda6867e079.html">Market.Indicators.Bollinger</a>,
+<a href="api/4229923f0b251645755bd4c054fb41a7a21c149e260d6cd36d65a30f9fc8648a.html">Market.Indicators.ATR</a></li>
 </ul>
-<p>Each package page links to its specification and, for its operations,
-to their bodies, shown as published source pages. Private child packages
-are not published. The storage contract <code>Market.Storage</code> and its
-SQLite backend, the historical replay library <code>Market.Replay</code>,
-and the strategy, backtest, optimization and validation libraries are
-supported and documented, but their reference pages cannot be published
-yet. The guides below describe them, and the
-<a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/api-documentation.md">documentation build guide</a>
-explains why.</p>
+<h3><code>gpr/market_storage_interface.gpr</code></h3>
+<p>The backend-independent storage contract.</p>
+<ul>
+<li><a href="api/a014369906069028fea5965ff3c8d7827d77de2ddd9eac7dc641fc177369f7d5.html">Market.Storage</a></li>
+</ul>
+<h3><code>gpr/market_storage.gpr</code></h3>
+<p>The SQLite backend. Needs Sparrow through Alire.</p>
+<ul>
+<li><a href="api/a40b8b3c5c15928c2eeda53e3d814c27a8f5f87912590c6f24e4cf073ab06468.html">Market.Storage.SQLite</a></li>
+</ul>
+<h3><code>gpr/market_collection.gpr</code></h3>
+<p>Session calendars and bounded collection planning, without network access.</p>
+<ul>
+<li><a href="api/219c9f69704c791b6a2ae8e6da732b06e7e25e4d9c4a820ab1b3c38c173b8c56.html">Market.Collection</a>,
+<a href="api/41d48224bfa05880049a31c557e831633b65c6c2e1439b6ff3b570621f18a73e.html">Market.Collection.Intraday</a></li>
+</ul>
+<h3><code>gpr/market_session_calendar.gpr</code></h3>
+<p>Decoders for daily and minute calendar files. Needs Sparrow through Alire.</p>
+<ul>
+<li><a href="api/a6647f20771d304529414250b73030e9a528d3743954bf48d724ea6b28897a6f.html">Market.Collection.Calendars</a>,
+<a href="api/d2103742fc2bb90201fa7b6bf8aeef8986c5ce58b8f45db5a7fde021f26216d7.html">Market.Collection.Intraday.Calendars</a></li>
+</ul>
+<h3><code>gpr/market_replay.gpr</code></h3>
+<p>Immutable snapshots released on a simulated clock.</p>
+<ul>
+<li><a href="api/9fe43d3ec21f7ff19a8c21912dcdad66cb64f4276987b01a8beb412cc456f818.html">Market.Replay</a>,
+<a href="api/fb4733a704eaf1ac19faed7694ee176cf2e0157fecd48e3cc01450da9a651d03.html">Market.Replay.Intraday</a></li>
+</ul>
+<h3><code>gpr/market_replay_sqlite.gpr</code></h3>
+<p>Read-only capture of snapshots from SQLite. Needs Sparrow through Alire.</p>
+<ul>
+<li><a href="api/cd77fa87923910c4f8faa616ff7b8427f826776443ec31fb086d4d4f150b697d.html">Market.Replay.SQLite</a>,
+<a href="api/295a8d43db3da542e2be2c03c7bb316113d64ba68c107ca659f1ffccfa85f960.html">Market.Replay.Intraday.SQLite</a></li>
+</ul>
+<h3><code>gpr/market_strategies.gpr</code></h3>
+<p>Strategy interfaces and runners that produce exact targets.</p>
+<ul>
+<li><a href="api/fd5478704aac2657f3bc3d76ccac429f9b8c2e61424113bb23d5a40529539aa7.html">Market.Strategies</a>,
+<a href="api/f05e7d90371955c78b9cfbd55f3046b0e88d71632f4bb1b9840b3b12ae4d0885.html">Market.Strategies.Runner</a>,
+<a href="api/b91dd994e327f3b173c8bd964c3a5134694b7ac52b536dcdb194be41158dd2ef.html">Market.Strategies.Intraday</a>,
+<a href="api/5c209935d4e2ed02a95fa05a7be44e8db1b1a516b027d7260f3328bd475b63ca.html">Market.Strategies.Intraday.Runner</a></li>
+</ul>
+<h3><code>gpr/market_reference_strategies.gpr</code></h3>
+<p>Four ready-made daily strategies.</p>
+<ul>
+<li><a href="api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html">Market.Reference</a>,
+<a href="api/e9d0f2c110fe91a3594cbc68a592a6b7521b37696a7a5f3dc68baf0343b060ae.html">Market.Reference.Cash</a>,
+<a href="api/0365b457be726420f2816ed45fa61421f8d707e8205a853454c2a7df18dde2d4.html">Market.Reference.Buy_Hold</a>,
+<a href="api/770f037f9b5b9f12e09b9ca73218dea6515aaf1bf44783719fbbcc3264c187ec.html">Market.Reference.Dual_SMA</a>,
+<a href="api/ef6f898b8435e595bf0954caa8181e0c47e565fdd14e05d9827d694f9a182b30.html">Market.Reference.RSI</a></li>
+</ul>
+<h3><code>gpr/market_backtest.gpr</code></h3>
+<p>Simulated execution, exact portfolio accounting, performance and passive benchmarks.</p>
+<ul>
+<li>Shared types: <a href="api/e2c2b64341b19ca527f519fb59e87d0188704608874e1cfc8127b4f6ee7c59ec.html">Market.Backtest</a>,
+<a href="api/88279e38c00cc17fe3e5baed8104c0a77c755e24e01f1e422d3d6b9377e86733.html">Market.Backtest.Money</a>,
+<a href="api/e66e059c721c76e0ab24dbb2d4592927b5e028e7f1f7b3dd7523b48bb5ff2a67.html">Market.Backtest.Costs</a>,
+<a href="api/d030547f58f338b10ff862e76af14712ed8676e7180fcbb62803d27e07eddbdb.html">Market.Backtest.Sizing</a></li>
+<li>Daily: <a href="api/3bd58f1aba7a5ea0602f5c1c915257af2c271afb2dc90e95712b39a619bc5a37.html">Market.Backtest.Portfolios</a>,
+<a href="api/714d6b5f90625fcbfbe9eeb5dfb1157c4ae01884e37d6c6aad9ca4190ae266a3.html">Market.Backtest.Portfolios.Segmented</a>,
+<a href="api/3ebd1ee80180260f119de943cef10cea22c19295c0d567d3db58497123271cb4.html">Market.Backtest.Allocation</a>,
+<a href="api/5c7169336a3740d095de80af44ff30960d5ea4ce6023df5acbe5fc7287d008c8.html">Market.Backtest.Performance</a>,
+<a href="api/d1e14e2e8bbda4395d4678c00c2c4b7a34ece169c80b9af6c36d9d2cc4f5a86f.html">Market.Backtest.Performance.Relative</a>,
+<a href="api/2fd88f85c595e69afa84db8822a907811cd40bf9f82d0ef289306c896ec1e41c.html">Market.Backtest.Benchmarks</a></li>
+<li>Minute: <a href="api/10d172f3fa0a17364df28ad8283c2a341fd086c30a9daccd9e1956d24f9c425e.html">Market.Backtest.Intraday</a>,
+<a href="api/7d386eae8ac925d3b172f6c20214623bd6d33812a2ce62f513b9bf92e6faa491.html">Market.Backtest.Intraday.Portfolios</a>,
+<a href="api/8224dfc2ea15bdcf1605ad8f60ba1533f633f83d8323a5474a8d9eb165b0c4e7.html">Market.Backtest.Intraday.Allocation</a>,
+<a href="api/db69b776203066a141b2701ae1afae6287399f7d02da6da0ccd9e32861444a58.html">Market.Backtest.Intraday.Performance</a>,
+<a href="api/7f7bec902fd38b75b0fedd5b9a9753902233c0c2a3a2d64e043d8f5ba5d93603.html">Market.Backtest.Intraday.Performance.Relative</a>,
+<a href="api/7a4fc195fd47f1d9c3ff062433f5bc471ba42f594d4fce36594d6cda33475433.html">Market.Backtest.Intraday.Benchmarks</a></li>
+</ul>
+<h3><code>gpr/market_validation.gpr</code></h3>
+<p>Chronological validation, cost sensitivity, statistics and overfitting diagnostics over completed evidence.</p>
+<ul>
+<li>Daily validation: <a href="api/8385c8de0d000008df33d44df60eb27695dd0a76bacc9d4e444aabfcd36db4de.html">Market.Validation</a>,
+<a href="api/863c9bc1d781d63165e518fa0c35a06d47490924df49141e17cf92698b01c839.html">Market.Validation.Windows</a>,
+<a href="api/31c186468baff542e0b0b00bd8534d7535c73c2f90bf07adaf75bd1659f8854f.html">Market.Validation.Walk_Forward</a>,
+<a href="api/162b0423273fe509a1ee7abde827d62e2d43d115a90e9ed2e75e824ecc2ceeb6.html">Market.Validation.Analysis</a>,
+<a href="api/fc683d3ff48e1f922984914a573dc3a9397a0ac9b8871f44260fe53bf555ce8b.html">Market.Validation.Continuous</a>,
+<a href="api/355ce50ba923b554497d409e6adb08e58f8edbd26cb8f01fc33800ea8ced0379.html">Market.Validation.Continuous.Analysis</a>,
+<a href="api/4dc4a6f5734b36c50ce00b02aa2ddc0b21a8e79179fa9fd64a22b319af66b665.html">Market.Validation.Benchmarks</a></li>
+<li>Daily cost sensitivity: <a href="api/8bba4fa8aa881ff3fb23afd803b61fdda4784c714717a637bd809c642da60fb9.html">Market.Validation.Sensitivity</a>,
+<a href="api/a4220de6be1add05e952d631f20a6fbcbbe26e35654faa505153941388ce1255.html">Market.Validation.Sensitivity.Scenarios</a>,
+<a href="api/a3dfdb189e18b1f416ccd0b68d07c64158e373b220f414a1f31eb3d1cf1a48b8.html">Market.Validation.Sensitivity.Runs</a>,
+<a href="api/63f175265320aa4b46716101f21d3984f524e4b6923aca30145a1e86ea373676.html">Market.Validation.Sensitivity.Analysis</a>,
+<a href="api/9cafb9127275956083f98408ceca8a81817bd0cb093728553989bd2576d22903.html">Market.Validation.Continuous.Sensitivity</a>,
+<a href="api/7c64945d83c9bf27ed2469efd61e8ca33f562b5689bf308bcbc88e5382d7bad5.html">Market.Validation.Continuous.Sensitivity.Analysis</a></li>
+<li>Minute validation: <a href="api/37095bcdcb9671889e5cccda774b6e5e362d7ca9788734e8fbe89f9e560d9b28.html">Market.Validation.Intraday</a>,
+<a href="api/aa7559c6e1870a45326f92ba13d2da4c150b1e03d618c9500378f1a8afb3a57c.html">Market.Validation.Intraday.Windows</a>,
+<a href="api/66beeecd9137f87145882b1429dd7939b493f9360f5ed00c506784f484c4f78a.html">Market.Validation.Intraday.Holdouts</a>,
+<a href="api/9975d61e2d3f367624530b596fbf98432a0b3241a906a1be48abe61667d7f299.html">Market.Validation.Intraday.Holdouts.Walk_Forward</a>,
+<a href="api/ddc7251a8542be50d8f23a545db4ffdbdec7b1844aa971be9ee27bdbfc2523aa.html">Market.Validation.Intraday.Holdouts.Continuous</a>,
+<a href="api/c3062baad5b0f18199b26dfd693d75b46c8c6fb61bcced9478889745c3a50637.html">Market.Validation.Intraday.Holdouts.Continuous.Benchmarks</a>,
+<a href="api/e0702d03663a7a68617e64a2d7c2b14f3680d42bee34ce19fb767bd4dc7927ad.html">Market.Validation.Intraday.Holdouts.Continuous.Sensitivity</a>,
+<a href="api/f20d64d290bb9113841ff25d2ee1a733f836fad4aafd5e57f87494a1264ff51d.html">Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis</a>,
+<a href="api/949de64dbf967e9cb35f65d4a9e15372f53dcb1cd521a675cf9f5895c634dd29.html">Market.Validation.Intraday.Holdouts.Continuous.Sources</a>,
+<a href="api/2d9c5a2fe92cb77862f920d038d319c69e59e9a8d4edba296ccf4d3eb9ee8057.html">Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources</a></li>
+<li>Stability and regimes: <a href="api/0cfb2db9c796f30868fc3ebf35574ec00cbefc729fee7c291a894a0a04851334.html">Market.Validation.Stability</a>,
+<a href="api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html">Market.Validation.Regimes</a>,
+<a href="api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html">Market.Validation.Regimes.Analysis</a></li>
+<li>Statistics: <a href="api/58122dcc68fadcc46869dbb92e83f7ac7c49d3463bc8f1d806854d2930eec0f5.html">Market.Validation.Statistics</a>,
+<a href="api/5a642e1032b8d6a71e5518988d0463efb750310ad14052f5f73e89237cc7e2f5.html">Market.Validation.Statistics.Continuous</a>,
+<a href="api/6bb3e23a9d3c98119b4445f8ef7026ffd23002eafb0571856b1b9844a09ab87a.html">Market.Validation.Statistics.Intraday</a>,
+<a href="api/0f79b326f5588a90da36ba088031e579da508f8047f5f17a52baae9830d1012b.html">Market.Validation.Statistics.Bootstrap</a>,
+<a href="api/c6350f57e39af9dcb4ef9632ba4d6c5c39f2cec9b6da871e086e18e74ebf1165.html">Market.Validation.Statistics.Distributions</a>,
+<a href="api/acd0dfbe90436855365323575b49faaafcd79047ad611b4c4e5482b7b95dc550.html">Market.Validation.Statistics.Random</a></li>
+<li>Multiple testing and overfitting: <a href="api/f859a00faaf47df77cd2995dd8e6bea5656284fff30b2ceb30e2439777016e61.html">Market.Validation.Statistics.Trials</a>,
+<a href="api/668ffeff73019ee2c5317142898d6613d6ace30ec4a8bd87c4ed4699d7885913.html">Market.Validation.Statistics.Trials.From_Sweeps</a>,
+<a href="api/1dc4a66c6de7e9379891bba28d87a5d519295d63c4bf6521b57bca3161ed8bd1.html">Market.Validation.Statistics.Inference</a>,
+<a href="api/47f87b3cbca70e115a21e4e29cc54d6b4b0b19d461ba0495324fce4149ea5e4e.html">Market.Validation.Statistics.Multiple_Testing</a>,
+<a href="api/e9ffa0d5dddb55dcffd0bcd51ae23d0e3478fce02cbd7ba12aeaa2004a02fa9d.html">Market.Validation.Statistics.Overfitting</a>,
+<a href="api/6c06c8583ce60742185cbfe15dff68bb4d600429e032411d2b108315f7fd11aa.html">Market.Validation.Statistics.Overfitting.CSCV</a></li>
+</ul>
+<h3>Not yet published</h3>
+<p>One supported library, <code>gpr/market_optimization.gpr</code>
+(<code>Market.Optimization</code>, the parameter sweeps and their analysis), is
+fully documented in its specifications, but its reference pages cannot be
+published yet: the pinned enhancer mistakes one of its private packages for a
+public one. The <a href="guides/optimization.html">typed experiments</a> and
+<a href="guides/intraday-optimization.html">intraday parameter sweeps</a> guides
+describe it, and the
+<a href="https://github.com/zackboll/ada-market-framework/blob/main/docs/api-documentation.md#limitations">documentation build guide</a>
+has the details. Provider adapters, applications and private child packages are
+internal and are not published.</p>
 
 <h2 id="guides">Guides</h2>
 <p>Each guide is published from the repository's Markdown at the revision
 these pages were built from.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Guides"><table>
-<thead><tr><th scope="col">Guide</th><th scope="col">Covers</th><th scope="col">Published API</th></tr></thead>
+<thead><tr><th scope="col">Guide</th><th scope="col">Covers</th><th scope="col">Main packages</th></tr></thead>
 <tbody>
-<tr><td><a href="guides/architecture.html">Architecture</a></td><td>Component responsibilities, dependency direction, and the split between the public framework and a private application.</td><td><a href="api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html">Market</a></td></tr>
-<tr><td><a href="guides/indicators.html">Technical indicators</a></td><td>Stream rules, formulas, precision, readiness and benchmark results for the indicator library.</td><td><a href="api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html">Market.Indicators</a></td></tr>
-<tr><td><a href="guides/storage.html">Historical storage</a></td><td>The backend-independent storage contract, the SQLite backend, schema, exact values and provenance.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-market-data.html">Historical one-minute market data</a></td><td>Versioned Alpaca archives, minute label semantics, and offline retrieval of independent daily and minute series.</td><td>Provider adapter not published</td></tr>
-<tr><td><a href="guides/filesystem.html">Local filesystem</a></td><td>Paths outside Git, file creation, publication and ownership checks, and SQLite locking rules.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/incremental-collection.html">Incremental collection</a></td><td>Calendar-relative gap planning and bounded collection.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/replay.html">Historical replay</a></td><td>Snapshot admission against a session calendar, the simulated release clock and batches, SQLite capture, content identity, bounds and lifetime.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/strategies.html">Strategy interfaces</a></td><td>Implementing a strategy and running it against an admitted replay session.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-strategies.html">Strategies on completed minute bars</a></td><td>From simultaneous releases to validated exact targets.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-backtest.html">Causal minute execution</a></td><td>Strictly later scheduled opens, missing slots and exact positions.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-portfolio.html">Cash-constrained minute portfolios</a></td><td>Opening priority, costs, basis and equity at release time.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-account-feedback.html">Intraday account feedback</a></td><td>Size targets from cash, positions and completed closes.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-allocation.html">Intraday portfolio allocation</a></td><td>Shared cash, commitments, exposure caps and ranked purchases.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-performance.html">Intraday performance and drawdowns</a></td><td>Compare release risk with observed trading-day endpoints.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-benchmarks.html">Intraday benchmarks and relative performance</a></td><td>Compare a completed portfolio with cash or a passive holding.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-optimization.html">Intraday parameter sweeps</a></td><td>Compare typed strategies on one minute replay.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-optimization-analysis.html">Intraday sweep analysis</a></td><td>Filters, rankings, Pareto frontiers and grid sensitivity over completed minute sweeps, by release and session clock.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/reference-strategies.html">Reference strategies</a></td><td>Four ready-made strategies (cash, buy and hold, dual moving average, RSI) for qualifying daily-bar runs.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/backtest.html">Simulated execution</a></td><td>Deterministic daily-bar simulated execution over an admitted replay snapshot.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/portfolio-accounting.html">Portfolio accounting</a></td><td>Cash-constrained daily portfolio backtests: settlement, exact arithmetic, the ledger and valuation, and the financial trace.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/backtest-performance.html">Return and risk metrics</a></td><td>Returns, drawdown, volatility and their exact inputs over completed portfolio equity curves.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/optimization.html">Typed experiments</a></td><td>Cartesian indexing, sequential portfolio runs, resource bounds and reproducible identities.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/optimization-analysis.html">Experiment analysis</a></td><td>Filters, rankings, the Pareto frontier and grid-local sensitivity over completed experiments.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-validation.html">Chronological intraday holdout</a></td><td>Train on earlier sessions and evaluate one frozen winner with fresh cash. Includes a compiled example.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-continuous.html">Continuous intraday validation</a></td><td>Replace strategies without resetting capital or marks.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-walk-forward.html">Intraday walk-forward validation</a></td><td>Compare rolling and expanding windows with independently funded tests.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/validation.html">Chronological validation</a></td><td>Walk-forward windows, training-only parameter selection and independently funded held-out tests.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/cost-sensitivity.html">Cost sensitivity</a></td><td>Transaction cost and execution scenarios over standalone and walk-forward runs.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/validation-continuous.html">Continuous-capital validation</a></td><td>Adjacent held-out folds run on one funded ledger, with boundary cancellation and carried balances.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/continuous-cost-sensitivity.html">Continuous cost sensitivity</a></td><td>One frozen training schedule, independent continuous portfolios under different costs, and aligned comparison.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-continuous-cost-sensitivity.html">Continuous intraday cost sensitivity</a></td><td>Frozen minute training selections replayed under each commission and slippage scenario on its own funded ledger.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-continuous-benchmarks.html">Continuous intraday passive benchmarks</a></td><td>A completed minute validation or cost scenario against cash or one continuously funded passive investment, with fold attribution.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/intraday-statistical-robustness.html">Session statistics of intraday validation</a></td><td>Bootstrap the trading sessions of a completed minute validation, passive comparison or cost scenario.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/benchmark-analytics.html">Benchmark-relative analytics</a></td><td>Executable passive benchmarks, paired equity curves and relative return, risk and drawdown.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/parameter-stability.html">Parameter stability</a></td><td>Training winners, ordinal movement, coverage and ranking overlap.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/market-regimes.html">Market regimes</a></td><td>Pre-opening classifications, monetary attribution and drawdown episodes.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/overfitting-diagnostics.html">Multiple testing and overfitting diagnostics</a></td><td>Declared campaigns, Sharpe inference, dependence and complementary ranking evidence.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/statistical-robustness.html">Statistical robustness</a></td><td>Historical and scenario distributions, paired bootstrap and block-length sensitivity.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/data-access.html">Credential-isolated data access</a></td><td>The local service trust model, protocol and normalized export.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/https-transport.html">HTTPS transport</a></td><td>The Alpaca HTTPS transport contract, the selected implementation and its loopback qualification.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/research-runner.html">Research runner</a></td><td>The offline daily research command: configuration, read-only capture and reports.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/research-api.html">Research REST API</a></td><td>The research terminal's routes, request limits and result format.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/historical-api.html">Historical REST API</a></td><td>The read-only historical data service over an explicitly selected SQLite database.</td><td>Not yet published</td></tr>
-<tr><td><a href="guides/web-architecture.html">Web architecture</a></td><td>The local HTTP service and browser demo: HTTP contract, lifecycle and bounds.</td><td>Not yet published</td></tr>
+<tr><td><a href="guides/architecture.html">Architecture</a></td><td>Component responsibilities, dependency direction, and the split between the public framework and a private application.</td><td><a href="api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html">Market</a>,
+<a href="api/8b49134e8fb46e713d007b6e6debd1572115f3693da65108626cecaecfc85bd9.html">Market.Bars</a></td></tr>
+<tr><td><a href="guides/indicators.html">Technical indicators</a></td><td>Stream rules, formulas, precision, readiness and benchmark results for the indicator library.</td><td><a href="api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html">Market.Indicators</a>,
+<a href="api/de1e4d4cf299e87d2998c9c2733343ed29e46811facc6c6148b45b4d10e1f24a.html">Market.Indicators.SMA</a></td></tr>
+<tr><td><a href="guides/storage.html">Historical storage</a></td><td>The backend-independent storage contract, the SQLite backend, schema, exact values and provenance.</td><td><a href="api/a014369906069028fea5965ff3c8d7827d77de2ddd9eac7dc641fc177369f7d5.html">Market.Storage</a>,
+<a href="api/a40b8b3c5c15928c2eeda53e3d814c27a8f5f87912590c6f24e4cf073ab06468.html">Market.Storage.SQLite</a></td></tr>
+<tr><td><a href="guides/intraday-market-data.html">Historical one-minute market data</a></td><td>Versioned Alpaca archives, minute label semantics, and offline retrieval of independent daily and minute series.</td><td><a href="api/a014369906069028fea5965ff3c8d7827d77de2ddd9eac7dc641fc177369f7d5.html">Market.Storage</a>,
+<a href="api/a40b8b3c5c15928c2eeda53e3d814c27a8f5f87912590c6f24e4cf073ab06468.html">Market.Storage.SQLite</a></td></tr>
+<tr><td><a href="guides/filesystem.html">Local filesystem</a></td><td>Paths outside Git, file creation, publication and ownership checks, and SQLite locking rules.</td><td>Internal component</td></tr>
+<tr><td><a href="guides/incremental-collection.html">Incremental collection</a></td><td>Calendar-relative gap planning and bounded collection.</td><td><a href="api/219c9f69704c791b6a2ae8e6da732b06e7e25e4d9c4a820ab1b3c38c173b8c56.html">Market.Collection</a>,
+<a href="api/41d48224bfa05880049a31c557e831633b65c6c2e1439b6ff3b570621f18a73e.html">Market.Collection.Intraday</a></td></tr>
+<tr><td><a href="guides/replay.html">Historical replay</a></td><td>Snapshot admission against a session calendar, the simulated release clock and batches, SQLite capture, content identity, bounds and lifetime.</td><td><a href="api/9fe43d3ec21f7ff19a8c21912dcdad66cb64f4276987b01a8beb412cc456f818.html">Market.Replay</a>,
+<a href="api/fb4733a704eaf1ac19faed7694ee176cf2e0157fecd48e3cc01450da9a651d03.html">Market.Replay.Intraday</a></td></tr>
+<tr><td><a href="guides/strategies.html">Strategy interfaces</a></td><td>Implementing a strategy and running it against an admitted replay session.</td><td><a href="api/fd5478704aac2657f3bc3d76ccac429f9b8c2e61424113bb23d5a40529539aa7.html">Market.Strategies</a>,
+<a href="api/f05e7d90371955c78b9cfbd55f3046b0e88d71632f4bb1b9840b3b12ae4d0885.html">Market.Strategies.Runner</a></td></tr>
+<tr><td><a href="guides/intraday-strategies.html">Strategies on completed minute bars</a></td><td>From simultaneous releases to validated exact targets.</td><td><a href="api/b91dd994e327f3b173c8bd964c3a5134694b7ac52b536dcdb194be41158dd2ef.html">Market.Strategies.Intraday</a>,
+<a href="api/5c209935d4e2ed02a95fa05a7be44e8db1b1a516b027d7260f3328bd475b63ca.html">Market.Strategies.Intraday.Runner</a></td></tr>
+<tr><td><a href="guides/intraday-backtest.html">Causal minute execution</a></td><td>Strictly later scheduled opens, missing slots and exact positions.</td><td><a href="api/10d172f3fa0a17364df28ad8283c2a341fd086c30a9daccd9e1956d24f9c425e.html">Market.Backtest.Intraday</a>,
+<a href="api/b91dd994e327f3b173c8bd964c3a5134694b7ac52b536dcdb194be41158dd2ef.html">Market.Strategies.Intraday</a></td></tr>
+<tr><td><a href="guides/intraday-portfolio.html">Cash-constrained minute portfolios</a></td><td>Opening priority, costs, basis and equity at release time.</td><td><a href="api/7d386eae8ac925d3b172f6c20214623bd6d33812a2ce62f513b9bf92e6faa491.html">Market.Backtest.Intraday.Portfolios</a>,
+<a href="api/e66e059c721c76e0ab24dbb2d4592927b5e028e7f1f7b3dd7523b48bb5ff2a67.html">Market.Backtest.Costs</a></td></tr>
+<tr><td><a href="guides/intraday-account-feedback.html">Intraday account feedback</a></td><td>Size targets from cash, positions and completed closes.</td><td><a href="api/7d386eae8ac925d3b172f6c20214623bd6d33812a2ce62f513b9bf92e6faa491.html">Market.Backtest.Intraday.Portfolios</a>,
+<a href="api/d030547f58f338b10ff862e76af14712ed8676e7180fcbb62803d27e07eddbdb.html">Market.Backtest.Sizing</a></td></tr>
+<tr><td><a href="guides/intraday-allocation.html">Intraday portfolio allocation</a></td><td>Shared cash, commitments, exposure caps and ranked purchases.</td><td><a href="api/8224dfc2ea15bdcf1605ad8f60ba1533f633f83d8323a5474a8d9eb165b0c4e7.html">Market.Backtest.Intraday.Allocation</a>,
+<a href="api/3ebd1ee80180260f119de943cef10cea22c19295c0d567d3db58497123271cb4.html">Market.Backtest.Allocation</a></td></tr>
+<tr><td><a href="guides/intraday-performance.html">Intraday performance and drawdowns</a></td><td>Compare release risk with observed trading-day endpoints.</td><td><a href="api/db69b776203066a141b2701ae1afae6287399f7d02da6da0ccd9e32861444a58.html">Market.Backtest.Intraday.Performance</a>,
+<a href="api/7f7bec902fd38b75b0fedd5b9a9753902233c0c2a3a2d64e043d8f5ba5d93603.html">Market.Backtest.Intraday.Performance.Relative</a></td></tr>
+<tr><td><a href="guides/intraday-benchmarks.html">Intraday benchmarks and relative performance</a></td><td>Compare a completed portfolio with cash or a passive holding.</td><td><a href="api/7a4fc195fd47f1d9c3ff062433f5bc471ba42f594d4fce36594d6cda33475433.html">Market.Backtest.Intraday.Benchmarks</a>,
+<a href="api/7f7bec902fd38b75b0fedd5b9a9753902233c0c2a3a2d64e043d8f5ba5d93603.html">Market.Backtest.Intraday.Performance.Relative</a></td></tr>
+<tr><td><a href="guides/intraday-optimization.html">Intraday parameter sweeps</a></td><td>Compare typed strategies on one minute replay.</td><td><code>Market.Optimization</code> is not published</td></tr>
+<tr><td><a href="guides/intraday-optimization-analysis.html">Intraday sweep analysis</a></td><td>Filters, rankings, Pareto frontiers and grid sensitivity over completed minute sweeps, by release and session clock.</td><td><code>Market.Optimization</code> is not published</td></tr>
+<tr><td><a href="guides/reference-strategies.html">Reference strategies</a></td><td>Four ready-made strategies (cash, buy and hold, dual moving average, RSI) for qualifying daily-bar runs.</td><td><a href="api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html">Market.Reference</a>,
+<a href="api/e9d0f2c110fe91a3594cbc68a592a6b7521b37696a7a5f3dc68baf0343b060ae.html">Market.Reference.Cash</a></td></tr>
+<tr><td><a href="guides/backtest.html">Simulated execution</a></td><td>Deterministic daily-bar simulated execution over an admitted replay snapshot.</td><td><a href="api/e2c2b64341b19ca527f519fb59e87d0188704608874e1cfc8127b4f6ee7c59ec.html">Market.Backtest</a>,
+<a href="api/f05e7d90371955c78b9cfbd55f3046b0e88d71632f4bb1b9840b3b12ae4d0885.html">Market.Strategies.Runner</a></td></tr>
+<tr><td><a href="guides/portfolio-accounting.html">Portfolio accounting</a></td><td>Cash-constrained daily portfolio backtests: settlement, exact arithmetic, the ledger and valuation, and the financial trace.</td><td><a href="api/3bd58f1aba7a5ea0602f5c1c915257af2c271afb2dc90e95712b39a619bc5a37.html">Market.Backtest.Portfolios</a>,
+<a href="api/e66e059c721c76e0ab24dbb2d4592927b5e028e7f1f7b3dd7523b48bb5ff2a67.html">Market.Backtest.Costs</a></td></tr>
+<tr><td><a href="guides/backtest-performance.html">Return and risk metrics</a></td><td>Returns, drawdown, volatility and their exact inputs over completed portfolio equity curves.</td><td><a href="api/5c7169336a3740d095de80af44ff30960d5ea4ce6023df5acbe5fc7287d008c8.html">Market.Backtest.Performance</a>,
+<a href="api/3bd58f1aba7a5ea0602f5c1c915257af2c271afb2dc90e95712b39a619bc5a37.html">Market.Backtest.Portfolios</a></td></tr>
+<tr><td><a href="guides/optimization.html">Typed experiments</a></td><td>Cartesian indexing, sequential portfolio runs, resource bounds and reproducible identities.</td><td><code>Market.Optimization</code> is not published</td></tr>
+<tr><td><a href="guides/optimization-analysis.html">Experiment analysis</a></td><td>Filters, rankings, the Pareto frontier and grid-local sensitivity over completed experiments.</td><td><code>Market.Optimization</code> is not published</td></tr>
+<tr><td><a href="guides/intraday-validation.html">Chronological intraday holdout</a></td><td>Train on earlier sessions and evaluate one frozen winner with fresh cash. Includes a compiled example.</td><td><a href="api/37095bcdcb9671889e5cccda774b6e5e362d7ca9788734e8fbe89f9e560d9b28.html">Market.Validation.Intraday</a>,
+<a href="api/66beeecd9137f87145882b1429dd7939b493f9360f5ed00c506784f484c4f78a.html">Market.Validation.Intraday.Holdouts</a></td></tr>
+<tr><td><a href="guides/intraday-continuous.html">Continuous intraday validation</a></td><td>Replace strategies without resetting capital or marks.</td><td><a href="api/ddc7251a8542be50d8f23a545db4ffdbdec7b1844aa971be9ee27bdbfc2523aa.html">Market.Validation.Intraday.Holdouts.Continuous</a>,
+<a href="api/aa7559c6e1870a45326f92ba13d2da4c150b1e03d618c9500378f1a8afb3a57c.html">Market.Validation.Intraday.Windows</a></td></tr>
+<tr><td><a href="guides/intraday-walk-forward.html">Intraday walk-forward validation</a></td><td>Compare rolling and expanding windows with independently funded tests.</td><td><a href="api/9975d61e2d3f367624530b596fbf98432a0b3241a906a1be48abe61667d7f299.html">Market.Validation.Intraday.Holdouts.Walk_Forward</a>,
+<a href="api/aa7559c6e1870a45326f92ba13d2da4c150b1e03d618c9500378f1a8afb3a57c.html">Market.Validation.Intraday.Windows</a></td></tr>
+<tr><td><a href="guides/validation.html">Chronological validation</a></td><td>Walk-forward windows, training-only parameter selection and independently funded held-out tests.</td><td><a href="api/31c186468baff542e0b0b00bd8534d7535c73c2f90bf07adaf75bd1659f8854f.html">Market.Validation.Walk_Forward</a>,
+<a href="api/863c9bc1d781d63165e518fa0c35a06d47490924df49141e17cf92698b01c839.html">Market.Validation.Windows</a></td></tr>
+<tr><td><a href="guides/cost-sensitivity.html">Cost sensitivity</a></td><td>Transaction cost and execution scenarios over standalone and walk-forward runs.</td><td><a href="api/8bba4fa8aa881ff3fb23afd803b61fdda4784c714717a637bd809c642da60fb9.html">Market.Validation.Sensitivity</a>,
+<a href="api/a4220de6be1add05e952d631f20a6fbcbbe26e35654faa505153941388ce1255.html">Market.Validation.Sensitivity.Scenarios</a></td></tr>
+<tr><td><a href="guides/validation-continuous.html">Continuous-capital validation</a></td><td>Adjacent held-out folds run on one funded ledger, with boundary cancellation and carried balances.</td><td><a href="api/fc683d3ff48e1f922984914a573dc3a9397a0ac9b8871f44260fe53bf555ce8b.html">Market.Validation.Continuous</a>,
+<a href="api/355ce50ba923b554497d409e6adb08e58f8edbd26cb8f01fc33800ea8ced0379.html">Market.Validation.Continuous.Analysis</a></td></tr>
+<tr><td><a href="guides/continuous-cost-sensitivity.html">Continuous cost sensitivity</a></td><td>One frozen training schedule, independent continuous portfolios under different costs, and aligned comparison.</td><td><a href="api/9cafb9127275956083f98408ceca8a81817bd0cb093728553989bd2576d22903.html">Market.Validation.Continuous.Sensitivity</a>,
+<a href="api/7c64945d83c9bf27ed2469efd61e8ca33f562b5689bf308bcbc88e5382d7bad5.html">Market.Validation.Continuous.Sensitivity.Analysis</a></td></tr>
+<tr><td><a href="guides/intraday-continuous-cost-sensitivity.html">Continuous intraday cost sensitivity</a></td><td>Frozen minute training selections replayed under each commission and slippage scenario on its own funded ledger.</td><td><a href="api/e0702d03663a7a68617e64a2d7c2b14f3680d42bee34ce19fb767bd4dc7927ad.html">Market.Validation.Intraday.Holdouts.Continuous.Sensitivity</a>,
+<a href="api/f20d64d290bb9113841ff25d2ee1a733f836fad4aafd5e57f87494a1264ff51d.html">Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis</a></td></tr>
+<tr><td><a href="guides/intraday-continuous-benchmarks.html">Continuous intraday passive benchmarks</a></td><td>A completed minute validation or cost scenario against cash or one continuously funded passive investment, with fold attribution.</td><td><a href="api/c3062baad5b0f18199b26dfd693d75b46c8c6fb61bcced9478889745c3a50637.html">Market.Validation.Intraday.Holdouts.Continuous.Benchmarks</a>,
+<a href="api/2d9c5a2fe92cb77862f920d038d319c69e59e9a8d4edba296ccf4d3eb9ee8057.html">Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources</a></td></tr>
+<tr><td><a href="guides/intraday-statistical-robustness.html">Session statistics of intraday validation</a></td><td>Bootstrap the trading sessions of a completed minute validation, passive comparison or cost scenario.</td><td><a href="api/6bb3e23a9d3c98119b4445f8ef7026ffd23002eafb0571856b1b9844a09ab87a.html">Market.Validation.Statistics.Intraday</a>,
+<a href="api/0f79b326f5588a90da36ba088031e579da508f8047f5f17a52baae9830d1012b.html">Market.Validation.Statistics.Bootstrap</a></td></tr>
+<tr><td><a href="guides/benchmark-analytics.html">Benchmark-relative analytics</a></td><td>Executable passive benchmarks, paired equity curves and relative return, risk and drawdown.</td><td><a href="api/2fd88f85c595e69afa84db8822a907811cd40bf9f82d0ef289306c896ec1e41c.html">Market.Backtest.Benchmarks</a>,
+<a href="api/d1e14e2e8bbda4395d4678c00c2c4b7a34ece169c80b9af6c36d9d2cc4f5a86f.html">Market.Backtest.Performance.Relative</a></td></tr>
+<tr><td><a href="guides/parameter-stability.html">Parameter stability</a></td><td>Training winners, ordinal movement, coverage and ranking overlap.</td><td><a href="api/0cfb2db9c796f30868fc3ebf35574ec00cbefc729fee7c291a894a0a04851334.html">Market.Validation.Stability</a></td></tr>
+<tr><td><a href="guides/market-regimes.html">Market regimes</a></td><td>Pre-opening classifications, monetary attribution and drawdown episodes.</td><td><a href="api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html">Market.Validation.Regimes</a>,
+<a href="api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html">Market.Validation.Regimes.Analysis</a></td></tr>
+<tr><td><a href="guides/overfitting-diagnostics.html">Multiple testing and overfitting diagnostics</a></td><td>Declared campaigns, Sharpe inference, dependence and complementary ranking evidence.</td><td><a href="api/f859a00faaf47df77cd2995dd8e6bea5656284fff30b2ceb30e2439777016e61.html">Market.Validation.Statistics.Trials</a>,
+<a href="api/1dc4a66c6de7e9379891bba28d87a5d519295d63c4bf6521b57bca3161ed8bd1.html">Market.Validation.Statistics.Inference</a></td></tr>
+<tr><td><a href="guides/statistical-robustness.html">Statistical robustness</a></td><td>Historical and scenario distributions, paired bootstrap and block-length sensitivity.</td><td><a href="api/58122dcc68fadcc46869dbb92e83f7ac7c49d3463bc8f1d806854d2930eec0f5.html">Market.Validation.Statistics</a>,
+<a href="api/0f79b326f5588a90da36ba088031e579da508f8047f5f17a52baae9830d1012b.html">Market.Validation.Statistics.Bootstrap</a></td></tr>
+<tr><td><a href="guides/data-access.html">Credential-isolated data access</a></td><td>The local service trust model, protocol and normalized export.</td><td>Internal component</td></tr>
+<tr><td><a href="guides/https-transport.html">HTTPS transport</a></td><td>The Alpaca HTTPS transport contract, the selected implementation and its loopback qualification.</td><td>Internal component</td></tr>
+<tr><td><a href="guides/research-runner.html">Research runner</a></td><td>The offline daily research command: configuration, read-only capture and reports.</td><td><a href="api/cd77fa87923910c4f8faa616ff7b8427f826776443ec31fb086d4d4f150b697d.html">Market.Replay.SQLite</a>,
+<a href="api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html">Market.Reference</a></td></tr>
+<tr><td><a href="guides/research-api.html">Research REST API</a></td><td>The research terminal's routes, request limits and result format.</td><td>Internal component</td></tr>
+<tr><td><a href="guides/historical-api.html">Historical REST API</a></td><td>The read-only historical data service over an explicitly selected SQLite database.</td><td><a href="api/a014369906069028fea5965ff3c8d7827d77de2ddd9eac7dc641fc177369f7d5.html">Market.Storage</a>,
+<a href="api/a40b8b3c5c15928c2eeda53e3d814c27a8f5f87912590c6f24e4cf073ab06468.html">Market.Storage.SQLite</a></td></tr>
+<tr><td><a href="guides/web-architecture.html">Web architecture</a></td><td>The local HTTP service and browser demo: HTTP contract, lifecycle and bounds.</td><td>Internal component</td></tr>
 <tr><td><a href="guides/privacy.html">Privacy and publication</a></td><td>What may and may not be committed or published.</td><td>–</td></tr>
 </tbody>
 </table></div>

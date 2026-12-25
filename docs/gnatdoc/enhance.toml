@@ -9,10 +9,43 @@ project = "Ada Market Framework"
 version = "26.0.0"
 
 [sources]
-directories = ["src", "indicators/src"]
+directories = [
+  "src",
+  "indicators/src",
+  "storage/interface",
+  "storage/sqlite/src",
+  "replay/src",
+  "strategies/src",
+  "backtest/src",
+  "validation/src",
+  "strategies/reference",
+  "sync/planner",
+  "replay/sqlite",
+  "sync/calendar",
+]
 packages = [
   "Market",
+  "Market.Backtest",
+  "Market.Backtest.Allocation",
+  "Market.Backtest.Benchmarks",
+  "Market.Backtest.Costs",
+  "Market.Backtest.Intraday",
+  "Market.Backtest.Intraday.Allocation",
+  "Market.Backtest.Intraday.Benchmarks",
+  "Market.Backtest.Intraday.Performance",
+  "Market.Backtest.Intraday.Performance.Relative",
+  "Market.Backtest.Intraday.Portfolios",
+  "Market.Backtest.Money",
+  "Market.Backtest.Performance",
+  "Market.Backtest.Performance.Relative",
+  "Market.Backtest.Portfolios",
+  "Market.Backtest.Portfolios.Segmented",
+  "Market.Backtest.Sizing",
   "Market.Bars",
+  "Market.Collection",
+  "Market.Collection.Calendars",
+  "Market.Collection.Intraday",
+  "Market.Collection.Intraday.Calendars",
   "Market.Fixtures",
   "Market.Indicators",
   "Market.Indicators.ATR",
@@ -21,8 +54,65 @@ packages = [
   "Market.Indicators.MACD",
   "Market.Indicators.RSI",
   "Market.Indicators.SMA",
+  "Market.Reference",
+  "Market.Reference.Buy_Hold",
+  "Market.Reference.Cash",
+  "Market.Reference.Dual_SMA",
+  "Market.Reference.RSI",
+  "Market.Replay",
+  "Market.Replay.Intraday",
+  "Market.Replay.Intraday.SQLite",
+  "Market.Replay.SQLite",
+  "Market.Storage",
+  "Market.Storage.SQLite",
+  "Market.Strategies",
+  "Market.Strategies.Intraday",
+  "Market.Strategies.Intraday.Runner",
+  "Market.Strategies.Runner",
+  "Market.Validation",
+  "Market.Validation.Analysis",
+  "Market.Validation.Benchmarks",
+  "Market.Validation.Continuous",
+  "Market.Validation.Continuous.Analysis",
+  "Market.Validation.Continuous.Sensitivity",
+  "Market.Validation.Continuous.Sensitivity.Analysis",
+  "Market.Validation.Intraday",
+  "Market.Validation.Intraday.Holdouts",
+  "Market.Validation.Intraday.Holdouts.Continuous",
+  "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks",
+  "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sources",
+  "Market.Validation.Intraday.Holdouts.Walk_Forward",
+  "Market.Validation.Intraday.Windows",
+  "Market.Validation.Regimes",
+  "Market.Validation.Regimes.Analysis",
+  "Market.Validation.Sensitivity",
+  "Market.Validation.Sensitivity.Analysis",
+  "Market.Validation.Sensitivity.Runs",
+  "Market.Validation.Sensitivity.Scenarios",
+  "Market.Validation.Stability",
+  "Market.Validation.Statistics",
+  "Market.Validation.Statistics.Bootstrap",
+  "Market.Validation.Statistics.Continuous",
+  "Market.Validation.Statistics.Distributions",
+  "Market.Validation.Statistics.Inference",
+  "Market.Validation.Statistics.Intraday",
+  "Market.Validation.Statistics.Multiple_Testing",
+  "Market.Validation.Statistics.Overfitting",
+  "Market.Validation.Statistics.Overfitting.CSCV",
+  "Market.Validation.Statistics.Random",
+  "Market.Validation.Statistics.Trials",
+  "Market.Validation.Statistics.Trials.From_Sweeps",
+  "Market.Validation.Walk_Forward",
+  "Market.Validation.Windows",
 ]
 comment_style = "leading"
+# The GNAT switch the libraries are compiled with (gpr/*.gpr). GNAT accepts
+# `Parallel` as a name, which RM 2.9 reserves; enhancer 0.1.10 needs the mode
+# to read such sources (finding S1, MARKET-DOC-028).
+language_mode = "gnat2022"
 
 [navigation]
 mode = "packages"
@@ -47,7 +137,7 @@ type_links = true
 [guides]
 mode = "authored-markdown"
 manifest = "docs/gnatdoc/authored.json"
-sha256 = "f56cf9655ae6e965456f53f6df98e9dde25405a541bece0eee1359de9a17a0a4"
+sha256 = "93678e482497b0821c28635045e58660a6b44ed141f78d314135f390894119e7"
 ada_example_highlighting = true
 ada_example_api_links = true
 
@@ -64,4 +154,4 @@ external_hosts = ["github.com"]
 schema_version = 2
 mode = "public-specifications-and-bodies"
 native_manifest = "docs/gnatdoc/source-native-bodies.json"
-native_manifest_sha256 = "046b900477d9eb4ff9df20c509a0bc602e28795252a4241ba6ec07750aa160fb"
+native_manifest_sha256 = "3cbc08b86fcd000527a2269b2e7ca47f0ab009c1422f0abdeed780f11e036a56"

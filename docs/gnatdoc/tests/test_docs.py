@@ -324,6 +324,53 @@ class WarningTests(unittest.TestCase):
             "src/demo.ads:6: package renaming F has no comment above it (GNATdoc 26.0.0 does not "
             "render package renamings, so this is checked lexically)"])
 
+    def test_exception_tags_name_the_simple_exception(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            unit = ada_specs.scan(write(root, "src/demo.ads", """
+                package Demo is
+                   --  Demo package.
+
+                   --  Runs.
+                   --  @exception Costs.Invalid Bad cost.
+                   --  @exception Invalid (Costs.Invalid) Bad cost.
+                   --  @exception Failed Stops. Nothing is kept.
+                   procedure Run;
+                end Demo;
+                """), root)
+            with mock.patch.object(docs, "ROOT", root):
+                problems = docs.exception_tag_problems({unit.path: unit})
+        self.assertEqual(problems, ['src/demo.ads:5: `@exception Costs.Invalid` renders as "Costs"; '
+                                    "write the simple name and its package in parentheses"])
+        # The rule holds for every specification, measured or not.
+        everything = [ada_specs.scan(docs.ROOT / path, docs.ROOT) for path in docs.tracked_specs()]
+        self.assertEqual(docs.exception_tag_problems({u.path: u for u in everything}), [])
+
+    def test_undocumented_private_items_fail_the_measurement(self):
+        measurement = mock.Mock(warnings_expected=Counter(), gaps=[], packages=[])
+        for count, expected in ((0, None), (2, "GNATdoc reports 2 undocumented private-part items")):
+            classes = Counter({"private part": count}) if count else Counter()
+            with self.subTest(count), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.multiple(docs, ROOT=Path(tmp), REPORTS=Path(tmp), OUT=Path(tmp) / "out",
+                                        BASELINE=write(Path(tmp), "baseline.txt", ""),
+                                        gnatdoc_tool=mock.Mock(return_value={"path": "", "version": ""}),
+                                        remove=mock.Mock(), coverage_exclusions=mock.Mock(return_value=[]),
+                                        run_gnatdoc=mock.Mock(return_value=""), git_identity=mock.Mock(return_value={}),
+                                        projects_with=mock.Mock(return_value=[]),
+                                        project_names=mock.Mock(return_value=[]),
+                                        coverage_markdown=mock.Mock(return_value=""),
+                                        classify_warnings=mock.Mock(return_value=(classes, Counter(), []))), \
+                    mock.patch.object(coverage, "read_site", return_value={}), \
+                    mock.patch.object(coverage, "measure", return_value=measurement), \
+                    mock.patch.object(coverage, "read_baseline", return_value=[]), \
+                    mock.patch("builtins.print"):
+                args = mock.Mock(gnatdoc="", write_baseline=False)
+                if expected is None:
+                    docs.cmd_coverage(args)
+                else:
+                    with self.assertRaisesRegex(docs.DocsError, expected):
+                        docs.cmd_coverage(args)
+
 
 class MeasurementEnvironmentTests(unittest.TestCase):
     """The coverage closure, its exclusions and the publication isolation."""
@@ -369,24 +416,50 @@ class MeasurementEnvironmentTests(unittest.TestCase):
         self.assertIn("market_storage.gpr imports sparrow_sqlite.gpr", str(raised.exception))
         self.assertIn("alr -n exec -- make docs-coverage", str(raised.exception))
 
-    def test_publication_cannot_need_an_alire_dependency(self):
-        real = docs.project_closure
+    def test_publication_exclusions_leave_only_published_projects(self):
+        closure = [docs.ROOT / docs.PUBLICATION_GPR] + [
+            docs.ROOT / "gpr" / name for name in ("market_storage.gpr", "market_filesystem.gpr",
+                                                  "market_optimization.gpr")] + [
+            Path("/cache/sparrow_json/sparrow_json.gpr")]
+        with mock.patch.object(docs, "project_closure", return_value=([p.resolve() for p in closure], [])):
+            excluded = docs.publication_exclusions()
+        self.assertEqual(docs.project_names(excluded), [
+            "gpr/market_filesystem.gpr", "gpr/market_optimization.gpr",
+            "sparrow_json.gpr (Alire dependency)"])
+        self.assertTrue(docs.exclusion_argument(excluded)[1].startswith("MARKET_DOCS_EXCLUDED_PROJECTS=/"))
 
-        def closure(project, search_path=None):
-            found, missing = real(project, search_path)
-            if project == docs.PUBLICATION_GPR:
-                found = found + [Path("/cache/sparrow_json/sparrow_json.gpr")]
-            return found, missing
-        with mock.patch.object(docs, "project_closure", side_effect=closure):
-            problems = docs.scope_problems()
-        self.assertEqual(problems, [f"{docs.PUBLICATION_GPR} must not need Alire dependencies: "
-                                    "sparrow_json.gpr"])
+    def test_publication_dependencies_are_recorded_needed_and_explained(self):
+        def problems(edit=lambda scope: None, extra=()):
+            scope = docs.load_json(docs.SCOPE)
+            edit(scope)
+            real = docs.project_closure
 
-    def test_repository_publication_closure_is_inside_the_repository(self):
-        closure, missing = docs.project_closure(docs.PUBLICATION_GPR, search_path="")
-        self.assertEqual(missing, [])
-        self.assertTrue(all(p.is_relative_to(docs.ROOT) for p in closure))
-        self.assertIn("../../gpr/market_storage.gpr", docs.gpr_imports(docs.ROOT / docs.COVERAGE_GPR))
+            def closure(project, search_path=None):
+                found, missing = real(project, search_path)
+                return found + [p for p in extra if isinstance(p, Path)], \
+                    missing + [p for p in extra if isinstance(p, str)]
+            with mock.patch.object(docs, "project_closure", side_effect=closure):
+                return docs.dependency_problems(scope)
+        root, name = docs.PUBLICATION_GPR, "sparrow_json.gpr"
+        self.assertEqual(problems(), [])
+        self.assertEqual(problems(extra=["market_replay.gpr imports curl.gpr"]), [
+            f"{root} must not need an unrecorded external project: market_replay.gpr imports curl.gpr"])
+        self.assertEqual(problems(lambda s: s["publication_dependencies"].pop(name)), [
+            f"{root} must not need an unrecorded external project: "
+            f"market_session_calendar.gpr imports {name}"])
+        self.assertEqual(problems(lambda s: s["publication_dependencies"].update({"curl.gpr": "x"})), [
+            "publication_dependencies: no published library imports curl.gpr"])
+        self.assertEqual(problems(lambda s: s["publication_dependencies"].update({name: " "})), [
+            f"publication_dependencies: {name} needs a reason"])
+        self.assertEqual(problems(extra=[Path("/elsewhere/other.gpr")]), [
+            f"{root} imports a project outside the repository: other.gpr"])
+
+    def test_missing_alire_dependencies_explain_how_to_publish(self):
+        with mock.patch.object(docs, "project_closure",
+                               return_value=([], ["market_storage.gpr imports sparrow_sqlite.gpr"])):
+            with self.assertRaises(docs.DocsError) as raised:
+                docs.publication_exclusions()
+        self.assertIn("alr -n exec -- make docs-check", str(raised.exception))
 
 
 class SiteCheckTests(unittest.TestCase):
@@ -432,6 +505,7 @@ class SiteCheckTests(unittest.TestCase):
             "broken fragment": lambda s: write(s, "guides/g.html", f'<a href="../api/{A1}.html#nope">x</a>'),
             "unexpected published files": lambda s: write(s, "api/source/demo.ads.html", "x"),
             "host path": lambda s: write(s, "guides/g.html", "built in /home/someone/repo"),
+            "or file URL leaked": lambda s: write(s, "guides/g.html", "see file:///srv/x"),
             "external link outside the allowlist": lambda s: write(
                 s, "guides/g.html", '<a href="https://elsewhere.test/x">x</a>'),
             "has no file in this tree": lambda s: write(
@@ -1125,6 +1199,136 @@ class SourceViewTests(unittest.TestCase):
                                          "return Integer;\nend Demo;\n")
         self.assertEqual(source_check.body_lines(declared, one), [])
 
+    def test_profiles_match_through_verified_package_names_only(self):
+        spec = """with Lib.Money;
+            package Lib.Demo is
+               package Perf renames Lib.Performance;
+               function Cost (Item : Lib.Money.Amount) return Money.Amount;
+            end Lib.Demo;"""
+        declaration = ada_specs.scan_text(spec, "demo.ads").visible[1]
+
+        def lines(context: str, declarations: str, profile: str) -> list[int]:
+            body = (f"{context}\npackage body Lib.Demo is\n{declarations}\n"
+                    f"function Cost {profile} is (Item);\nend Lib.Demo;\n")
+            scope = source_check.Scope("Lib.Demo", [spec, body])
+            return source_check.body_lines(ada_specs.code_tokens(body), declaration, scope)
+        same = "(Item : Money.Amount) return Lib.Money.Amount"
+        self.assertEqual(lines("", "", same), [4])
+        self.assertEqual(lines("", "package M renames Money;",
+                               "(Item : M.Amount) return M.Amount"), [4])
+        self.assertEqual(lines("", "use Money;", "(Item : Amount) return Amount"), [4])
+        # Never by the last name alone: another package, no use clause, an
+        # alias with two meanings, another type, mode or parameter name.
+        for context, declarations, profile in (
+                ("with Lib.Other;", "", "(Item : Other.Amount) return Money.Amount"),
+                ("with Lib.Other;", "use Other;", "(Item : Amount) return Amount"),
+                ("", "", "(Item : Amount) return Amount"),
+                ("", "use type Money.Amount;", "(Item : Amount) return Amount"),
+                ("with Lib.Other;", "package M renames Money; package M renames Lib.Other;",
+                 "(Item : M.Amount) return M.Amount"),
+                ("", "", "(Item : Money.Rate) return Money.Amount"),
+                ("", "", "(Item : in out Money.Amount) return Money.Amount"),
+                ("", "", "(Value : Money.Amount) return Money.Amount")):
+            with self.subTest(profile, context=context, declarations=declarations):
+                self.assertEqual(lines(context, declarations, profile), [])
+        # Without a scope only identical tokens match.
+        body = f"package body Lib.Demo is\nfunction Cost {same} is (Item);\nend Lib.Demo;\n"
+        self.assertEqual(source_check.body_lines(ada_specs.code_tokens(body), declaration), [])
+
+    def test_rendered_declarations_are_modelled_exactly(self):
+        literals = [f"L{n}" for n in range(1, 13)]
+        unit = ada_specs.scan_text(f"""package Demo is
+               type Kind is ({", ".join(literals)});
+               type Short is (A, B);
+               procedure Go (Self : Kind) is abstract;
+               overriding procedure Stop (Self : in out Kind);
+               function Own (Value : String) return Text renames Lib.Convert;
+            end Demo;""", "demo.ads")
+        kind, short, go, stop, own = unit.visible
+
+        def shown(declaration, text):
+            return source_check.snippet_tokens(text) in source_check.rendered_code(declaration)
+        first = ", ".join(literals[:8])
+        self.assertTrue(shown(kind, f"type Kind is ({first},\n,\n,\n\u2026, L12);"))
+        for wrong in (f"type Kind is ({first},\n,\n\u2026, L12);",       # an excess comma short
+                      f"type Kind is ({first},\n,\n,\n\u2026, L11);",   # another last literal
+                      f"type Kind is ({first}, \u2026, L12);", "type Kind is (\u2026);"):
+            with self.subTest(wrong):
+                self.assertFalse(shown(kind, wrong))
+        self.assertIsNone(source_check.abbreviated(short))
+        self.assertTrue(shown(go, "procedure Go (Self : Kind)"))
+        self.assertFalse(shown(go, "procedure Go (Self : in out Kind)"))
+        self.assertTrue(shown(stop, "procedure Stop (Self : in out Kind)"))
+        self.assertFalse(shown(stop, "procedure Stop (Self : in out Kind) is null"))
+        self.assertTrue(shown(own, "function Own (Value : String) return Text"))
+        self.assertFalse(shown(own, "function Own (Value : String) return Other"))
+
+    def test_generic_packages_publish_a_specification_but_no_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, "src/pool.ads", "generic\n   type Item is private;\npackage Pool is\nend Pool;\n")
+            write(root, "src/pool.adb", "package body Pool is\nend Pool;\n")
+            write(root, "src/pool-secret.ads",
+                  "private generic\n   type T is private;\npackage Pool.Secret is\nend Pool.Secret;\n")
+            self.assertEqual(source_check.eligible(root, ["src"]), ({"src/pool.ads": "Pool"}, {}))
+
+    def test_missing_body_links_need_the_reason_the_source_shows(self):
+        text = """package Demo is
+               procedure A is abstract;
+               procedure N is null;
+               function E return Integer is (1);
+               procedure R renames Lib.Run;
+               procedure P;
+            end Demo;"""
+        unit = ada_specs.scan_text(text, "demo.ads")
+        generic = ada_specs.scan_text("generic\n" + text, "demo.ads")
+        self.assertEqual([source_check.omission(d, unit, True) for d in unit.visible], [
+            "abstract declaration", "null declaration", "specification-only implementation",
+            "renaming", "unsupported or unresolved profile"])
+        self.assertEqual(source_check.omission(unit.visible[4], unit, False), "package without a body")
+        self.assertEqual(source_check.omission(generic.visible[4], generic, False),
+                         "generic package without a published body")
+        # A link that disappears must be explained by the enhancer's own record.
+        for reason, accepted in (("unsupported-or-unresolved-profile", True),
+                                 ("specification-abstract", False), (None, False)):
+            with self.subTest(reason), tempfile.TemporaryDirectory() as tmp:
+                setting, repo, site = self.build(Path(tmp))
+                for name, old in ((f"api/{A1}.html", '<a class="view-source" href="source/src/demo.adb.html#L7">'
+                                   'View body</a>'),
+                                  ("api/source/src/demo.ads.html", '<li><a href="#L6">Demo.Next (line 6)</a> '
+                                   '<a href="demo.adb.html#L7">x</a></li>'),
+                                  ("api/source/src/demo.adb.html", '<li><a href="#L7">Demo.Next (line 7)</a> '
+                                   '<a href="demo.ads.html#L6">x</a></li>')):
+                    page = (site / name).read_text()
+                    self.assertIn(old, page)
+                    (site / name).write_text(page.replace(old, ""))
+                entry = {"line": 6} | ({"body_omission": reason} if reason else {})
+                write(site, "api/presentation.json", json.dumps(
+                    {"source_view": {"files": [{"source": "src/demo.ads", "declarations": [entry]}]}}))
+                problems = self.problems(setting, repo, site)
+                self.assertEqual(problems == [], accepted, problems)
+                self.assertEqual(self.facts.no_body_link,
+                                 [("Demo", "Next", 6, "unsupported or unresolved profile", 1)])
+                self.assertEqual(self.facts.packages["Demo"], {
+                    "declarations": 3, "specification_links": 2, "operations": 2, "body_links": 1})
+
+    def test_only_operators_may_lack_a_specification_link(self):
+        def problems(name: str) -> list[str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                setting, repo, site = self.build(Path(tmp))
+                spec = DEMO_SPEC.replace("   --  Raised never.", f"   --  Compares.\n   function {name} "
+                                         "(Left, Right : Integer) return Boolean;\n\n   --  Raised never.")
+                write(repo, "src/demo.ads", spec)
+                page = site / f"api/{A1}.html"
+                page.write_text(page.read_text() + f"<h4 id={A2}>{name}</h4><pre class=ada-code-snippet>"
+                                f"<code>function {name} (Left, Right : Integer) return Boolean</code></pre>")
+                found = self.problems(setting, repo, site)
+                self.kinds = [kind for _, title, kind in self.facts.unlinked if title == name]
+                return [p for p in found if "needs a specification link" in p]
+        self.assertEqual(problems('"="'), [])
+        self.assertEqual(self.kinds, ["operator"])
+        self.assertEqual(len(problems("Same")), 1)
+
     def test_settings_require_a_supported_pinned_table(self):
         self.assertIsNone(source_check.settings({}))
         good = {"schema_version": 1, "mode": "public-specifications",
@@ -1315,75 +1519,62 @@ class ScopeTests(unittest.TestCase):
     def test_every_tracked_specification_is_classified(self):
         data, unclassified = docs.inventory()
         self.assertEqual(unclassified, [])
-        published = {r["unit"] for r in data["units"]
-                     if r["publication"] == "published" and not r["private_unit"]}
-        self.assertEqual(published, {
-            "Market", "Market.Bars", "Market.Fixtures", "Market.Indicators",
+        public = {state: {r["unit"] for r in data["units"]
+                          if r["publication"] == state and not r["private_unit"]}
+                  for state in ("published", "measured")}
+        self.assertEqual(public["published"], {
+            "Market", "Market.Backtest", "Market.Backtest.Allocation", "Market.Backtest.Benchmarks",
+            "Market.Backtest.Costs", "Market.Backtest.Intraday", "Market.Backtest.Intraday.Allocation",
+            "Market.Backtest.Intraday.Benchmarks", "Market.Backtest.Intraday.Performance",
+            "Market.Backtest.Intraday.Performance.Relative", "Market.Backtest.Intraday.Portfolios",
+            "Market.Backtest.Money", "Market.Backtest.Performance",
+            "Market.Backtest.Performance.Relative", "Market.Backtest.Portfolios",
+            "Market.Backtest.Portfolios.Segmented", "Market.Backtest.Sizing", "Market.Bars",
+            "Market.Collection", "Market.Collection.Calendars", "Market.Collection.Intraday",
+            "Market.Collection.Intraday.Calendars", "Market.Fixtures", "Market.Indicators",
             "Market.Indicators.ATR", "Market.Indicators.Bollinger", "Market.Indicators.EMA",
-            "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA"})
-        measured = {r["unit"] for r in data["units"]
-                    if r["publication"] == "measured" and not r["private_unit"]}
-        self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
-                                    "Market.Replay.Intraday", "Market.Replay.Intraday.SQLite",
-                                    "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
-                                    "Market.Backtest.Intraday", "Market.Backtest.Intraday.Portfolios",
-                                    "Market.Backtest.Intraday.Allocation", "Market.Backtest.Intraday.Performance",
-                                    "Market.Backtest.Intraday.Benchmarks",
-                                    "Market.Backtest.Intraday.Performance.Relative",
-                                    "Market.Strategies.Intraday", "Market.Strategies.Intraday.Runner",
-                                    "Market.Backtest.Money", "Market.Backtest.Costs",
-                                    "Market.Backtest.Performance", "Market.Backtest.Portfolios",
-                                    "Market.Backtest.Portfolios.Segmented",
-                                    "Market.Backtest.Sizing", "Market.Backtest.Allocation",
-                                    "Market.Backtest.Benchmarks", "Market.Backtest.Performance.Relative",
-                                    "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
-                                    "Market.Reference.Dual_SMA", "Market.Reference.RSI",
-                                    "Market.Storage.SQLite", "Market.Replay.SQLite",
-                                    "Market.Optimization", "Market.Optimization.Sweeps",
-                                    "Market.Optimization.Intraday_Sweeps",
-                                    "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
-                                    "Market.Optimization.Intraday_Analysis",
-                                    "Market.Optimization.Intraday_Analysis.From_Sweeps",
-                                    "Market.Validation", "Market.Validation.Analysis",
-                                    "Market.Validation.Intraday", "Market.Validation.Intraday.Holdouts",
-                                    "Market.Validation.Intraday.Windows",
-                                    "Market.Validation.Intraday.Holdouts.Walk_Forward",
-                                    "Market.Validation.Intraday.Holdouts.Continuous",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Sources",
-                                    "Market.Validation.Statistics.Intraday",
-                                    "Market.Validation.Walk_Forward", "Market.Validation.Windows",
-                                    "Market.Validation.Continuous", "Market.Validation.Continuous.Analysis",
-                                    "Market.Validation.Continuous.Sensitivity", "Market.Validation.Continuous.Sensitivity.Analysis",
-                                    "Market.Validation.Benchmarks",
-                                    "Market.Validation.Regimes", "Market.Validation.Regimes.Analysis",
-                                    "Market.Validation.Stability",
-                                    "Market.Validation.Statistics", "Market.Validation.Statistics.Random",
-                                    "Market.Validation.Statistics.Bootstrap", "Market.Validation.Statistics.Distributions",
-                                    "Market.Validation.Statistics.Inference",
-                                    "Market.Validation.Statistics.Multiple_Testing",
-                                    "Market.Validation.Statistics.Trials",
-                                    "Market.Validation.Statistics.Trials.From_Sweeps",
-                                    "Market.Validation.Statistics.Overfitting",
-                                    "Market.Validation.Statistics.Overfitting.CSCV",
-                                    "Market.Validation.Statistics.Continuous",
-                                    "Market.Validation.Sensitivity", "Market.Validation.Sensitivity.Analysis",
-                                    "Market.Validation.Sensitivity.Runs", "Market.Validation.Sensitivity.Scenarios",
-                                    "Market.Collection.Intraday", "Market.Collection.Intraday.Calendars",
-                                    "Market.Collection.Calendars", "Research_Config", "Research_Report",
-                                    "Research_Simulation", "Alpaca", "Alpaca.Collector",
-                                    "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",
-                                    "Alpaca.Requests", "Alpaca.Times", "Alpaca.Sync",
-                                    "Alpaca.Storage_Import", "Market.Data_Access.Storage_Import",
-                                    "Market.Filesystem", "Market.Filesystem.Paths",
-                                    "Market.Filesystem.Privacy", "Market.Data_Access",
-                                    "Market.Data_Access.Client", "Market.Data_Access.Exports",
-                                    "Market.Data_Access.Protocol", "Market.Data_Access.Wire",
-                                    "Market.Analysis", "Market.Web", "Market.Web.Server",
-                                    "Sparrow.Http.Requests.Market_Local"})
+            "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA",
+            "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
+            "Market.Reference.Dual_SMA", "Market.Reference.RSI", "Market.Replay",
+            "Market.Replay.Intraday", "Market.Replay.Intraday.SQLite", "Market.Replay.SQLite",
+            "Market.Storage", "Market.Storage.SQLite", "Market.Strategies",
+            "Market.Strategies.Intraday", "Market.Strategies.Intraday.Runner",
+            "Market.Strategies.Runner", "Market.Validation", "Market.Validation.Analysis",
+            "Market.Validation.Benchmarks", "Market.Validation.Continuous",
+            "Market.Validation.Continuous.Analysis", "Market.Validation.Continuous.Sensitivity",
+            "Market.Validation.Continuous.Sensitivity.Analysis", "Market.Validation.Intraday",
+            "Market.Validation.Intraday.Holdouts", "Market.Validation.Intraday.Holdouts.Continuous",
+            "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks",
+            "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
+            "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
+            "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
+            "Market.Validation.Intraday.Holdouts.Continuous.Sources",
+            "Market.Validation.Intraday.Holdouts.Walk_Forward", "Market.Validation.Intraday.Windows",
+            "Market.Validation.Regimes", "Market.Validation.Regimes.Analysis",
+            "Market.Validation.Sensitivity", "Market.Validation.Sensitivity.Analysis",
+            "Market.Validation.Sensitivity.Runs", "Market.Validation.Sensitivity.Scenarios",
+            "Market.Validation.Stability", "Market.Validation.Statistics",
+            "Market.Validation.Statistics.Bootstrap", "Market.Validation.Statistics.Continuous",
+            "Market.Validation.Statistics.Distributions", "Market.Validation.Statistics.Inference",
+            "Market.Validation.Statistics.Intraday", "Market.Validation.Statistics.Multiple_Testing",
+            "Market.Validation.Statistics.Overfitting",
+            "Market.Validation.Statistics.Overfitting.CSCV", "Market.Validation.Statistics.Random",
+            "Market.Validation.Statistics.Trials", "Market.Validation.Statistics.Trials.From_Sweeps",
+            "Market.Validation.Walk_Forward", "Market.Validation.Windows"})
+        # The optimization library waits for finding U13; the others are
+        # internal components.
+        self.assertEqual(public["measured"], {
+            "Alpaca", "Alpaca.Collector", "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON",
+            "Alpaca.Pages", "Alpaca.Requests", "Alpaca.Storage_Import", "Alpaca.Sync", "Alpaca.Times",
+            "Market.Analysis", "Market.Data_Access", "Market.Data_Access.Client",
+            "Market.Data_Access.Exports", "Market.Data_Access.Protocol",
+            "Market.Data_Access.Storage_Import", "Market.Data_Access.Wire", "Market.Filesystem",
+            "Market.Filesystem.Paths", "Market.Filesystem.Privacy", "Market.Optimization",
+            "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
+            "Market.Optimization.Intraday_Analysis",
+            "Market.Optimization.Intraday_Analysis.From_Sweeps", "Market.Optimization.Intraday_Sweeps",
+            "Market.Optimization.Sweeps", "Market.Web", "Market.Web.Server", "Research_Config",
+            "Research_Report", "Research_Simulation", "Sparrow.Http.Requests.Market_Local"})
         by_unit = {r["unit"]: r for r in data["units"]}
         # The credential policy, fixed destination and native filesystem
         # binding stay private units of measured projects, so GNATdoc never
@@ -1400,7 +1591,9 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
                              ("measured", True))
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
-                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "measured"))
+                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "published"))
+        self.assertEqual((by_unit["Market.Optimization.Selection_Order"]["publication"],
+                          by_unit["Market.Optimization.Selection_Order"]["private_unit"]), ("measured", True))
         self.assertEqual((by_unit["Research_Config"]["support"],
                           by_unit["Research_Config"]["publication"]), ("component", "measured"))
         self.assertEqual(by_unit["Replay_Test_Data"]["publication"], "excluded")
@@ -1439,7 +1632,7 @@ class ScopeTests(unittest.TestCase):
                          ("subunit", "sync/alpaca/alpaca-sync.ads"))
         self.assertEqual(by_file["examples/ada/example_bar.adb"]["treatment"], "test or example")
         treatment = {r["unit"]: r["treatment"] for r in data["units"]}
-        self.assertEqual([treatment[u] for u in ("Market.Bars", "Market.Backtest", "Alpaca.Pages",
+        self.assertEqual([treatment[u] for u in ("Market.Backtest", "Market.Optimization", "Alpaca.Pages",
                                                  "Market.Data_Access.Coordinator",
                                                  "Market.Filesystem.Native", "Replay_Test_Data")],
                          ["published library API", "library API awaiting publication",
@@ -1456,7 +1649,7 @@ class ScopeTests(unittest.TestCase):
         scope = docs.load_json(docs.SCOPE)
         for project in scope["projects"]:
             if project["gpr"] == "gpr/market_storage_interface.gpr":
-                project["publication"] = "published"
+                project["publication"] = "measured"
         with mock.patch.object(docs, "load_json",
                                side_effect=lambda path: scope if path == docs.SCOPE else
                                json.loads(path.read_text(encoding="utf-8"))):
@@ -1474,13 +1667,13 @@ class ScopeTests(unittest.TestCase):
     def test_unpublished_library_needs_a_recorded_limitation(self):
         scope = docs.load_json(docs.SCOPE)
         for project in scope["projects"]:
-            if project["gpr"] == "gpr/market_replay.gpr":
+            if project["gpr"] == "gpr/market_optimization.gpr":
                 del project["limitation"]
         with mock.patch.object(docs, "load_json",
                                side_effect=lambda path: scope if path == docs.SCOPE else
                                json.loads(path.read_text(encoding="utf-8"))):
             problems = docs.scope_problems()
-        self.assertEqual(problems, ["gpr/market_replay.gpr: an unpublished library must record "
+        self.assertEqual(problems, ["gpr/market_optimization.gpr: an unpublished library must record "
                                     "the limitation that blocks its publication"])
 
 

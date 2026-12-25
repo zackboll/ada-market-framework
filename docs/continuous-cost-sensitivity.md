@@ -5,14 +5,14 @@ Visit each completed ledger separately for [regime attribution](market-regimes.m
 on one aligned timeline. The [synthetic example](example-regimes.md) compares
 actual fees and profits, not a hypothetical subtraction from the baseline.
 
-Import `market_validation.gpr`, instantiate `Market.Validation.Continuous`
+Import `market_validation.gpr`, instantiate [`Market.Validation.Continuous`](api:Market.Validation.Continuous)
 with the typed sweep, instantiate that instance's `Sensitivity` child, and
 optionally instantiate its `Analysis` child. All use admitted offline replay.
 See the [compiled synthetic example](example-continuous-sensitivity.md).
 
 ## Select once, then let each portfolio respond
 
-Define ordered policies with `Market.Validation.Sensitivity.Scenarios`, either
+Define ordered policies with [`Market.Validation.Sensitivity.Scenarios`](api:Market.Validation.Sensitivity.Scenarios), either
 explicitly or on its fixed-fee, proportional-fee, and adverse-slippage grid.
 Designate a baseline by ordinal; the cheapest scenario need not be first or
 be the baseline. Only commissions and slippage override the common settings.
@@ -66,7 +66,7 @@ borrow costs, intraday execution, or live brokerage behavior.
 
 ## Optional post-processing
 
-Within `Visit`, call the existing `Market.Validation.Benchmarks` instance with
+Within `Visit`, call the existing [`Market.Validation.Benchmarks`](api:Market.Validation.Benchmarks) instance with
 the completed scenario, explicit passive definition and separately admitted
 replay. Use the scenario's `Settings` for matched costs. Cash, fixed shares,
 and allocated capital run the passive policy once without resetting. Supply
@@ -76,7 +76,7 @@ budget on each successful call. No benchmark is executed implicitly.
 
 Use `Analysis.Capture` for a standalone source or `Capture_Cost_Relative` for
 a paired source whose provenance is explicitly marked cost-relative. For a
-completed passive comparison, use `Market.Validation.Statistics.Continuous`.
+completed passive comparison, use [`Market.Validation.Statistics.Continuous`](api:Market.Validation.Statistics.Continuous).
 Each captures owned observations without rerunning execution. Bootstrap work
 is separately admitted, caller-controlled, and describes the sampled historical
 path, not a causal cost effect or formal statistical significance.

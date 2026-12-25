@@ -8,8 +8,8 @@ bootstrap loss frequency is not a null-hypothesis p-value.
 with stale periods included. Conditional means and sample dispersions are
 descriptions, not bootstrap estimates or compounded performance.
 
-Import `market_validation.gpr`. Use `Market.Validation.Statistics` to capture
-the completed evidence and `Market.Validation.Statistics.Bootstrap` to run
+Import `market_validation.gpr`. Use [`Market.Validation.Statistics`](api:Market.Validation.Statistics) to capture
+the completed evidence and [`Market.Validation.Statistics.Bootstrap`](api:Market.Validation.Statistics.Bootstrap) to run
 the experiment. This library has no provider, database, service or GUI
 dependency. It accepts no factory, strategy, replay or benchmark policy.
 There is no new CLI or HTTP interface.

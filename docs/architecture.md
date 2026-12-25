@@ -53,11 +53,11 @@ not link analysis. See [terminal semantics](https://github.com/zackboll/ada-mark
 
 ## Deterministic historical replay
 
-`market_replay.gpr` builds `Market.Replay` on the core, storage interface and
-`Market.Collection` calendar type. It admits ordered source rows against the
+`market_replay.gpr` builds [`Market.Replay`](api:Market.Replay) on the core, storage interface and
+[`Market.Collection`](api:Market.Collection) calendar type. It admits ordered source rows against the
 exact supplied calendar and delivers immutable-snapshot release batches on a
 simulated clock. Indicator integration is a consumer, not a core dependency.
-`Market.Replay.Intraday` in the same project traverses v2 intervals rather
+[`Market.Replay.Intraday`](api:Market.Replay.Intraday) in the same project traverses v2 intervals rather
 than coverage gaps. It shares the collection release calculation, not the
 daily clock or digest. Neither replay API mixes timeframes.
 `market_replay_sqlite.gpr` alone adds the concrete SQLite backend and captures
@@ -69,8 +69,8 @@ single-statement snapshot behavior is unchanged. See [replay](replay.md).
 ## Strategy interfaces
 
 `market_strategies.gpr` imports replay, not its SQLite adapter or the indicators
-library. `Market.Strategies.Strategy` dispatches ordinary Ada callbacks against
-caller-owned concrete state and typed configuration. `Market.Strategies.Runner`
+library. [`Market.Strategies.Strategy`](api:Market.Strategies.Strategy) dispatches ordinary Ada callbacks against
+caller-owned concrete state and typed configuration. [`Market.Strategies.Runner`](api:Market.Strategies.Runner)
 gives the strategy only the complete current release, then delivers each
 validated evaluation decision batch synchronously in canonical key order. This
 is an API boundary, not isolation from arbitrary code. The separate synthetic
@@ -78,13 +78,13 @@ example opts into indicators and uses one state per full replay key. A private
 project can link a pinned framework without publishing strategy code.
 The [daily interface](strategies.md) and [minute interface](intraday-strategies.md)
 share exact quantities, outcomes and private proposal types, not callbacks,
-clocks or decision encodings. `Market.Strategies.Intraday.Runner` consumes
+clocks or decision encodings. [`Market.Strategies.Intraday.Runner`](api:Market.Strategies.Intraday.Runner) consumes
 already admitted minute sessions; no SQLite connection crosses admission.
 Both clocks support portfolio accounting; downstream research remains daily.
 
 ## Simulated minute execution
 
-`Market.Backtest.Intraday` in `market_backtest.gpr` runs a private forwarding
+[`Market.Backtest.Intraday`](api:Market.Backtest.Intraday) in `market_backtest.gpr` runs a private forwarding
 strategy inside the minute runner. It advances an independent opening cursor
 through the current availability time before forwarding each callback. Only
 validated evaluation publications update desired positions. The [minute
@@ -94,7 +94,7 @@ schedule, indicator library or provider connection.
 
 The [minute portfolio](intraday-portfolio.md) is a separate execution engine
 in the same library. It settles against actual shares and USD cash with
-`Market.Backtest.Money` and `Market.Backtest.Costs`, then values at released
+[`Market.Backtest.Money`](api:Market.Backtest.Money) and [`Market.Backtest.Costs`](api:Market.Backtest.Costs), then values at released
 closes before dispatch. `Run_With_Account` supplies an [owned pre-decision
 account](intraday-account-feedback.md) at that boundary; `Run` skips the copy.
 Both use the minute runner's proposal validation and one financial journal.
@@ -112,14 +112,14 @@ not clock admission or history storage. Neither writes ratios into the ledger.
 
 [Intraday benchmarks](intraday-benchmarks.md) preflight the passive clock
 against that completed ledger and dispatch one private passive rule through
-`Market.Backtest.Intraday.Portfolios.Run`. Both exact ledger streams feed
+[`Market.Backtest.Intraday.Portfolios.Run`](api:Market.Backtest.Intraday.Portfolios.Run). Both exact ledger streams feed
 new evidence hashes without altering either financial writer. The independent
-`Market.Backtest.Intraday.Performance.Relative` child owns two absolute reports
+[`Market.Backtest.Intraday.Performance.Relative`](api:Market.Backtest.Intraday.Performance.Relative) child owns two absolute reports
 plus paired derivatives. It needs no replay cursor or SQLite connection.
 
 ## Simulated daily execution
 
-`market_backtest.gpr` builds `Market.Backtest` over replay and the strategy
+`market_backtest.gpr` builds [`Market.Backtest`](api:Market.Backtest) over replay and the strategy
 runner, with no concrete storage or provider dependency. It validates an
 explicit UTC opening per scoped release before starting the strategy. A trusted
 runner hook reconciles earlier decisions at each modeled opening, before the
@@ -155,13 +155,13 @@ shares one immutable frozen schedule among scenario results; each scenario owns
 its own minute journal.
 [Continuous intraday passive benchmarks](intraday-continuous-benchmarks.md)
 borrow a completed journal, run one passive portfolio through
-`Market.Backtest.Intraday.Benchmarks`, inspect its ledger synchronously for
+[`Market.Backtest.Intraday.Benchmarks`](api:Market.Backtest.Intraday.Benchmarks), inspect its ledger synchronously for
 fold attribution and retain only the relative analysis and compact fold reports.
 [Intraday session statistics](intraday-statistical-robustness.md) read either
-completed result into an owned `Market.Validation.Statistics.Source`, one row per
+completed result into an owned [`Market.Validation.Statistics.Source`](api:Market.Validation.Statistics.Source), one row per
 trading day, for the existing bootstrap. The `Sources` children of `Continuous`
 and its `Benchmarks` borrow the private evidence;
-`Market.Validation.Statistics.Intraday` maps sessions to rows.
+[`Market.Validation.Statistics.Intraday`](api:Market.Validation.Statistics.Intraday) maps sessions to rows.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
@@ -185,7 +185,7 @@ are sequential. It retains owned ranking evidence and summaries, not portfolio
 histories. See [chronological validation](validation.md) for budgets, API-level
 causality and independent-reset aggregation.
 
-`Market.Validation.Continuous` shares the training ranking and evidence encoder,
+[`Market.Validation.Continuous`](api:Market.Validation.Continuous) shares the training ranking and evidence encoder,
 but supplies a segmented lifecycle driver to the same portfolio engine. Each
 fold runs through the ordinary strategy runner on a bounded replay. Only
 evaluation releases reach the funded ledger, and only the private engine
@@ -194,19 +194,19 @@ and callback views keep execution state out of training. The
 [continuous-capital guide](validation-continuous.md) describes the resulting
 financial trace, resource model and local qualification commands.
 
-`Market.Backtest.Performance.Relative` builds an owned, aligned result from
+[`Market.Backtest.Performance.Relative`](api:Market.Backtest.Performance.Relative) builds an owned, aligned result from
 completed exact equity observations. It has no provider or strategy instance.
-`Market.Backtest.Benchmarks` validates matched assumptions, runs one passive
+[`Market.Backtest.Benchmarks`](api:Market.Backtest.Benchmarks) validates matched assumptions, runs one passive
 policy through the ordinary portfolio engine and captures the two evaluation
-curves. `Market.Validation.Benchmarks` borrows the completed continuous ledger
+curves. [`Market.Validation.Benchmarks`](api:Market.Validation.Benchmarks) borrows the completed continuous ledger
 and projects fold reports from that same comparison. See the
 [benchmark guide](benchmark-analytics.md) for the library integration,
 admission ceilings and qualification commands. CLI and HTTP surfaces are
 unchanged.
 
-`Market.Validation.Stability` reads retained training evidence, including
+[`Market.Validation.Stability`](api:Market.Validation.Stability) reads retained training evidence, including
 effective parameter identities in grid order. [Selection diagnostics](parameter-stability.md)
-do not feed back into execution. `Market.Validation.Regimes` uses an explicit
+do not feed back into execution. [`Market.Validation.Regimes`](api:Market.Validation.Regimes) uses an explicit
 reference replay and opening schedule. Its [attribution child](market-regimes.md)
 joins classifications to completed portfolios or comparisons, not reset summaries.
 
@@ -217,7 +217,7 @@ by sequential optimization, without a reverse dependency on validation.
 diagnostics](overfitting-diagnostics.md) without execution callbacks or
 changes to existing financial identities.
 
-`Market.Validation.Statistics` admits completed exact equity evidence;
+[`Market.Validation.Statistics`](api:Market.Validation.Statistics) admits completed exact equity evidence;
 `Statistics.Continuous` borrows the uninterrupted ledger or full comparison.
 `Statistics.Random` and `Statistics.Bootstrap` generate one reproducible path at
 a time, and `Statistics.Distributions` summarizes available replicate metrics.
@@ -226,13 +226,13 @@ Effects apply only to normalized wealth, not to executions or positions. The
 availability, canonical evidence, and the offline consumer and test commands.
 No new CLI, HTTP or frontend surface is added.
 
-`Market.Validation.Sensitivity` uses that same library project and portfolio
+[`Market.Validation.Sensitivity`](api:Market.Validation.Sensitivity) uses that same library project and portfolio
 engine. It retains the original baseline validation evidence, reuses the
 completed baseline tests, and reruns each additional cost assumption with the
 same typed fold winner, scoped replay and opening schedule. Stress runs are
 sequential and retain only their owned summaries and exact trace digests. See
 [cost sensitivity](cost-sensitivity.md) for budgets and comparison semantics.
-The `Market.Validation.Continuous.Sensitivity` child reuses the ordinary
+The [`Market.Validation.Continuous.Sensitivity`](api:Market.Validation.Continuous.Sensitivity) child reuses the ordinary
 continuous baseline and shares its owned frozen selection schedule across
 sequential, independently funded segmented runs. Its `Analysis` child adapts
 whole-run summaries to sensitivity grid analytics and compares exact aligned
@@ -241,7 +241,7 @@ equity without relaxing passive benchmark matching. See the
 
 ## Offline research composition
 
-`market_reference_strategies.gpr` builds `Market.Reference` and four ordinary
+`market_reference_strategies.gpr` builds [`Market.Reference`](api:Market.Reference) and four ordinary
 consumers of the public strategy and indicator libraries. Nothing in the
 framework dispatch depends on those implementations. `market_backtest_cli.gpr`
 adds the bounded research JSON reader, existing calendar decoder and read-only
@@ -293,9 +293,9 @@ See [ALPACA-001](https://github.com/zackboll/ada-market-framework/blob/main/docs
 ## Historical storage
 
 `market_storage.gpr` depends on the market core and Sparrow SQLite, not on a
-provider. `market_storage_interface.gpr` exposes `Market.Storage`, the
+provider. `market_storage_interface.gpr` exposes [`Market.Storage`](api:Market.Storage), the
 backend-independent Ada contract, without linking SQLite;
-`Market.Storage.SQLite` implements it. `market_storage_alpaca.gpr` adds a
+[`Market.Storage.SQLite`](api:Market.Storage.SQLite) implements it. `market_storage_alpaca.gpr` adds a
 read-only dataset adapter over the existing request and page validators, and
 `market_storage_cli.gpr` composes them. The CLI does not link Alpaca HTTPS or
 authentication. See the [storage guide](storage.md) for ownership, schema,
@@ -317,10 +317,10 @@ its lock-preserving header inspection. See [filesystem policy](filesystem.md).
 `market_collection.gpr` builds the provider-independent `Market.Collection`
 planner using only the storage interface and core. It matches exact eligible
 calendar labels to observations and coalesces consecutive missing sessions.
-Its `Market.Collection.Intraday` child instead merges the eligible prefix of
+Its [`Market.Collection.Intraday`](api:Market.Collection.Intraday) child instead merges the eligible prefix of
 each explicit UTC interval with an indexed timestamp stream. It keeps a cursor
 and bounded output, not a table of scheduled minutes. The sibling project
-`market_session_calendar.gpr` supplies `Market.Collection.Intraday.Calendars`
+`market_session_calendar.gpr` supplies [`Market.Collection.Intraday.Calendars`](api:Market.Collection.Intraday.Calendars)
 for strict v2 decoding and exact byte digests. Neither planner contacts Alpaca.
 
 `market_sync.gpr` provides `Alpaca.Sync`: strict configuration loading, translation
@@ -343,7 +343,7 @@ verification. `Market.Data_Access.Exports` owns normalized export encoding,
 identity and validation independent of socket transport and persistence. The
 verifier's service view supplies selected acquisition metadata and exact checked
 CSV bytes without disclosing the manifest or raw pages. `market_storage_export.gpr`
-maps a validated dataset to `Market.Storage.Database`; the service does not link
+maps a validated dataset to [`Market.Storage.Database`](api:Market.Storage.Database); the service does not link
 SQLite and the import CLI does not link the provider transport. Only the
 installed service's short-lived worker reads systemd
 credential values; only the explicit collection terminal web composition uses
@@ -360,7 +360,7 @@ remain independent of transport. See [web architecture](web-architecture.md).
 
 `market_history_server.gpr` explicitly composes the shared HTTP server and SQLite
 backend; the synthetic demo and terminal still have no storage dependency. The history layer
-consumes `Market.Storage.Bounded_Reader` and selects SQLite at composition time.
+consumes [`Market.Storage.Bounded_Reader`](api:Market.Storage.Bounded_Reader) and selects SQLite at composition time.
 Its one persistent connection belongs to a Sparrow worker from validated startup
 through shutdown. This process does not depend on provider HTTPS, credentials,
 or the installed data service. The default headless build has no frontend build
@@ -371,7 +371,7 @@ Availability for a complete series uses one indexed statement on the same worker
 as discovery and bars. The browser requests it only on explicit series selection
 or retry, and uses its whole-day recommendation to load the chart from a separate
 read snapshot. Database query presets do not replace client-only viewport controls.
-One-minute browsing uses its own routes and `Market.Storage.Window_Reader`, only
+One-minute browsing uses its own routes and [`Market.Storage.Window_Reader`](api:Market.Storage.Window_Reader), only
 after a startup opt-in that the collection composition never sets. One-minute
 indicators use a further route behind the same opt-in, advertised by a header of
 their own. The terminal replaces a window, its samples and its settings together.

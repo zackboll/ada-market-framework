@@ -9,7 +9,7 @@ Do not substitute an independently reset sequence of fold returns.
 the report associates each frozen winner with the composition of its test
 interval. Use `Visit_Portfolio` for uninterrupted drawdown attribution.
 
-Import `market_validation.gpr` and instantiate `Market.Validation.Continuous`
+Import `market_validation.gpr` and instantiate [`Market.Validation.Continuous`](api:Market.Validation.Continuous)
 with your `Market.Optimization.Sweeps` instance. `Run_Fixed` uses the existing
 fixed-share factory; `Run_Account` uses the existing account-aware factory.
 Both return owned Ada results. No CLI, HTTP or broker integration is provided.
@@ -17,7 +17,7 @@ See the [compiled synthetic demonstration](example-continuous.md).
 
 ## Chronology and selection
 
-Use `Market.Validation.Windows.Configuration`. `First` and `Last` are
+Use [`Market.Validation.Windows.Configuration`](api:Market.Validation.Windows.Configuration). `First` and `Last` are
 inclusive one-based source indexes. Set initial `Training`, `Testing`, and
 optional prior `Warm_Up` in scheduled sessions, not calendar days. The first
 test release follows training immediately. For rolling and expanding, set

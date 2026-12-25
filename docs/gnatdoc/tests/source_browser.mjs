@@ -10,6 +10,8 @@
 //     target line to exist and be the active :target;
 //   * compares the DOM text of every source page's code element with the
 //     file in the repository, byte for byte after UTF-8 decoding;
+//   * follows each source page's "Back to API documentation" link to the
+//     reference page of its own package;
 //   * opens a source page with JavaScript disabled;
 //   * searches the documentation, which must still find packages;
 //   * fails on a console error, a page error or any request that leaves
@@ -81,6 +83,15 @@ async function targetLine(page) {
     return { id: t.id, text: t.textContent, visible: box.top >= 0 && box.top < window.innerHeight };
   });
 }
+// Runs check(page, item) for every item on a few browser pages at a time.
+async function shared(items, check) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    const tab = await newPage();
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) await check(tab, item);
+    await tab.context().close();
+  }));
+}
 const sourceName = (url) => decodeURIComponent(new URL(url).pathname).replace(/^\/api\/source\//, "").replace(/\.html$/, "");
 
 let followed = 0;
@@ -127,25 +138,33 @@ try {
     return [...new DOMParser().parseFromString(index, "text/html")
       .querySelectorAll('a[target="document-content"][data-search-kind="package"]')].map((a) => a.getAttribute("href"));
   });
-  for (const href of new Set(packages)) {
-    await page.goto(`${origin}/api/${href}`);
-    const links = await page.locator("a.view-source").evaluateAll((as) => as.map((a) => a.href));
+  // Independent pages, so several browser pages share the work.
+  await shared([...new Set(packages)], async (tab, href) => {
+    await tab.goto(`${origin}/api/${href}`);
+    const links = await tab.locator("a.view-source").evaluateAll((as) => as.map((a) => a.href));
+    if (!links.length) fail(`${href}: the package page has no source link`);
     for (const url of links) {
-      await page.goto(url);
+      await tab.goto(url);
       followed += 1;
       const hash = new URL(url).hash.slice(1);
-      line = await targetLine(page);
-      if (!line || line.id !== hash || !line.visible) fail(`${url}: target ${JSON.stringify(line)}`);
+      const target = await targetLine(tab);
+      if (!target || target.id !== hash || !target.visible) fail(`${url}: target ${JSON.stringify(target)}`);
     }
-  }
+  });
 
-  // 3. The code element holds exactly the file.
-  for (const name of [...sources, ...bodies]) {
-    await page.goto(`${origin}/api/source/${name}.html`);
-    const text = await page.locator("pre.source-code > code").evaluate((c) => c.textContent);
+  // 3. The code element holds exactly the file, and the page returns to the
+  // reference page of the package it belongs to.
+  await shared([...sources, ...bodies], async (tab, name) => {
+    await tab.goto(`${origin}/api/source/${name}.html`);
+    const text = await tab.locator("pre.source-code > code").evaluate((c) => c.textContent);
     if (text !== readFileSync(join(root, name), "utf8")) fail(`${name}: page text differs from the file`);
-    if (sourceName(page.url()) !== name) fail(`${name}: unexpected page ${page.url()}`);
-  }
+    if (sourceName(tab.url()) !== name) fail(`${name}: unexpected page ${tab.url()}`);
+    await tab.locator("a", { hasText: /^Back to API documentation$/ }).click();
+    await tab.waitForURL(/\/api\/[0-9a-f]{64}\.html$/);
+    const back = await tab.locator("a.view-source").first().getAttribute("href");
+    const stem = (path) => path.split("/").pop().replace(/\.ad[bs](\.html.*)?$/, "");
+    if (stem(back) !== stem(name)) fail(`${name}: returned to the page of ${back}`);
+  });
 
   // 4. Without JavaScript, a line anchor still works.
   const plain = await newPage({ javaScriptEnabled: false });

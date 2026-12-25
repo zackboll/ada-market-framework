@@ -1,6 +1,6 @@
 # Chronological intraday holdout
 
-Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
+Import `market_validation.gpr`. Instantiate [`Market.Validation.Intraday.Holdouts`](api:Market.Validation.Intraday.Holdouts)
 with an existing [minute sweep](intraday-optimization.md). Use `Run_Fixed`
 for share targets or `Run_Account` for a strategy that also reads the
 [account](intraday-account-feedback.md). Both return the same report shape.
@@ -65,7 +65,7 @@ IDs use length-framed SHA-256. `Selection_ID` uses the
 `market-validation-minute-selection-v2` domain. It binds the training
 replay, definition, result (including exact training charge), annualization
 frequency, effective filters and ordered objectives. After the raw count,
-each ordinal contributes its execution flag and, for all 30 metrics in
+each row contributes its ordinal, its execution flag and, for all 30 metrics in
 declaration order, rejection, missing-filter and missing-objective flags
 and a tagged value. Absence is explicit. Money and counts retain exact
 integers. Ratios use sign, radix, exponent and every machine significand

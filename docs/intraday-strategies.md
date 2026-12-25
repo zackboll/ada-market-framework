@@ -1,6 +1,6 @@
 # Strategies on completed minute bars
 
-Use `Market.Strategies.Intraday` for one-minute decisions. Its `Strategy`,
+Use [`Market.Strategies.Intraday`](api:Market.Strategies.Intraday) for one-minute decisions. Its `Strategy`,
 `Decision_Set`, replay inputs and `Runner.Decision_Batch` are distinct from
 those of the [daily interface](strategies.md). No daily bar is synthesized.
 The [minute backtest](intraday-backtest.md) runs the same strategy once and
@@ -8,13 +8,14 @@ consumes validated targets at modeled availability. It never returns simulated
 holdings to the callback. The [minute portfolio](intraday-portfolio.md)
 uses the same interface even when settlement is deferred for lack of cash.
 For [pre-decision account feedback](intraday-account-feedback.md), derive from
-`Market.Backtest.Intraday.Portfolios.Account_Strategy` and use `Run_With_Account`.
+[`Market.Backtest.Intraday.Portfolios.Account_Strategy`](api:Market.Backtest.Intraday.Portfolios.Account_Strategy) and use `Run_With_Account`.
 Its inherited plain callback raises `Account_Feedback_Required`.
 For [minute parameter sweeps](intraday-optimization.md), supply a fresh instance per candidate.
 Parallel workers may call different factories and strategies concurrently;
 keep mutable state inside each instance and synchronize shared diagnostics.
-The built-in reference strategies, walk-forward validation and research
-interfaces are still daily-only. A target is not a trade or even evidence of
+The built-in reference strategies and research interfaces are still
+daily-only; [minute walk-forward validation](intraday-walk-forward.md) uses
+this interface. A target is not a trade or even evidence of
 a holding. This runner has no broker, order, valuation or execution model.
 
 ## Link a private strategy
@@ -29,15 +30,15 @@ Run `make test-external-strategies-minute` in the framework checkout to build
 them together in a temporary directory. No strategy registration, public CI
 access to private files, service session or configuration upload is needed.
 
-1. Derive a limited type from `Market.Strategies.Intraday.Strategy`. Store
+1. Derive a limited type from [`Market.Strategies.Intraday.Strategy`](api:Market.Strategies.Intraday.Strategy). Store
    configuration and mutable state in the instance. Override `Start`,
    `On_Release` and `Finish`. Initialize all per-run state in `Start`.
-2. Admit an aliased `Market.Replay.Intraday.Snapshot` using `Admit` or the
+2. Admit an aliased [`Market.Replay.Intraday.Snapshot`](api:Market.Replay.Intraday.Snapshot) using `Admit` or the
    optional SQLite adapter's `Capture` (import `market_replay_sqlite.gpr`
    separately). See [minute replay](replay.md) for exact scope and bounds.
    Create a session with `Initialize`; keep its immutable snapshot alive.
-3. Call `Market.Strategies.Intraday.Runner.Run` with the instance, fresh
-   session, `Market.Strategies.Target_Quantity` ceiling and a non-null
+3. Call [`Market.Strategies.Intraday.Runner.Run`](api:Market.Strategies.Intraday.Runner.Run) with the instance, fresh
+   session, [`Market.Strategies.Target_Quantity`](api:Market.Strategies.Target_Quantity) ceiling and a non-null
    `Consume` procedure. All calls are synchronous. Do not reenter or access
    the session or instance while running it. Separate instances and sessions
    may share one admitted snapshot; synchronize any shared application state.
@@ -45,7 +46,7 @@ access to private files, service session or configuration upload is needed.
 ## What the callback sees
 
 Each successful advance dispatches exactly once, even with no bars. Inspect
-`Market.Replay.Intraday.Information` on the supplied batch. Sequence starts at
+[`Market.Replay.Intraday.Information`](api:Market.Replay.Intraday.Information) on the supplied batch. Sequence starts at
 one. Day and interval ordinal refer to the original calendar, even across UTC
 midnight. `Label` starts the bar; `Available_At` already includes 60 seconds
 for completion plus the configured delay. Do not add the delay again. The
@@ -70,7 +71,7 @@ a claim about when a vendor actually published a bar or revision.
 
 Borrow the limited `Decision_Set` only for this callback. `Set_Target` takes
 that set, a selected one-based slot, its exact seven-field key and a signed
-`Market.Strategies.Quantity`. Targets are exact multiples of 0.00000001 share,
+[`Market.Strategies.Quantity`](api:Market.Strategies.Quantity). Targets are exact multiples of 0.00000001 share,
 from zero through the caller's inclusive per-intention ceiling (at most
 9,999,999,999.99999999). Zero asks for flat; omission leaves prior intent
 unchanged. The runner does not retain or reconcile that intent. Only present

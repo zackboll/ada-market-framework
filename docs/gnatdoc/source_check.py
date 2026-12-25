@@ -31,6 +31,7 @@ import hashlib
 import json
 import posixpath
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -94,9 +95,10 @@ def settings(config: dict) -> Settings | None:
 
 def eligible(root: Path, directories: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     """Specification and body files eligible for source browsing, mapped to
-    their package names: every public, non-generic library package
-    specification directly in ``directories``, and every package body in the
-    same directory as its specification."""
+    their package names: every public library package specification directly
+    in ``directories``, generic ones included, and every body of a public
+    package that is not generic, in the same directory as its specification.
+    The enhancer never publishes the body of a generic package."""
     specs: dict[str, str] = {}
     bodies: dict[str, str] = {}
     for directory in directories:
@@ -104,9 +106,10 @@ def eligible(root: Path, directories: list[str]) -> tuple[dict[str, str], dict[s
         packages: dict[str, str] = {}
         for path in sorted(folder.glob("*.ads")):
             unit = ada_specs.scan(path, root)
-            if unit.kind == "package" and not unit.private_unit:
+            if unit.kind in ("package", "generic package") and not unit.private_unit:
                 specs[path.relative_to(root).as_posix()] = unit.name
-                packages[unit.name.lower()] = unit.name
+                if unit.kind == "package":
+                    packages[unit.name.lower()] = unit.name
         for path in sorted(folder.glob("*.adb")):
             name = path.relative_to(root).as_posix()
             body = ada_specs.scan_body(path.read_text(encoding="utf-8"), name)
@@ -413,12 +416,135 @@ def _profile(code: tuple[str, ...] | list[str]) -> tuple[list[str], str]:
     return profile, ""
 
 
-def body_lines(tokens: list[ada_specs.Token], declaration: ada_specs.Declaration) -> list[int]:
+def snippet_tokens(text: str) -> list[str]:
+    """Lower-case tokens of a rendered declaration; GNATdoc's ellipsis is one."""
+    parts = [[t.low for t in ada_specs.code_tokens(part)] for part in text.split("\u2026")]
+    result = parts[0]
+    for part in parts[1:]:
+        result += ["\u2026"] + part
+    return result
+
+
+def abbreviated(declaration: ada_specs.Declaration) -> list[str] | None:
+    """GNATdoc 26.0.0's rendering of an enumeration of more than ten
+    literals: the first eight, an ellipsis and the last. Each other literal
+    leaves its comma behind (enhancer finding P1). None for anything else."""
+    literals = [name.lower() for name in declaration.literals]
+    code = list(declaration.code)
+    head = code[:4]
+    if len(literals) <= 10 or head != ["type", declaration.name.lower(), "is", "("] \
+            or code != head + [t for name in literals for t in (name, ",")][:-1] + [")", ";"]:
+        return None
+    shown = [t for name in literals[:8] for t in (name, ",")]
+    return head + shown + [","] * (len(literals) - 10) + ["\u2026", ",", literals[-1], ")", ";"]
+
+
+def rendered_code(declaration: ada_specs.Declaration) -> list[list[str]]:
+    """The token sequences GNATdoc 26.0.0 can show for ``declaration``: its
+    code; a subprogram without its final semicolon, its overriding indicator
+    and ``is abstract`` or ``is null``; a renaming without the renamed name;
+    or an abbreviated enumeration."""
+    code = list(declaration.code)
+    shown = [code, code[:-1] if code[-1:] == [";"] else code]
+    if declaration.category == "subprogram":
+        start = 2 if code[:1] == ["not"] else 1 if code[:1] == ["overriding"] else 0
+        plain = shown[1][start:]
+        shown.append(plain)
+        if plain[-2:] in (["is", "abstract"], ["is", "null"]):
+            shown.append(plain[:-2])
+    if declaration.category == "renaming" and "renames" in code:
+        shown.append(code[:code.index("renames")])
+    short = abbreviated(declaration)
+    return shown + ([short] if short else [])
+
+
+class Scope:
+    """Package names a package body can write in a profile where its
+    specification writes another name of the same package.
+
+    Built from the package's own specification and body and its ancestors'
+    specifications: library units named by ``with`` clauses, package
+    renamings, and ``use`` clauses. Used only to compare profiles; a name it
+    cannot resolve stays as written, so it never matches a different one."""
+
+    def __init__(self, package: str, texts: list[str]):
+        parts = package.lower().split(".")
+        self.ancestors = [tuple(parts[:n]) for n in range(len(parts), 0, -1)]
+        self.units = set(self.ancestors)
+        self.used: set[tuple[str, ...]] = set()
+        renamings: dict[str, set[tuple[str, ...]]] = {}
+        uses = []
+        for text in texts:
+            words = [t.low for t in ada_specs.code_tokens(text)]
+            for i, word in enumerate(words):
+                if word == "with" and (i == 0 or words[i - 1] in (";", "limited", "private")):
+                    for name in self._names(words, i + 1):
+                        self.units.update(name[:n] for n in range(1, len(name) + 1))
+                elif word == "use" and words[i + 1:i + 2] != ["type"] \
+                        and (i == 0 or words[i - 1] in (";", "is")):
+                    uses += self._names(words, i + 1)
+                elif word == "package" and words[i + 2:i + 3] == ["renames"]:
+                    renamings.setdefault(words[i + 1], set()).update(self._names(words, i + 3))
+        # A name renamed twice depends on its scope, so it is not resolved.
+        self.renamings = {k: next(iter(v)) for k, v in renamings.items() if len(v) == 1}
+        self.used = {self.package(name) for name in uses}
+
+    @staticmethod
+    def _names(words: list[str], start: int) -> list[tuple[str, ...]]:
+        """The comma-separated names from ``start`` to the next semicolon."""
+        end = words.index(";", start) if ";" in words[start:] else len(words)
+        text = "".join(words[start:end])
+        names = [tuple(n.split(".")) for n in text.split(",")]
+        return [n for n in names if all(re.fullmatch(r"\w+", part) for part in n)]
+
+    def package(self, name: tuple[str, ...]) -> tuple[str, ...]:
+        """The full name of the package that ``name`` denotes."""
+        for _ in range(8):
+            if name[0] not in self.renamings:
+                break
+            name = self.renamings[name[0]] + name[1:]
+        for ancestor in self.ancestors:
+            if ancestor + name in self.units:
+                return ancestor + name
+            if ancestor[-1] == name[0] and ancestor[:-1] + name in self.units:
+                return ancestor[:-1] + name
+        return name
+
+    def canonical(self, profile: list[str]) -> list[tuple[str, ...]]:
+        """``profile`` as one item per name or symbol, with the package
+        prefix of every selected name written in full."""
+        items, i = [], 0
+        while i < len(profile):
+            name = [profile[i]]
+            while re.fullmatch(r"\w+", profile[i]) and profile[i + 1:i + 2] == ["."]:
+                i += 2
+                name.append(profile[i])
+            items.append((*self.package(tuple(name[:-1])), name[-1]) if len(name) > 1
+                         else tuple(name))
+            i += 1
+        return items
+
+    def same(self, wanted: list[str], found: list[str]) -> bool:
+        """Whether two profiles are the same declaration. A direct name
+        matches a selected one only if its package is used."""
+        if wanted == found:
+            return True
+        left, right = self.canonical(wanted), self.canonical(found)
+        return len(left) == len(right) and all(
+            a == b or (a[-1] == b[-1] and min(len(a), len(b)) == 1
+                       and max(a, b, key=len)[:-1] in self.used | set(self.ancestors))
+            for a, b in zip(left, right))
+
+
+def body_lines(tokens: list[ada_specs.Token], declaration: ada_specs.Declaration,
+               scope: Scope | None = None) -> list[int]:
     """Lines of the defining names of subprogram bodies (ordinary or
-    expression functions) whose kind, name and profile tokens equal those of
-    ``declaration``. Declarations, stubs, renamings, instantiations and
-    access-to-subprogram types are not bodies."""
-    code = declaration.code
+    expression functions) whose kind and name equal those of
+    ``declaration`` and whose profile has the same tokens or, given a
+    ``scope``, names the same packages. Declarations, stubs, renamings,
+    instantiations and access-to-subprogram types are not bodies."""
+    code = list(declaration.code)
+    code = code[2 if code[:1] == ["not"] else 1 if code[:1] == ["overriding"] else 0:]
     if len(code) < 2 or code[0] not in ("procedure", "function"):
         return []
     wanted, _ = _profile(code[2:])
@@ -428,12 +554,44 @@ def body_lines(tokens: list[ada_specs.Token], declaration: ada_specs.Declaration
         if words[i] != code[0] or words[i + 1] != code[1] or (i and words[i - 1] == "access"):
             continue
         profile, end = _profile(words[i + 2:])
-        if profile != wanted or not end.startswith("is "):
+        if not end.startswith("is ") or not (scope.same(wanted, profile) if scope
+                                             else profile == wanted):
             continue
         if end.split()[1] in ("separate", "new", "abstract", "<>"):
             continue
         found.append(tokens[i + 1].line)
     return found
+
+
+#: Why a visible operation has no "View body" link, from the repository's own
+#: scan of the source, and the reasons the enhancer may record for each
+#: (``body_omission`` in api/presentation.json). A different reason means that
+#: the two readings of the source disagree, which is a failure (MARKET-DOC-029).
+OMISSIONS = {
+    "abstract declaration": {"specification-abstract"},
+    "null declaration": {"specification-null"},
+    "specification-only implementation": {"specification-expression"},
+    "renaming": {"specification-renaming"},
+    "generic package without a published body": {"no-qualified-package-body"},
+    "package without a body": {"no-qualified-package-body"},
+    "unsupported or unresolved profile": {"unsupported-or-unresolved-profile",
+                                          "implementation-expression"},
+}
+
+
+def omission(declaration: ada_specs.Declaration, unit: ada_specs.Unit, body: bool) -> str:
+    """The category of a callable declaration without a body link; ``body``
+    tells whether the package's body is published. A callable that has a
+    published body file and no other excuse is unresolved, never excused."""
+    if declaration.category == "renaming":
+        return "renaming"
+    for shape, category in (("abstract", "abstract declaration"), ("null", "null declaration"),
+                            ("expression", "specification-only implementation")):
+        if shape in declaration.modifiers:
+            return category
+    if unit.kind == "generic package":
+        return "generic package without a published body"
+    return "unsupported or unresolved profile" if body else "package without a body"
 
 
 @dataclass
@@ -446,8 +604,11 @@ class SourceFacts:
     #: Rendered declarations with no specification link: (package, name, kind).
     unlinked: list[tuple[str, str, str]] = field(default_factory=list)
     #: Callable declarations with a specification but no body link (schema 2):
-    #: (package, name, specification line, whether a matching body exists).
-    no_body_link: list[tuple[str, str, int, bool]] = field(default_factory=list)
+    #: (package, name, specification line, category from ``OMISSIONS``, number
+    #: of bodies with the same kind, name and profile tokens).
+    no_body_link: list[tuple[str, str, int, str, int]] = field(default_factory=list)
+    #: Verified links per package: declarations, callables, bodies.
+    packages: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def as_json(self) -> dict:
         return {"source_pages": self.pages, "source_lines": self.lines,
@@ -455,13 +616,25 @@ class SourceFacts:
                 "source_declaration_links": self.spec_links,
                 "source_body_links": self.body_links,
                 "source_unlinked_declarations": [list(x) for x in self.unlinked],
-                "source_operations_without_body_link": [list(x) for x in self.no_body_link]}
+                "source_operations_without_body_link": [list(x) for x in self.no_body_link],
+                "source_body_omissions": dict(sorted(Counter(
+                    x[3] for x in self.no_body_link).items())),
+                "source_packages": self.packages}
 
 
 def expected_files(data: dict, schema: int) -> set[str]:
     """Published files that source browsing adds to the site."""
     paths = set(data["sources"]) | (set(data["bodies"]) if schema == 2 else set())
     return {SOURCE_CSS} | {f"api/source/{p}.html" for p in paths}
+
+
+def recorded_omissions(site: Path) -> dict[tuple[str, int], str]:
+    """The enhancer's reason for each missing body link: (file, line) -> reason."""
+    path = site / "api/presentation.json"
+    view = json.loads(path.read_text(encoding="utf-8")).get("source_view") if path.is_file() else None
+    return {(entry["source"], d["line"]): d["body_omission"]
+            for entry in (view or {}).get("files", []) for d in entry["declarations"]
+            if "body_omission" in d}
 
 
 def page_problems(site: Path, root: Path, setting: Settings, data: dict
@@ -476,6 +649,7 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
     if schema == 1:
         specs = {p: ada_specs.scan(root / p, root).name for p in specs}
     bodies = {p: e["package"] for p, e in data["bodies"].items()} if schema == 2 else {}
+    recorded = recorded_omissions(site) if schema == 2 else {}
     texts: dict[str, str] = {}
     for path in sorted(specs.keys() | bodies.keys()):
         page = f"api/source/{path}.html"
@@ -536,6 +710,10 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
         body_path = body_of.get(package.lower())
         body_page = f"api/source/{body_path}.html" if body_path else None
         body_tokens = ada_specs.code_tokens(texts[body_path]) if body_path else []
+        parts = package.lower().split(".")
+        lineage = [units[".".join(parts[:n])][0] for n in range(1, len(parts) + 1)
+                   if ".".join(parts[:n]) in units]
+        scope = Scope(package, [texts[p] for p in lineage] + [texts[body_path]]) if body_path else None
         head = entries[0]
         wanted = [(LINK_TEXTS[schema][0], (spec_page, unit_line(texts[spec_path], unit.name, False)))]
         if body_path:
@@ -551,6 +729,9 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
         for declaration in unit.visible:
             by_name.setdefault(declaration.name.lower(), []).append(declaration)
         used: dict[str, set[int]] = {}
+        formals = {f.lower() for f in unit.generic_formals}
+        counts = facts.packages.setdefault(package, {
+            "declarations": 0, "specification_links": 0, "operations": 0, "body_links": 0})
         for entry in entries[1:]:
             if entry["tag"] != "h4":
                 continue
@@ -559,8 +740,19 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
             where = f"{relative}: {package}.{title}"
             links = [(text, link_target(href, relative)) for href, text in entry["links"]]
             texts_shown = [t for t, _ in links]
+            counts["declarations"] += 1
             if not links:
-                kind = (candidates[0].kind or candidates[0].category) if candidates else "?"
+                kind = ((candidates[0].kind or candidates[0].category) if candidates else
+                        "generic formal" if title.lower() in formals else "?")
+                if kind == "?":
+                    problems.append(f"{where}: the specification declares no {title}")
+                if any(d.category == "subprogram" for d in candidates):
+                    # Enhancer 0.1.10 reads only identifiers as subprogram
+                    # names, so an operator has no source link (finding U14).
+                    if title.startswith('"'):
+                        kind = "operator"
+                    else:
+                        problems.append(f"{where}: an operation needs a specification link")
                 facts.unlinked.append((package, title, kind))
                 continue
             if texts_shown[0] != LINK_TEXTS[schema][0] or len(links) > 2 or (
@@ -576,10 +768,7 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                 problems.append(f"{where}: line {target[1]} of {spec_path} declares no {title}")
                 continue
             declaration = matches[0]
-            # GNATdoc shows a subprogram profile without its final semicolon.
-            snippet = [t.low for t in ada_specs.code_tokens(entry["snippet"] or "")]
-            code = list(declaration.code)
-            if snippet not in (code, code[:-1] if code[-1:] == [";"] else code):
+            if snippet_tokens(entry["snippet"] or "") not in rendered_code(declaration):
                 problems.append(f"{where}: the link opens line {target[1]}, whose declaration is "
                                 "not the one shown under this heading")
                 continue
@@ -587,13 +776,22 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                 problems.append(f"{where}: two headings link to line {target[1]}")
             used[title.lower()].add(target[1])
             facts.spec_links += 1
-            if schema == 1 or declaration.category != "subprogram":
+            counts["specification_links"] += 1
+            callable_ = declaration.category == "subprogram" or (
+                declaration.category == "renaming" and declaration.kind in ("function", "procedure"))
+            counts["operations"] += callable_
+            if schema == 1 or not callable_:
                 if len(links) == 2:
                     problems.append(f"{where}: a {declaration.category} has no body destination")
                 continue
-            found = body_lines(body_tokens, declaration)
+            found = body_lines(body_tokens, declaration, scope)
             if len(links) == 1:
-                facts.no_body_link.append((package, title, declaration.line, bool(found)))
+                category = omission(declaration, unit, body_path is not None)
+                facts.no_body_link.append((package, title, declaration.line, category, len(found)))
+                reason = recorded.get((spec_path, declaration.line))
+                if reason not in OMISSIONS[category]:
+                    problems.append(f"{where}: no body link; the source shows a {category}, but "
+                                    f"the enhancer recorded {reason!r}")
                 continue
             destination = links[1][1]
             if destination is None or destination[0] != body_page:
@@ -603,6 +801,7 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                                 f"but the matching subprogram bodies are on lines {found}")
             else:
                 facts.body_links += 1
+                counts["body_links"] += 1
                 pairs.setdefault(package.lower(), set()).add((target[1], destination[1]))
                 allowed.setdefault(spec_page, set()).update({destination, (spec_page, target[1])})
                 allowed.setdefault(body_page, set()).update({target, destination})

@@ -28,12 +28,16 @@ Coverage and planned work: [campaign progress](gnatdoc-campaign-progress.md).
 | GNAT | the compiler used for the regular build (Debian `gnat` 14 or Alire), with the `gcc` driver on `PATH` (Debian package `gcc`) | GNATdoc locates the Ada runtime through `gcc`; nothing is compiled |
 
 GNATdoc is not downloaded by the build. Fetch the release with Alire into a
-tools directory and pass the binary in `GNATDOC`:
+tools directory and pass the binary in `GNATDOC`. Three published libraries
+import Sparrow, so resolve it once and build under `alr exec` (see
+[Documentation environment](#documentation-environment)):
 
 ```sh
 mkdir -p ~/tools && cd ~/tools && alr get gnatdoc_bin=26.0.0
 cd /path/to/ada-market-framework
-make docs GNATDOC=$HOME/tools/gnatdoc_bin_26.0.0_<suffix>/bin/gnatdoc
+alr -n build --stop-after=generation
+export GNATDOC=$HOME/tools/gnatdoc_bin_26.0.0_<suffix>/bin/gnatdoc
+alr -n exec -- make docs
 ```
 
 Alire checks the archive against the community index. The build then checks
@@ -52,13 +56,17 @@ file is never modified, and a downloaded file with a wrong digest is deleted.
 
 ## Targets
 
-Run from the repository root.
+Run from the repository root. The targets that run GNATdoc (`docs`,
+`docs-check`, `docs-coverage`, `docs-source-pin` and `docs-source-pin-adopt`)
+need the pinned Sparrow projects: run them as `alr -n exec -- make <target>`
+(see [Documentation environment](#documentation-environment)). The others do
+not.
 
 | Target | Result |
 | --- | --- |
 | `make docs` | Builds `build/docs/site`: pristine GNATdoc output in `build/docs/native/api`, an enhanced copy, and the enhancer's own verification. Writes `build/docs/reports/build.json`. |
 | `make docs-check` | Runs the tooling tests and `make docs`, then the independent checks below and a second full build into `build/docs/repro` that must be byte-identical. Writes `check.json`. |
-| `make docs-coverage` | Measures documentation of the published and measured packages and compares the gaps with `docs/gnatdoc/coverage-baseline.txt`. Writes `coverage.json` and `coverage.md`. Needs the pinned Sparrow projects: run it as `alr -n exec -- make docs-coverage` (see [Coverage measurement environment](#coverage-measurement-environment)). |
+| `make docs-coverage` | Measures documentation of the published and measured packages and compares the gaps with `docs/gnatdoc/coverage-baseline.txt`. Fails on any undocumented private-part item GNATdoc reports and on a dotted `@exception` name. Writes `coverage.json` and `coverage.md`. |
 | `make docs-coverage-baseline` | Rewrites the baseline from the current measurement. Review the diff. |
 | `make docs-inventory` | Classifies every tracked `.ads` and `.adb` file by `docs/gnatdoc/api-scope.json`, gives it a [documentation treatment](#documentation-treatment) and counts its declarations, or its code and comment lines. Fails if a specification or body is unclassified. Writes `inventory.json` and `inventory.md`. |
 | `make docs-pages` | Copies the site that `docs-check` verified for the current commit into `build/docs/pages` and adds `publication.json`. Refuses stale or failed checks, a site that differs from the verified build, hidden files, root-absolute URLs and uncommitted changes (`PAGES_ARGS=--allow-modified` stages a local preview). |
@@ -97,14 +105,18 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
   output fence equals its example's expected output.
 - The set of package pages equals the public units of the published projects.
   No other tracked unit (private, deferred, application or test) has a page.
-- Each page shows exactly the declarations of the unit's visible part.
+- Each page shows exactly the declarations of the unit's visible part and a
+  generic package's formals. Package renamings, which GNATdoc does not render,
+  need a comment in the source instead.
 - Every local link and fragment resolves. External links go only to files of
   this repository on GitHub (`docs/gnatdoc/api-scope.json`, `guide_url_prefix`)
   that exist in the checked-out tree.
 - Every search record resolves; the index digest and count match the values
   published in `api/index.html`.
-- No host paths (`/home/`, `/tmp/`, `file:` and the repository location) appear.
-- The scope, GPR imports and enhancer configuration agree.
+- No host paths (`/home/`, `/tmp/`, `file:` URLs and the repository location) appear.
+- The scope, GPR imports and enhancer configuration agree, and the
+  publication imports no external project except those that
+  `publication_dependencies` records with a reason.
 - Every GNATdoc diagnostic has a known shape (see Warnings).
 - The source-view evidence matches the tree and the pristine GNATdoc output,
   and the source pages and their links are as described in
@@ -170,7 +182,7 @@ adoption keeps them and recomputes only the digests.
 
 ### Compiled examples
 
-Fifteen guides each show a complete example program from `examples/ada/`.
+Thirty-two guides each show a complete example program from `examples/ada/`.
 Three checks keep each page, its program and the program's behavior in step:
 
 | Check | What it requires |
@@ -192,9 +204,8 @@ Limitations:
 
 - Example links are lexical. The enhancer's compiler-verified links need
   Libadalang and a GNAT 16 toolchain that this build does not use, so names
-  of unpublished packages, overloaded subprograms, enumeration literals and
-  names reached through `use` clauses stay unlinked. Most examples use
-  packages that are not published and therefore have no links.
+  of `Market.Optimization` packages, overloaded subprograms, enumeration
+  literals and names reached through `use` clauses stay unlinked.
 - Markdown headings get no `id` attributes, so guides cannot link to their own
   sections.
 
@@ -207,21 +218,24 @@ specifications and bodies) are excluded by path.
 
 | State | Projects | Treatment |
 | --- | --- | --- |
-| published | `market_framework`, `market_indicators` | Public units in the site, measured by coverage. |
-| measured | The libraries `market_storage_interface`, `market_collection`, `market_replay`, `market_strategies`, `market_backtest`, `market_optimization`, `market_validation`, `market_reference_strategies`, `market_storage`, `market_replay_sqlite` and `market_session_calendar`, and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`, `market_sync`, `market_filesystem`, `market_data_access`, `market_analysis`, `market_http` and `market_web_private` | Measured by coverage only (see Limitations). |
+| published | The libraries `market_framework`, `market_indicators`, `market_storage_interface`, `market_storage`, `market_collection`, `market_session_calendar`, `market_replay`, `market_replay_sqlite`, `market_strategies`, `market_reference_strategies`, `market_backtest` and `market_validation` | Public units in the site, measured by coverage. |
+| measured | The library `market_optimization` (see [Limitations](#limitations)) and the internal components `market_research`, `market_alpaca_provider`, `market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`, `market_sync`, `market_filesystem`, `market_data_access`, `market_analysis`, `market_http` and `market_web_private` | Measured by coverage only. |
 | deferred | None since MARKET-DOC-017A | Inventory only, with the source-level checks of `make docs-guard`; their APIs would not be supported for external use. |
 | excluded | Application projects and test files | Inventory only. Their service-internal specifications and main procedures carry maintainer comments (MARKET-DOC-016, MARKET-DOC-017B) that are not rendered or measured. |
 
 Within published projects GNATdoc runs with `--generate public`, so the API
 pages render visible parts only. The complete specification and body files
 of the published packages, private parts included, are published as source
-pages ([Source browsing](#source-browsing)); private library units
-(`Market.Indicators.Rolling`, `Market.Indicators.Smoothing`) are not.
+pages ([Source browsing](#source-browsing)); private library units, such as
+`Market.Indicators.Rolling` and `Market.Validation.Training`, are not.
 
 To publish another library: add its GPR to `docs/gnatdoc/market_api_docs.gpr`,
 set it to `published` in `api-scope.json`, and add its source directory and
 packages to `docs/gnatdoc/enhance.toml`. `make docs-check` fails until the
-three agree. Source browsing then also publishes the library's complete
+three agree. GNATdoc documents every project the root imports, so `docs.py`
+excludes each one that is not published (Sparrow, `market_filesystem` and
+`market_optimization`); a new external import needs a reason under
+`publication_dependencies` in `api-scope.json`. Source browsing then also publishes the library's complete
 specifications and bodies: review them, refresh the evidence (`make
 docs-source-pin-adopt`) and describe both in the PR.
 
@@ -232,23 +246,18 @@ project's support class and publication state, or from the exclusion rule
 that covers it; an exclusion rule decides even inside a project (the
 compiled examples of `examples/ada/api_examples.gpr` are examples, not
 application code). The treatment states how the file is documented and what checks it.
-Historical counts at MARKET-DOC-020R1 (105 specifications, 169 bodies):
+Counts at MARKET-DOC-019 (162 specifications, 294 bodies):
 
 | Treatment | Specifications | Bodies | Documentation | Checked by |
 | --- | --- | --- | --- | --- |
-| published library API | 10 | – | API site, source pages, guides and compiled examples | `docs-check`, `docs-coverage`, `docs-guard`, `docs-browser`, `test-examples` |
-| library API awaiting publication | 32 | – | Comments to the public standard, guides | `docs-coverage`, `docs-guard`; publication is blocked (see [Limitations](#limitations)) |
+| published library API | 83 | – | API site, source pages, guides and compiled examples | `docs-check`, `docs-coverage`, `docs-guard`, `docs-browser`, `test-examples` |
+| library API awaiting publication | 7 | – | Comments to the public standard, guides | `docs-coverage`, `docs-guard`; publication is blocked (see [Limitations](#limitations)) |
 | measured engineering interface | 26 | – | Comments to the public standard; component guides | `docs-coverage`, `docs-guard` |
 | application-internal interface | 12 | – | Maintainer comments in the specifications of the service compositions | `docs-guard` source-level checks of new and changed declarations |
-| private implementation unit | 15 | – | The [internal standard](documentation-standard.md#internal-implementation-documentation) | `docs-guard` source-level checks; GNATdoc private-unit warnings, reported but not gated (all 15 are in measured or published projects) |
-| implementation | – | 89 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent. The 9 bodies of published packages are also published as source pages | Review; `docs-tokens` for annotation-only changes; source-view evidence for the 9 published bodies |
+| private implementation unit | 20 | – | The [internal standard](documentation-standard.md#internal-implementation-documentation) | `docs-guard` source-level checks; GNATdoc private-unit warnings, reported but not gated (all 20 are in measured or published projects) |
+| implementation | – | 143 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent. The 60 bodies of published packages that are not generic are also published as source pages | Review; `docs-tokens` for annotation-only changes; source-view evidence for the 60 published bodies |
 | application entry point | – | 11 | A leading comment with purpose, usage, defaults, guide and exit statuses | Review |
-| test or example | 10 | 69 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, the component tests |
-
-VALIDATION-005 subsequently expanded the inventory to 118 specifications and
-189 bodies, with 79 measured public packages (as qualified on main before
-CAMPAIGN-005 reconciliation). The current integrated coverage and treatment
-counts are generated by the inventory and coverage checks.
+| test or example | 14 | 140 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, the component tests |
 
 In every row except the last, `docs-guard` also checks the private parts of
 the specifications: new private declarations and added elements need
@@ -270,25 +279,36 @@ anchor, and the pages need no JavaScript. Browser Back returns to the API.
 **What is published.** The enhancer's schema 2
 (`public-specifications-and-bodies`) publishes the whole file, comments,
 private parts and private helpers included, of each public package
-specification in `src/` and `indicators/src/` (10) and of each package body
-there (9; `Market` has none). Private units (`Market.Indicators.Rolling`,
-`.Smoothing`) and files outside the configured directories are never
-published. MARKET-DOC-021A/B reviewed all 19 files for publication: original
-Apache-2.0 framework code, with no credentials, host paths, account data or
-datasets. The repository is public, so this is not a confidentiality
-decision, but each later change to these files is published whole and is
-reviewed the same way.
+specification in the published projects (83) and of each body of a package
+that is not generic (60). It publishes no body of a generic package. Private
+units (`Market.Indicators.Rolling`, for example) and files outside the
+configured directories are never published. MARKET-DOC-021A/B and
+MARKET-DOC-029 reviewed the files for publication: original Apache-2.0
+framework code, with no credentials, host paths, account data or datasets.
+The repository is public, so this is not a confidentiality decision, but
+each later change to these files is published whole and is reviewed the same
+way.
 
 **Links.** The enhancer links only what it can establish. Types, subtypes,
-constants and subprograms link to their specification line; exceptions,
-named numbers and package instantiations do not (8 declarations). A body
-link needs one direct body with the same kind, name and profile; the
-enhancer omits it (`unsupported-or-unresolved-profile`) when a profile
-names a type it cannot resolve, today the six indicator `Update` procedures
-(`Bars.Bar`, visible through the parent unit) and `Market.Fixtures.Load` and
-`Parse` (`Bar_Vectors.Vector`, from a generic instance). It never guesses a
-destination. The 47 body links are 20 ordinary bodies and 27 expression
-functions, including three overloads of `Market.Bars.Image`.
+constants and named subprograms link to their specification line; exceptions,
+named numbers, package instantiations, generic formals and operator functions
+do not. A body link needs one direct body with the same kind, name and
+profile. `docs-check` compares every link with its own reading of the source,
+resolving package renamings, `with` and `use` clauses, and groups the
+operations that have no body link by the reason the source shows. The
+enhancer must have recorded a matching reason, or the check fails:
+
+| Category | Operations |
+| --- | --- |
+| generic package without a published body | 145 |
+| unsupported or unresolved profile | 39 |
+| abstract declaration | 23 |
+| renaming | 1 |
+| null or specification-only declaration, package without a body | 0 |
+
+The 39 unresolved profiles mostly have class-wide or anonymous access
+parameters, or name a type through a parent's declarations. Neither tool
+guesses a destination; the bodies are on the linked body page.
 
 **Evidence.** The enhancer publishes source only against reviewed input
 evidence: `docs/gnatdoc/source-native-bodies.json` lists the SHA-256 of
@@ -301,7 +321,7 @@ in a visible part, for example), makes the evidence stale:
 | --- | --- | --- |
 | `make docs-guard` | A published specification or body whose digest differs from the evidence; an eligible file missing from it, or a listed file no longer eligible; evidence that the configuration does not pin. Lists changed evidence, with the newly authorized and changed files, for independent review. Disabling source browsing or returning to schema 1 is a [scope reduction](#publication-boundaries). | Python and Git |
 | `make docs` | The same, and pristine GNATdoc output that differs from the evidence (named by package), before the enhancer runs. The enhancer refuses the same inputs. | GNATdoc |
-| `make docs-check` | The above, then reads the published pages independently (`docs/gnatdoc/source_check.py`): exactly one page per listed file, page text identical to the file, anchors `L1` to the last line, each specification link on the line where the repository's scanner finds the declaration shown under that heading (so overloads cannot be swapped), each body link on the only body with that kind, name and profile, and source-page navigation limited to verified pairs. Lists unlinked declarations and operations in `check.json`. | GNATdoc |
+| `make docs-check` | The above, then reads the published pages independently (`docs/gnatdoc/source_check.py`): exactly one page per listed file, page text identical to the file, anchors `L1` to the last line, each specification link on the line where the repository's scanner finds the declaration shown under that heading (so overloads cannot be swapped), each body link on the only body with that kind, name and resolved profile, source-page navigation limited to verified pairs, and one return link from each source page to its package page. Lists unlinked declarations and operations in `check.json`. | GNATdoc |
 | `make docs-browser` | In Chromium: the journey from the API frame to the specification, the body and back; every source link reaches its line; page text equals the file; anchors work without JavaScript; search still works; nothing leaves loopback. | Node.js and Playwright from `web/frontend` |
 
 **Refreshing the evidence.** After reviewing the changed files:
@@ -334,34 +354,31 @@ classified in the reports:
 | --- | --- | --- |
 | public | Undocumented public declaration or element. Equals the coverage gaps except package descriptions. | 0 |
 | private unit | Undocumented declaration in a private library unit; not published. | 0 |
-| private part | Undocumented declaration in a private part; not published. | 0 |
-| project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count drops after a regular build. | 12 |
-| package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Coverage measurement environment](#coverage-measurement-environment)). | 0 |
+| private part | Undocumented declaration in a private part, shown on the source page. Any such warning fails `docs-coverage`. | 0 |
+| project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count varies with the host. | varies |
+| package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Documentation environment](#documentation-environment)). | 9 |
 
-The coverage build measures all published and measured packages (68 at
-MARKET-DOC-020R1, on `main` `8ff2e93` with the walk-forward validation and
-cost-sensitivity packages): 0 public, 0 private-unit
-(every private unit is commented since MARKET-DOC-018A), 0 private-part
-(since MARKET-DOC-018C) and 8 package-renaming lines, plus environment warnings that depend on which
-object directories exist. GNATdoc does not warn about undocumented private
-types and subtypes, so a zero private-part count does not prove that every
-private declaration is commented (see the
+The coverage build measures all published and measured packages (116 at
+MARKET-DOC-019): 0 public, 0 private-unit, 0 private-part and 18
+package-renaming lines, plus environment warnings that depend on which object
+directories exist. GNATdoc does not warn about undocumented private types and
+subtypes, so a zero private-part count does not prove that every private
+declaration is commented (see the
 [documentation standard](documentation-standard.md)).
 Any other diagnostic fails the check.
 
-## Coverage measurement environment
+## Documentation environment
 
-`make docs-coverage` measures `docs/gnatdoc/market_api_coverage.gpr`. Twelve
-measured projects (`market_storage`, `market_replay_sqlite`,
-`market_session_calendar`, `market_research`, `market_alpaca_provider`,
-`market_alpaca_http`, `market_storage_alpaca`, `market_storage_export`,
-`market_sync`, `market_data_access`, `market_http` and `market_web_private`)
-import the Sparrow 1.0.0 SQLite, JSON and HTTP bindings that `alire.toml`
-pins, directly or through other projects, so the measurement runs in the
-crate's Alire environment. From the repository root:
+`make docs` builds `docs/gnatdoc/market_api_docs.gpr` and `make docs-coverage`
+measures `docs/gnatdoc/market_api_coverage.gpr`. The published libraries
+`market_storage`, `market_replay_sqlite` and `market_session_calendar`, and
+most measured components, import the Sparrow 1.0.0 SQLite, JSON and HTTP
+bindings that `alire.toml` pins, directly or through other projects, so both
+run in the crate's Alire environment. From the repository root:
 
 ```sh
 alr -n build --stop-after=generation   # once: fetch Sparrow, generate its configuration projects
+alr -n exec -- make docs-check
 alr -n exec -- make docs-coverage
 ```
 
@@ -372,19 +389,20 @@ toolchain.assistant false` first so that Alire uses that compiler instead of
 downloading one, as the workflow does. Alire also needs the system SQLite,
 curl and OpenSSL development packages that `alire.toml` depends on.
 
-`docs.py` follows the `with` clauses of the coverage root (beside each
-project file, then on `GPR_PROJECT_PATH`) and passes every project in that
-closure that is not measured (since MARKET-DOC-016 only the Sparrow
-projects) to GNATdoc's `Documentation'Excluded_Project_Files` through
-`MARKET_DOCS_EXCLUDED_PROJECTS`. GNATdoc then renders exactly the measured
-packages, and `coverage.json` lists the excluded projects. Without
-Sparrow on `GPR_PROJECT_PATH`, `make docs-coverage` stops and names the
-imports it cannot resolve.
+`docs.py` follows the `with` clauses of the root project (beside each project
+file, then on `GPR_PROJECT_PATH`) and passes every project in that closure
+that the build must not show to GNATdoc's
+`Documentation'Excluded_Project_Files` through
+`MARKET_DOCS_EXCLUDED_PROJECTS`. GNATdoc then renders exactly the published
+or measured packages; `build.json` and `coverage.json` list the excluded
+projects. Without Sparrow on `GPR_PROJECT_PATH`, the build stops and names
+the imports it cannot resolve. Sparrow is never documented or published.
 
-The publication does not depend on this environment. `make docs-check`
-fails unless `market_api_docs.gpr` resolves inside the repository without
-`GPR_PROJECT_PATH`, and the workflow builds and verifies the site before
-Alire resolves anything. Sparrow is never documented or published.
+`publication_dependencies` in `api-scope.json` records the only external
+projects the published libraries may import, each with its reason.
+`make test-docs` and `make docs-check` fail on any other one, and on a record
+that no published library needs. `make test-docs` and `make docs-guard` need
+neither Alire nor Sparrow.
 
 GNATdoc 26.0.0 prints `<PackageRenamingDecl [...]>` for each package
 renaming and renders nothing for it. Coverage accepts that line only for a
@@ -396,9 +414,9 @@ above each one instead.
 
 The "API documentation" workflow publishes the reference for `main` only:
 
-1. The `gnatdoc` job runs `make docs-guard` and `make docs-check`, then
-   resolves Sparrow (`alr -n build --stop-after=generation`) and runs `alr -n
-   exec -- make docs-coverage`, `make docs-inventory` and `make docs-pages`
+1. The `gnatdoc` job runs `make docs-guard`, resolves Sparrow (`alr -n build
+   --stop-after=generation`), and runs `make docs-check` and
+   `make docs-coverage` under `alr -n exec`, then `make docs-inventory` and `make docs-pages`
    for every push and pull request, so pull requests also check the staging
    rules. A pull
    request run checks out the merge of the pull request into its base branch
@@ -418,8 +436,8 @@ The "API documentation" workflow publishes the reference for `main` only:
    for up to 15 minutes while the deployment propagates, then uploads its
    result as the `live-publication` artifact.
 
-Published files are exactly the verified site (53 files at MARKET-DOC-021B,
-19 of them source pages) plus `publication.json`. It records the source
+Published files are exactly the verified site (314 files at MARKET-DOC-019,
+143 of them source pages) plus `publication.json`. It records the source
 commit and tree, the workflow run, the GNATdoc and enhancer pins, and the
 SHA-256 of every file, source pages included, so `verify-live` compares them
 too; the GitHub deployment also records the commit. Reports, logs, native
@@ -442,23 +460,20 @@ publication that has started; the newer run deploys after it.
 
 ## Limitations
 
-- `Market.Storage` and the SQLite backend are not published. GNATdoc 26.0.0
-  omits `is abstract`, `is null` and `overriding` from rendered profiles, and
-  the enhancer rejects the resulting declarations instead of guessing. An
-  upstream task is proposed in the campaign document. The SQLite GPR also
-  imports Sparrow through Alire, which the publication build must not need.
-- `Market.Replay` and `Market.Collection` are measured but not published.
-  GNATdoc 26.0.0 documents every project a root imports, so publishing
-  `market_replay` also publishes `Market.Collection` and `Market.Storage`, and
-  the enhancer stops at `Market.Storage` (see the
-  [replay probe](gnatdoc-campaign-progress.md#replay-publication-probe)).
-  `Market.Replay.SQLite`, the `Market.Collection.Calendars` decoder, the
-  research components, the Alpaca provider and HTTPS transport,
-  synchronization, the two storage importers, local data access and the HTTP
-  server import Sparrow through Alire, so they are measured but not
-  published. These, the filesystem policy and the indicator analysis are
-  internal components of the collectors, the storage command, the local
-  market-data service and the server executables, not a supported API.
+- `gpr/market_optimization.gpr` (`Market.Optimization`, `.Sweeps`,
+  `.Intraday_Sweeps`, `.Analysis`, `.Intraday_Analysis` and the two
+  `.From_Sweeps` packages) is a supported library that is measured but not
+  published. ada-gnatdoc-enhancer 0.1.10 takes the private generic package
+  `Market.Optimization.Selection_Order` for a public one and stops with
+  `public package inventory mismatch` (campaign finding U13). GNATdoc renders
+  the library correctly. `Market.Validation`, which imports it, is published
+  without links into it.
+- The research components, the Alpaca provider and HTTPS transport,
+  synchronization, the two storage importers, local data access, the HTTP
+  server, the filesystem policy and the indicator analysis are internal
+  components of the collectors, the storage command, the local market-data
+  service and the server executables, not a supported API. They are measured
+  but not published.
 - GNATdoc 26.0.0 does not render package renamings, such as the four in
   `Research_Config`, `Alpaca.JSON.J`, `Market.Data_Access.Protocol.J` and
   the two in `Alpaca.Sync`; their
@@ -485,14 +500,12 @@ publication that has started; the newer run deploys after it.
   complete. Outside the measured packages, and in private parts everywhere,
   `make docs-guard` checks only that new and changed declarations have
   comments, lexically.
-- Source browsing links only what the enhancer establishes: 8 rendered
-  declarations (exceptions, a named number and an instantiation) have no
-  specification link, and 8 operations have no body link because their
-  profiles name `Bars.Bar` or `Bar_Vectors.Vector` (campaign findings U9 and
-  U10). `make docs-check` lists them; their bodies are on the same source
-  page.
+- Source browsing links only what the enhancer establishes. Exceptions, named
+  numbers, package instantiations, generic formals and the two `"="` functions
+  (campaign finding U14) have no specification link, and generic packages have
+  no body page. `make docs-check` lists every omission in `check.json`.
 - The independent link checks are lexical: a body link must reach the only
-  body in the file with the same kind, name and profile tokens, which the
+  body in the file with the same kind, name and profile, which the
   compiled functional builds make unambiguous. They are not an Ada compiler.
 - The enhancer fails closed if it cannot establish a published body's unit
   boundary. A body with such syntax stops the build; the remedy is an

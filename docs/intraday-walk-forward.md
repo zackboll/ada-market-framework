@@ -15,8 +15,8 @@ future information from its own global variables.
 
 ## Plan before training
 
-Call `Market.Validation.Intraday.Windows.Generate` with the configuration
-from `Market.Validation.Windows` and a fold ceiling. First and Last are
+Call [`Market.Validation.Intraday.Windows.Generate`](api:Market.Validation.Intraday.Windows.Generate) with the configuration
+from [`Market.Validation.Windows`](api:Market.Validation.Windows) and a fold ceiling. First and Last are
 inclusive **release numbers**. Adjacent releases with the same `Day` form
 one represented session even across a break or UTC midnight. Count clipped
 first and last groups as sessions, including scheduled days without bars.

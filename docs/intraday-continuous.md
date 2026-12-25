@@ -5,7 +5,7 @@ To replay frozen winners under other commission and slippage assumptions, see
 To compare a completed validation with cash or a passive investment, see
 [continuous intraday passive benchmarks](intraday-continuous-benchmarks.md).
 
-Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
+Import `market_validation.gpr`. Instantiate [`Market.Validation.Intraday.Holdouts`](api:Market.Validation.Intraday.Holdouts)
 with a typed minute sweep, then its `Continuous` child. Use `Run_Fixed` for
 absolute shares or `Run_Account` for strategies using feedback. This is an
 offline Ada API; there is no command, endpoint, order service or data client.

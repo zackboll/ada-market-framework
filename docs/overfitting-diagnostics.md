@@ -9,7 +9,7 @@ investment recommendation, approval rule or probability of live profit.
 
 ## Preserve the research campaign
 
-Import `market_validation.gpr`. Children of `Market.Validation.Statistics`
+Import `market_validation.gpr`. Children of [`Market.Validation.Statistics`](api:Market.Validation.Statistics)
 work offline on owned evidence. Serialize access to each container copy.
 `Trials.Admit` takes a one-based register. Position is the permanent ordinal,
 including exclusions. Record implementation and version, effective parameter

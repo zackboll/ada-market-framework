@@ -1,6 +1,6 @@
 # Continuous intraday cost sensitivity
 
-Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
+Import `market_validation.gpr`. Instantiate [`Market.Validation.Intraday.Holdouts`](api:Market.Validation.Intraday.Holdouts)
 with a typed minute sweep, then its `Continuous` child, then that child's
 `Sensitivity` child and, optionally, `Sensitivity.Analysis`. This is an offline
 Ada API with no command, endpoint, broker or data client. See the
@@ -8,7 +8,7 @@ Ada API with no command, endpoint, broker or data client. See the
 
 ## Select once, then replay every cost scenario
 
-Define ordered scenarios with `Market.Validation.Sensitivity.Scenarios`, either
+Define ordered scenarios with [`Market.Validation.Sensitivity.Scenarios`](api:Market.Validation.Sensitivity.Scenarios), either
 explicitly or as a grid where fixed commission varies slowest and slippage
 fastest. Name the baseline by ordinal. It can appear anywhere and can have
 nonzero costs; zero costs are valid. Duplicate policies or identifiers are
@@ -98,7 +98,7 @@ and `Describe`) without executing anything.
 
 `Analysis.Align` pairs a scenario's release and session paths with the
 baseline's. It uses the observations overload of
-`Market.Backtest.Intraday.Performance.Relative` with explicit funding and
+[`Market.Backtest.Intraday.Performance.Relative`](api:Market.Backtest.Intraday.Performance.Relative) with explicit funding and
 frequency, because the portfolio overload requires matched costs; that contract
 and the passive benchmark checks are unchanged. Funding, chronology, session
 geometry, availability and annualization must agree. Nothing is interpolated or
