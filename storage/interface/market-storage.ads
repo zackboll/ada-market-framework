@@ -9,7 +9,7 @@ package Market.Storage is
    --  Backend-independent contract for storing validated bars together with
    --  the provenance of the datasets they came from, and for reading them
    --  back. It declares the series identity, the records exchanged with a
-   --  store, the exceptions, and two limited interfaces:
+   --  store, the exceptions, and four limited interfaces:
    --
    --  - `Database`: open and close a store, import a verified dataset, list
    --    series and symbols, query bars, and report statistics and
@@ -17,11 +17,16 @@ package Market.Storage is
    --  - `Bounded_Reader`: an optional, separate read interface whose
    --    operations return at most `Limit` ordered results and resume after
    --    an exclusive cursor.
+   --  - `Timestamp_Reader`: an optional interface that streams the stored
+   --    timestamps of a series without reading prices.
+   --  - `Window_Reader`: an optional interface that describes a series and at
+   --    most `Limit` of its bars, the latest or those next to a timestamp,
+   --    without reading prices.
    --
    --  The package stores nothing itself; its only operations are the
    --  validators `Validate` and `Validate_Range`. The SQLite backend,
    --  `Market.Storage.SQLite.Connection` in the `market_storage` project,
-   --  implements both interfaces (see `docs/storage.md`). These comments
+   --  implements all four interfaces (see `docs/storage.md`). These comments
    --  state what the interfaces require of every backend; statements marked
    --  "SQLite" describe that backend only.
    --
@@ -167,6 +172,7 @@ package Market.Storage is
    --  @param Visit Synchronous callback; Stamp is borrowed canonical UTC.
    --  Callback exceptions propagate and stop iteration.
    --  @exception Invalid_Input Invalid key or range.
+   --  @exception Invalid_Database A stored timestamp is not canonical.
    procedure Query_Timestamps
      (DB : Timestamp_Reader; Key : Series; Start_At, End_At : String; Limit : Positive;
       Visit : not null access procedure (Stamp : String)) is abstract;

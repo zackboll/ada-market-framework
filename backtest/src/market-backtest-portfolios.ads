@@ -291,10 +291,10 @@ package Market.Backtest.Portfolios is
    --  @param Settings Explicit capital, target ceiling, costs and annualization.
    --  @return Independent result with no reference to Input or Self.
    --  @exception Invalid_Configuration Bad starting capital, key or schedule.
-   --  @exception Costs.Invalid_Commission Invalid fixed commission.
-   --  @exception Costs.Invalid_Execution_Price Invalid adjusted opening price.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Invalid_Execution_Price (Market.Backtest.Costs) Invalid adjusted opening price.
    --  @exception Execution_Failure Ledger, chronology or result check failed.
-   --  @exception Replay.Not_Admitted Input has not been admitted.
+   --  @exception Not_Admitted (Market.Replay) Input has not been admitted.
    --  @exception Invalid_Decision (Market.Strategies) Invalid proposal; no part
    --  of its batch is staged. Callback exceptions propagate unchanged.
    function Run

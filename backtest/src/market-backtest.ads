@@ -168,7 +168,7 @@ package Market.Backtest is
    --  @return Owned completed simulation with no snapshot or strategy references.
    --  @exception Invalid_Configuration Unsupported key or invalid schedule;
    --  no strategy callback has run.
-   --  @exception Replay.Not_Admitted Input is not admitted; no callback has run.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted; no callback has run.
    --  @exception Execution_Failure Inconsistent execution state or chronology.
    --  Strategy, replay and arithmetic exceptions propagate unchanged, with
    --  Runner cleanup rules. No failed partial result or retry is available.

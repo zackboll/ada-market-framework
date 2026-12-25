@@ -94,9 +94,11 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
    --  @param Item Geometry, possibly far beyond any replay.
    --  @param Bounds Ceilings to enforce.
    --  @return Reservation with zero byte and timing fields.
-   --  @exception Limit_Exceeded A product or sum overflows (message
-   --  minute_cost_sensitivity_overflow) or exceeds its ceiling (message
-   --  minute_cost_sensitivity_ followed by the field name).
+   --  @exception Limit_Exceeded Folds, Scenarios or Instruments is zero (message
+   --  minute_cost_sensitivity_shape), a product or sum overflows (message
+   --  minute_cost_sensitivity_overflow), or a ceiling is exceeded (message
+   --  minute_cost_sensitivity_ followed by the lowercase Limits field name, or by
+   --  scenarios for Scenario_Count).
    function Reserve (Item : Shape; Bounds : Limits) return Statistics;
 
    --  Sanitized failure after admission. The message names the scenario
@@ -133,6 +135,8 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
    --  reservation (unreconciled_workload); no partial result.
    --  @exception Invalid_Configuration (Optimization.Intraday_Analysis) Invalid ranking.
    --  @exception Invalid_Configuration (Market.Backtest) Invalid finance for some scenario.
+   --  @exception Invalid_Execution_Policy (Market.Optimization) Parallel capacity cannot admit
+   --  one training simulation of a nonempty raw grid.
    function Run_Fixed
      (Input : Replay.Intraday.Snapshot; Split : Windows.Configuration;
       Values : Sweep.Axes; Source : Sweep.Provenance;

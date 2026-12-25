@@ -6,11 +6,11 @@ with Market.Strategies;
 package Market.Reference.Cash is
    --  Receives each release without proposing any target.
 
-   --  Caller-owned strategy; serialize configuration and runs on one object.
+   --  Caller-owned strategy without configuration or state; serialize runs on one object.
    type Instance is limited new Market.Strategies.Strategy with private;
 
-   --  Starts a fresh run, discarding any previous per-slot history.
-   --  @param Self Previously configured instance when parameters are required.
+   --  Starts a run; there is no state to reset.
+   --  @param Self Instance to start; no configuration is needed.
    overriding procedure Start (Self : in out Instance);
 
    --  Processes one complete batch; warm-up never proposes targets.

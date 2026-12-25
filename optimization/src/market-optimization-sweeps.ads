@@ -122,7 +122,8 @@ package Market.Optimization.Sweeps is
       Simulation : Duration := 0.0;
       --  Time streaming the canonical financial trace into SHA-256.
       Trace_Hashing : Duration := 0.0;
-      --  Time copying the portfolio report and forming the execution identity.
+      --  Time copying the portfolio report and any captured marks, and forming the
+      --  execution identity.
       Summary : Duration := 0.0;
    end record;
 
@@ -247,7 +248,7 @@ package Market.Optimization.Sweeps is
    --  @param Execution Sequential or bounded native worker policy.
    --  @param Measure Collect monotonic timing observations, not hashed.
    --  @return Independent experiment; zero completed candidates is valid.
-   --  @exception Limit_Exceeded Grid or cumulative workload exceeds its limit.
+   --  @exception Limit_Exceeded Grid, cumulative workload or enabled capture exceeds its limit.
    --  @exception Invalid_Definition Bad canonical text or duplicate configuration.
    --  @exception Candidate_Failure Unexpected callback or per-candidate failure.
    --  @exception Invalid_Execution_Policy An admitted run cannot fit the concurrent capacity.
@@ -305,7 +306,7 @@ package Market.Optimization.Sweeps is
    --  @param Execution Sequential or bounded native worker policy.
    --  @param Measure Collect monotonic timing observations, not hashed.
    --  @return Independent experiment; zero completed candidates is valid.
-   --  @exception Limit_Exceeded Grid or cumulative workload exceeds its limit.
+   --  @exception Limit_Exceeded Grid, cumulative workload or enabled capture exceeds its limit.
    --  @exception Invalid_Definition Bad canonical text or duplicate configuration.
    --  @exception Candidate_Failure Unexpected callback or per-candidate failure.
    --  @exception Invalid_Execution_Policy An admitted run cannot fit the concurrent capacity.

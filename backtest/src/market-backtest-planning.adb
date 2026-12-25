@@ -156,19 +156,19 @@ package body Market.Backtest.Planning is
       end;
    end Assess;
 
-   --  Runs in five phases:
-   --  1. The batch must be the snapshot's release: same keys, and a bar in a slot
-   --     exactly when that slot's mark is current, with the same close.
-   --  2. Requests are validated and indexed by slot (Work).
-   --  3. One pass over the slots in order: a request blocked by warm-up or a missing
+   --  The adapters have already checked that the batch is the snapshot's release:
+   --  same keys, and a bar exactly where the mark is current, with the same close.
+   --  Runs in four phases:
+   --  1. Requests are validated and indexed by slot (Work).
+   --  2. One pass over the slots in order: a request blocked by warm-up or a missing
    --     bar keeps the old target; a reduction or unchanged target is published at
    --     once, but its unexecuted sale frees nothing; an increase is queued. A
    --     pending buy that is kept (no request, or a blocked one) reserves its
    --     committed exposure and cost; every other slot reserves only its held
    --     exposure. The result is Retained.
-   --  4. Queued increases are allocated in (rank, slot) order against the
+   --  3. Queued increases are allocated in (rank, slot) order against the
    --     projection, each reducing the headroom and budget left for the next.
-   --  5. The final projection is checked for breaches.
+   --  4. The final projection is checked for breaches.
    procedure Allocate
      (Result : out Calculation; Ledger : Portfolios.Balances; Ceiling : Strategies.Target_Quantity;
       Positions : Holdings; Stage : Replay.Phase; Settings : Configuration; Requests : Request_List;

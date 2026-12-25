@@ -145,14 +145,15 @@ package Market.Validation.Regimes is
 
    --  Classify First through the final release. Earlier releases supply history.
    --  @param Input Admitted reference replay, with explicit calendar.
-   --  @param Slot One-based canonical reference series slot.
-   --  @param Schedule One opening per release including history.
+   --  @param Slot One-based canonical reference series slot; its key must be raw 1Day USD.
+   --  @param Schedule One opening per release including history. Each must fall on its
+   --  session's date, at or after Label_UTC and before Eligible_UTC.
    --  @param First First evaluation sequence in Input.
    --  @param Rules Fixed window and threshold policy.
    --  @param Limits Caller ceilings; no truncation.
    --  @return Owned chronological timeline including all Unknown rows.
-   --  @exception Invalid_Reference Unadmitted input, invalid slot, series,
-   --  opening clock or empty evaluation interval.
+   --  @exception Invalid_Reference Unadmitted input, invalid slot, series, schedule
+   --  length or opening clock, or empty evaluation interval.
    --  @exception Limit_Exceeded A caller ceiling is insufficient.
    function Classify
      (Input : Replay.Snapshot; Slot : Positive; Schedule : Backtest.Execution_Schedule;

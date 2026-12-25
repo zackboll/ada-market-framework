@@ -19,7 +19,8 @@ package Market.Optimization is
    --  Maximum number of native worker tasks in one experiment.
    Max_Workers : constant := 32;
 
-   --  Maximum simultaneous slot-release capacity (four full-size replays).
+   --  Maximum simultaneous slot-release capacity: four full-size daily replays. A minute
+   --  replay may have more slots than this and then runs only sequentially.
    --  This is a workspace proxy, not a byte or operating-system memory limit.
    Max_Concurrent_Workload : constant := 524_288;
 
