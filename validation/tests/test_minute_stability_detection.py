@@ -35,14 +35,18 @@ def ratio(value):
     return f"{'-' if value < 0 else ''}{mantissa} {exponent}"
 
 
-def render(case):
-    """One record of a correct program."""
+def render(case, adjust=None):
+    """One record of a correct program. ADJUST may change its metric values, which the rest then follows."""
     folds = oracle.model(case)
     if folds is None:
         return ['N']
     metric = case['metric']
     show = ratio if metric in oracle.RATIO else lambda v: '-' if v is None else str(v)
     seen, want = oracle.foresee(case, folds)
+    if adjust:
+        for fold, printed in zip(folds, seen['folds']):
+            adjust(fold, printed['values'])
+        want = oracle.expected(case, folds, seen)
 
     def move(tag, t):
         numbers = [t[n] for n in ('status', 'known', 'changed', 'axes', 'manhattan', 'maximum', 'shared', 'left', 'right', 'overlap')]
@@ -343,6 +347,58 @@ SUMMARIES = {
     'behavior that the field cannot change': lambda r: r['behaviors'].update({'gap': r['behaviors']['gap'] - 1}),
 }
 
+#  A genuine wrong adverse movement of case 7, and texts that the oracle cannot write in its place.
+ADVERSE_7 = ((6, line_of(CLEAN[6], 'L')), lay(13, 2**63, 0))
+SHOWN = 'case 7 folds.adverse: expected 0, observed 1/2'
+UNWRITABLE = {
+    'undefined expected fraction': ('1/0', '1/2'),
+    'undefined observed fraction': ('0', '1/0'),
+    'undefined fraction of zeros': ('0/00', '1/2'),
+    'equal as numbers, zero': ('0', '0/1'),
+    'equal as numbers, unreduced': ('1/2', '2/4'),
+    'equal as numbers, negative zero': ('0', '-0'),
+    'equal as numbers, binary exponent': ('0', '0*2**5'),
+    'negative expected movement': ('-1', '1/2'),
+    'negative observed movement': ('0', '-1/2'),
+    'expected value beyond the tolerance': ('1/4', '1/2'),
+    'observed value above its domain': ('0', '3/2'),
+    'no machine ratio, denominator': ('0', '1/3'),
+    'no machine ratio, mantissa': ('0', f'{2**65 - 1}/{2**66}'),
+    'no machine ratio, exponent': ('0', f'{2**63}*2**-16446'),
+    'unreduced observed fraction': ('0', '2/4'),
+    'leading zero': ('0', '01/2'),
+    'unnormalized binary exponent': ('0', '1*2**-200'),
+    'inexact text': ('0', f'about {2**63}*2**-200'),
+    'huge exponent': ('0', '1*2**99999'),
+    'huge integer': ('0', '9' * 5000),
+    'decimal': ('0', '0.5'),
+    'other digits': ('0', '\u0661/2'),
+    'expected value absent': ('None', '1/2'),
+    'observed value absent': ('0', 'None'),
+}
+
+#  Other roundings of a ratio that the oracle admits. In case 556 a value no longer equals the threshold; in
+#  case 7 the first of two tied candidates falls below the second. Every dependent field follows.
+ROUNDINGS = {
+    'boundary': ('boundary value equal to threshold', -1, [
+        ((555, line_of(CLEAN[555], 'V')), put(1, 14167099448608935642)),
+        ((555, line_of(CLEAN[555], 'L')), lambda t: (put(9, 14167099448608935642)(t), put(11, 14167099448608935642)(t)))]),
+    'negative lead': ('negative lead', 1, [
+        ((6, line_of(CLEAN[6], 'V')), put(1, 9444732965739290426)),
+        ((6, line_of(CLEAN[6], 'D')), lay(3, -2**63, -71))]),
+}
+
+
+def last_winner_counts():
+    """The mutation 'mode count of the last winner': every report shows that count as its mode."""
+    edits = []
+    for number, record in enumerate(CLEAN):
+        winners = [line.split()[2] for line in record if line.startswith('W ')]
+        if winners:
+            items = record[line_of(record, 'Q')].split()
+            edits.append(((number, 0), put(8, dict(zip(items[2::2], items[3::2]))[winners[-1]])))
+    return edits
+
 
 class Controls(unittest.TestCase):
     def test_prediction_is_clean(self):
@@ -471,6 +527,81 @@ class Controls(unittest.TestCase):
                         with self.assertRaises(detection.NotDetected):
                             detection.oracle_detection(run.returncode, run.stdout, kinds)
 
+    def test_command_line_numbers(self):
+        """A genuine ratio discrepancy from the oracle command, then the same summary with impossible numbers."""
+        run = command_line(altered([ADVERSE_7]))
+        self.assertEqual((run.returncode, run.stderr, run.stdout.count(SHOWN)), (3, '', 1))
+        detection.oracle_detection(run.returncode, run.stdout, {'folds.adverse'})
+        for name, (left, right) in UNWRITABLE.items():
+            record = json.loads(run.stdout.splitlines()[0])
+            record['first'] = f'case 7 folds.adverse: expected {left}, observed {right}'
+            with self.subTest(name), self.assertRaisesRegex(detection.NotDetected, 'cannot report'):
+                detection.oracle_detection(3, json.dumps(record) + '\nORACLE-COMPLETE 3\n', {'folds.adverse'})
+
+    def test_command_line_roundings(self):
+        """Admitted roundings that change a behavior count: clean, and beside one and all discrepancies of a mutation."""
+        mode, every = [GENUINE['mode count above'][:2]], last_winner_counts()
+        for names in (['boundary'], ['negative lead'], ['boundary', 'negative lead']):
+            edits = [edit for name in names for edit in ROUNDINGS[name][2]]
+            for more, count, shown in (([], 0, None), (mode, 1, 'case 3 mode: expected 2, observed 3'),
+                                       (every, 34, 'case 16 mode: expected 3, observed 1')):
+                with self.subTest(names, discrepancies=count):
+                    run = command_line(altered([*more, *edits]))
+                    record = json.loads(run.stdout.splitlines()[0])
+                    self.assertEqual((run.returncode, run.stderr, record['evidence_errors']), (3 if count else 0, '', 0))
+                    self.assertEqual((record['kinds'], record['first']), ({'mode': count} if count else {}, shown))
+                    for name in names:
+                        behavior, change, _ = ROUNDINGS[name]
+                        self.assertEqual(record['behaviors'][behavior], detection.foreseen()[behavior] + change)
+                    if count:
+                        detection.oracle_detection(run.returncode, run.stdout, {'mode'})
+                    else:
+                        detection.oracle_clean(run.returncode, run.stdout)
+
+    def test_rounding_bounds_are_attained(self):
+        """Programs within the tolerance reach both ends of each derived bound; one report more is refused."""
+        def spread(fold, values):
+            #  The winner lower and every other candidate higher, by half the tolerance.
+            for index, value in enumerate(values):
+                if value is not None:
+                    step = oracle.TOLERANCE / 2 * (-1 if fold['order'][:1] == [index + 1] else 1)
+                    values[index] = oracle.rounded(min(1, max(0, value + step)) if metric in (7, 8) else value + step)
+        free, model = detection.roundings(), detection.foreseen()
+        records = list(CLEAN)
+        for number in set().union(*free.values()):
+            metric = CAMPAIGN[number - 1]['metric']
+            self.assertIn(metric, (6, 7, 8))
+            records[number - 1] = render(CAMPAIGN[number - 1], spread)
+        code, text = judged(records)
+        self.assertEqual(code, 0, text[:900])
+        detection.oracle_clean(code, text)
+        behaviors = json.loads(text.splitlines()[0])['behaviors']
+        for behavior, numbers in free.items():
+            shown = sum(bool(detection.reports()[n].shown[behavior]) for n in numbers)
+            low, high = model[behavior] - shown, model[behavior] + len(numbers) - shown
+            self.assertEqual(behaviors[behavior], low if shown else high, behavior)
+            self.assertIn(shown, (0, len(numbers)))
+            for count in (low - 1, low, model[behavior], high, high + 1):
+                record = json.loads(text.splitlines()[0])
+                record['behaviors'][behavior] = count
+                changed = json.dumps(record) + '\nORACLE-COMPLETE 0\n'
+                with self.subTest(behavior, count=count):
+                    if low <= count <= high:
+                        detection.oracle_clean(0, changed)
+                    else:
+                        with self.assertRaisesRegex(detection.NotDetected, 'differs from the model'):
+                            detection.oracle_clean(0, changed)
+
+    def test_expected_value_of_the_program(self):
+        """A lead is judged against the printed ratios, so its expected value need not be the model's."""
+        code, text = judged(altered([ROUNDINGS['negative lead'][2][0]]))
+        first = json.loads(text.splitlines()[0])['first']
+        self.assertEqual((code, first), (3, f'case 7 folds.lead: expected -1/{2**72}, observed 0'))
+        detection.oracle_detection(code, text, {'folds.lead'})
+        for left in ('0', '-1/2', f'-1/{2**72 - 1}'):
+            with self.subTest(left), self.assertRaises(detection.NotDetected):
+                detection.oracle_detection(code, text.replace(f'-1/{2**72}', left), {'folds.lead'})
+
     def test_diagnostics_are_bounded(self):
         limit = sys.get_int_max_str_digits()
         for exponent in (-16381, -1000, 0, 1000, 16384):
@@ -537,6 +668,7 @@ class Controls(unittest.TestCase):
             'cases': 600, 'reports': 519, 'selection failures': 81, 'folds': 1419, 'transitions': 1419, 'identities': 2457,
             'evidence_errors': 0, 'exact values': 9333, 'ratios': 4764})
         self.assertEqual((len(oracle.REQUIRED), set(detection.foreseen())), (22, set(oracle.REQUIRED)))
+        self.assertEqual((len(GENUINE), len(IMPOSSIBLE), len(SUMMARIES)), (15, 75, 17))
 
     def test_corrupted_summaries(self):
         """Beside a genuine discrepancy and in an otherwise clean campaign."""
@@ -559,9 +691,11 @@ class Controls(unittest.TestCase):
                 rest = {n: c for n, c in record['behaviors'].items() if n != behavior}
                 wrong += [('behaviors', rest)]
                 wrong += [('behaviors', dict(rest, **{behavior: v})) for v in (None, True, 0, -1, -count, float(count), str(count), 520)]
-                #  Another count needs a discrepancy in a field that the behavior reads.
+                #  Another count needs a discrepancy in a field that the behavior reads, or a report whose
+                #  behavior depends on an admitted rounding.
                 if not (code and behavior == 'tied modes'):
-                    wrong += [('behaviors', dict(rest, **{behavior: count + 1}))]
+                    free = [bool(detection.reports()[n].shown[behavior]) for n in detection.roundings().get(behavior, ())]
+                    wrong += [('behaviors', dict(rest, **{behavior: v})) for v in (count - sum(free) - 1, count + free.count(False) + 1)]
 
             def summary(value):
                 return json.dumps(value) + f'\nORACLE-COMPLETE {code}\n'
