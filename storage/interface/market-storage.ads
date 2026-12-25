@@ -73,7 +73,8 @@ package Market.Storage is
    --  - `Busy`: (SQLite) a lock was not acquired within the 250 ms busy
    --    timeout. The operation is not retried.
    --  - `Conflict`: an import contains a bar whose prices or volume differ
-   --    from the stored bar of the same series and timestamp.
+   --    from the stored bar of the same series and timestamp or, in SQLite,
+   --    from an earlier row of the same import.
    --
    --  Messages from this package and the SQLite backend are short codes,
    --  such as `invalid_series`, and contain no paths or data.
@@ -422,8 +423,10 @@ package Market.Storage is
    --  @exception Invalid_Input The series identity or metadata is invalid,
    --    or (SQLite) a row's source, feed or adjustment differs or DB is not
    --    open for writing.
-   --  @exception Conflict A row differs from a stored bar; nothing was
-   --    stored.
+   --  @exception Conflict A row differs from a stored bar or, in SQLite,
+   --    from an earlier row; nothing was stored.
+   --  @exception Database_Failure (SQLite) The store fails, or Rows repeats
+   --    an identical bar.
    --  @exception Busy (SQLite) The write lock was not acquired in time.
    function Import_Dataset
      (DB : in out Database; Metadata : Dataset_Metadata;

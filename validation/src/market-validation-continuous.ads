@@ -181,7 +181,8 @@ package Market.Validation.Continuous is
    --  @exception Invalid_Plan Unsupported or invalid chronological geometry.
    --  @exception Limit_Exceeded A preflight ceiling would be exceeded.
    --  @exception Selection_Failure No eligible candidate in a scheduled fold.
-   --  @exception Run_Failure An unexpected processing failure; no result escapes.
+   --  @exception Run_Failure As for Run_Fixed, including invalid provenance, parameter text and
+   --    duplicate configurations found by a training sweep; no result escapes.
    function Run_Account
      (Input : Replay.Snapshot; Schedule : Backtest.Execution_Schedule;
       Windows_Of : Windows.Configuration; Values : Sweep.Axes; Source : Sweep.Provenance;

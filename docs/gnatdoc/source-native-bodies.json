@@ -274,7 +274,7 @@
     "api/66beeecd9137f87145882b1429dd7939b493f9360f5ed00c506784f484c4f78a.html": "52b03516b87cbe18fc1662097db310bb386b38ab8535c71eff5f05abbce8e479",
     "api/6bb3e23a9d3c98119b4445f8ef7026ffd23002eafb0571856b1b9844a09ab87a.html": "e952d34954758d16b9af587b118b7a4b5d2a7d3aa057d79c3a52a36c4062af07",
     "api/6c06c8583ce60742185cbfe15dff68bb4d600429e032411d2b108315f7fd11aa.html": "0afca680089d55c58318eb2b8a5ae8bdee48c3bd1951f375ca0aefe0c69279ec",
-    "api/714d6b5f90625fcbfbe9eeb5dfb1157c4ae01884e37d6c6aad9ca4190ae266a3.html": "1435fe98b6b881fe3a58107c119af43a3b1464c1061389726136dd7bcd47302d",
+    "api/714d6b5f90625fcbfbe9eeb5dfb1157c4ae01884e37d6c6aad9ca4190ae266a3.html": "cf6543f6a3bf52d36847ccc42e39e88d2d72bc375b7bba8f4e91e80ddc5c5f5d",
     "api/770f037f9b5b9f12e09b9ca73218dea6515aaf1bf44783719fbbcc3264c187ec.html": "c0748d9fb4dce4ee42dcf7612fe2b5b868ab455b8b16aafc8b049ce70e211de3",
     "api/7a4fc195fd47f1d9c3ff062433f5bc471ba42f594d4fce36594d6cda33475433.html": "eb05e516f531dbbcc1261c1f5c38a0b8a43ce35322838ae3ea7a3b7f211cc789",
     "api/7c64945d83c9bf27ed2469efd61e8ca33f562b5689bf308bcbc88e5382d7bad5.html": "9c84a766d6a9544dbf8890601fb623158b45898dd86380039f5b1f5671e3549f",
@@ -292,12 +292,12 @@
     "api/9975d61e2d3f367624530b596fbf98432a0b3241a906a1be48abe61667d7f299.html": "707af404fd4abbdbc4466afb4f357dac580c93120f1bd80ff7d9cef224958bc0",
     "api/9cafb9127275956083f98408ceca8a81817bd0cb093728553989bd2576d22903.html": "deb89dfaff315fffd9d6137e370c0ae32544b6dbee5242b7ff789199c534cf44",
     "api/9fe43d3ec21f7ff19a8c21912dcdad66cb64f4276987b01a8beb412cc456f818.html": "8d96e455c0ba349328f88233f523fdc1d1097b1a8ce376f3dcd7111d32625aeb",
-    "api/a014369906069028fea5965ff3c8d7827d77de2ddd9eac7dc641fc177369f7d5.html": "c7c754b077ca99e0ce0ddee12b48490c43a1609badb87c77bae8bf03bf96b7d7",
+    "api/a014369906069028fea5965ff3c8d7827d77de2ddd9eac7dc641fc177369f7d5.html": "c51a8fcab20a31a628698f4cba8ae220f3660a574144ff7f9aa66b82ade3810f",
     "api/a3dfdb189e18b1f416ccd0b68d07c64158e373b220f414a1f31eb3d1cf1a48b8.html": "11db85bf24efc6d32388d23a683f28630d8d7cfe41792196879fa62b64d5210b",
     "api/a40b8b3c5c15928c2eeda53e3d814c27a8f5f87912590c6f24e4cf073ab06468.html": "c09dbd15c73998497bad4577de856fdc4b3bc647b00bd6ec7ed4269004463cab",
     "api/a4220de6be1add05e952d631f20a6fbcbbe26e35654faa505153941388ce1255.html": "f42b9d1655baa102996a0fda912bda9d085c4e9472443425911dc5bf86e6f0bc",
     "api/a6647f20771d304529414250b73030e9a528d3743954bf48d724ea6b28897a6f.html": "d34d11199e503877426b0ba4e6af75efada386668bf6e823748d18779d76fc53",
-    "api/aa7559c6e1870a45326f92ba13d2da4c150b1e03d618c9500378f1a8afb3a57c.html": "3392b5d7e3c33f9d7843646baa0491ab7530f909582b545e38508d38b08ab2c6",
+    "api/aa7559c6e1870a45326f92ba13d2da4c150b1e03d618c9500378f1a8afb3a57c.html": "d17b90278a00ff245ea93e73999f182ed4a4599887e220ebdde7dae5dca1a430",
     "api/acd0dfbe90436855365323575b49faaafcd79047ad611b4c4e5482b7b95dc550.html": "2c89baa1137b2d81a635dfe2755b9f40abc053b07592878c0634aacdeeb5321a",
     "api/afdc287c7c18af9279bc139a6e741fff1f6cb5039259590551644866a823353e.html": "29648435a68fdde8d0075599e9e4b014c25915b846edd6b02bb942e32f7cf095",
     "api/b91dd994e327f3b173c8bd964c3a5134694b7ac52b536dcdb194be41158dd2ef.html": "965b8e508e0b58ef3ca92477479238fe3f689f5adc7bf01d314926f63fcc858d",
@@ -308,7 +308,7 @@
     "api/d1e14e2e8bbda4395d4678c00c2c4b7a34ece169c80b9af6c36d9d2cc4f5a86f.html": "6988a5840c319ad2e9615eaca6a64d20c89900ce938779fbb561a30c88fda9a1",
     "api/d2103742fc2bb90201fa7b6bf8aeef8986c5ce58b8f45db5a7fde021f26216d7.html": "319eb4401734043f1da79cde89e63cb32d8e7e204d704edd9260385765a2d607",
     "api/db69b776203066a141b2701ae1afae6287399f7d02da6da0ccd9e32861444a58.html": "7e0eae6abf9c8ed71fcd1f710da88edcb1b6e77f59524b5780ed1f8842eb1bbf",
-    "api/ddc7251a8542be50d8f23a545db4ffdbdec7b1844aa971be9ee27bdbfc2523aa.html": "b482ed3b4328155657d185dc59083522c9b08e39732d88ad2410d5a6cf805c51",
+    "api/ddc7251a8542be50d8f23a545db4ffdbdec7b1844aa971be9ee27bdbfc2523aa.html": "cc6c4ab15861f3f5fed10c6d291f476ff1cb9aa762114a7e6b448e7e36c5d089",
     "api/de1e4d4cf299e87d2998c9c2733343ed29e46811facc6c6148b45b4d10e1f24a.html": "57ee110c8945c587ac50db0de0f899dcfdb010d4ee84896a7dd4752bbccbf9bf",
     "api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html": "b1ae92c40ec15b4dc3ba89e9bf84283765e33212f31eb0a032078f473317e8c3",
     "api/e0702d03663a7a68617e64a2d7c2b14f3680d42bee34ce19fb767bd4dc7927ad.html": "4717ebfb796750a821124f1194f7c3a445afd5fa9616a18ab03e1e73d89ab0f4",
@@ -323,7 +323,7 @@
     "api/f20d64d290bb9113841ff25d2ee1a733f836fad4aafd5e57f87494a1264ff51d.html": "cbe98313f2ef628318e5b6de9fa46be81e5a5eacdeae30cdaeea69c1e164e544",
     "api/f859a00faaf47df77cd2995dd8e6bea5656284fff30b2ceb30e2439777016e61.html": "0b577517b7c4d265587f2f561e25807ef68bcce22156105f54deeaa44b2a173f",
     "api/fb4733a704eaf1ac19faed7694ee176cf2e0157fecd48e3cc01450da9a651d03.html": "9a1f9998601cd786799be2ce8d5661ad394b818686856a2d66c611d56e3dcb7d",
-    "api/fc683d3ff48e1f922984914a573dc3a9397a0ac9b8871f44260fe53bf555ce8b.html": "8ccf98759c9cc79f580309134d65d6db3e64ea91d1a048f37c1f7d9b1ed7c775",
+    "api/fc683d3ff48e1f922984914a573dc3a9397a0ac9b8871f44260fe53bf555ce8b.html": "5766322a8f66bffc63e4425429334525466a780f3402fda494cb36fec8614e51",
     "api/fd5478704aac2657f3bc3d76ccac429f9b8c2e61424113bb23d5a40529539aa7.html": "421312b76b5131272ee79db0b7293a6d181bccdd4ba5170dd1e986ec66f9821b",
     "api/gnatdoc.css": "e86c483e8a66f80bd653129c7ceeec99e63848ecfc308e98ea9de1693fd32e0e",
     "api/index.html": "55926cd78c4143ebeb72deceb48cb1a39f6704edd2ed212421a433678fe0d5d8"
@@ -381,7 +381,7 @@
     },
     "backtest/src/market-backtest-portfolios-segmented.ads": {
       "package": "Market.Backtest.Portfolios.Segmented",
-      "sha256": "35c0f6ec9e7f3c42abd36acf0ddd106e8b0f52d6e920e1e0a79128413b53292e"
+      "sha256": "a4c12e510d66665691a9170945714223e641c80e2ba2c4c96956d466d0f1fdab"
     },
     "backtest/src/market-backtest-portfolios.ads": {
       "package": "Market.Backtest.Portfolios",
@@ -453,7 +453,7 @@
     },
     "storage/interface/market-storage.ads": {
       "package": "Market.Storage",
-      "sha256": "39df1d6da2446f9b1b45e757356cc7e60989b917e3035fc1261466dc60a0cfbb"
+      "sha256": "08c73cf77ee764a5ca5b860d11e515aa3db89f1b23380c4370988e0b279e7d7f"
     },
     "storage/sqlite/src/market-storage-sqlite.ads": {
       "package": "Market.Storage.SQLite",
@@ -533,7 +533,7 @@
     },
     "validation/src/market-validation-continuous.ads": {
       "package": "Market.Validation.Continuous",
-      "sha256": "e8ea4ebc66887e00fcea0a7a6a0244f3aefb7bbe6807450c1d22f4c0cf8d3400"
+      "sha256": "313c661ceac3db4fb9da7e2389896bb53e99ab26de287d68ca070398e6541344"
     },
     "validation/src/market-validation-intraday-holdouts-continuous-benchmarks-sources.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
@@ -557,7 +557,7 @@
     },
     "validation/src/market-validation-intraday-holdouts-continuous.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Continuous",
-      "sha256": "a2ad28c70dadbe59097503078e9f07e68382d967d056aa4335cabe2d9e9ca873"
+      "sha256": "6ea00a62b8d2eb718e20a58a487a19d511123c97d78dffdaea90e5bf6909cf10"
     },
     "validation/src/market-validation-intraday-holdouts-walk_forward.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Walk_Forward",
@@ -565,11 +565,11 @@
     },
     "validation/src/market-validation-intraday-holdouts.ads": {
       "package": "Market.Validation.Intraday.Holdouts",
-      "sha256": "e9c1e0fc2823581f6d0f3d065f602d55c01b15575823a22b186849b75691c153"
+      "sha256": "dd1b158e98669dccd459210b43e65d4ce4167b77a86b7e16e9d05226ac6b5ac9"
     },
     "validation/src/market-validation-intraday-windows.ads": {
       "package": "Market.Validation.Intraday.Windows",
-      "sha256": "ba054cbd20cd09f60f07d865efdc56076e92d66bb0f5969aef69ed5e4fc2a3e2"
+      "sha256": "534bf51638872bf1bbed83f6152e3c3be89542a690a3517526b84b1ea82e39b4"
     },
     "validation/src/market-validation-intraday.ads": {
       "package": "Market.Validation.Intraday",
@@ -649,7 +649,7 @@
     },
     "validation/src/market-validation-statistics.ads": {
       "package": "Market.Validation.Statistics",
-      "sha256": "c403b93280be4358af3727a8615627d942dd4ab1d84d111e937887f9488fee50"
+      "sha256": "8176c13284265bc2ecb056ce30406d93d3250c8eb36649d3c0872deeb52a4062"
     },
     "validation/src/market-validation-walk_forward.ads": {
       "package": "Market.Validation.Walk_Forward",

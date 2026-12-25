@@ -579,7 +579,7 @@ market data, account records, and runtime logs remain outside both repositories.
 - [Architecture and dependency direction](docs/architecture.md)
 - [Ada API reference](https://zackboll.github.io/ada-market-framework/),
   published from `main`; [building it](docs/api-documentation.md)
-  (`make docs`) and its [writing standard](docs/documentation-standard.md),
+  (`alr -n exec -- make docs`) and its [writing standard](docs/documentation-standard.md),
   including the [documentation checklist for feature work](docs/documentation-standard.md#documentation-in-feature-work)
   (`make docs-guard`)
 - [Privacy and publication rules](docs/privacy.md)

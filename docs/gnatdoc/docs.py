@@ -450,7 +450,10 @@ def projects_with(publication: set[str]) -> list[dict]:
 
 
 def gpr_imports(path: Path) -> list[str]:
-    return re.findall(r'^\s*(?:limited\s+)?with\s+"([^"]+)"\s*;', path.read_text(encoding="utf-8"), re.M)
+    """Imported project names; one ``with`` clause can list several."""
+    clauses = re.findall(r'^\s*(?:limited\s+)?with\s+("[^;]*);', path.read_text(encoding="utf-8"),
+                         re.M | re.I)
+    return [name for clause in clauses for name in re.findall(r'"([^"]+)"', clause)]
 
 
 def gpr_withs(project: str) -> set[str]:
@@ -525,23 +528,56 @@ def project_names(paths: list[Path]) -> list[str]:
 
 
 def dependency_problems(scope: dict) -> list[str]:
-    """The publication closure may leave the repository only through the
-    imports recorded with a reason in ``publication_dependencies``. Needs no
-    Alire environment, so ``test-docs`` checks it too."""
-    recorded = scope.get("publication_dependencies", {})
+    """Every import that leaves the published projects must be recorded, with
+    its importers and a reason, in ``publication_dependencies``: an Alire
+    project or a repository project that is not published. Needs no Alire
+    environment, so ``test-docs`` checks it too."""
+    published = {(ROOT / p["gpr"]).resolve() for p in scope["projects"]
+                 if p["publication"] == "published"} | {(ROOT / PUBLICATION_GPR).resolve()}
     closure, missing = project_closure(PUBLICATION_GPR, search_path="")
-    needed: dict[str, list[str]] = {}
+    needed: dict[str, set[str]] = {}
     for item in missing:
-        needed.setdefault(item.split(" imports ", 1)[1], []).append(item)
-    problems = [f"{PUBLICATION_GPR} must not need an unrecorded external project: {'; '.join(items)}"
-                for name, items in sorted(needed.items()) if name not in recorded]
-    problems += [f"publication_dependencies: no published library imports {name}"
-                 for name in sorted(recorded.keys() - needed.keys())]
-    problems += [f"publication_dependencies: {name} needs a reason"
-                 for name, reason in sorted(recorded.items())
-                 if not isinstance(reason, str) or not reason.strip()]
+        importer, name = item.split(" imports ", 1)
+        needed.setdefault(name, set()).add(importer)
+    for path in (p for p in closure if p.is_relative_to(ROOT)):
+        for name in gpr_imports(path):
+            target = (path.parent / name).resolve()
+            if target in closure and target not in published and target.is_relative_to(ROOT):
+                needed.setdefault(target.relative_to(ROOT).as_posix(), set()).add(path.name)
+    recorded = scope.get("publication_dependencies", {})
+    problems = []
+    for name in sorted(needed.keys() | recorded.keys()):
+        entry = recorded.get(name, {})
+        importers = set(entry.get("importers", ()))
+        problems += [f"publication_dependencies: {importer} imports {name}, which is not published "
+                     "and not recorded for it" for importer in sorted(needed.get(name, set()) - importers)]
+        problems += [f"publication_dependencies: {importer} does not import {name}"
+                     for importer in sorted(importers - needed.get(name, set()))]
+        if name in recorded and not (importers and str(entry.get("reason", "")).strip()):
+            problems.append(f"publication_dependencies: {name} needs importers and a reason")
     return problems + [f"{PUBLICATION_GPR} imports a project outside the repository: {p.name}"
                        for p in closure if not p.is_relative_to(ROOT)]
+
+
+def unlinked_problems(scope: dict, unlinked: list[list[str]]) -> list[str]:
+    """Any other declaration without a specification link is reviewed by name."""
+    found = {f"{package}.{name}" for package, name, kind in unlinked
+             if kind not in source_check.UNLINKED_KINDS}
+    reviewed = set(scope.get("unlinked_declarations", ()))
+    return [f"{name} has no specification link and {SCOPE.name} does not list it in "
+            "unlinked_declarations" for name in sorted(found - reviewed)] + [
+        f"{SCOPE.name} unlinked_declarations: {name} has a specification link or is not published"
+        for name in sorted(reviewed - found)]
+
+
+def unresolved_problems(scope: dict, omissions: dict[str, int]) -> list[str]:
+    """The number of operations whose body the enhancer could not match is
+    reviewed, so links cannot disappear with a plausible reason."""
+    count, reviewed = omissions.get(source_check.UNRESOLVED, 0), scope.get("unresolved_body_links")
+    return [] if count == reviewed else [
+        f"{count} operations have no body link because of an {source_check.UNRESOLVED}, but "
+        f"{SCOPE.name} records {reviewed} as unresolved_body_links; review the difference (listed in "
+        "check.json) and update the record"]
 
 
 def scope_problems() -> list[str]:
@@ -564,6 +600,8 @@ def scope_problems() -> list[str]:
     if gpr_withs(COVERAGE_GPR) != {PUBLICATION_GPR} | {p["gpr"] for p in measured}:
         problems.append(f"{COVERAGE_GPR} must import {PUBLICATION_GPR} and the measured projects")
     problems += dependency_problems(load_json(SCOPE))
+    problems += [f"{p['gpr']} is published but is not a supported library ({p['support']})"
+                 for p in published if p["support"] != "library"]
     listed = {p["gpr"] for p in scope_projects()}
     for gpr in tracked_files("gpr/*.gpr"):
         if gpr not in listed:
@@ -892,6 +930,8 @@ def cmd_check(args) -> None:
         page_problems, source_facts = source_check.page_problems(site, ROOT, setting, evidence)
         problems += page_problems
         facts.update(source_facts.as_json())
+        problems += unresolved_problems(scope, facts["source_body_omissions"])
+        problems += unlinked_problems(scope, facts["source_unlinked_declarations"])
     log = (REPORTS / "gnatdoc-publication.log").read_text(encoding="utf-8")
     classes, _, unknown = classify_warnings(log, units)
     problems += [f"unrecognized GNATdoc diagnostic: {line}" for line in unknown]

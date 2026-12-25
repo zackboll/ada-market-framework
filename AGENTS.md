@@ -31,12 +31,14 @@
   Follow `docs/documentation-standard.md`. A feature that builds and passes
   its tests but leaves this undone is not complete.
 - Before requesting review, work through the feature checklist in
-  `docs/documentation-standard.md`: run `make test-docs docs-guard` (Python
-  and Git only) and, with GNATdoc, `make docs-check docs-inventory` and `alr
-  -n exec -- make docs-coverage` (coverage needs Sparrow through Alire), then
-  list the documentation changes and check results in the pull request. A change with no observable contract change says why no
-  documentation changed.
-- The documentation site publishes `src/` and `indicators/src/` whole, and
+  `docs/documentation-standard.md`: run `make test-docs docs-guard
+  docs-inventory` (Python and Git only) and, with GNATdoc, `alr -n exec --
+  make docs-check docs-coverage` (both need Sparrow through Alire), then list
+  the documentation changes and check results in the pull request. A change
+  with no observable contract change says why no documentation changed.
+- The documentation site publishes whole the public specifications and the
+  package bodies of every library whose `publication` is `published` in
+  `docs/gnatdoc/api-scope.json`, and
   the guides in `docs/` and the examples they show as rendered pages. If you
   change one of these files, review it as published text, refresh the
   evidence with `make docs-source-pin-adopt`, and list the files it newly

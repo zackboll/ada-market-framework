@@ -372,6 +372,90 @@ class WarningTests(unittest.TestCase):
                         docs.cmd_coverage(args)
 
 
+    def test_lexical_findings_fail_the_measurement(self):
+        measurement = mock.Mock(warnings_expected=Counter(), gaps=[], packages=[])
+        for check in ("unrendered_problems", "exception_tag_problems"):
+            with self.subTest(check), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.multiple(docs, ROOT=Path(tmp), REPORTS=Path(tmp), OUT=Path(tmp) / "out",
+                                        gnatdoc_tool=mock.Mock(return_value={"path": "", "version": ""}),
+                                        coverage_exclusions=mock.Mock(return_value=[]),
+                                        remove=mock.Mock(), run_gnatdoc=mock.Mock(return_value=""),
+                                        git_identity=mock.Mock(return_value={}),
+                                        projects_with=mock.Mock(return_value=[]),
+                                        project_names=mock.Mock(return_value=[]),
+                                        coverage_markdown=mock.Mock(return_value=""),
+                                        classify_warnings=mock.Mock(return_value=(Counter(), Counter(), []))), \
+                    mock.patch.object(docs, check, return_value=["found by the check"]), \
+                    mock.patch.object(coverage, "read_site", return_value={}), \
+                    mock.patch.object(coverage, "measure", return_value=measurement), \
+                    mock.patch("builtins.print"):
+                with self.assertRaisesRegex(docs.DocsError, "found by the check"):
+                    docs.cmd_coverage(mock.Mock(gnatdoc="", write_baseline=False))
+
+
+class CheckCommandTests(unittest.TestCase):
+    """``docs-check`` acts on what each of its parts reports."""
+
+    def run_check(self, unit: ada_specs.Unit, omissions: dict[str, int], reviewed: int, unlinked=(), names=()):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            write(out, "site/index.html", "")
+            write(out, "gnatdoc-publication.log", "")
+            facts = mock.Mock()
+            facts.as_json.return_value = {
+                "source_body_omissions": omissions, "source_unlinked_declarations": list(unlinked),
+                "source_operations_without_body_link": [], "source_pages": 0, "source_lines": 0,
+                "source_package_links": 0, "source_declaration_links": 0, "source_body_links": 0}
+            site = mock.Mock(return_value=([], {"package_pages": 1, "files": 1, "links_checked": 0,
+                                                "search_records": 0}))
+            setting = source_check.Settings(2, source_check.MODES[2], "m.json", "0" * 64)
+            with mock.patch.multiple(
+                    docs, ROOT=out, OUT=out, REPORTS=out, scope_problems=mock.Mock(return_value=[]),
+                    gnatdoc_tool=mock.Mock(return_value={"path": ""}),
+                    enhancer_tool=mock.Mock(return_value={"path": ""}),
+                    produce=mock.Mock(return_value=(out / "native", out / "site", {}, "")),
+                    projects_with=mock.Mock(return_value=[]), scan_dirs=mock.Mock(return_value={"u": unit}),
+                    tracked_specs=mock.Mock(return_value=[]), tracked_files=mock.Mock(return_value=[]),
+                    load_json=mock.Mock(return_value={"guide_url_prefix": "x",
+                                                      "unresolved_body_links": reviewed,
+                                                      "unlinked_declarations": list(names)}),
+                    read_file=mock.Mock(), guide_settings=mock.Mock(),
+                    source_settings=mock.Mock(return_value=setting), git_identity=mock.Mock(return_value={}),
+                    source_directories=mock.Mock(return_value=[])), \
+                    mock.patch.object(guide_check, "load", return_value=(None, [])), \
+                    mock.patch.object(source_check, "evidence_problems",
+                                      return_value=({"sources": {}, "bodies": {}}, [])), \
+                    mock.patch.object(source_check, "native_problems", return_value=[]), \
+                    mock.patch.object(source_check, "page_problems", return_value=([], facts)), \
+                    mock.patch.object(site_check, "check_site", site), mock.patch("builtins.print"):
+                docs.cmd_check(mock.Mock(gnatdoc=""))
+        return site.call_args.kwargs["declarations"]
+
+    def test_generic_formals_renamings_and_reviewed_omissions(self):
+        text = """generic
+               type Element is private;
+            package Demo is
+               --  Money.
+               package Money renames Lib.Money;
+               procedure Go;
+            end Demo;"""
+        unit = ada_specs.scan_text(text, "demo.ads")
+        unresolved = {source_check.UNRESOLVED: 2, "renaming": 1}
+        self.assertEqual(self.run_check(unit, unresolved, 2), {"Demo": ["Go", "Element"]})
+        for reviewed in (1, 3):
+            with self.assertRaisesRegex(docs.DocsError, f"records {reviewed} as unresolved_body_links"):
+                self.run_check(unit, unresolved, reviewed)
+        failure, constant = ["Demo", "Failure", "exception"], ["Demo", "Mark", "constant"]
+        self.run_check(unit, unresolved, 2, [failure, constant], ["Demo.Mark"])
+        with self.assertRaisesRegex(docs.DocsError, "Demo.Mark has no specification link"):
+            self.run_check(unit, unresolved, 2, [failure, constant])
+        with self.assertRaisesRegex(docs.DocsError, "Demo.Mark has a specification link or is not published"):
+            self.run_check(unit, unresolved, 2, [failure], ["Demo.Mark"])
+        bare = ada_specs.scan_text(text.replace("--  Money.", ""), "demo.ads")
+        with self.assertRaisesRegex(docs.DocsError, "package renaming Money has no comment"):
+            self.run_check(bare, unresolved, 2)
+
+
 class MeasurementEnvironmentTests(unittest.TestCase):
     """The coverage closure, its exclusions and the publication isolation."""
 
@@ -428,31 +512,63 @@ class MeasurementEnvironmentTests(unittest.TestCase):
             "sparrow_json.gpr (Alire dependency)"])
         self.assertTrue(docs.exclusion_argument(excluded)[1].startswith("MARKET_DOCS_EXCLUDED_PROJECTS=/"))
 
-    def test_publication_dependencies_are_recorded_needed_and_explained(self):
-        def problems(edit=lambda scope: None, extra=()):
-            scope = docs.load_json(docs.SCOPE)
-            edit(scope)
-            real = docs.project_closure
+    def test_gnatdoc_receives_the_publication_exclusions(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.multiple(docs, remove=mock.Mock(), REPORTS=Path(tmp),
+                                    publication_exclusions=mock.Mock(return_value=[Path("/x/internal.gpr")])), \
+                mock.patch.object(docs, "run_gnatdoc", side_effect=docs.DocsError("stop")) as gnatdoc:
+            with self.assertRaisesRegex(docs.DocsError, "stop"):
+                docs.produce(Path(tmp), "publication", "", "")
+        self.assertIn(("-X", "MARKET_DOCS_EXCLUDED_PROJECTS=/x/internal.gpr"), gnatdoc.call_args.args)
 
-            def closure(project, search_path=None):
-                found, missing = real(project, search_path)
-                return found + [p for p in extra if isinstance(p, Path)], \
-                    missing + [p for p in extra if isinstance(p, str)]
-            with mock.patch.object(docs, "project_closure", side_effect=closure):
-                return docs.dependency_problems(scope)
-        root, name = docs.PUBLICATION_GPR, "sparrow_json.gpr"
-        self.assertEqual(problems(), [])
-        self.assertEqual(problems(extra=["market_replay.gpr imports curl.gpr"]), [
-            f"{root} must not need an unrecorded external project: market_replay.gpr imports curl.gpr"])
-        self.assertEqual(problems(lambda s: s["publication_dependencies"].pop(name)), [
-            f"{root} must not need an unrecorded external project: "
-            f"market_session_calendar.gpr imports {name}"])
-        self.assertEqual(problems(lambda s: s["publication_dependencies"].update({"curl.gpr": "x"})), [
-            "publication_dependencies: no published library imports curl.gpr"])
-        self.assertEqual(problems(lambda s: s["publication_dependencies"].update({name: " "})), [
-            f"publication_dependencies: {name} needs a reason"])
-        self.assertEqual(problems(extra=[Path("/elsewhere/other.gpr")]), [
-            f"{root} imports a project outside the repository: other.gpr"])
+    def test_project_imports_are_read_in_every_form(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write(Path(tmp), "a.gpr", 'with "one.gpr", "two";\nWith "three.gpr";\n'
+                         'limited with\n  "four.gpr";\n--  with "never.gpr";\nproject A is\nend A;\n')
+            self.assertEqual(docs.gpr_imports(path), ["one.gpr", "two", "three.gpr", "four.gpr"])
+
+    def scope_findings(self, edit=lambda scope: None, extra: dict[str, list[str]] | None = None):
+        """What ``scope_problems`` reports after editing the scope record or
+        adding imports to a project file."""
+        scope, load, imports = docs.load_json(docs.SCOPE), docs.load_json, docs.gpr_imports
+        edit(scope)
+        with mock.patch.object(docs, "load_json",
+                               side_effect=lambda p: scope if p == docs.SCOPE else load(p)), \
+                mock.patch.object(docs, "gpr_imports",
+                                  side_effect=lambda p: imports(p) + (extra or {}).get(p.name, [])):
+            return docs.scope_problems()
+
+    def test_publication_dependencies_are_recorded_for_each_importer(self):
+        def record(name, **fields):
+            return lambda scope: scope["publication_dependencies"].setdefault(name, {}).update(fields)
+        prefix, unrecorded = "publication_dependencies: ", "which is not published and not recorded for it"
+        self.assertEqual(self.scope_findings(), [])
+        # A new dependency, a recorded one of another library, and a
+        # repository project that is not published.
+        for name, shown in (("curl.gpr", "curl.gpr"), ("sparrow_json.gpr", "sparrow_json.gpr"),
+                            ("market_filesystem.gpr", "gpr/market_filesystem.gpr")):
+            with self.subTest(name):
+                self.assertEqual(self.scope_findings(extra={"market_framework.gpr": [name]}), [
+                    f"{prefix}market_framework.gpr imports {shown}, {unrecorded}"])
+        self.assertEqual(self.scope_findings(lambda s: s["publication_dependencies"].pop("sparrow_json.gpr")), [
+            f"{prefix}market_session_calendar.gpr imports sparrow_json.gpr, {unrecorded}"])
+        self.assertEqual(self.scope_findings(record("curl.gpr", importers=["market_replay.gpr"], reason="x")), [
+            f"{prefix}market_replay.gpr does not import curl.gpr"])
+        self.assertEqual(self.scope_findings(record("sparrow_json.gpr", reason=" ")), [
+            f"{prefix}sparrow_json.gpr needs importers and a reason"])
+
+    def test_dependencies_outside_the_repository_are_rejected(self):
+        real = docs.project_closure
+        with mock.patch.object(docs, "project_closure", side_effect=lambda *a, **k: (
+                real(*a, **k)[0] + [Path("/elsewhere/other.gpr")], real(*a, **k)[1])):
+            self.assertEqual(docs.dependency_problems(docs.load_json(docs.SCOPE)), [
+                f"{docs.PUBLICATION_GPR} imports a project outside the repository: other.gpr"])
+
+    def test_only_supported_libraries_are_published(self):
+        def edit(scope):
+            next(p for p in scope["projects"] if p["gpr"] == "gpr/market_storage.gpr")["support"] = "component"
+        self.assertIn("gpr/market_storage.gpr is published but is not a supported library (component)",
+                      self.scope_findings(edit))
 
     def test_missing_alire_dependencies_explain_how_to_publish(self):
         with mock.patch.object(docs, "project_closure",
@@ -1210,7 +1326,7 @@ class SourceViewTests(unittest.TestCase):
         def lines(context: str, declarations: str, profile: str) -> list[int]:
             body = (f"{context}\npackage body Lib.Demo is\n{declarations}\n"
                     f"function Cost {profile} is (Item);\nend Lib.Demo;\n")
-            scope = source_check.Scope("Lib.Demo", [spec, body])
+            scope = source_check.Scope("Lib.Demo", {"lib.demo": spec}, body)
             return source_check.body_lines(ada_specs.code_tokens(body), declaration, scope)
         same = "(Item : Money.Amount) return Lib.Money.Amount"
         self.assertEqual(lines("", "", same), [4])
@@ -1226,14 +1342,166 @@ class SourceViewTests(unittest.TestCase):
                 ("", "use type Money.Amount;", "(Item : Amount) return Amount"),
                 ("with Lib.Other;", "package M renames Money; package M renames Lib.Other;",
                  "(Item : M.Amount) return M.Amount"),
+                # Clauses and renamings of a nested unit do not apply here.
+                ("", "procedure Q is use Money; begin null; end Q;", "(Item : Amount) return Amount"),
+                ("", "procedure Q is package M renames Money; begin null; end Q;",
+                 "(Item : M.Amount) return M.Amount"),
+                # A declaration of the package hides what a use clause shows.
+                ("", "use Money; type Amount is range 0 .. 5;", "(Item : Amount) return Amount"),
+                ("", "package Money is type Amount is range 0 .. 5; end Money;",
+                 "(Item : Money.Amount) return Money.Amount"),
                 ("", "", "(Item : Money.Rate) return Money.Amount"),
                 ("", "", "(Item : in out Money.Amount) return Money.Amount"),
                 ("", "", "(Value : Money.Amount) return Money.Amount")):
             with self.subTest(profile, context=context, declarations=declarations):
                 self.assertEqual(lines(context, declarations, profile), [])
+        twice = "package body Lib.Demo is package M renames {}; package M renames {}; end Lib.Demo;"
+        for first, second in (("Money", "Lib.Other"), ("Lib.Other", "Money")):
+            scope = source_check.Scope("Lib.Demo", {"lib.demo": spec}, twice.format(first, second))
+            self.assertIsNone(scope.body.package(("m",)))
         # Without a scope only identical tokens match.
         body = f"package body Lib.Demo is\nfunction Cost {same} is (Item);\nend Lib.Demo;\n"
         self.assertEqual(source_check.body_lines(ada_specs.code_tokens(body), declaration), [])
+
+    def test_ancestor_names_and_overriding_indicators_are_resolved(self):
+        specs = {"lib": "package Lib is\n   type Id is range 1 .. 9;\nend Lib;",
+                 "lib.demo": "package Lib.Demo is\n   overriding procedure Go (Item : Lib.Id);\n"
+                             "end Lib.Demo;"}
+        declaration = ada_specs.scan_text(specs["lib.demo"], "demo.ads").visible[0]
+        body = "package body Lib.Demo is\nprocedure Go (Item : Id) is null;\nend Lib.Demo;\n"
+        scope = source_check.Scope("Lib.Demo", specs, body)
+        self.assertEqual(source_check.body_lines(ada_specs.code_tokens(body), declaration, scope), [2])
+
+    def test_only_bodies_of_the_package_itself_count(self):
+        declaration = ada_specs.scan_text("package Demo is\n   procedure Go;\nend Demo;",
+                                          "demo.ads").visible[0]
+        body = ("package body Demo is\n   procedure Run is\n      procedure Go is null;\n   begin\n"
+                "      Go;\n   end Run;\n   procedure Go is null;\nend Demo;\n")
+        self.assertEqual(source_check.body_lines(ada_specs.code_tokens(body), declaration), [7])
+
+    def test_nesting_is_read_exactly_or_not_at_all(self):
+        def depths(text: str) -> list[int]:
+            return source_check.nesting([t.low for t in ada_specs.code_tokens(text)])
+        body = """with Lib;
+            package body P is
+               type R (D : Boolean) is record
+                  case D is when True => X : Integer; when False => null; end case;
+               end record with Size => 64;
+               type N is new T with null record;
+               type A is access protected procedure (X : Integer);
+               package I is new G (T);
+               function "=" (L, R : N) return Boolean is (if L.X = 1 then True else False);
+               function F return Integer with Pre => True is
+               begin
+                  return X : Integer := 1 do if X = 1 then null; end if; end return;
+               end F;
+               protected Lock is procedure Take; entry Wait; private Busy : Boolean; end Lock;
+               protected body Lock is
+                  procedure Take is null;
+                  entry Wait when not Busy is begin null; end Wait;
+               end Lock;
+               task body Work is begin select accept Stop do null; end Stop; or terminate; end select; end Work;
+               procedure Q is separate;
+               Mark : Integer;
+            begin
+               Outer : while True loop declare Y : Integer; begin null; end; exit Outer; end loop Outer;
+            end P;"""
+        words = [t.low for t in ada_specs.code_tokens(body)]
+        self.assertEqual({w: depths(body)[words.index(w)] for w in ("lib", "case", "i", "take", "mark")},
+                         {"lib": 0, "case": 2, "i": 1, "take": 2, "mark": 1})
+        for wrong in ("package P is", "package P is end Q;", "package P is end P; end P;",
+                      "package body P is procedure Q is begin if X then null; end loop; end Q; end P;",
+                      "package P is procedure Q (X : Integer; end P;"):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                depths(wrong)
+
+    def published(self, spec: str, body: str, links: list[tuple[str, int | None, int | None]],
+                  omissions: dict[int, str] | None = None) -> list[str]:
+        """Problems of a site that shows ``spec`` and ``body`` of Lib.Demo and
+        whose headings have ``links``: name, specification line, body line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, site = Path(tmp) / "repo", Path(tmp) / "site"
+            files = {"src/demo.ads": spec, "src/demo.adb": body}
+            for path, text in files.items():
+                write(repo, path, text)
+            shown = {d.line: " ".join(d.code) for d in ada_specs.scan_text(spec, "demo.ads").visible}
+            own = [next(n for n, line in enumerate(t.splitlines(), 1) if "package " in line)
+                   for t in files.values()]
+            opens = '<a class="view-source" href="source/src/demo.{}.html#L{}">View {}</a>'
+            page = "<h1>Lib.Demo</h1>" + opens.format("ads", own[0], "specification") + \
+                opens.format("adb", own[1], "body")
+            navigation = {"ads": f'<a href="demo.adb.html#L{own[1]}">b</a>',
+                          "adb": f'<a href="demo.ads.html#L{own[0]}">s</a>'}
+            for name, line, target in links:
+                page += f"<h4 id=x>{name}</h4>"
+                if line:
+                    page += opens.format("ads", line, "specification")
+                if target:
+                    page += opens.format("adb", target, "body")
+                    navigation["ads"] += f'<a href="demo.adb.html#L{target}">b</a>'
+                    navigation["adb"] += f'<a href="demo.ads.html#L{line}">s</a>'
+                page += f"<pre class=ada-code-snippet><code>{shown.get(line, name)}</code></pre>"
+            write(site, f"api/{A1}.html", page)
+            for suffix, (path, text) in zip(("ads", "adb"), files.items()):
+                write(site, f"api/source/{path}.html",
+                      source_page(path, text, f"<nav>{navigation[suffix]}</nav>"))
+            write(site, "api/presentation.json", json.dumps({"source_view": {"files": [
+                {"source": "src/demo.ads", "declarations": [
+                    {"line": n, "body_omission": r} for n, r in (omissions or {}).items()]}]}}))
+            data = {"sources": {"src/demo.ads": {"package": "Lib.Demo"}},
+                    "bodies": {"src/demo.adb": {"package": "Lib.Demo"}}}
+            setting = source_check.Settings(2, source_check.MODES[2], "m", "0" * 64)
+            return source_check.page_problems(site, repo, setting, data)[0]
+
+    def test_a_renaming_never_opens_a_body(self):
+        spec = "package Lib.Demo is\n   procedure Run;\n   procedure Go renames Run;\nend Lib.Demo;\n"
+        body = ("package body Lib.Demo is\n   procedure Run is\n      procedure Go is\n      begin\n"
+                "         null;\n      end Go;\n   begin\n      Go;\n   end Run;\nend Lib.Demo;\n")
+        reason = {3: "specification-renaming"}
+        self.assertEqual(self.published(spec, body, [("Run", 2, 2), ("Go", 3, None)], reason), [])
+        self.assertIn("a renaming has no body of its own",
+                      "\n".join(self.published(spec, body, [("Run", 2, 2), ("Go", 3, 3)])))
+        # Its missing link needs the enhancer's reason like any other.
+        self.assertIn("the source shows a renaming",
+                      "\n".join(self.published(spec, body, [("Run", 2, 2), ("Go", 3, None)])))
+
+    def test_overloads_keep_their_own_bodies(self):
+        spec = ("with Lib.Money;\npackage Lib.Demo is\n   type Amount is range 0 .. 5;\n"
+                "   procedure P (X : Money.Amount);\n   procedure P (X : Amount);\nend Lib.Demo;\n")
+        body = ("with Lib.Other;\npackage body Lib.Demo is\n   package M renames Lib.Money;\n"
+                "   procedure P (X : M.Amount) is\n      package M renames Lib.Other;\n"
+                "      use Money;\n   begin\n      null;\n   end P;\n"
+                "   procedure P (X : Amount) is null;\nend Lib.Demo;\n")
+        kind = ("Amount", 3, None)
+        self.assertEqual(self.published(spec, body, [kind, ("P", 4, 4), ("P", 5, 10)]), [])
+        for links in ([kind, ("P", 4, 10), ("P", 5, 10)], [kind, ("P", 4, 10), ("P", 5, 4)]):
+            with self.subTest(links):
+                self.assertIn("but the matching subprogram bodies are on lines [4]",
+                              "\n".join(self.published(spec, body, links)))
+        # A nested package hides the library package with the same simple name.
+        spec = ("with Lib.Money;\npackage Lib.Demo is\n   package Money is\n"
+                "      type Amount is range 0 .. 5;\n   end Money;\n"
+                "   procedure P (X : Lib.Money.Amount);\n   procedure P (X : Money.Amount);\n"
+                "end Lib.Demo;\n")
+        body = ("package body Lib.Demo is\n   procedure P (X : Lib.Money.Amount) is null;\n"
+                "   procedure P (X : Money.Amount) is null;\nend Lib.Demo;\n")
+        self.assertEqual(self.published(spec, body, [("P", 6, 2), ("P", 7, 3)]), [])
+        self.assertTrue(self.published(spec, body, [("P", 6, 3), ("P", 7, 2)]))
+
+    def test_two_operations_cannot_open_one_body(self):
+        spec = "package Lib.Demo is\n   procedure P;\n   procedure P;\nend Lib.Demo;\n"
+        body = "package body Lib.Demo is\n   procedure P is null;\nend Lib.Demo;\n"
+        self.assertIn("two operations open the body on line 2",
+                      "\n".join(self.published(spec, body, [("P", 2, 2), ("P", 3, 2)])))
+
+    def test_unknown_headings_and_unreadable_bodies_are_reported(self):
+        spec = "package Lib.Demo is\n   procedure P;\nend Lib.Demo;\n"
+        body = "package body Lib.Demo is\n   procedure P is null;\nend Lib.Demo;\n"
+        self.assertEqual(self.published(spec, body, [("P", 2, 2)]), [])
+        self.assertIn("the specification declares no Ghost",
+                      "\n".join(self.published(spec, body, [("P", 2, 2), ("Ghost", None, None)])))
+        self.assertIn("cannot establish the nesting", "\n".join(self.published(
+            spec, body.replace("end Lib.Demo", "end Lib.Other"), [("P", 2, 2)])))
 
     def test_rendered_declarations_are_modelled_exactly(self):
         literals = [f"L{n}" for n in range(1, 13)]

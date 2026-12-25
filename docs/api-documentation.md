@@ -57,10 +57,10 @@ file is never modified, and a downloaded file with a wrong digest is deleted.
 ## Targets
 
 Run from the repository root. The targets that run GNATdoc (`docs`,
-`docs-check`, `docs-coverage`, `docs-source-pin` and `docs-source-pin-adopt`)
-need the pinned Sparrow projects: run them as `alr -n exec -- make <target>`
-(see [Documentation environment](#documentation-environment)). The others do
-not.
+`docs-check`, `docs-coverage`, `docs-coverage-baseline`, `docs-source-pin`
+and `docs-source-pin-adopt`) and `test-examples-storage` need the pinned
+Sparrow projects: run them as `alr -n exec -- make <target>` (see
+[Documentation environment](#documentation-environment)). The others do not.
 
 | Target | Result |
 | --- | --- |
@@ -115,8 +115,8 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
   published in `api/index.html`.
 - No host paths (`/home/`, `/tmp/`, `file:` URLs and the repository location) appear.
 - The scope, GPR imports and enhancer configuration agree, and the
-  publication imports no external project except those that
-  `publication_dependencies` records with a reason.
+  published libraries import no other project except those that
+  `publication_dependencies` records for them.
 - Every GNATdoc diagnostic has a known shape (see Warnings).
 - The source-view evidence matches the tree and the pristine GNATdoc output,
   and the source pages and their links are as described in
@@ -128,7 +128,7 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
 Every Markdown file directly in `docs/` is either published as a page of the
 site or listed with a reason under `unpublished_guides` in
 `docs/gnatdoc/api-scope.json`; `make docs-guard` and `make docs-check` fail on
-any other. 41 guides are configured for publication: 25 component guides and the 16
+any other. 77 guides are configured for publication: 45 component guides and the 32
 [compiled examples](#compiled-examples). The unpublished files are the
 contributor documents (this page, the documentation standard and the campaign
 record) and six operator guides that show screenshots, which published
@@ -234,8 +234,9 @@ set it to `published` in `api-scope.json`, and add its source directory and
 packages to `docs/gnatdoc/enhance.toml`. `make docs-check` fails until the
 three agree. GNATdoc documents every project the root imports, so `docs.py`
 excludes each one that is not published (Sparrow, `market_filesystem` and
-`market_optimization`); a new external import needs a reason under
-`publication_dependencies` in `api-scope.json`. Source browsing then also publishes the library's complete
+`market_optimization`); a new import of such a project is recorded under
+`publication_dependencies` in `api-scope.json`, with its importer and a
+reason. Source browsing then also publishes the library's complete
 specifications and bodies: review them, refresh the evidence (`make
 docs-source-pin-adopt`) and describe both in the PR.
 
@@ -296,7 +297,11 @@ do not. A body link needs one direct body with the same kind, name and
 profile. `docs-check` compares every link with its own reading of the source,
 resolving package renamings, `with` and `use` clauses, and groups the
 operations that have no body link by the reason the source shows. The
-enhancer must have recorded a matching reason, or the check fails:
+enhancer must have recorded a matching reason, or the check fails. The
+number of unresolved profiles must equal `unresolved_body_links` in
+`api-scope.json`, and a type, constant or subprogram without a specification
+link must be listed there under `unlinked_declarations`, so a link cannot
+disappear unreviewed. Update either record after reviewing the difference:
 
 | Category | Operations |
 | --- | --- |
@@ -398,10 +403,11 @@ or measured packages; `build.json` and `coverage.json` list the excluded
 projects. Without Sparrow on `GPR_PROJECT_PATH`, the build stops and names
 the imports it cannot resolve. Sparrow is never documented or published.
 
-`publication_dependencies` in `api-scope.json` records the only external
-projects the published libraries may import, each with its reason.
-`make test-docs` and `make docs-check` fail on any other one, and on a record
-that no published library needs. `make test-docs` and `make docs-guard` need
+`publication_dependencies` in `api-scope.json` records the only projects
+outside the published libraries that they may import, external or internal,
+each with its importers and a reason. `make test-docs` and `make docs-check`
+fail on any other import, also of a recorded project by another library, and
+on a record that is not needed. `make test-docs` and `make docs-guard` need
 neither Alire nor Sparrow.
 
 GNATdoc 26.0.0 prints `<PackageRenamingDecl [...]>` for each package
@@ -448,7 +454,7 @@ root-absolute URLs. To preview that path locally, serve a directory that
 contains the staged site as `ada-market-framework/`:
 
 ```sh
-make docs-check docs-pages PAGES_ARGS=--allow-modified
+alr -n exec -- make docs-check docs-pages PAGES_ARGS=--allow-modified
 mkdir -p /tmp/pages && cp -r build/docs/pages /tmp/pages/ada-market-framework
 python3 -m http.server --bind 127.0.0.1 8000 -d /tmp/pages
 # open http://127.0.0.1:8000/ada-market-framework/
@@ -503,7 +509,8 @@ publication that has started; the newer run deploys after it.
 - Source browsing links only what the enhancer establishes. Exceptions, named
   numbers, package instantiations, generic formals and the two `"="` functions
   (campaign finding U14) have no specification link, and generic packages have
-  no body page. `make docs-check` lists every omission in `check.json`.
+  no body page. The constant `Market.Validation.Statistics.No_Origin` has no
+  specification link either. `make docs-check` lists every omission in `check.json`.
 - The independent link checks are lexical: a body link must reach the only
   body in the file with the same kind, name and profile, which the
   compiled functional builds make unambiguous. They are not an Ada compiler.

@@ -827,8 +827,8 @@ check: test
 # API documentation (MARKET-DOC-001). Output stays under build/docs. The
 # published SQLite and calendar libraries import Sparrow through alire.toml
 # (MARKET-DOC-019): run `alr -n build --stop-after=generation` once, then the
-# targets that run GNATdoc (docs, docs-check, docs-coverage, docs-source-pin and
-# docs-source-pin-adopt) as `alr -n exec -- make docs-check`.
+# targets that run GNATdoc (docs, docs-check, docs-coverage,
+# docs-coverage-baseline, docs-source-pin and docs-source-pin-adopt) as `alr -n exec -- make docs-check`.
 docs-tools:
 	$(DOCS_TOOL) tools
 

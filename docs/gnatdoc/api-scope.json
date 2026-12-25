@@ -24,9 +24,17 @@
     "excluded": "Not documented as API."
   },
   "publication_dependencies": {
-    "sparrow_sqlite.gpr": "SQLite binding of market_storage.gpr (alire.toml, sparrow_sqlite = 1.0.0). Resolved under `alr exec`; excluded from the site.",
-    "sparrow_json.gpr": "JSON decoder of market_session_calendar.gpr (alire.toml, sparrow_json = 1.0.0). Resolved under `alr exec`; excluded from the site."
+    "sparrow_sqlite.gpr": {"importers": ["market_storage.gpr"],
+      "reason": "SQLite binding (alire.toml, sparrow_sqlite = 1.0.0). Resolved under `alr exec`; excluded from the site."},
+    "sparrow_json.gpr": {"importers": ["market_session_calendar.gpr"],
+      "reason": "JSON decoder (alire.toml, sparrow_json = 1.0.0). Resolved under `alr exec`; excluded from the site."},
+    "gpr/market_filesystem.gpr": {"importers": ["market_session_calendar.gpr", "market_storage.gpr"],
+      "reason": "Internal path policy used in the bodies of the SQLite backend and the calendar decoder; excluded from the site."},
+    "gpr/market_optimization.gpr": {"importers": ["market_validation.gpr"],
+      "reason": "Supported library that enhancer 0.1.10 cannot publish (see its limitation); excluded from the site."}
   },
+  "unresolved_body_links": 39,
+  "unlinked_declarations": ["Market.Validation.Statistics.No_Origin"],
   "projects": [
     {"gpr": "gpr/market_framework.gpr", "source_dirs": ["src"], "support": "library", "publication": "published",
      "evidence": "README.md: a private application should `with \"market_framework.gpr\";`; docs/architecture.md: public framework."},

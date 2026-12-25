@@ -137,8 +137,8 @@ An example in documentation must compile against the current API.
 - Present tense, active voice, complete sentences. Start with what the
   declaration does or represents, not its name.
 - Use the declared names exactly (`Max_Period`, `Invalid_Stream`).
-- Keep the contract in the specification: comments in a body appear only on
-  its source page, not on the reference page.
+- Keep the contract in the specification: comments in a body never appear on
+  the reference page, only on the source page of a non-generic package.
 - Prefer one precise sentence to a vague paragraph.
 
 ## Documentation in feature work
@@ -177,9 +177,10 @@ documentation task does it. Before requesting review:
    specification or body that no project or exclusion rule covers. Moving a
    package out of the measured or published scope needs an owner decision
    (below).
-7. **Published sources.** The site publishes every file in `src/` and
-   `indicators/src/` whole, specifications with their private parts and
-   package bodies with their helpers
+7. **Published sources.** The site publishes whole the files of every library
+   whose `publication` is `published` in `docs/gnatdoc/api-scope.json`:
+   public specifications with their private parts, and the bodies of
+   non-generic packages with their helpers
    ([source browsing](api-documentation.md#source-browsing)). If the change
    touches one of them, or anything that changes GNATdoc's output for a
    published package, `make docs-guard` and `make docs-check` reject the
@@ -191,9 +192,9 @@ documentation task does it. Before requesting review:
    disable source browsing to pass a check: that is a scope reduction. The
    same adoption refreshes the guide contract after any edit to a published
    guide or example; commit `docs/gnatdoc/authored.json` too.
-8. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
-   GNATdoc, `make docs-check docs-inventory` and `alr -n exec -- make
-   docs-coverage` (the measured scope imports Sparrow; see
+8. **Checks.** Run `make test-docs docs-guard docs-inventory` (Python and
+   Git only) and, with GNATdoc, `alr -n exec -- make docs-check
+   docs-coverage` (both scopes import Sparrow; see
    `docs/api-documentation.md`). CI runs all of them, and `make
    docs-browser`, on the pull request merged into its base branch.
 9. **Pull request.** List the documentation changes and check results, and

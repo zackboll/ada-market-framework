@@ -281,9 +281,10 @@ private
       Stale : Natural;
    end record;
 
-   --  Validate and own exact chronological rows. Callers check the row count
-   --  first and set Alignment and Sessions on the result afterwards.
-   --  @param Count Number of evaluation rows, already admitted by Check_Count.
+   --  Validate and own exact chronological rows. Callers admit the row count
+   --  first. Those with an execution contract then set Alignment on the result;
+   --  Statistics.Intraday also sets Sessions.
+   --  @param Count Number of evaluation rows, already admitted by the caller.
    --  @param Initial Positive exact strategy funding.
    --  @param Benchmark_Initial Exact benchmark funding, positive when Benchmark is
    --  supplied; adapters without a benchmark pass zero. Always part of the digest.
