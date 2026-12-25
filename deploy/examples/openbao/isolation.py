@@ -43,14 +43,19 @@ def verified(*paths):
         return False
 
 
-def launch(script, paths, *options, env=ENV, words=()):
-    """Runs `script isolated *words` in new namespaces and returns its exit status,
-    or None if they are unavailable. The words select the child's branch; the child
-    must still call `verified`."""
+def command(script, paths, *options, words=()):
+    """Returns the command that runs `script isolated *words` in new namespaces, or
+    None if they are unavailable. The words select the child's branch; the child must
+    still call `verified`."""
     hide = " && ".join(f"mount -t tmpfs -o mode=0755 {MARK} {path}" for path in paths)
-    command = [*UNSHARE, *options, "sh", "-c"]
+    shell = [*UNSHARE, *options, "sh", "-c"]
     if not shutil.which("unshare", path=ENV["PATH"]) \
-            or subprocess.run([*command, hide], env=ENV, capture_output=True).returncode:
+            or subprocess.run([*shell, hide], env=ENV, capture_output=True).returncode:
         return None
-    return subprocess.run([*command, hide + ' && exec "$@"', "sh", sys.executable, "-B", script,
-                           "isolated", *words], env=env).returncode
+    return [*shell, hide + ' && exec "$@"', "sh", sys.executable, "-B", script, "isolated", *words]
+
+
+def launch(script, paths, *options, env=ENV, words=()):
+    """Runs that command and returns its exit status, or None without namespaces."""
+    arguments = command(script, paths, *options, words=words)
+    return None if arguments is None else subprocess.run(arguments, env=env).returncode
