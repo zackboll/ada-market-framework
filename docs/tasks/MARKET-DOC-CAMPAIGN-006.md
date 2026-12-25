@@ -48,7 +48,7 @@ Each was retested with a minimal project or on this site's own data.
 | Finding | State | Evidence |
 | --- | --- | --- |
 | U1: abstract, null and overriding subprograms rejected | Resolved | `Market.Storage` and its SQLite child publish |
-| U2: search text repeats declarations | Still reproducible | 965 of 1,071 declaration records repeat the declaration; 1,054 contain raw comment markers |
+| U2: search text repeats declarations | Still reproducible | All 994 declaration records show the declaration twice and contain raw comment markers |
 | U3: missing page for a tagged type (GNATdoc) | Still reproducible | `type Base is tagged null record` stops the enhancer with `missing local target`. No published type has this form |
 | U4: package records have no search text | Still reproducible | 83 of 83 are empty |
 | U5: names in instantiation actuals not linked | Still reproducible | `Market.Bars.Bar` in `Bar_Vectors` |
@@ -72,7 +72,7 @@ pull request names the exact commit. All checks passed:
 
 | Check | Result |
 | --- | --- |
-| `make test-docs` | 134 tests |
+| `make test-docs` | 137 tests |
 | `make docs-check` | 83 packages, 314 files, 40,498 links; 143 source pages identical to their files; second build byte-identical |
 | `make docs-coverage` | 116 of 116 package descriptions, 0 gaps, 0 private-part findings |
 | `make docs-inventory`, `docs-guard`, `docs-tokens` | Every file classified; no regression; 40 Ada files changed in comments only |

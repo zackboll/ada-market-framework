@@ -396,15 +396,15 @@ class WarningTests(unittest.TestCase):
 class CheckCommandTests(unittest.TestCase):
     """``docs-check`` acts on what each of its parts reports."""
 
-    def run_check(self, unit: ada_specs.Unit, omissions: dict[str, int], reviewed: int, unlinked=(), names=()):
+    def run_check(self, unit: ada_specs.Unit, omissions: list[list], reviewed: list[str], unlinked=(), names=()):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             write(out, "site/index.html", "")
             write(out, "gnatdoc-publication.log", "")
             facts = mock.Mock()
             facts.as_json.return_value = {
-                "source_body_omissions": omissions, "source_unlinked_declarations": list(unlinked),
-                "source_operations_without_body_link": [], "source_pages": 0, "source_lines": 0,
+                "source_body_omissions": {}, "source_unlinked_declarations": list(unlinked),
+                "source_operations_without_body_link": omissions, "source_pages": 0, "source_lines": 0,
                 "source_package_links": 0, "source_declaration_links": 0, "source_body_links": 0}
             site = mock.Mock(return_value=([], {"package_pages": 1, "files": 1, "links_checked": 0,
                                                 "search_records": 0}))
@@ -440,20 +440,24 @@ class CheckCommandTests(unittest.TestCase):
                procedure Go;
             end Demo;"""
         unit = ada_specs.scan_text(text, "demo.ads")
-        unresolved = {source_check.UNRESOLVED: 2, "renaming": 1}
-        self.assertEqual(self.run_check(unit, unresolved, 2), {"Demo": ["Go", "Element"]})
-        for reviewed in (1, 3):
-            with self.assertRaisesRegex(docs.DocsError, f"records {reviewed} as unresolved_body_links"):
+        unresolved = [["Demo", "Run", 3, source_check.UNRESOLVED, 1], ["Demo", "Run", 5, source_check.UNRESOLVED, 1],
+                      ["Demo", "Own", 7, "renaming", 0]]
+        run = ["Demo.Run", "Demo.Run"]
+        self.assertEqual(self.run_check(unit, unresolved, run), {"Demo": ["Go", "Element"]})
+        # One entry per overload: a lost link is not offset by a regained one.
+        for reviewed, name in ((["Demo.Run"], "Demo.Run"), (run + ["Demo.Go"], "Demo.Go"),
+                               (["Demo.Run", "Demo.Go"], "Demo.Go")):
+            with self.subTest(reviewed), self.assertRaisesRegex(docs.DocsError, f"{name}: ."):
                 self.run_check(unit, unresolved, reviewed)
         failure, constant = ["Demo", "Failure", "exception"], ["Demo", "Mark", "constant"]
-        self.run_check(unit, unresolved, 2, [failure, constant], ["Demo.Mark"])
+        self.run_check(unit, unresolved, run, [failure, constant], ["Demo.Mark"])
         with self.assertRaisesRegex(docs.DocsError, "Demo.Mark has no specification link"):
-            self.run_check(unit, unresolved, 2, [failure, constant])
+            self.run_check(unit, unresolved, run, [failure, constant])
         with self.assertRaisesRegex(docs.DocsError, "Demo.Mark has a specification link or is not published"):
-            self.run_check(unit, unresolved, 2, [failure], ["Demo.Mark"])
+            self.run_check(unit, unresolved, run, [failure], ["Demo.Mark"])
         bare = ada_specs.scan_text(text.replace("--  Money.", ""), "demo.ads")
         with self.assertRaisesRegex(docs.DocsError, "package renaming Money has no comment"):
-            self.run_check(bare, unresolved, 2)
+            self.run_check(bare, unresolved, run)
 
 
 class MeasurementEnvironmentTests(unittest.TestCase):
@@ -524,8 +528,11 @@ class MeasurementEnvironmentTests(unittest.TestCase):
     def test_project_imports_are_read_in_every_form(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = write(Path(tmp), "a.gpr", 'with "one.gpr", "two";\nWith "three.gpr";\n'
-                         'limited with\n  "four.gpr";\n--  with "never.gpr";\nproject A is\nend A;\n')
-            self.assertEqual(docs.gpr_imports(path), ["one.gpr", "two", "three.gpr", "four.gpr"])
+                         'limited with\n  "four.gpr";\n--  with "never.gpr";\n'
+                         'with "five.gpr", --  a note; and more\n  "six.gpr";project A extends all "base.gpr" is\n'
+                         'end A;\n')
+            self.assertEqual(docs.gpr_imports(path), [
+                "one.gpr", "two.gpr", "three.gpr", "four.gpr", "five.gpr", "six.gpr", "base.gpr"])
 
     def scope_findings(self, edit=lambda scope: None, extra: dict[str, list[str]] | None = None):
         """What ``scope_problems`` reports after editing the scope record or
@@ -550,6 +557,10 @@ class MeasurementEnvironmentTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.scope_findings(extra={"market_framework.gpr": [name]}), [
                     f"{prefix}market_framework.gpr imports {shown}, {unrecorded}"])
+        # The closure continues through unpublished projects.
+        self.assertEqual(self.scope_findings(extra={"market_optimization.gpr": ["curl.gpr", "market_filesystem.gpr"]}), [
+            f"{prefix}market_optimization.gpr imports curl.gpr, {unrecorded}",
+            f"{prefix}market_optimization.gpr imports gpr/market_filesystem.gpr, {unrecorded}"])
         self.assertEqual(self.scope_findings(lambda s: s["publication_dependencies"].pop("sparrow_json.gpr")), [
             f"{prefix}market_session_calendar.gpr imports sparrow_json.gpr, {unrecorded}"])
         self.assertEqual(self.scope_findings(record("curl.gpr", importers=["market_replay.gpr"], reason="x")), [
@@ -1379,9 +1390,42 @@ class SourceViewTests(unittest.TestCase):
                 "      Go;\n   end Run;\n   procedure Go is null;\nend Demo;\n")
         self.assertEqual(source_check.body_lines(ada_specs.code_tokens(body), declaration), [7])
 
+    def test_operations_of_a_nested_package_open_their_own_bodies(self):
+        spec = ("package Lib.Demo is\n   package Inner is\n      procedure Go;\n   end Inner;\n"
+                "end Lib.Demo;\n")
+        body = ("package body Lib.Demo is\n   procedure Go is null;\n   package body Inner is\n"
+                "      procedure Go is null;\n   end Inner;\nend Lib.Demo;\n")
+        self.assertEqual(self.published(spec, body, [("Go", 3, 4)]), [])
+        self.assertIn("the matching subprogram bodies are on lines [4]",
+                      "\n".join(self.published(spec, body, [("Go", 3, 2)])))
+
+    def test_clauses_and_names_apply_on_their_own_side(self):
+        def lines(spec: str, body: str) -> list[int]:
+            declaration = [d for d in ada_specs.scan_text(spec, "demo.ads").visible if d.name == "P"][0]
+            return source_check.body_lines(ada_specs.code_tokens(body), declaration,
+                                           source_check.Scope("Lib.Demo", {"lib.demo": spec}, body))
+        spec = "with Lib.Money;{} package Lib.Demo is\nprocedure P (X : {});\nend Lib.Demo;"
+        body = "package body Lib.Demo is\n{}\nprocedure P (X : {}) is null;\nend Lib.Demo;"
+        # The body's use clause does not explain a direct name in the
+        # specification; the specification's explains both.
+        self.assertEqual(lines(spec.format("", "Amount"), body.format("use Money;", "Money.Amount")), [])
+        self.assertEqual(lines(spec.format(" use Lib.Money;", "Amount"), body.format("", "Money.Amount")), [3])
+        self.assertEqual(lines(spec.format("", "Money.Amount"), body.format("use Money;", "Amount")), [3])
+        # A parameter keeps its name when the body declares a type like it.
+        self.assertEqual(lines(spec.format("", "Money.Amount"),
+                               body.format("type X is (A, B);", "Money.Amount")), [3])
+
+    def test_a_body_link_must_open_the_body_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            setting, repo, site = self.build(Path(tmp))
+            page = site / f"api/{A1}.html"
+            page.write_text(page.read_text().replace("demo.adb.html#L7", "demo.ads.html#L7"))
+            self.assertIn("body link does not open api/source/src/demo.adb.html",
+                          "\n".join(self.problems(setting, repo, site)))
+
     def test_nesting_is_read_exactly_or_not_at_all(self):
         def depths(text: str) -> list[int]:
-            return source_check.nesting([t.low for t in ada_specs.code_tokens(text)])
+            return [len(a) for a in source_check.nesting([t.low for t in ada_specs.code_tokens(text)])]
         body = """with Lib;
             package body P is
                type R (D : Boolean) is record
@@ -1402,6 +1446,7 @@ class SourceViewTests(unittest.TestCase):
                end Lock;
                task body Work is begin select accept Stop do null; end Stop; or terminate; end select; end Work;
                procedure Q is separate;
+               function Three return Numbers is [1, 2, 3];
                Mark : Integer;
             begin
                Outer : while True loop declare Y : Integer; begin null; end; exit Outer; end loop Outer;
@@ -1411,7 +1456,9 @@ class SourceViewTests(unittest.TestCase):
                          {"lib": 0, "case": 2, "i": 1, "take": 2, "mark": 1})
         for wrong in ("package P is", "package P is end Q;", "package P is end P; end P;",
                       "package body P is procedure Q is begin if X then null; end loop; end Q; end P;",
-                      "package P is procedure Q (X : Integer; end P;"):
+                      "package P is procedure Q (X : Integer; end P;",
+                      "package P is X : Integer := 1); end P;", "package P is end P; (",
+                      "package P is ) X : Integer ( ; end P;"):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 depths(wrong)
 

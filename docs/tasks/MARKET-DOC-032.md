@@ -13,8 +13,8 @@ removed, and branch protection was not changed.
 | A missing or wrong source link | `make docs-check`: every declaration and operation has a verified link or a reason that the source confirms; unresolved cases must equal the reviewed records in `api-scope.json` |
 | Stale evidence, scope reductions, lost comments | `make docs-guard`, unchanged |
 
-`make docs-check` makes its second, byte-compared build at the same time as
-the first, and `make docs-browser` uses six tabs. Both still do every check.
+`make docs-check` makes its second, byte-compared build while it checks the
+pages of the first, and `make docs-browser` uses six tabs. Both still do every check.
 
 ## Independent review
 
@@ -33,8 +33,11 @@ an independent review and corrected before delivery:
 
 No link or package on the site was wrong because of this: the corrected
 checks confirm the same 351 body links. Every new check has a test that fails
-when the check is removed. This was confirmed with 25 modified copies, after
-an unmodified copy passed.
+when the check is removed. This was confirmed with 36 modified copies, after
+an unmodified copy passed. A second round checked the corrections, compared the
+nesting reader with GNAT on all 456 files (12,129 constructs, no difference),
+and found gaps for nested packages and for unusual forms of project imports,
+which are closed too.
 
 Contributor instructions changed with this: `make docs-check` needs `alr -n
 exec --`, and any file of a published library, not only those in `src/` and

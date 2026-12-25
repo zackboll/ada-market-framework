@@ -450,10 +450,11 @@ def projects_with(publication: set[str]) -> list[dict]:
 
 
 def gpr_imports(path: Path) -> list[str]:
-    """Imported project names; one ``with`` clause can list several."""
-    clauses = re.findall(r'^\s*(?:limited\s+)?with\s+("[^;]*);', path.read_text(encoding="utf-8"),
-                         re.M | re.I)
-    return [name for clause in clauses for name in re.findall(r'"([^"]+)"', clause)]
+    """File names of the projects that a project file imports or extends."""
+    text = re.sub(r"--.*", "", path.read_text(encoding="utf-8"))
+    clauses = re.findall(r'\bwith\s+("[^;]*);|\bextends\s+(?:all\s+)?("[^"]+")', text, re.I)
+    names = [name for clause in clauses for part in clause for name in re.findall(r'"([^"]+)"', part)]
+    return [name if name.lower().endswith(".gpr") else name + ".gpr" for name in names]
 
 
 def gpr_withs(project: str) -> set[str]:
@@ -474,7 +475,6 @@ def project_closure(project: str, search_path: str | None = None) -> tuple[list[
     while queue:
         current = queue.pop()
         for name in gpr_imports(current):
-            name = name if name.lower().endswith(".gpr") else name + ".gpr"
             found = next((c.resolve() for c in (d / name for d in (current.parent, *search))
                           if c.is_file()), None)
             if found is None:
@@ -570,14 +570,15 @@ def unlinked_problems(scope: dict, unlinked: list[list[str]]) -> list[str]:
         for name in sorted(reviewed - found)]
 
 
-def unresolved_problems(scope: dict, omissions: dict[str, int]) -> list[str]:
-    """The number of operations whose body the enhancer could not match is
-    reviewed, so links cannot disappear with a plausible reason."""
-    count, reviewed = omissions.get(source_check.UNRESOLVED, 0), scope.get("unresolved_body_links")
-    return [] if count == reviewed else [
-        f"{count} operations have no body link because of an {source_check.UNRESOLVED}, but "
-        f"{SCOPE.name} records {reviewed} as unresolved_body_links; review the difference (listed in "
-        "check.json) and update the record"]
+def unresolved_problems(scope: dict, omissions: list[list]) -> list[str]:
+    """The operations whose body the enhancer could not match are reviewed by
+    name, one entry per overload, so no link disappears with a plausible reason."""
+    found = Counter(f"{package}.{name}" for package, name, _, category, _ in omissions
+                    if category == source_check.UNRESOLVED)
+    reviewed = Counter(scope.get("unresolved_body_links", ()))
+    return [f"{name}: {found[name]} operations without a body link because of an "
+            f"{source_check.UNRESOLVED}, but {SCOPE.name} unresolved_body_links lists {reviewed[name]}"
+            for name in sorted(found.keys() | reviewed.keys()) if found[name] != reviewed[name]]
 
 
 def scope_problems() -> list[str]:
@@ -930,7 +931,7 @@ def cmd_check(args) -> None:
         page_problems, source_facts = source_check.page_problems(site, ROOT, setting, evidence)
         problems += page_problems
         facts.update(source_facts.as_json())
-        problems += unresolved_problems(scope, facts["source_body_omissions"])
+        problems += unresolved_problems(scope, facts["source_operations_without_body_link"])
         problems += unlinked_problems(scope, facts["source_unlinked_declarations"])
     log = (REPORTS / "gnatdoc-publication.log").read_text(encoding="utf-8")
     classes, _, unknown = classify_warnings(log, units)

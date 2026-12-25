@@ -459,22 +459,23 @@ def rendered_code(declaration: ada_specs.Declaration) -> list[list[str]]:
 
 
 #: What follows ``is`` when a subprogram or package has no nested region here.
-_NO_REGION = ("new", "separate", "abstract", "null", "(", "<>")
+_NO_REGION = ("new", "separate", "abstract", "null", "(", "[", "<>")
 
 
-def nesting(words: list[str]) -> list[int]:
-    """The number of open constructs around each token of a library unit.
+def nesting(words: list[str]) -> list[tuple[str | None, ...]]:
+    """The constructs that are open around each token of a library unit,
+    outermost first: a package by its name, anything else as None.
 
-    Context clauses and the unit's own header are at 0, its declarations at
-    1, and everything inside a nested unit, record, block or statement deeper.
+    Context clauses and the unit's own header have none, and the unit's
+    declarations have one; a nested unit, record, block or statement adds one.
     Every ``end`` must close the construct it names; anything else raises
     ``ValueError``, so no conclusion rests on a misread file."""
-    depths: list[int] = []
-    stack: list[list] = []           # [kind, name, whether its ``begin`` was seen]
+    around: list[tuple[str | None, ...]] = []
+    stack: list[list] = []           # [kind, name, whether its ``begin`` was seen, package name]
     header: list | None = None       # a unit header whose ``is`` or ``;`` is pending
     parens = skip = 0
     for i, word in enumerate(words):
-        depths.append(len(stack))
+        around.append(tuple(entry[3] for entry in stack))
         before = words[i - 1] if i else ";"
         after = words[i + 1] if i + 1 < len(words) else ""
         if skip:
@@ -490,7 +491,7 @@ def nesting(words: list[str]) -> list[int]:
         elif word == "end":
             if not stack:
                 raise ValueError("an end closes nothing")
-            kind, name, _ = stack.pop()
+            kind, name, *_ = stack.pop()
             if after in ("if", "case", "loop", "record", "select"):
                 if kind != after:
                     raise ValueError(f"end {after} closes a {kind}")
@@ -513,7 +514,7 @@ def nesting(words: list[str]) -> list[int]:
                 header = None
             elif word == "is":
                 if after not in _NO_REGION or (header[0] == "task" and after == "new"):
-                    stack.append(["unit", header[1], False])
+                    stack.append(["unit", header[1], False, header[1] if header[0] == "package" else None])
                 header = None
         elif word in ("package", "procedure", "function", "task", "protected", "entry"):
             if before in ("access", "with", "use") or after in ("interface", "procedure", "function") \
@@ -528,21 +529,21 @@ def nesting(words: list[str]) -> list[int]:
                 j += 1
             header = ["task" if word in ("task", "protected") else word, name]
         elif word in ("if", "case", "loop", "select"):
-            stack.append([word, "", False])
+            stack.append([word, "", False, None])
         elif word == "record" and before != "null":
-            stack.append(["record", "", False])
+            stack.append(["record", "", False, None])
         elif word == "do":
-            stack.append(["do", "", False])
+            stack.append(["do", "", False, None])
         elif word == "declare":
-            stack.append(["block", "", False])
+            stack.append(["block", "", False, None])
         elif word == "begin":
             if stack and stack[-1][0] in ("unit", "block") and not stack[-1][2]:
                 stack[-1][2] = True
             else:
-                stack.append(["block", "", True])
+                stack.append(["block", "", True, None])
     if stack or parens or header:
         raise ValueError("the unit does not end")
-    return depths
+    return around
 
 
 class _View:
@@ -565,7 +566,8 @@ class _View:
 
     def _read(self, ancestor: tuple[str, ...], words: list[str]) -> list[tuple[str, ...]]:
         uses = []
-        for i, (word, depth) in enumerate(zip(words, nesting(words))):
+        for i, (word, around) in enumerate(zip(words, nesting(words))):
+            depth = len(around)
             if depth > 1:
                 continue
             before = words[i - 1] if i else ";"
@@ -668,23 +670,30 @@ class Scope:
 
 
 def body_lines(tokens: list[ada_specs.Token], declaration: ada_specs.Declaration,
-               scope: Scope | None = None, depths: list[int] | None = None) -> list[int]:
-    """Lines of the defining names of the package's own subprogram bodies
+               scope: Scope | None = None,
+               around: list[tuple[str | None, ...]] | None = None) -> list[int]:
+    """Lines of the defining names of the subprogram bodies in the package
+    that declares ``declaration``, the library package or one nested in it,
     (ordinary, null or expression functions) whose kind and name equal those
     of ``declaration`` and whose profile has the same tokens or, given a
-    ``scope``, the same meaning. Nested subprograms, declarations, stubs,
-    renamings, instantiations and access-to-subprogram types are not such
-    bodies. ``depths`` is ``nesting`` of the tokens, if already known."""
+    ``scope``, the same meaning. ``scope`` describes the library package's
+    own level, so in a nested package only identical tokens match. Local
+    subprograms, declarations, stubs, renamings, instantiations and
+    access-to-subprogram types are not such bodies. ``around`` is
+    ``nesting`` of the tokens, if already known."""
     code = list(declaration.code)
     code = code[2 if code[:1] == ["not"] else 1 if code[:1] == ["overriding"] else 0:]
     if len(code) < 2 or code[0] not in ("procedure", "function"):
         return []
     wanted, _ = _profile(code[2:])
     words = [t.low for t in tokens]
-    depths = nesting(words) if depths is None else depths
+    around = nesting(words) if around is None else around
+    nested = tuple(part.lower() for part in declaration.scope[1:])
+    if nested:
+        scope = None
     found = []
     for i in range(len(tokens) - 1):
-        if depths[i] != 1 or words[i] != code[0] or words[i + 1] != code[1] \
+        if len(around[i]) != 1 + len(nested) or around[i][1:] != nested or words[i] != code[0] or words[i + 1] != code[1] \
                 or (i and words[i - 1] == "access"):
             continue
         profile, end = _profile(words[i + 2:])
@@ -850,10 +859,10 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
         body_path = body_of.get(package.lower())
         body_page = f"api/source/{body_path}.html" if body_path else None
         body_tokens = ada_specs.code_tokens(texts[body_path]) if body_path else []
-        scope, depths = None, []
+        scope, around = None, []
         if body_path:
             try:
-                depths = nesting([t.low for t in body_tokens])
+                around = nesting([t.low for t in body_tokens])
                 scope = Scope(package, {n: texts[p] for n, (p, _) in units.items()}, texts[body_path])
             except ValueError as error:
                 problems.append(f"{relative}: cannot establish the nesting of {body_path} or a "
@@ -930,7 +939,7 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                 if len(links) == 2:
                     problems.append(f"{where}: a {declaration.category} has no body destination")
                 continue
-            found = body_lines(body_tokens, declaration, scope, depths)
+            found = body_lines(body_tokens, declaration, scope, around)
             if len(links) == 1:
                 category = omission(declaration, unit, body_path is not None)
                 facts.no_body_link.append((package, title, declaration.line, category, len(found)))

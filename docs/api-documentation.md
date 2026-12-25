@@ -298,9 +298,10 @@ profile. `docs-check` compares every link with its own reading of the source,
 resolving package renamings, `with` and `use` clauses, and groups the
 operations that have no body link by the reason the source shows. The
 enhancer must have recorded a matching reason, or the check fails. The
-number of unresolved profiles must equal `unresolved_body_links` in
-`api-scope.json`, and a type, constant or subprogram without a specification
-link must be listed there under `unlinked_declarations`, so a link cannot
+operations with an unresolved profile must be those that
+`unresolved_body_links` in `api-scope.json` lists, one entry per overload,
+and a type, constant or subprogram without a specification
+link must be listed under `unlinked_declarations`, so a link cannot
 disappear unreviewed. Update either record after reviewing the difference:
 
 | Category | Operations |
