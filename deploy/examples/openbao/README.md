@@ -581,6 +581,8 @@ make qualify-openbao-systemd OPENBAO_BIN="$bao_dir/bao" \
 Debian publishes the checksums over HTTPS without a signature. The recorded digest pins what
 was tested, but does not prove who made it.
 
+Keep the verified `bao` until all three checks have finished. If you removed its directory
+in the first example, repeat the download and verification before running the others.
 The target does not build the collector; it reports the digests of the files that it used.
 It prints `ACTUAL_OPENBAO_SYSTEMD_QUALIFIED` only if all eleven scenarios pass and nothing of
 the run is left. Where a real guest cannot be made, it names what is missing, prints
@@ -614,6 +616,12 @@ container, to emulation or to the host's systemd.
 | 17 refused refreshes | Each has its own category, leaves both generations byte-identical and the collector ready |
 | Killed at seven stages | One complete generation is live each time, and recovery keeps the right one for a rollback |
 | Reboot | The vault returns sealed with its data. The collector starts and collects before anyone unseals |
+
+The production executable is checked for readiness without collecting. For collections a
+runtime drop-in selects the loopback TLS test executable, port and CA. It does not change
+the credential directives or sandbox. After each reply the check waits for `archives/.work`
+to disappear before comparing published files. It checks the ledger against the collector's
+60,001 ms rolling window, so a slow guest may prune expired attempts but not recent ones.
 
 Two things to know for operation:
 

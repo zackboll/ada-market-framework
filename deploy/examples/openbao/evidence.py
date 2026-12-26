@@ -153,7 +153,7 @@ class Evidence:
     @staticmethod
     def collected(found, version, before=None):
         """One completed collection with both headers of this version. Older archives stay,
-        and the ledger counts one more attempt."""
+        and the ledger adds one attempt after pruning expired reservations."""
         reply, kept = found["reply"], found["kept"]
         need(found["exit"] == 0 and reply["disposition"] == "completed", "the collection did not complete")
         need((reply["observations"], reply["http_attempts"]) == (1, 1), "the collection is not the synthetic one")
@@ -166,8 +166,20 @@ class Evidence:
             older = {name: digest for name, digest in kept["archives"].items() if name not in new}
             other = sorted(name for name, _ in older.items() ^ before["archives"].items())
             need(not other, "an older archive was lost or changed: " + ", ".join(other[:6]))
-            need((kept["ledger"]["boot"], kept["ledger"]["attempts"]) == (before["ledger"]["boot"], before["ledger"]["attempts"] + 1),
+            # Rate.Reserve prunes at 60_001 ms. We cannot see the exact instant of
+            # reservation. Require a single possible cut within the client's interval:
+            # nothing fresh may disappear and nothing already expired may remain.
+            start, end = found["interval_ms"]
+            ticks = kept["ledger"]["ticks"]
+            old = before["ledger"].get("ticks", [])
+            cut = len(old) + 1 - len(ticks)
+            need((kept["ledger"]["boot"], kept["ledger"]["attempts"]) == (before["ledger"]["boot"], len(ticks)),
                  "the ledger does not continue")
+            need(ticks and 0 <= cut and ticks[:-1] == old[cut:] and start <= ticks[-1] <= end,
+                 "the ledger lost or changed an attempt")
+            earliest = max(start, old[cut - 1] + 60_001) if cut else start
+            need(earliest <= ticks[-1] and (cut == len(old) or old[cut] + 60_001 > earliest),
+                 "the ledger pruned outside its window")
         return kept
 
     @staticmethod

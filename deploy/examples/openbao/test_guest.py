@@ -278,6 +278,27 @@ class Reports(unittest.TestCase):
         self.refuses(self.changed("guest_reboot", "kept", to=lost), "the reboot changed")
         self.refuses(self.changed("guest_reboot", "early", "reply", to={"ok": True}))
 
+    def test_ledger_expiry_during_a_slow_run(self):
+        state = double.State()
+        before = state.collect(1)["kept"]
+        found = state.collect(2)
+        ledger = found["kept"]["ledger"]
+        check = evidence.Evidence.collected
+        # First stamp is 1,000. Reservation and finish straddle its expiry.
+        found["interval_ms"] = [61_000, 61_002]
+        ledger["ticks"] = [1000, 61_002]
+        check(found, 2, before)
+        found["interval_ms"][0] = 61_001
+        self.assertRaisesRegex(Invalid, "window", check, found, 2, before)
+        ledger.update(attempts=1, ticks=[61_002])
+        check(found, 2, before)
+        found["interval_ms"][0] = 61_000
+        check(found, 2, before)
+        ledger["ticks"] = [61_000]
+        self.assertRaisesRegex(Invalid, "window", check, found, 2, before)
+        ledger.update(attempts=2, ticks=[999, 61_002])
+        self.assertRaisesRegex(Invalid, "changed an attempt", check, found, 2, before)
+
     def test_disclosure_and_cleanup(self):
         value, token = marker(NAMES[0], 1), "s." + "invented0" * 3
         for text in (value, value.encode().hex(), token, "-----BEGIN EC " + "PRIVATE KEY-----"):
@@ -390,6 +411,24 @@ class Host(unittest.TestCase):
         self.assertLessEqual(set(self.outcomes(double.reports()[:-1])), {"test_failed_guest"})
         self.assertEqual(self.outcomes(error=machine.Broken("invented")), [])
 
+    def test_snapshot_waits_for_the_collector_to_discard_its_stage(self):
+        with tempfile.TemporaryDirectory(prefix="secrets-004-") as scratch, mock.patch.object(guest, "STATE", Path(scratch)):
+            archives = guest.STATE / "archives"
+            stage = archives / ".work"
+            stage.mkdir(parents=True)
+            (stage / "reply").write_text("temporary")
+            (archives / "published").write_text("keep")
+
+            def discard(_):
+                (stage / "reply").unlink()
+                stage.rmdir()
+
+            with mock.patch.object(guest.time, "sleep", side_effect=discard):
+                self.assertEqual(list(guest.kept()["archives"]), ["published"])
+            stage.mkdir()
+            with mock.patch.object(guest.time, "monotonic", side_effect=[0, 21]):
+                self.assertRaisesRegex(guest.Failed, "staging directory", guest.kept)
+
     def test_the_machine_has_no_way_out(self):
         line = machine.arguments(3, 4, 5, 6, 7, {"name": "value"}, NONCE)
         self.assertEqual(line[line.index("-nic") + 1], "none")
@@ -449,19 +488,29 @@ class Adapter(Case):
     def answer(self, reply, hold=False):
         ours, theirs = socket.socketpair()
 
+        # A broken deadline must fail this test rather than leave both ends
+        # waiting forever. EOF from this backstop is not a successful timeout.
+        backstop = threading.Event()
+
         def serve():
             with theirs:
                 theirs.recv(65_536)
                 try:
                     theirs.sendall(reply)
                     if hold:
+                        theirs.settimeout(2)
                         theirs.recv(1)
+                except TimeoutError:
+                    backstop.set()
                 except OSError:
                     pass
         worker = threading.Thread(target=serve)
         worker.start()
-        self.addCleanup(worker.join)
-        return adapter.exchange(ours, "GET", "x")
+        try:
+            return adapter.exchange(ours, "GET", "x")
+        finally:
+            worker.join()
+            self.assertFalse(backstop.is_set(), "the operation deadline did not close the socket")
 
     def test_exchange_is_bounded(self):
         status, body = self.answer(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + b"x" * 200_000)

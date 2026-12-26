@@ -289,7 +289,8 @@ def kept():
     ledger = STATE / "attempts.v1"
     lines = ledger.read_text().splitlines() if ledger.exists() else [None]
     return {"archives": tree(STATE / "archives"), "ledger": {
-        "sha256": digest(ledger) if ledger.exists() else None, "boot": lines[0], "attempts": len(lines) - 1}}
+        "sha256": digest(ledger) if ledger.exists() else None, "boot": lines[0], "attempts": len(lines) - 1,
+        "ticks": [int(line) for line in lines[1:]]}}
 
 
 class Collector:
@@ -339,13 +340,17 @@ class Collector:
     def collect(self):
         """Collects once. Reports the digests of the two values that the provider received."""
         before = len(self.provider.requests)
+        # Same clock and truncation as marketdata_monotonic_ms. Reservation and finish
+        # happen between these samples, not necessarily in the same millisecond.
+        start = time.monotonic_ns() // 1_000_000
         found = as_user("mddev", CLIENT, *ARGS)
+        end = time.monotonic_ns() // 1_000_000
         reply = json.loads(found.stdout)
         received = []
         for request in self.provider.requests[before:]:
             lines = dict(line.partition(b": ")[::2] for line in request.split(b"\r\n")[1:])
             received.append({name: hashlib.sha256(lines.get(header, b"")).hexdigest() for name, header in HEADERS.items()})
-        return {"exit": found.returncode, "reply": reply, "received": received, "kept": kept()}
+        return {"exit": found.returncode, "reply": reply, "received": received, "kept": kept(), "interval_ms": [start, end]}
 
 
 def install():

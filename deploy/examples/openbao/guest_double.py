@@ -53,11 +53,13 @@ class State:
     def collect(self, version, boot=0):
         self.runs += 1
         ledger, name = self.kept["ledger"], f"run-{self.runs:06}/"
-        count = ledger["attempts"] + 1 if ledger["boot"] == BOOTS[boot] else 1
-        self.kept["ledger"] = {"sha256": f"ledger-{self.runs}", "boot": BOOTS[boot], "attempts": count}
+        previous = ledger["ticks"] if ledger["boot"] == BOOTS[boot] else []
+        tick = 1000 * self.runs + boot * 63_000
+        self.kept["ledger"] = {"sha256": f"ledger-{self.runs}", "boot": BOOTS[boot], "attempts": len(previous) + 1,
+                               "ticks": [*previous, tick]}
         self.kept["archives"].update({name + file: name for file in ("bars.csv", "manifest.json", "raw/page-000001.json")})
         reply = {"ok": True, "disposition": "completed", "run_id": name[4:-1], "observations": 1, "http_attempts": 1}
-        return {"exit": 0, "reply": reply, "received": [values(version)], "kept": self.now()}
+        return {"exit": 0, "reply": reply, "received": [values(version)], "kept": self.now(), "interval_ms": [tick - 5, tick + 5]}
 
 
 def refused(result, generations):
