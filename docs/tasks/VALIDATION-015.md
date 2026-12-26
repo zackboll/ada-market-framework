@@ -437,3 +437,15 @@ record and the mutation evidence.
   and the benchmark were not repeated.
 
 No published guide, example or source changed in R3. The pull request lists the documentation gates on the final commit.
+
+### Integration of PR #88 (SECRETS-003)
+
+After the R3 evidence commit `c8ecf0f`, `main` at `1a7236c` was merged into this branch as `bd5b030` (tree `c002b0a`).
+Only `Makefile` changed on both sides. It merged without conflicts.
+
+- **Stability.** The expanded commands of all six minute-stability targets (core, external, SQLite, demo, mutations and
+  benchmark) match `4081ca5`. The merge changed no input to those commands. The WEB-008 integration and CI workflows
+  are unchanged. The R3 qualification stands; no mutation campaign or benchmark was repeated for this merge.
+- **OpenBao.** The expanded commands of `test-openbao-example`, `test-openbao-provisioning`, `qualify-openbao` and
+  `qualify-openbao-persistent` match `1a7236c`. Their scripts, service sources and build projects are unchanged from
+  that commit. This comparison did not run OpenBao or repeat its qualification.
