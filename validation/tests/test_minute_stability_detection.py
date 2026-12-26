@@ -455,6 +455,21 @@ class Controls(unittest.TestCase):
                 place, change, kinds = next(g for g in GENUINE.values() if g[0][0] != case)
                 self.rejected(altered([(place, change), *edits]), kinds, reason)
 
+    def test_fractional_money(self):
+        """Reject fractional quanta without scanning an integer range; ratios can still be fractional."""
+        code, text = judged(altered([(ADVERSE_3, put(11, up))]))
+        detection.oracle_detection(code, text, {'folds.adverse'})
+        needle = 'case 3 folds.adverse: expected 200000000, observed 200000001'
+        self.assertIn(needle, text)
+        for operand in ('1/2', '-1/2'):
+            bad = text.replace(needle, needle.replace('200000001', operand))
+            with self.subTest(operand=operand), mock.patch.object(Fraction, '__eq__', side_effect=AssertionError('linear scan')):
+                with self.assertRaises(detection.NotDetected):
+                    detection.oracle_detection(code, bad, {'folds.adverse'})
+        half = Fraction(1, 2)
+        self.assertEqual(detection.admitted('1/2', [half]), half)
+        self.assertEqual(detection.admitted('1/2', detection.Within(0, 1)), half)
+
     def test_monetary_ends_are_representable(self):
         for name, (place, position, _, _, ends, kind) in BOUNDS.items():
             for value in ends:

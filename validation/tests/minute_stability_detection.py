@@ -325,8 +325,10 @@ def admitted(text, allowed, exponents=EXPONENTS):
         return None
     if isinstance(allowed, Within):
         return value if representable(value, exponents) and allowed.low <= value <= allowed.high else None
-    #  An integer is looked up as one, because a range is searched one by one for any other type.
-    return value if (int(value) if value.denominator == 1 else value) in allowed else None
+    #  A range searches one by one for a non-integer, even when no element can equal it.
+    if isinstance(allowed, range):
+        return value if value.denominator == 1 and value.numerator in allowed else None
+    return value if value in allowed else None
 
 
 def frequencies(text):
