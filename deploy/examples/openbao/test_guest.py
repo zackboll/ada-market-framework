@@ -576,14 +576,19 @@ class Host(unittest.TestCase):
                     original = root / name
                     original.rename(outside)
                     original.symlink_to(outside)
-                    watch = Opens(outside, root / machine.PROGRAMS[0])
-                    self.addCleanup(os.close, watch.descriptor)
-                    before = sorted(os.listdir("/proc/self/fd"))
-                    self.assertRaises((NotADirectoryError, machine.Broken), machine.pack, bao.fileno(), root)
-                    self.assertFalse(watch.any())
-                    self.assertEqual(sorted(os.listdir("/proc/self/fd")), before)
-                    original.unlink()
-                    outside.rename(original)
+                    try:
+                        watch = Opens(outside, root / machine.PROGRAMS[0])
+                        self.addCleanup(os.close, watch.descriptor)
+                        before = sorted(os.listdir("/proc/self/fd"))
+                        with self.assertRaises((NotADirectoryError, machine.Broken)):
+                            # If a regression accepts a symlink, do not retain its payload.
+                            fd, _, _ = machine.pack(bao.fileno(), root)
+                            os.close(fd)
+                        self.assertFalse(watch.any())
+                        self.assertEqual(sorted(os.listdir("/proc/self/fd")), before)
+                    finally:
+                        original.unlink()
+                        outside.rename(original)
             path = root / machine.PROGRAMS[0]
             path.unlink()
             for make, remove in ((path.mkdir, path.rmdir), (lambda: os.mkfifo(path), path.unlink)):

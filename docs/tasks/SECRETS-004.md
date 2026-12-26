@@ -7,7 +7,132 @@ the unmodified unit. Nothing was deployed. No TrueNAS system, existing vault, cr
 installed service, provider or broker was contacted. How to run it is in the
 [example's README](../../deploy/examples/openbao/README.md#optional-check-of-the-whole-delivery).
 
-## Baseline
+## Independent review corrections (SECRETS-004-R1)
+
+The first independent ChatGPT review covered `849b1fc0e5209bfab10fc7b6e6b8f030029624b6`,
+tree `1594438181a644f7a91a93cf70c530b717db09ea`. **The earlier evidence below is
+historical and superseded.** Before editing, a separate synthetic replay on that exact
+checkout passed the unmodified eleven checks and reproduced all six findings. Fixtures,
+mutation copies, logs and evidence stay outside Git. No installed service was used.
+
+### Findings, reproductions and regression controls
+
+1. **Source isolation (P1).** A symlinked `build/bin` packaged external fixture files;
+   inotify also saw an unrelated untracked workflow symlink target opened. The launcher
+   now pins each directory and the final object with `O_PATH | O_NOFOLLOW`, requires
+   directories along the way and a regular file at the end, and reads through the pinned
+   descriptor. The same explicit payload list is used. Both workflow directory walks
+   were replaced by a common test of regular YAML blobs in Git's index. Inotify confirmed
+   no opens of unrelated files or link targets. Controls include symlinks at two directory
+   levels and the leaf, FIFO, directory and missing files, plus an indexed workflow that
+   must fail. This trusts the build and repository; it does not defend against hard links or
+   a hostile local user who controls them.
+2. **State continuity (P1).** Deleting or altering the first archive or dropping a fresh
+   ledger entry from every snapshot starting at rotation or rollback passed all eleven
+   checks in each of six cases. Each now fails at the corresponding boundary. Rotation
+   starts from encrypted collection; rollback starts from the sealed restart. Collection
+   adds a new run, never overwrites an old one, and permits only the expired ledger prefix
+   to disappear at reservation (60,001 ms). Cleanup must match the final collection.
+   Across reboot the old state must survive the early refusal; only after the window
+   can a new ledger start under the second boot ID.
+3. **Every start (P1).** Stand-in collectors at rotation, rollback and recovery each
+   started once and were inspected zero times; plaintext at just that start passed all
+   eleven checks. `start()` now returns its own observation before client operations.
+   The host checks the program and unit digests, both encrypted directives, no plain
+   loads, exact drop-ins, sandbox, access and environment names. The guest also checks
+   environment contents for known values and tokens without reporting them. The new
+   single-restart fixtures fail only the affected scenario.
+4. **HTTP pair (P2).** A request with version 2 followed by version 1 passed when 1 was
+   expected. The observer now rejects ambiguous framing, malformed fields, missing or
+   repeated credentials before returning digests. Names are case-insensitive. Both
+   duplicate orders, identical and case-varied repeats, missing fields, folded and empty
+   fields fail without echoing values. Valid case variants pass; mixed versions fail the
+   host's pair comparison.
+5. **Complete evidence (P2).** A blank second boot with matching ledger, two null host
+   key digests, a successful exit and `ok=true` on a refusal, and a lone failure report
+   all passed. The host now requires canonical kernel UUIDs, SHA-256 host-key continuity,
+   matching ledger identities and consistent client results. The deliberate failure needs
+   exactly startup, verified initial provisioning and the requested failure in order on
+   one boot. Missing, repeated, reordered, malformed and contradictory fixtures fail.
+6. **Deadline and ownership (P2).** All 13 reports passed after simulated expiry, a refused
+   payload leaked one memfd, and an unrelated file broke both cleanup checks. The host now
+   checks the absolute monotonic deadline before receiving, before yielding buffered lines
+   and through exit. Normal exit gets at most 30 s within the deadline; forced cleanup has
+   a separate 30 s reap bound. Failed packing, sealing, partial initialization and channel
+   setup release their descriptors. Tests compare descriptor sets, accept unrelated files
+   and reject a retained duplicate of the disk by device and inode.
+
+### R1 qualification and evidence
+
+Qualified implementation `e2d55b4b2fae7382af26b55247ed1818de745a05`, tree
+`afed1ece15161a457f9126a2e937d7ba5073c9f8`. As `qualification.sealed` is shared, all three
+real gates ran again with the same verified OpenBao binary and Debian image. No prior
+verdict substitutes for R1. The implementation and Git status were unchanged during the
+bounded run. Timings overlap because independent checks ran concurrently.
+
+| Mandatory verdict | Pass / skip | Wall seconds |
+| --- | --- | ---: |
+| `ACTUAL_OPENBAO_QUALIFIED` | 6 / 0 | 1.84 |
+| `ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED` | 8 / 0 | 62.09 |
+| `ACTUAL_OPENBAO_SYSTEMD_QUALIFIED` | 11 / 0 | 204.78 |
+
+The eleven guest tests took 158.870 s. All 21 payload file hashes matched. Boot IDs
+`be13b9fa-abe8-4f4d-81c7-8ea39886b828` and `9bc4b471-b42a-4f5b-b71c-847a90b945cf`
+were distinct; the second startup reported 3.46 s uptime. This run used Debian 13.8,
+systemd 257.13, QEMU/KVM, OVMF and a disk-backed anonymous qcow2 overlay on ext4.
+The first seven scenarios
+(initial provisioning, encrypted collection, rotation, outages and sealed restarts, rollback,
+17 refused refreshes and seven interrupted provisioning points) passed. Reboot, audit and
+isolation, failed guest and disposable storage checks also passed. Both encrypted loads and
+no plaintext were required at every start. After reboot the first request was refused with
+no effect, then version 2 collected before unsealing (health 503, 503, 200), followed by
+refresh and collection of version 8. The production binary reported ready; collections
+still used only the loopback build. The guest configuration and limitations below apply.
+
+### R1 controls and cleanup
+
+The unmodified guest and the staging-overlap control passed. All nine original real faults
+were rejected again. Plaintext failed at seven observations; the two leak cases and the
+private read failed the corresponding journal, file and access checks. Live publication
+returned `done` instead of `service_running`; later generation mismatches were secondary.
+Deleting the ledger changed reboot state. Poweroff omitted the second boot. For replacement,
+the rotation assertion on the partial report proved version 1 was missing; an incomplete
+run alone did not count. The no-wait check named `.work/reply`; secondary state changes
+at rotation and early refusal were not credited. Three additional guests loaded an extra
+plaintext file **only** at rotation, rollback or interrupted provisioning. Each failed
+only its targeted plaintext assertion.
+All fourteen control machines exited zero, were reaped and released their sockets, disk
+links, descriptors and temporary copies. The mandatory complete, deliberately failed,
+killed and abandoned guests left no child or writable disk.
+
+### R1 command and mutation accounting
+
+The bounded campaign took 465.28 s. Its original marker remains **`CAMPAIGN_FAILED`**:
+13 commands passed, but the mutation driver exited 1. Of 83 edits (59 prior controls
+adapted to R1, including the corrected KVM edit, plus 24 new ones), 80 had clean assertion
+failures. Edits 43, 60 and 61 also triggered follow-on errors when a failed assertion
+prevented restoring the symlink fixture. Each was replayed in isolation: unchanged copy
+passed, mutant failed exactly the path refusal or descriptor-count assertion. Restoring
+the fixture in `finally` and closing an unexpectedly accepted payload also let the affected
+class run without those secondary errors. No guest or server code changed after qualification.
+
+Final attribution: **79 ordinary assertions, four explicit deadline checks** (adapter timer,
+buffered input, exit overrun and wait budget), zero inconclusive or surviving mutations.
+No runner timeout or incidental exception counted. Mutation counts are for test sensitivity,
+not additional real-server scenarios.
+
+The command list below remains applicable. Both OpenBao offline targets passed: safety 16,
+persistence harness 42, platforms 12, mock 23, guest harness 43, isolated `systemd-creds` 3,
+plus 2 loopback Ada checks for provisioning. Data access and HTTPS each passed 7. Documentation
+tests (113), guard, site, inventory, coverage (zero gaps), browser (77 guides) and diff checks
+passed. The guard flags the original Makefile change for review. The test-only fixture
+cleanup and this record are the only edits after the qualified revision. No production unit,
+policy, protocol, service, provider or published documentation pin changed.
+
+**Awaiting independent ChatGPT technical re-review.** This remains synthetic, single-host,
+orderly guest reboot evidence, not physical power-loss, ZFS, TrueNAS or production approval.
+
+## Baseline (pre-R1 history)
 
 `origin/main` at `1a7236cfe2b2a7c63af048ccdf6edf5eccb861f8` (merge of PR #88), in an
 isolated worktree on `feature/secrets-004-openbao-systemd`.
@@ -18,7 +143,7 @@ marker, clean before and after, and status 0 for all twelve commands. The guest 
 237.3 s (179.617 s for the eleven tests). The separate fault controls exposed a timing
 assumption, so this is **not** the last guest result.
 
-The **qualified guest implementation** is `3beb64d2fa08d3dc162a83883c7e5801fb26e352`,
+The **pre-R1 guest implementation** was `3beb64d2fa08d3dc162a83883c7e5801fb26e352`,
 tree `224a3a02ec98a82376386bacbf193f1e84024342`. The correction changes only guest
 observations, their interpretation, offline tests and the README. The dev and persistence
 checks, all their inputs and the collector are unchanged. Their original results apply.
@@ -90,7 +215,7 @@ GPL-2.0) and OVMF (mainly BSD-2-Clause-Patent) as separate programs from the hos
 and boots Debian's image. OpenBao (MPL-2.0) is a separate executable. No binary, image,
 log, key or downloaded dependency is distributed here. New framework code is Apache-2.0.
 
-## Results
+## Results (pre-R1)
 
 | Mandatory check | Outcome | Command time |
 | --- | --- | ---: |
@@ -140,7 +265,7 @@ is in staging. Recovery moves it to the rollback slot.
   63 s. These checks are enforced by `guest_reboot` in the guest and host validator; the
   summary log records the boot IDs and test outcome, not a dump of the guest reports.
 
-## Negative controls
+## Negative controls (pre-R1)
 
 ### Independent real-guest controls
 
@@ -247,7 +372,7 @@ only after the same checks have passed with it. The VM differs least from what w
 here. The [README](../../deploy/examples/openbao/README.md#suggested-architecture-on-truenas)
 compares both and lists what remains to be tested. This is a recommendation, not a result.
 
-## Commands and results
+## Commands and results (pre-R1)
 
 Run from the repository root. Follow the [release verification](../../deploy/examples/openbao/README.md#optional-check-against-a-disposable-openbao)
 and [image verification](../../deploy/examples/openbao/README.md#running-it) instructions.
