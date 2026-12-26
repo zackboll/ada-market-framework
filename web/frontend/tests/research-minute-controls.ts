@@ -2,8 +2,8 @@
 // Deliberate defects of served documents that the browser must refuse. `find`
 // selects the page, or the summary without one. A change that returns false
 // does not apply to the run.
-import { checkExecution, checkMarkers, checkPrices, checkTallies, checkValuations, checkViews, tally } from '../src/api/research-minute-checks.ts';
-import { decodeMinuteConfiguration, decodeMinutePage, decodeMinuteSummary, type MinuteDataset, type MinuteEvent, type MinutePoint,
+import { checkDetail, checkExecution, checkLedger, type Listed, type Trail, checkPrices, checkTallies, checkValuations, checkViews, tally } from '../src/api/research-minute-checks.ts';
+import { decodeMinuteConfiguration, decodeMinutePage, decodeMinuteSummary, type MinuteDataset, type MinuteDecision, type MinuteEvent, type MinutePoint,
   type MinutePrice } from '../src/api/research-minute-contracts.ts';
 import type { Query } from '../src/api/research-contracts.ts';
 
@@ -42,7 +42,50 @@ const deferralDefects: [string, (e: any) => unknown][] = [
   ['affordable', e => { e.attempt.cash_before = e.attempt.cash_after = '9999999999999.00000000'; }], ['shown as a fill', e => { e.disposition = 'fill'; }]];
 const first = (rows: any[], disposition: string, side: string) => rows.find(e => e.disposition === disposition && (side === 'any' || e.attempt.side === side));
 
+// These defects need more than a single page as evidence.
+const overlaps: Control[] = [
+  { name: 'detail differs from ledger', find: r => !!r.query.detail && r.document.rows[0].attempt?.cash_before === '100.00000000',
+    change: d => { const a = d.rows[0].attempt; a.cash_before = tick(a.cash_before); a.cash_after = tick(a.cash_after); } },
+  { name: 'decision in unscheduled gap', find: r => !!r.query.detail && r.document.rows[0].index === 10 && r.document.rows[0].intent?.sequence === 8,
+    change: d => { const i = d.rows[0].intent; i.label = shift(i.label, -60); i.available_at = shift(i.available_at, -60); i.delay_seconds += 60; } },
+  { name: 'accepted target contradicts bar', find: r => whole('decisions')(r) && r.document.rows[0]?.target === '1.00000000',
+    change: d => { d.rows[0].target = zero; } },
+  ...(['decisions', 'missing', 'deferred', 'insufficient_cash', 'fill'] as const).map((kind): Control => ({
+    name: `empty filtered ${kind}`, find: (r, data) => data.summary.report.positions.length === 3 && r.query.slot === 2 && !r.query.after
+      && (kind === 'decisions' ? r.kind === kind : r.query.disposition === kind) && r.document.rows.length > 0,
+    change: d => { d.rows = []; d.next_after = null; } })),
+  { name: 'BBB basis at page boundary', find: r => r.query.disposition === 'fill' && !r.query.slot && r.query.after === 173,
+    change: d => { const a = d.rows[0].attempt; a.basis_before = a.released_basis = '31.05201350'; a.realized_pnl = '1.89180135'; } },
+  { name: 'one release with two openings', find: r => r.query.disposition === 'fill' && !r.query.slot && r.query.after === 276,
+    change: d => { const e = d.rows[0]; e.opens_at = shift(e.opens_at, -60); e.intent.delay_seconds -= 60; } },
+  { name: 'profit identity', change: d => { const { portfolio: p, positions } = d.report;
+    p.realized_pnl = tick(p.realized_pnl); positions[0].realized_pnl = tick(positions[0].realized_pnl); } },
+  { name: 'later recovery', change: d => {
+    if (d.sessions !== 7) return false;
+    Object.assign(d.report.performance.sessions.maximum_drawdown.recovery, { evaluation: 4, sequence: 4, day: '2024-01-05', interval: 4,
+      label: '2024-01-05T14:30:00Z', at: '2024-01-05T14:31:00Z' }); } },
+  { name: 'multi-page fee and notional', change: d => { const p = d.report.portfolio;
+    if (d.releases !== 400) return false; p.commissions = tick(p.commissions); p.sell_notional = tick(p.sell_notional); } },
+  { name: 'multi-page slippage sum', change: d => { const p = d.report.portfolio;
+    if (d.releases !== 400) return false; p.modeled_slippage = tick(p.modeled_slippage); } },
+  { name: 'later equal loss', change: d => { const t = d.report.performance.releases.maximum_drawdown.trough;
+    if (d.releases !== 5 || t?.evaluation !== 3) return false;
+    t.evaluation++; t.sequence++; t.label = shift(t.label, 60); t.at = shift(t.at, 60); } },
+  ...(['releases', 'sessions'] as const).map((clock): Control => ({ name: `${clock}: later equal fraction`, change: d => {
+    if (d.sessions !== 7) return false;
+    const draw = d.report.performance[clock].maximum_drawdown;
+    const at = (evaluation: number, equity: string) => {
+      const day = `2024-01-0${evaluation + 1}`;
+      return { evaluation, sequence: evaluation, day, interval: evaluation, label: `${day}T14:30:00Z`, at: `${day}T14:31:00Z`, equity };
+    };
+    Object.assign(draw, { loss: '20.00000000', peak: at(5, '200.00000000'), trough: at(6, '180.00000000'), recovery: at(7, '200.00000000') });
+  } })),
+];
+
 export const controls: Control[] = [
+  ...overlaps,
+  { name: 'detail: odd raw half tick', find: r => !!r.query.detail && r.document.rows[0].attempt?.open === '1.00000003',
+    change: d => { d.rows[0].attempt.slippage = '0.00005001'; } },
   ...(['ledger', 'detail'] as const).flatMap(place => {
     const find = (disposition: string, side: string) => (r: Reply) => r.kind === 'events' && !r.query.after === (place === 'ledger' || !r.query.after)
       && (place === 'detail' ? r.query.detail === true : r.query.disposition === disposition && !r.query.slot) && Boolean(first(r.document.rows, disposition, side));
@@ -103,17 +146,14 @@ export const controls: Control[] = [
 function accept(data: Documents) {
   const who = { id: data.summary.run_id, hash: data.summary.run_sha256 };
   const s = decodeMinuteSummary(data.summary, who, decodeMinuteConfiguration(data.configuration));
-  const views = new Map<string, unknown[]>(), ledgers: { events: MinuteEvent[]; q: Query; through: number }[] = [];
-  let seen = 0, cash = s.capital;
+  const views = new Map<string, unknown[]>(), ledgers: Listed[] = [];
+  let trail: Trail | undefined;
   for (const { kind, query, document } of data.pages) {
-    if (!query.after) { seen = 0; cash = s.capital; }
-    const page = decodeMinutePage(document, kind, s, query, query.detail ? undefined : { seen, cash });
-    seen += page.rows.length;
-    if (kind === 'events' && !query.detail) {
-      const events = page.rows as MinuteEvent[];
-      if (query.disposition === 'fill') cash = events.at(-1)?.attempt!.cash_after ?? cash;
-      ledgers.push({ events, q: query, through: page.next ?? s.events });
-    }
+    if (!query.after || query.detail) trail = undefined;
+    const page = decodeMinutePage(document, kind, s, query, trail);
+    trail = page.trail;
+    if (trail && kind === 'events') ledgers.push({ kind, q: query, rows: page.rows as MinuteEvent[], next: page.next, trail });
+    if (trail && kind === 'decisions') ledgers.push({ kind, q: query, rows: page.rows as MinuteDecision[], next: page.next, trail });
     const key = query.detail ? 'detail' : `${kind}-${query.slot}`;
     if (!query.disposition) views.set(key, [...views.get(key) ?? [], ...page.rows]);
   }
@@ -124,9 +164,10 @@ function accept(data: Documents) {
     const rows = (views.get(`bars-${slot + 1}`) ?? []) as MinutePrice[];
     checkPrices(rows, s, slot + 1, 0, true);
     read.push(tally(rows)); checkTallies(read, s);
-    for (const { events, q, through } of ledgers) checkMarkers(rows, slot + 1, events, q, through);
+    for (const page of ledgers) checkLedger(page, s, read[page.q.slot - 1], { slot: slot + 1, rows });
     for (const event of details) if (event.slot === slot + 1 && event.attempt) checkExecution(event, slot + 1, rows.find(r => r.index === event.sequence)!, rows);
   }
+  for (const page of ledgers) for (const detail of details) checkDetail(detail, page);
 }
 // One page by itself, with what the pages before it have shown.
 function acceptPage(data: Documents, reply: Reply) {
@@ -144,7 +185,7 @@ export function audit(text: string) {
     if (find && !reply || change(reply?.document ?? data.summary, data) === false) continue;
     try {
       // An altered page of events must be refused without help from other pages.
-      if (reply?.kind === 'events' && !name.startsWith('markers:')) acceptPage(data, reply); else accept(data);
+      if (reply?.kind === 'events' && !name.startsWith('markers:') && !overlaps.some(c => c.name === name)) acceptPage(data, reply); else accept(data);
       accepted.push(name);
     } catch (error) {
       if ((error as Error).name === 'TypeError') throw error;

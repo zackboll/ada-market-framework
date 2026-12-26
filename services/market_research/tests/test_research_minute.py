@@ -238,6 +238,25 @@ def boundaries():
         assert data['equity'][0]['available_at'] == '1970-01-01T00:00:01Z'
 
 
+def consistency():
+    """Literal discriminators for the accounting and drawdown controls, after oracle verification."""
+    with fixture('funded') as args:
+        data, _ = qualify(*args)
+        fills = [e for e in data['events'] if e['disposition'] == 'fill']
+        assert len(fills) == 208 and [e['index'] for e in fills[47:49]] == [173, 177]
+        assert fills[47]['attempt']['basis_after'] == fills[48]['attempt']['released_basis'] == '30.05201350'
+        assert fills[48]['attempt']['realized_pnl'] == '2.89180135'
+    with fixture('half') as args:
+        data, _ = qualify(*args)
+        assert values([data['events'][0]['attempt']], 'price', 'notional', 'slippage') == [
+            ('1.00010004', '0.50005002', '0.00005000')]
+    with fixture('equal') as args:
+        data, _ = qualify(*args)
+        for clock in ('releases', 'sessions'):
+            draw = data['summary']['report']['performance'][clock]['maximum_drawdown']
+            assert [draw[k]['evaluation'] for k in ('peak', 'trough', 'recovery')] == [0, 2, 3]
+
+
 def browser_controls():
     """Each browser control must have applied to at least one of the runs above."""
     with fixture('a') as (port, cfg, document, rows):
@@ -699,7 +718,7 @@ def main():
         measure('dense', dense=True)
         measure('wide', wide=True)
         return
-    for check in (strict_timing, dual_clocks, settlement, boundaries, browser_controls, selection, startup, lifecycle, failures, finalization, clocks, limits):
+    for check in (strict_timing, dual_clocks, settlement, boundaries, consistency, browser_controls, selection, startup, lifecycle, failures, finalization, clocks, limits):
         check()
         print('passed:', check.__name__, flush=True)
     summary = measure('maximum', dense=True)

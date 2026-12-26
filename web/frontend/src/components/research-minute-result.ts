@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { type createResearchClient } from '../api/research-client.ts';
 import { percent, type Disposition, type Query } from '../api/research-contracts.ts';
-import { checkExecution, checkMarkers, checkPrices, checkTallies, checkValuations, checkViews, secondsBetween, tally, type Tally,
-  type Trail } from '../api/research-minute-checks.ts';
+import { checkDetail, checkExecution, checkLedger, checkPrices, checkTallies, checkValuations, checkViews, secondsBetween, tally,
+  type Listed, type Tally, type Trail } from '../api/research-minute-checks.ts';
 import { decodeMinutePage, type Execution, type Location, type MinuteDataset, type MinuteDecision, type MinuteEvent,
   type MinutePoint, type MinutePrice, type MinuteSummary, type PerformanceView } from '../api/research-minute-contracts.ts';
 import { equityCharts } from '../charts/research-charts.ts';
@@ -12,8 +12,6 @@ import { block, button, details, el, identity, label, live, notice, pagedTable, 
 
 type Client = ReturnType<typeof createResearchClient>;
 type Clock = 'equity' | 'sessions';
-// One ledger page: every matching event after `q.after` and up to `through`.
-interface Listed { events: MinuteEvent[]; q: Query; through: number }
 const none = '—';
 const outcomes: Record<Execution, string> = { fill: 'Filled', missing: 'Missing opening', insufficient_cash: 'Deferred: insufficient cash' };
 const clocks: Record<Clock, string> = { equity: 'Every evaluation release', sessions: 'Last evaluated release of each session' };
@@ -41,7 +39,7 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
   // Evidence of accepted views, which later ones may not contradict.
   const tallies = new Map<number, Tally>();
   let charted: { slot: number; rows: MinutePrice[] } | undefined;
-  let listed: Listed | undefined;
+  let listed: Listed | undefined, selected: MinuteEvent | undefined;
   const slots = positions.map((p, i) => [String(i + 1), identity(p.key)] as const);
   const heading = el('h2', 'Completed intraday simulation');
   const chartNode = el('div'), lossNode = el('div'), priceNode = el('div');
@@ -129,18 +127,29 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
       delay_from_availability_to_opening: row.intent ? `${row.intent.delay} seconds` : none }));
     return node;
   }
+  // A detail can finish before the current ledger. Keep the choice private
+  // until the overlapping request settles, without starting another request.
+  let loadingLedger = false;
+  function showSelection() {
+    if (!selected) return;
+    if (loadingLedger) { fillNote.textContent = 'Checking execution against ledger…'; return; }
+    try {
+      if (listed) checkDetail(selected, listed);
+      fillInspector.replaceChildren(eventDetails(selected));
+      fillNote.textContent = `${outcomes[selected.disposition]} at the ${selected.opens_at} opening.`;
+    } catch (error) { selected = undefined; fillInspector.replaceChildren(); failure(fillNote, error); }
+  }
   async function inspectFill(slot: number, row: MinutePrice, rows: MinutePrice[]) {
     const mark = row.event;
     if (!mark) return;
     const owner = ++fillOwner, chart = priceOwner, owns = () => !dead && owner === fillOwner && chart === priceOwner;
-    fillNote.textContent = 'Loading execution…'; fillInspector.replaceChildren();
+    selected = undefined; fillNote.textContent = 'Loading execution…'; fillInspector.replaceChildren();
     try {
       const q = { slot: 0, after: mark.index - 1, detail: true };
       const event = (await client.page('fill', 'events', who.id, q, raw => decodeMinutePage(raw, 'events', summary, q))).rows[0]!;
       if (!owns()) return;
       checkExecution(event, slot, row, rows);
-      fillInspector.replaceChildren(eventDetails(event));
-      fillNote.textContent = `${outcomes[event.disposition]} at the ${event.opens_at} opening.`;
+      selected = event; showSelection();
     } catch (error) { if (owns()) failure(fillNote, error); }
   }
 
@@ -148,7 +157,7 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
   const instrument = select('Completed-run instrument', slots, () => void loadPrice());
   async function loadPrice() {
     const owner = ++priceOwner, slot = Number(instrument.control.value), owns = () => !dead && owner === priceOwner;
-    client.cancel('price'); client.cancel('fill'); price?.remove(); price = undefined; charted = undefined;
+    client.cancel('price'); client.cancel('fill'); price?.remove(); price = undefined; charted = undefined; selected = undefined;
     for (const node of [priceInspector, priceData, gaps, fillInspector, fillSteps]) node.replaceChildren();
     fillNote.textContent = ''; visible.textContent = 'No visible minutes'; priceNote.textContent = 'Loading admitted minutes…';
     try {
@@ -157,8 +166,13 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
       checkPrices(rows, summary, slot, 0, true);
       const counts = tally(rows);
       checkTallies([...new Map(tallies).set(slot, counts).values()], summary);
-      if (listed) checkMarkers(rows, slot, listed.events, listed.q, listed.through);
       tallies.set(slot, counts); charted = { slot, rows };
+      // A newly established chart can disprove a previously plausible page.
+      // Retire that page, not the chart that is needed to validate Reload.
+      if (listed) {
+        try { checkLedger(listed, summary, tallies.get(listed.q.slot), charted); }
+        catch (error) { refuseLedger(error); }
+      }
       const attempts = rows.filter(r => r.event), jumps = rows.flatMap((r, i) => {
         const text = i ? describeGap(rows[i - 1]!, r) : '';
         return text ? [{ from: rows[i - 1]!, to: r, text }] : [];
@@ -217,30 +231,33 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
     ['insufficient_cash', 'Insufficient cash'], ['decisions', 'Accepted targets']], resetLedger);
   const ledgerSeries = select('Ledger instrument', [['0', 'All selected instruments'], ...slots], resetLedger);
   interface Cursor { after: number; trail: Trail }
-  const start: Cursor = { after: 0, trail: { seen: 0, cash: summary.capital } };
+  const start: Cursor = { after: 0, trail: { seen: 0 } };
   let cursors = [start], following: Cursor | null = null;
   const back = button('Previous ledger page', () => { if (cursors.length > 1) { cursors.pop(); void loadLedger(); } });
   const next = button('Next ledger page', () => { if (following !== null) { cursors.push(following); void loadLedger(); } });
   back.disabled = next.disabled = true;
   function resetLedger() { cursors = [start]; void loadLedger(); }
+  function refuseLedger(error: unknown) {
+    listed = undefined; following = null; ledgerData.replaceChildren();
+    back.disabled = cursors.length === 1; next.disabled = true; failure(ledgerNote, error);
+  }
   async function loadLedger() {
     const owner = ++ledgerOwner, owns = () => !dead && owner === ledgerOwner, slot = Number(ledgerSeries.control.value), { after, trail } = cursors.at(-1)!;
     const wanted = ledger.control.value;
+    loadingLedger = true;
     ledgerNote.textContent = 'Loading ledger page…'; ledgerData.replaceChildren(); back.disabled = next.disabled = true; following = null; listed = undefined;
     const symbol = (n: number) => positions[n - 1]!.key.symbol;
     try {
-      let count: number, more: number | null, view: HTMLElement, cash = trail.cash, shown: Listed | undefined;
+      let view: HTMLElement, shown: Listed;
       if (wanted === 'decisions') {
         const q: Query = { after, slot }, page = await client.page('ledger', 'decisions', who.id, q, raw => decodeMinutePage(raw, 'decisions', summary, q, trail));
-        count = page.rows.length; more = page.next;
+        shown = { kind: 'decisions', q, ...page, trail: page.trail! };
         view = table(['Release', 'Evaluation', 'Session', 'Bar label (UTC)', 'Available (UTC)', 'Instrument', 'Status', 'Accepted target'], page.rows.map((r: MinuteDecision) =>
           [String(r.sequence), String(r.evaluation), r.day, r.label, r.available_at, symbol(r.slot), badge('decision', 'Decision, not a trade'), r.target]), 'Accepted targets');
       } else {
         const q: Query = { after, slot, disposition: wanted as Disposition };
         const page = await client.page('ledger', 'events', who.id, q, raw => decodeMinutePage(raw, 'events', summary, q, trail));
-        count = page.rows.length; more = page.next;
-        shown = { events: page.rows, q, through: page.next ?? summary.events };
-        if (wanted === 'fill') cash = page.rows.at(-1)?.attempt!.cash_after ?? cash;
+        shown = { kind: 'events', q, ...page, trail: page.trail! };
         view = wanted === 'fill' ? table(['Opening (UTC)', 'Session', 'Instrument', 'Side', 'Quantity', 'Historical open', 'Execution price', 'Notional', 'Commission',
           'Realized P&L', 'Cash after', 'Decision available (UTC)', 'Inspect'], page.rows.map(r => {
           const a = r.attempt!;
@@ -252,11 +269,15 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
           r.attempt?.commission ?? none, r.attempt?.cash_after ?? none]), 'Openings without a fill');
       }
       if (!owns()) return;
-      if (shown && charted) checkMarkers(charted.rows, charted.slot, shown.events, shown.q, shown.through);
-      listed = shown;
-      ledgerData.replaceChildren(view); following = more === null ? null : { after: more, trail: { seen: trail.seen + count, cash } }; back.disabled = cursors.length === 1; next.disabled = more === null;
+      checkLedger(shown, summary, tallies.get(slot), charted);
+      listed = shown; loadingLedger = false; showSelection();
+      const count = shown.rows.length, more = shown.next;
+      ledgerData.replaceChildren(view); following = more === null ? null : { after: more, trail: shown.trail };
+      back.disabled = cursors.length === 1; next.disabled = more === null;
       ledgerNote.textContent = count ? `Page ${cursors.length} · ${count} rows in settlement order.` : 'No matching rows.';
-    } catch (error) { if (owns()) { back.disabled = cursors.length === 1; failure(ledgerNote, error); } }
+    } catch (error) {
+      if (owns()) { refuseLedger(error); loadingLedger = false; showSelection(); }
+    }
   }
 
   const metric = (name: string, view: PerformanceView) => [name, String(view.count), percent(view.drawdown.fraction), view.drawdown.loss, percent(view.mean_return),

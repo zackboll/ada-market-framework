@@ -58,7 +58,8 @@ export function checkTarget(s: MinuteSummary, target: string) {
 // An amount is a price times a quantity, rounded to the nearest tick.
 function rounds(amount: bigint, price: bigint, quantity: bigint) {
   const twice = 2n * (amount * unit - price * quantity);
-  return twice <= unit && twice >= -unit;
+  const distance = twice < 0n ? -twice : twice;
+  return distance < unit || (distance === unit && amount % 2n === 0n);
 }
 export function checkAttempt(disposition: Execution, attempt: Attempt, target: string) {
   const a = fields({ ...attempt }, [...attemptAmounts, ...attemptQuantities], v => ticks(v as string));
@@ -84,6 +85,7 @@ export function checkSummary(s: MinuteSummary) {
   const { portfolio: p, positions, execution: e, performance } = s, capital = ticks(s.capital);
   requireValue((s.labels.missing_policy === 'allow-missing' || e.missing_openings === 0)
     && ticks(p.final_equity) === ticks(p.final_cash) + ticks(p.final_invested_value) && ticks(p.net_profit) === ticks(p.final_equity) - capital
+    && ticks(p.net_profit) === ticks(p.realized_pnl) + ticks(p.unrealized_pnl)
     && ticks(p.final_cash) === capital + ticks(p.sell_notional) - ticks(p.buy_notional) - ticks(p.commissions)
     && sum(positions.map(q => q.remaining_basis)) === ticks(p.remaining_basis)
     && sum(positions.map(q => q.invested_value)) === ticks(p.final_invested_value)
@@ -152,7 +154,11 @@ export function checkValuations(rows: readonly MinutePoint[], s: MinuteSummary, 
   if (!peak || !trough) { requireValue(rows.every(r => r.loss === zero)); return; }
   const low = ends.get(trough.evaluation), high = ticks(peak.equity), worst = ticks(loss);
   requireValue(low && low.loss === loss && low.peak === peak.evaluation
-    && rows.every(r => ticks(r.loss) * high <= worst * (ticks(r.equity) + ticks(r.loss)))
+    // Compare loss / peak without division. Every earlier fraction must be strictly smaller.
+    && rows.every(r => {
+      const difference = ticks(r.loss) * high - worst * (ticks(r.equity) + ticks(r.loss));
+      return r.last < trough.evaluation ? difference < 0n : difference <= 0n;
+    })
     && rows.find(r => r.last > trough.evaluation && ticks(r.equity) >= high)?.last === recovery?.evaluation);
 }
 // Both clocks show the same valuations: a session ends at its last release.
@@ -237,69 +243,135 @@ export function checkTallies(read: readonly Tally[], s: MinuteSummary) {
 
 // --- ledgers
 // What earlier pages of the same ledger have established.
-export interface Trail { seen: number; cash: string }
-export function checkDecisions(rows: readonly MinuteDecision[], s: MinuteSummary) {
-  rows.forEach((row, i) => {
-    const before = rows[i - 1];
+interface Holding { shares: string; basis: string; realized: bigint }
+interface Totals {
+  held: readonly (Holding | undefined)[]; cash: string; buys: number; sales: number;
+  bought: bigint; sold: bigint; fees: bigint; slippage: bigint; realized: bigint;
+}
+interface Settlement extends Moment { order: number }
+export interface Trail { seen: number; previous?: Settlement; totals?: Totals }
+
+// The same order applies within a page and across cursors. Decisions use slot
+// order; events group missing openings, sales and purchases in that order.
+function advance(before: Settlement | undefined, row: Moment, order: number): Settlement {
+  if (before?.sequence === row.sequence) requireValue(sameMoment(before, row) && before.order < order);
+  else if (before) checkStep(before, row);
+  return { sequence: row.sequence, label: row.label, interval: row.interval, day: row.day, order };
+}
+export function checkDecisions(rows: readonly MinuteDecision[], s: MinuteSummary, previous?: Settlement) {
+  for (const row of rows) {
     checkMoment(s, row); checkTarget(s, row.target);
-    if (before?.sequence === row.sequence) requireValue(sameMoment(before, row));
-    else if (before) checkStep(before, row);
-  });
+    previous = advance(previous, row, row.slot);
+  }
+  return previous;
 }
 const moment = (e: MinuteEvent): Moment => ({ sequence: e.sequence, day: e.day, interval: e.interval, label: e.opens_at });
-export function checkEvents(rows: readonly MinuteEvent[], s: MinuteSummary) {
+export function checkEvents(rows: readonly MinuteEvent[], s: MinuteSummary, previous?: Settlement) {
   const width = s.positions.length;
-  rows.forEach((row, i) => {
-    const before = rows[i - 1], { intent, attempt } = row;
+  for (const row of rows) {
+    const { intent, attempt } = row;
     checkMoment(s, moment(row));
     requireValue(row.index <= row.sequence * width && s.events - row.index < (s.releases - row.sequence + 1) * width);
-    if (before?.sequence === row.sequence) requireValue(sameMoment(moment(before), moment(row)));
-    else if (before) checkStep(moment(before), moment(row));
+    previous = advance(previous, moment(row), (attempt?.side === 'buy' ? 2 : attempt ? 1 : 0) * width + row.slot);
     if (intent) {
       checkLabel(s, intent.sequence, intent.label); checkTarget(s, intent.target);
       requireValue(intent.sequence < row.sequence && secondsBetween(intent.label, row.opens_at) / 60 >= row.sequence - intent.sequence);
     }
     if (attempt) checkAttempt(row.disposition, attempt, intent!.target);
-  });
-}
-// Consecutive fills: only a fill changes cash, shares and basis.
-export function checkFills(rows: readonly MinuteEvent[], s: MinuteSummary, all: boolean, trail: Trail | undefined, last: boolean) {
-  let cash = all ? trail?.cash : undefined;
-  const held = new Map<number, Attempt>();
-  for (const { slot, attempt } of rows) {
-    const a = attempt!, before = held.get(slot);
-    requireValue((cash === undefined || a.cash_before === cash) && (before ? a.before === before.after && a.basis_before === before.basis_after
-      : trail?.seen !== 0 || a.before === zero));
-    if (all) cash = a.cash_after;
-    held.set(slot, a);
   }
-  if (!last) return;
-  requireValue(!all || cash === undefined || cash === s.portfolio.final_cash);
-  for (const [slot, a] of held) requireValue(a.after === s.positions[slot - 1]!.shares && a.basis_after === s.positions[slot - 1]!.remaining_basis);
-  if (!all || trail?.seen !== 0) return;
-  // The page is the whole ledger, so its totals are those of the account.
-  const p = s.portfolio, of = (side: string) => rows.flatMap(r => r.attempt!.side === side ? [r.attempt!] : []);
-  requireValue(of('buy').length === s.execution.buy_fills && of('sell').length === s.execution.sell_fills
-    && sum(of('buy').map(a => a.notional)) === ticks(p.buy_notional) && sum(of('sell').map(a => a.notional)) === ticks(p.sell_notional)
-    && sum(rows.map(r => r.attempt!.commission)) === ticks(p.commissions) && sum(rows.map(r => r.attempt!.slippage)) === ticks(p.modeled_slippage)
-    && sum(rows.map(r => r.attempt!.realized_pnl)) === ticks(p.realized_pnl));
+  return previous;
+}
+// A cursor owns a snapshot, never the mutable accumulator of a request. Share
+// unchanged holdings with the preceding cursor but retain no execution pages.
+export function checkFills(rows: readonly MinuteEvent[], s: MinuteSummary, filter: number, trail: Trail | undefined, last: boolean): Totals {
+  const all = !filter || s.positions.length === 1;
+  const held = [...trail?.totals?.held ?? []];
+  const totals = trail?.totals ? { ...trail.totals, held } : { held, cash: s.capital, buys: 0, sales: 0,
+    bought: 0n, sold: 0n, fees: 0n, slippage: 0n, realized: 0n };
+  for (const [i, row] of rows.entries()) {
+    const a = row.attempt!, before = held[row.slot - 1];
+    // A filtered ledger omits other instruments' changes to account cash.
+    if (all && (trail || i)) requireValue(a.cash_before === totals.cash);
+    if (before || trail) requireValue(a.before === (before?.shares ?? zero) && a.basis_before === (before?.basis ?? zero));
+    held[row.slot - 1] = { shares: a.after, basis: a.basis_after, realized: (before?.realized ?? 0n) + ticks(a.realized_pnl) };
+    totals.cash = a.cash_after;
+    if (a.side === 'buy') { totals.buys++; totals.bought += ticks(a.notional); }
+    else { totals.sales++; totals.sold += ticks(a.notional); }
+    totals.fees += ticks(a.commission); totals.slippage += ticks(a.slippage); totals.realized += ticks(a.realized_pnl);
+  }
+  if (!last) return totals;
+  for (const [i, position] of s.positions.entries()) {
+    const end = held[i];
+    if ((!all && filter !== i + 1) || (!trail && !end)) continue;
+    requireValue((end?.shares ?? zero) === position.shares && (end?.basis ?? zero) === position.remaining_basis
+      && (!trail || (end?.realized ?? 0n) === ticks(position.realized_pnl)));
+  }
+  const p = s.portfolio;
+  if (all && (trail || rows.length)) requireValue(totals.cash === p.final_cash);
+  if (all && trail) requireValue(totals.buys === s.execution.buy_fills && totals.sales === s.execution.sell_fills
+    && totals.bought === ticks(p.buy_notional) && totals.sold === ticks(p.sell_notional) && totals.fees === ticks(p.commissions)
+    && totals.slippage === ticks(p.modeled_slippage) && totals.realized === ticks(p.realized_pnl));
+  return totals;
 }
 // Rows that the run must have for a filter, or null if only a part is known.
-export function expectedRows(kind: 'events' | 'decisions', s: MinuteSummary, q: Query): number | null {
-  const e = s.execution, fills = e.buy_fills + e.sell_fills;
-  if (q.disposition === 'missing' && s.labels.missing_policy === 'complete') return 0;
-  if (q.slot && s.positions.length > 1) return null;
+export function expectedRows(kind: 'events' | 'decisions', s: MinuteSummary, q: Query, counts?: Tally): number | null {
+  if (q.disposition === 'missing' && s.execution.missing_openings === 0) return 0;
+  const filtered = q.slot !== 0 && s.positions.length > 1;
+  const e = filtered ? counts : s.execution;
+  if (!e) return null;
   if (kind === 'decisions') return e.accepted_intentions;
-  return q.disposition ? { fill: fills, missing: e.missing_openings, insufficient_cash: e.cash_deferrals,
-    deferred: e.missing_openings + e.cash_deferrals }[q.disposition] : s.events;
+  const fills = e.buy_fills + e.sell_fills, missing = filtered ? s.releases - e.observations : s.execution.missing_openings;
+  return q.disposition ? { fill: fills, missing, insufficient_cash: e.cash_deferrals,
+    deferred: missing + e.cash_deferrals }[q.disposition] : fills + missing + e.cash_deferrals;
 }
 // One execution against the minute whose marker names it and the bar whose
 // target was the latest available strictly before the opening.
 export function checkExecution(event: MinuteEvent, slot: number, row: MinutePrice, rows: readonly MinutePrice[]) {
   const origin = rows.findLast(r => r.decision !== null && r.available < event.opens_at);
-  requireValue(origin && origin.index === event.intent?.sequence && origin.decision === event.intent.target && row.event && event.index === row.event.index && event.slot === slot && sameMoment(moment(event), priceMoment(row))
+  requireValue(origin && origin.index === event.intent?.sequence && origin.decision === event.intent.target
+    && origin.bar.timestamp === event.intent.label && origin.available === event.intent.available_at
+    && secondsBetween(origin.available, event.opens_at) === event.intent.delay
+    && row.event && event.index === row.event.index && event.slot === slot && sameMoment(moment(event), priceMoment(row))
     && event.disposition === row.event.disposition && event.attempt?.side === row.event.side && event.attempt.open === row.bar.open);
 }
+export type Listed = { q: Query; next: number | null; trail: Trail } & (
+  { kind: 'events'; rows: MinuteEvent[] } | { kind: 'decisions'; rows: MinuteDecision[] });
+
+// Detail and ledger use the same decoder. Compare all supplied fields, not
+// just those currently visible in the table (and not JSON property order).
+export function checkDetail(detail: MinuteEvent, page: Listed) {
+  if (page.kind !== 'events') return;
+  const row = page.rows.find(e => e.index === detail.index);
+  if (!row) return;
+  requireValue(row.slot === detail.slot && sameMoment(moment(row), moment(detail)) && row.disposition === detail.disposition
+    && row.intent?.sequence === detail.intent?.sequence && row.intent?.label === detail.intent?.label
+    && row.intent?.available_at === detail.intent?.available_at && row.intent?.delay === detail.intent?.delay
+    && row.intent?.target === detail.intent?.target && row.attempt?.side === detail.attempt?.side
+    && [...attemptAmounts, ...attemptQuantities].every(k => row.attempt?.[k] === detail.attempt?.[k]));
+}
+
+// Called in either arrival order. Only the current chart supplies row evidence;
+// a visited instrument's compact tally survives switching to another chart.
+export function checkLedger(page: Listed, s: MinuteSummary, counts: Tally | undefined,
+  chart?: { slot: number; rows: readonly MinutePrice[] }) {
+  const { q, next, trail } = page, expected = expectedRows(page.kind, s, q, counts);
+  requireValue(expected === null || trail.seen <= expected && (next === null) === (trail.seen === expected));
+  if (!chart || q.slot && q.slot !== chart.slot) return;
+  const { rows, slot } = chart;
+  if (page.kind === 'events') return checkMarkers(rows, slot, page.rows, q, next ?? s.events);
+
+  // Decision indexes are scheduled grid positions, not dense row numbers.
+  const listed = page.rows.filter(d => d.slot === slot);
+  let seen = 0;
+  for (const bar of rows) {
+    const index = (bar.index - 1) * s.positions.length + slot;
+    if (bar.decision === null || index <= q.after || (next !== null && index > next)) continue;
+    const d = listed[seen++];
+    requireValue(d && d.index === index && sameMoment(d, priceMoment(bar)) && d.available_at === bar.available && d.target === bar.decision);
+  }
+  requireValue(seen === listed.length);
+}
+
 // A ledger page against the markers of the instrument on the chart. The page
 // lists every matching event with an index above `after` and up to `through`.
 export function checkMarkers(rows: readonly MinutePrice[], slot: number, events: readonly MinuteEvent[], q: Query, through: number) {

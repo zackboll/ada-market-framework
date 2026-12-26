@@ -219,12 +219,23 @@ These checks use the supplied values, not a second simulation.
   With either policy the final `mark` identifies the last admitted close, or is null
   if there was none. A moving average of N is present from the Nth admitted bar and an
   RSI of N from bar N + 1; an RSI lies in 0 through 100.
-- **Markers:** a bar has an `event` exactly when the latest target available strictly
-  before its label differs from the shares then held.
+- **Targets and markers:** a decision's grid index is `(sequence - 1) × series count
+  + slot`. Its trading day, interval, label, availability and target agree with the
+  admitted bar. A bar has an `event` exactly when the latest target available strictly
+  before its label differs from the shares then held. The attempt names that decision,
+  even if it repeated an earlier target. Its delay is the opening time minus the
+  decision's availability in seconds. A detail and a ledger row with the same event
+  index agree on every field.
 - **Fills:** `quantity` is the absolute difference of `target` and `before`. A purchase
   changes cash by −(`notional` + `commission`) and adds the same amount to basis. A sale
   changes cash by `notional` − `commission`; `realized_pnl` is that amount less
-  `released_basis`.
+  `released_basis`. Both raw and executed notionals round to the nearest tick, with
+  exact halves going to the even tick. Their absolute difference is `slippage`.
+- **Consecutive pages:** one release has one opening time. Missing openings precede
+  sales, then purchases, each group in series order. Shares and basis continue per
+  instrument. Only the complete fill stream must also continue account cash and match
+  the report's buy and sell counts and notionals, commissions, slippage and realized
+  profit. `net_profit` equals realized plus unrealized profit.
 - **Cash deferrals:** cash, shares and basis are unchanged, and the proposed cash flow
   would overdraw the account. A sale is deferred when its commission exceeds its proceeds
   and the cash.
@@ -232,9 +243,14 @@ These checks use the supplied values, not a second simulation.
   previous row or the starting capital, and `loss` is the highest equity through this
   row (including starting capital) minus current equity. Sessions cover every evaluation
   once. Each ends with its last release's balances and stale counts, but has its own
-  change, return and drawdown.
+  change, return and drawdown. In each view the first maximum of loss divided by peak
+  wins, including ties at different peaks. Compare integer cross-products rather than
+  displayed fractions. Recovery is the first later equity at least as high as that peak.
 - **Counts:** `report.execution` gives the number of rows of each unfiltered or
   disposition-filtered ledger. For one of several instruments the API gives no total.
+  Once the client has all bars for that instrument, it can count targets and markers.
+  Missing openings equal scheduled releases minus admitted bars, including warm-up.
+  The `deferred` filter combines missing openings and cash deferrals.
 
 ### Minute run identity
 

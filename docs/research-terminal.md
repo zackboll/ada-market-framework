@@ -181,11 +181,16 @@ the calendar, lag, cutoff and paths stay fixed.
   crosshair shows the seconds of an availability time when the lag is not a whole
   number of minutes.
 - **Ledgers:** fills, missing openings, cash deferrals and accepted targets are
-  separate lists. An accepted target is not a trade.
-- **Refused pages:** the page checks that the documents of a run agree with each
-  other: counts, clocks, cash, shares, basis, markers and final values. If they do
-  not, it says that the page could not be validated and shows no chart, table or
-  inspector for it. Use the **Reload** button of that section.
+  separate lists. An accepted target is not a trade. The page remembers counts for
+  instruments you have charted. It compares the current ledger with the displayed
+  instrument and checks holdings and basis across ledger pages. A single-instrument
+  filter can skip changes to account cash from other instruments.
+- **Refused pages:** a new response can reveal a mismatch with an earlier one. For
+  example, loading a chart can remove a contradictory target table; a matching ledger
+  entry can invalidate an execution inspector. The affected section shows a validation
+  error instead of the disputed rows. Use **Reload ledger** to retry the same page,
+  or select the execution again to retry its detail. Changing a ledger filter starts
+  again at page one.
 
 Applying, running, acknowledging, locking and recovery work as in daily mode.
 See [performance](intraday-performance.md) and [settlement](intraday-portfolio.md)

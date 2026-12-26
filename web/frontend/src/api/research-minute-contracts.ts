@@ -215,7 +215,7 @@ function decodeAttempt(value: unknown) {
   return { side: oneOf(a.side, ['buy', 'sell']), ...fields(a, attemptAmounts, money), ...fields(a, attemptQuantities, x => decimal(x, false)) };
 }
 export type Attempt = ReturnType<typeof decodeAttempt>;
-function decodeEvent(row: Record<string, unknown>, index: number, s: MinuteSummary, prior: { sequence: number; order: number }) {
+function decodeEvent(row: Record<string, unknown>, index: number, s: MinuteSummary) {
   const sequence = integer(row.sequence, 1, s.releases), slot = integer(row.slot, 1, s.positions.length);
   const opens_at = minuteLabel(row.opens_at), disposition = oneOf(row.disposition, executions);
   const intent = nullable(row.intent, v => {
@@ -226,11 +226,8 @@ function decodeEvent(row: Record<string, unknown>, index: number, s: MinuteSumma
     return { ...from, delay };
   });
   const attempt = nullable(row.attempt, decodeAttempt);
-  const order = (attempt?.side === 'buy' ? 2 : attempt ? 1 : 0) * maxSlots + slot;
   requireValue((disposition === 'missing') === (attempt === null) && (!attempt || intent)
-    && (sequence > s.warmup ? opens_at >= s.labels.evaluation_start : disposition === 'missing' && !intent)
-    && (sequence > prior.sequence || sequence === prior.sequence && order > prior.order));
-  prior.sequence = sequence; prior.order = order;
+    && (sequence > s.warmup ? opens_at >= s.labels.evaluation_start : disposition === 'missing' && !intent));
   return { index, sequence, slot, day: calendarDate(row.day), interval: integer(row.interval, 1, 16_384), opens_at, disposition, intent, attempt };
 }
 export type MinuteEvent = ReturnType<typeof decodeEvent>;
@@ -257,7 +254,7 @@ const rowKeys: Record<MinuteDataset, readonly string[]> = {
 // A page is accepted only for the run, resource, instrument and filter asked for.
 // `trail` says what the preceding ledger pages held; a first page needs none.
 export function decodeMinutePage<K extends MinuteDataset>(value: unknown, kind: K, s: MinuteSummary, q: Query,
-  trail: Trail | undefined = q.after ? undefined : { seen: 0, cash: s.capital }): { rows: Rows[K][]; next: number | null } {
+  trail: Trail | undefined = q.after ? undefined : { seen: 0 }): { rows: Rows[K][]; next: number | null; trail?: Trail } {
   const data = versioned(value, 'run_id', 'run_sha256', 'after', 'extent', 'slot', 'series', 'disposition', 'rows', 'next_after');
   const total = { bars: s.releases, equity: s.valuations, sessions: s.sessions, events: s.events, decisions: s.releases * s.positions.length }[kind];
   const limit = q.detail ? 1 : rowLimits[kind], key = nullable(data.series, minuteSeries);
@@ -265,7 +262,7 @@ export function decodeMinutePage<K extends MinuteDataset>(value: unknown, kind: 
     && data.slot === q.slot && data.disposition === (q.disposition ?? null)
     && (q.slot === 0 ? key === null : key && s.positions[q.slot - 1] && sameSeries(s.positions[q.slot - 1]!.key, key)));
   const dense = kind === 'equity' || kind === 'sessions' || kind === 'bars' && s.labels.missing_policy === 'complete' || Boolean(q.detail) || kind === 'events' && !q.slot && !q.disposition;
-  const fresh = { before: '' }, prior = { last: 0, day: '' }, ledger = { sequence: 0, order: 0 };
+  const fresh = { before: '' }, prior = { last: 0, day: '' };
   const matches = (d: Execution, wanted: Disposition | undefined) => !wanted || wanted === d || wanted === 'deferred' && d !== 'fill';
   let previous = q.after;
   const rows = list(data.rows, limit).map(raw => {
@@ -274,7 +271,7 @@ export function decodeMinutePage<K extends MinuteDataset>(value: unknown, kind: 
     previous = index;
     if (kind === 'bars') return decodePrice(row, index, s, fresh);
     if (kind === 'equity' || kind === 'sessions') return decodePoint(row, index, s, kind === 'sessions', prior);
-    const item = kind === 'events' ? decodeEvent(row, index, s, ledger) : decodeDecision(row, index, s);
+    const item = kind === 'events' ? decodeEvent(row, index, s) : decodeDecision(row, index, s);
     requireValue((!q.slot || item.slot === q.slot) && (!('disposition' in item) || matches(item.disposition, q.disposition)));
     return item;
   }) as Rows[K][];
@@ -284,12 +281,13 @@ export function decodeMinutePage<K extends MinuteDataset>(value: unknown, kind: 
   if (kind === 'bars') checkPrices(rows as MinutePrice[], s, q.slot, q.after, false);
   else if (kind === 'equity' || kind === 'sessions') checkPoints(rows as MinutePoint[], s, kind === 'sessions', q.after === 0, next === null);
   else {
-    if (kind === 'events') checkEvents(rows as MinuteEvent[], s);
-    else checkDecisions(rows as MinuteDecision[], s);
+    const previous = kind === 'events' ? checkEvents(rows as MinuteEvent[], s, trail?.previous)
+      : checkDecisions(rows as MinuteDecision[], s, trail?.previous);
     if (q.detail) return { rows, next };
-    const expected = expectedRows(kind, s, q), through = (trail?.seen ?? 0) + rows.length;
-    requireValue(expected === null || through <= expected && (!trail || (next === null) === (through === expected)));
-    if (q.disposition === 'fill') checkFills(rows as MinuteEvent[], s, !q.slot || s.positions.length === 1, trail, next === null);
+    const expected = expectedRows(kind, s, q), seen = (trail?.seen ?? 0) + rows.length;
+    requireValue(expected === null || seen <= expected && (!trail || (next === null) === (seen === expected)));
+    const totals = q.disposition === 'fill' ? checkFills(rows as MinuteEvent[], s, q.slot, trail, next === null) : undefined;
+    if (trail) return { rows, next, trail: { seen, ...(previous && { previous }), ...(totals && { totals }) } };
   }
   return { rows, next };
 }

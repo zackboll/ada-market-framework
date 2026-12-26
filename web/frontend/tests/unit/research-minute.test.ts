@@ -6,7 +6,8 @@ import { emptySlots } from '../../src/charts/chart-values.ts';
 import { minuteAxis, time } from '../../src/charts/research-charts.ts';
 import { minuteMarkers } from '../../src/charts/research-minute-chart.ts';
 import { describeGap } from '../../src/components/research-minute-result.ts';
-import { audit } from '../research-minute-controls.ts';
+import { audit, tick } from '../research-minute-controls.ts';
+import { checkAttempt } from '../../src/api/research-minute-checks.ts';
 import { at, buy, configuration, day, documents, envelope as page, hash, id, key, points as all, sell, session, settings } from '../research-minute-sample.ts';
 
 const summary = decodeMinuteSummary(documents.summary, { id, hash }, decodeMinuteConfiguration(configuration));
@@ -65,6 +66,37 @@ test('a complete run is accepted and every altered document of it is refused', (
   const found = audit(JSON.stringify(documents));
   assert.deepEqual(found.accepted, []);
   assert.ok(found.refused.length >= 60, String(found.refused.length));
+});
+
+test('adjusted and implied raw notionals round half ticks to even for either side', () => {
+  const zero = '0.00000000', half = '0.50000000';
+  // Price and notional in ticks. Each incorrect candidate still balances exactly.
+  for (const [price, right, wrong] of [[1, 0, 1], [3, 2, 1], [5, 2, 3], [7, 4, 3], [4, 2, 1]] as const) {
+    for (const side of ['buy', 'sell'] as const) {
+      const buying = side === 'buy', target = buying ? half : zero, text = (n: number) => tick(zero, BigInt(n));
+      const attempt = (notional: number, open = price, slip = 0) => ({ side, price: text(price), open: text(open), quantity: half,
+        before: buying ? zero : half, after: target, notional: text(notional), slippage: text(slip), commission: zero,
+        cash_before: text(20), cash_after: text(20 + (buying ? -notional : notional)), basis_before: zero,
+        basis_after: buying ? text(notional) : zero, released_basis: zero, realized_pnl: buying ? zero : text(notional) });
+      checkAttempt('fill', attempt(right), target);
+      assert.throws(() => checkAttempt('fill', attempt(wrong), target));
+      if (price === 4) {
+        const raw = buying ? 3 : 5;
+        checkAttempt('fill', attempt(2, raw), target);
+        assert.throws(() => checkAttempt('fill', attempt(2, raw, 1), target));
+      }
+    }
+  }
+});
+
+test('one tick either side of a half-share boundary is not a tie', () => {
+  for (const [quantity, amount] of [['0.49999999', '0.00000000'], ['0.50000001', '0.00000001']] as const) {
+    const fill = (notional: string) => ({ ...buy.attempt, side: 'buy' as const, open: '0.00000001', price: '0.00000001',
+      cash_before: '100.00000000', basis_before: '0.00000000', released_basis: '0.00000000', realized_pnl: '0.00000000',
+      quantity, after: quantity, notional, basis_after: notional, cash_after: notional === '0.00000000' ? '100.00000000' : '99.99999999' });
+    checkAttempt('fill', fill(amount), quantity);
+    assert.throws(() => checkAttempt('fill', fill(amount === '0.00000000' ? '0.00000001' : '0.00000000'), quantity));
+  }
 });
 
 test('valuation times keep the seconds of any availability lag', () => {

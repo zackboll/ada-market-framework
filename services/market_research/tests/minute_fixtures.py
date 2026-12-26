@@ -163,7 +163,29 @@ def fixture_epoch(directory):
     return cfg, document, rows
 
 
-FIXTURES = dict(a=fixture_a, b=fixture_b, c=fixture_c, long=fixture_long, epoch=fixture_epoch)
+def fixture_funded(directory):
+    """The long replay with enough capital for a BBB sale across pages 1–2."""
+    cfg, document, rows = fixture_long(directory)
+    return cfg | dict(starting_capital='50.00000000'), document, rows
+
+
+def fixture_half(directory):
+    cfg, document, rows = fixture_a(directory)
+    rows[3] = bar(key('INVENTA'), '2024-01-02T14:33:00Z', Decimal('1.00000003'), 9)
+    return cfg | dict(strategy=buy_hold('0.50000000'), slippage_bps=1), document, rows
+
+
+def fixture_equal(directory):
+    """One release per session. Two 10% losses ($10, $20) with different peaks."""
+    days = [f'2024-01-{n:02}' for n in range(2, 9)]
+    labels = [day + 'T14:30:00Z' for day in days]
+    document = calendar([(day, [(label, 1)]) for day, label in zip(days, labels)])
+    rows = [bar(key('A'), label, 100, close) for label, close in zip(labels, [100, 90, 100, 100, 200, 180, 200])]
+    return config(directory, document, [key('A')], labels[0], labels[0], labels[-1], buy_hold('1.00000000')), document, rows
+
+
+FIXTURES = dict(a=fixture_a, b=fixture_b, c=fixture_c, long=fixture_long, epoch=fixture_epoch,
+                funded=fixture_funded, half=fixture_half, equal=fixture_equal)
 
 
 def large(directory, series=32, releases=4096, dense=False, wide=False):

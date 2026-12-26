@@ -30,7 +30,7 @@ export interface Server { origin: string; oracle: Oracle; release: () => void; r
 
 // Starts the embedded executable on an invented database. With `pause`, the
 // first capture waits for `release`.
-export async function withMinute<T>(name: 'a' | 'b' | 'c' | 'long' | 'epoch' | 'max' | 'over', action: (server: Server) => Promise<T>, pause = false): Promise<T> {
+export async function withMinute<T>(name: 'a' | 'b' | 'c' | 'long' | 'funded' | 'half' | 'epoch' | 'max' | 'over', action: (server: Server) => Promise<T>, pause = false): Promise<T> {
   const cwd = await mkdtemp(join(tmpdir(), 'market-research-minute-invented-'));
   const socket = createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');

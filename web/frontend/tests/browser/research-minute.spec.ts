@@ -405,6 +405,67 @@ test('sparse and absent instruments page completely, and page boundaries are che
   });
 });
 
+for (const first of ['ledger', 'detail']) test(`overlap: conflicting cash with ${first} first`, async ({ page }) => {
+  await withMinute('a', async ({ origin, oracle }) => {
+    await open(page, origin);
+    const panel = prices(page), book = ledgers(page), inspector = page.getByRole('group', { name: 'Selected execution' });
+    // Keep Chromium interception active while the two one-shot routes overlap.
+    await page.route('**/*', route => route.continue());
+    const ledger = first === 'detail' ? await hold(page, /disposition=fill/) : null;
+    await run(page);
+    if (ledger) await ledger.received; else await expect(book.getByRole('table')).toBeVisible();
+    const bad = await hold(page, /detail=1/, d => {
+      Object.assign(d.rows[0].attempt, { cash_before: '101.00000000', cash_after: '91.00000000' }); return d;
+    });
+    await press(panel, 'Next execution'); await bad.received; await bad.deliver();
+    if (ledger) {
+      await expect(panel.getByText('Checking execution against ledger…')).toBeVisible();
+      await expect(inspector).toBeEmpty(); await ledger.deliver();
+    }
+    await expect(panel.getByText(refused)).toBeVisible(); await expect(inspector).toBeEmpty();
+    await expect(book.getByRole('table')).toContainText('90.00000000');
+    await press(panel, 'Next execution'); await press(panel, 'Previous execution');
+    await expect(inspector).toContainText('90.00000000');
+    checkExecution(await inspected(page, 'Selected execution'), oracle.events[0]!, 'INVENTA');
+  });
+});
+
+test('overlap: a deferral cannot originate in a break', async ({ page }) => {
+  await withMinute('c', async ({ origin, oracle }) => {
+    await open(page, origin); await run(page);
+    const panel = prices(page), event = oracle.events[9]!;
+    expect(event.intent?.delay_seconds).toBe(60);
+    const bad = await hold(page, /after=9&detail=1/, d => {
+      Object.assign(d.rows[0].intent, { label: '2024-01-02T14:59:00Z', available_at: '2024-01-02T15:00:00Z', delay_seconds: 120 }); return d;
+    });
+    await panel.getByText('Exact OHLCV and indicators table').click();
+    const choose = () => press(panel, `deferred buy at ${event.opens_at}`);
+    await choose(); await bad.received; await bad.deliver();
+    await expect(panel.getByText(refused)).toBeVisible();
+    await choose(); await expect(panel.getByText(`Deferred: insufficient cash at the ${event.opens_at} opening.`)).toBeVisible();
+    checkExecution(await inspected(page, 'Selected execution'), event, 'AAA');
+  });
+});
+
+for (const first of ['price', 'ledger']) test(`overlap: accepted targets with ${first} first`, async ({ page }) => {
+  await withMinute('a', async ({ origin }) => {
+    await open(page, origin);
+    await page.route('**/*', route => route.continue());
+    const bars = first === 'ledger' ? await hold(page, /result\/bars\?/) : null;
+    await run(page);
+    const book = ledgers(page), panel = prices(page);
+    if (bars) await bars.received; else await expect(panel.getByText(/5 admitted minutes/)).toBeVisible();
+    const bad = await hold(page, /result\/decisions\?/, d => { d.rows[0].target = '0.00000000'; return d; });
+    await book.getByRole('combobox', { name: 'Ledger', exact: true }).selectOption('decisions');
+    await bad.received; await bad.deliver();
+    if (bars) { await expect(book.getByRole('table', { name: 'Accepted targets' })).toBeVisible(); await bars.deliver(); }
+    await expect(book.getByText(refused)).toBeVisible(); await expect(book.getByRole('table')).toHaveCount(0);
+    await expect(panel.getByText(/5 admitted minutes/)).toBeVisible();
+    await press(book, 'Reload ledger'); await expect(book.getByRole('table')).toContainText('1.00000000');
+  });
+});
+
+
 test('the epoch minute keeps its empty slot and valuations keep their seconds', async ({ page }) => {
   await withMinute('epoch', async ({ origin }) => {
     const traffic = await open(page, origin); await run(page);
@@ -476,6 +537,70 @@ test('lost submission, lock, expiry, reload and restart keep one native run and 
     expect(submissions()).toBe(2);
     expect(traffic.violations).toEqual([]);
   }, true);
+});
+
+test('overlap: filtered counts survive price changes and superseded requests', async ({ page }) => {
+  await withMinute('c', async ({ origin }) => {
+    await open(page, origin); await run(page);
+    const panel = prices(page), book = ledgers(page), instrument = panel.getByLabel('Completed-run instrument');
+    const kind = book.getByRole('combobox', { name: 'Ledger', exact: true });
+    await expect(panel.getByText(/12 admitted minutes/)).toBeVisible();
+    await book.getByLabel('Ledger instrument').selectOption('1');
+    await expect(book.getByText(/Page 1 · 3 rows/)).toBeVisible();
+    for (const choice of ['decisions', 'fill']) {
+      const bad = await hold(page, choice === 'decisions' ? /result\/decisions\?/ : /disposition=fill/, d => ({ ...d, rows: [] }));
+      await kind.selectOption(choice); await bad.received; await bad.deliver();
+      await expect(book.getByText(refused)).toBeVisible(); await expect(book.getByText('No matching rows.')).toHaveCount(0);
+      await press(book, 'Reload ledger'); await expect(book.getByText(`Page 1 · ${choice === 'decisions' ? 10 : 3} rows`)).toBeVisible();
+      await instrument.selectOption(choice === 'decisions' ? '2' : '1');
+      await expect(panel.getByText(choice === 'decisions' ? /10 admitted minutes/ : /12 admitted minutes/)).toBeVisible();
+    }
+    const stale = await hold(page, /disposition=fill/, d => ({ ...d, rows: [] }));
+    await press(book, 'Reload ledger'); await stale.received; await kind.selectOption('missing');
+    await expect(book.getByText('No matching rows.')).toBeVisible(); await stale.deliver(); await settle(page);
+    await expect(book.getByText('No matching rows.')).toBeVisible();
+  });
+});
+
+for (const name of ['funded', 'long'] as const) test(`continuity: ${name} fills across cursors`, async ({ page }) => {
+  await withMinute(name, async ({ origin, oracle }) => {
+    await open(page, origin); await run(page);
+    const book = ledgers(page), fills = oracle.events.filter(e => e.disposition === 'fill');
+    const at = (n: number) => expect(book.getByText(`Page ${n} · ${Math.min(48, fills.length - 48 * (n - 1))} rows`)).toBeVisible();
+    await at(1);
+    const bad = await hold(page, /disposition=fill/, d => {
+      const e = d.rows[0];
+      if (name === 'funded') Object.assign(e.attempt, { basis_before: '31.05201350', released_basis: '31.05201350', realized_pnl: '1.89180135' });
+      else { e.opens_at = e.opens_at.replace('23:59', '23:58'); e.intent.delay_seconds -= 60; }
+      return d;
+    });
+    await press(book, 'Next ledger page'); await bad.received; await bad.deliver();
+    await expect(book.getByText(refused)).toBeVisible(); await expect(book.getByRole('table')).toHaveCount(0);
+    await press(book, 'Reload ledger'); await at(2); await press(book, 'Previous ledger page'); await at(1);
+    for (let n = 2; n <= Math.ceil(fills.length / 48); n++) { await press(book, 'Next ledger page'); await at(n); }
+    await expect(book.getByRole('button', { name: 'Next ledger page' })).toBeDisabled();
+    await book.getByLabel('Ledger instrument').selectOption('2'); await expect(book.getByText(/Page 1 ·/)).toBeVisible();
+  });
+});
+
+test('exact: odd raw half tick is refused', async ({ page }) => {
+  await withMinute('half', async ({ origin }) => {
+    await open(page, origin); await run(page);
+    const bad = await hold(page, /detail=1/, d => { d.rows[0].attempt.slippage = '0.00005001'; return d; });
+    await press(prices(page), 'Next execution'); await bad.received; await bad.deliver();
+    await expect(prices(page).getByText(refused)).toBeVisible();
+  });
+});
+
+test('exact: later equal trough is refused', async ({ page }) => {
+  await withMinute('a', async ({ origin }) => {
+    await open(page, origin);
+    const bad = await hold(page, /result\/summary\?/, d => {
+      Object.assign(d.report.performance.releases.maximum_drawdown.trough, { evaluation: 4, sequence: 5, label: day + '4:00Z', at: day + '5:00Z' }); return d;
+    });
+    await run(page); await bad.received; await bad.deliver();
+    await expect(equity(page).getByText(refused)).toBeVisible(); await expect(equity(page).locator('canvas')).toHaveCount(0);
+  });
 });
 
 test('the largest run pages completely and keeps its indicators', async ({ page }) => {
