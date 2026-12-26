@@ -153,7 +153,7 @@ class Runner(unittest.TextTestRunner):
     resultclass = Result
 
 
-def main(title, required=(), verdict=None):
+def main(title, required=(), verdict=None, report=None):
     """Runs the calling module's tests with descriptors 1 and 2 captured.
 
     The captured text, which includes child output and tracebacks, is shown only
@@ -161,8 +161,11 @@ def main(title, required=(), verdict=None):
 
     Skipped tests are normally accepted, but a run without any test fails. If
     `required` names test identities, each of them must pass and every other test
-    must pass too; only then is `verdict` printed.
+    must pass too; only then is `verdict` printed, or `report` called with the
+    identities if another process decides.
     """
+    if not hasattr(os, "memfd_create"):
+        sys.exit(f"{title}: NOT RUN, this Python lacks os.memfd_create, which holds unchecked output")
     capture = os.memfd_create("proof-output")
     saved = os.dup(1), os.dup(2)
     sys.stdout.flush()
@@ -192,5 +195,8 @@ def main(title, required=(), verdict=None):
     if missing:
         print("Required but not passed: " + ", ".join(missing), flush=True)
     if required and passed:
-        print(verdict, flush=True)
+        if report:
+            report(*result.passed)
+        else:
+            print(verdict, flush=True)
     sys.exit(not passed)

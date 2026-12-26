@@ -17,10 +17,13 @@ from unittest import mock
 
 import isolation
 from provisioning import NAMES
+import qualification
+import supervision
 import synthetic
 from synthetic import HERE, MARKERS, ROOT, VERSIONS, check_published, leaked, main, marker, run
 
-REAL = {"test_systemd_creds.py": 3, "integration_openbao.py": 6}  # Tests in each file.
+REAL = {"test_systemd_creds.py": 3, "integration_openbao.py": 6,
+        "integration_persistence.py": 8}  # Tests in each file.
 
 # Loads the real-tool tests as a developer might, in a process whose audit hook
 # refuses and records every operation that could have an effect, before it runs.
@@ -70,7 +73,8 @@ import fcntl, hashlib, json, os, runpy, shutil, socket, subprocess, sys, tempfil
 from pathlib import Path
 here, scratch, replaced, *words = sys.argv[1:]
 sys.path.insert(0, here)
-import isolation, synthetic
+import isolation, platform_double, synthetic
+platform_double.name_seals()  # This build may lack them; the kernel seals all the same.
 script, scratch = os.path.join(here, "integration_openbao.py"), Path(scratch)
 tool = scratch / "bao"
 tool.write_bytes(b"recorded")
@@ -132,8 +136,11 @@ class Isolation(unittest.TestCase):
         self.assertGreaterEqual(len(found["attempts"]), found["stopped"])
 
     def test_unavailable_namespaces_are_reported(self):
+        """Everything that is checked before them is there, whatever this machine has."""
         refused = subprocess.CompletedProcess([], 1)
         with mock.patch.object(isolation.shutil, "which", return_value="/synthetic"), \
+                mock.patch.object(qualification, "lacking", return_value=[]), \
+                mock.patch.multiple(supervision, lacking=lambda: [], remaining=lambda: False, adopt=mock.DEFAULT), \
                 mock.patch.object(isolation.subprocess, "run", return_value=refused) as call:
             self.assertIsNone(isolation.launch("unused", ["/run"]))
             self.assertEqual(call.call_count, 1)  # The script itself was not started.
@@ -150,8 +157,9 @@ class Isolation(unittest.TestCase):
 class Reporting(unittest.TestCase):
     def test_only_the_recorded_release_is_named(self):
         path = HERE / "integration_openbao.py"
-        self.assertFalse(runpy.run_path(str(path))["pinned"](sys.executable))
+        self.assertFalse(qualification.pinned(sys.executable))
         with mock.patch.object(sys, "argv", [path.name, "pinned"]), \
+                mock.patch.object(qualification, "lacking", return_value=[]), \
                 mock.patch.dict(os.environ, OPENBAO_BIN=sys.executable), \
                 mock.patch.object(isolation, "launch") as launch, self.assertRaises(SystemExit) as end:
             runpy.run_path(str(path), run_name="__main__")
