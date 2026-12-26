@@ -58,6 +58,8 @@ absent metrics. Frequencies sort by canonical parameter digest. Count changes
 only between adjacent evaluated folds. Changes may reflect noisy selection,
 not a market regime. Never compound these separately funded returns or
 interpret them as a single portfolio Sharpe ratio or CAGR.
+To see how far winners move between folds and how their neighbors performed, use
+[intraday parameter stability](intraday-parameter-stability.md).
 
 Length-framed SHA-256 domains `market-validation-minute-plan-v1` (geometry,
 policy and resolved coordinates), `market-validation-minute-fold-v1` (ordinal,

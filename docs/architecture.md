@@ -162,6 +162,11 @@ completed result into an owned `Market.Validation.Statistics.Source`, one row pe
 trading day, for the existing bootstrap. The `Sources` children of `Continuous`
 and its `Benchmarks` borrow the private evidence;
 `Market.Validation.Statistics.Intraday` maps sessions to rows.
+[Intraday parameter stability](intraday-parameter-stability.md) reads the retained
+training rankings of either funding model. `Market.Validation.Intraday.Stability`
+owns the report types and the comparison of two rankings. The `Stability` children
+of `Walk_Forward` and `Continuous` borrow the private evidence, and one private
+builder does all admission, accounting and hashing.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada

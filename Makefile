@@ -1282,3 +1282,41 @@ mutate-validation-minute-statistics:
 .PHONY: benchmark-validation-minute-statistics
 benchmark-validation-minute-statistics:
 	$(PYTHON) -B validation/tests/benchmark_minute_statistics.py
+
+.PHONY: test-validation-minute-stability test-external-validation-minute-stability
+
+test-validation-minute-stability:
+	@set -eu; for opt in 0 2; do \
+	  dir=v15-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_stability_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  ./build/bin/$$dir/test_minute_stability > build/v15-$$opt.out; \
+	  diff -u validation/tests/minute_stability_golden.txt build/v15-$$opt.out; \
+	  $(PYTHON) -B validation/tests/minute_stability_oracle.py ./build/bin/$$dir/test_minute_stability; \
+	done; \
+	$(PYTHON) -B validation/tests/test_minute_stability_detection.py
+
+test-external-validation-minute-stability:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_minute_stability.gpr examples/ada/example_minute_stability.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_stability.gpr" --subdirs=v15-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v15-O$$opt/example_minute_stability" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_stability.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-validation-minute-stability-sqlite
+test-validation-minute-stability-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_stability_sqlite.py
+
+.PHONY: demo-validation-minute-stability
+demo-validation-minute-stability: test-external-validation-minute-stability
+	@cat examples/ada/expected/example_minute_stability.txt
+
+.PHONY: mutate-validation-minute-stability
+mutate-validation-minute-stability:
+	$(PYTHON) -B validation/tests/mutate_minute_stability.py
+
+.PHONY: benchmark-validation-minute-stability
+benchmark-validation-minute-stability:
+	$(PYTHON) -B validation/tests/benchmark_minute_stability.py
