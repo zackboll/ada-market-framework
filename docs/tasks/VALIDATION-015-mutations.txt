@@ -1,5 +1,5 @@
-VALIDATION-015 mutation campaign (make mutate-validation-minute-stability), revised by R1, repeated for R2
-Revision 55aad99, clean worktree, exit status 0. System GNAT 14.2.0, -O0 -gnata -gnato, isolated copy.
+VALIDATION-015 mutation campaign (make mutate-validation-minute-stability), revised by R1, repeated for R2 and R3
+Revision 4081ca5, clean worktree, exit status 0. System GNAT 14.2.0, -O0 -gnata -gnato, isolated copy.
 Every fault compiled and failed for its one declared reason (validation/tests/minute_stability_detection.py):
 - raised: exit status 1 with exactly one GNAT report of the expected exception and whole message;
 - oracle: complete, valid evidence whose discrepancies are exactly the declared fields.

@@ -388,3 +388,52 @@ worktrees clean. The commit after it adds only this record and the mutation resu
 
 No published guide, example or source changed in R2, so the publication hashes are unchanged. The documentation gates
 run on the final commit and are listed in the pull request.
+
+## R3: corrections after the third independent review
+
+Both findings were reproduced on `82aa7ca` before changing the classifier, `minute_stability_detection.py`, and its
+controls. The oracle, its tolerance, production sources, API, goldens, examples and identities did not change.
+
+| Finding at `82aa7ca` | Before | Now |
+|---|---|---|
+| Case 7 adverse movement, expected 0, observed 1/2 (genuine) | credited | credited |
+| The same with 1/0 and 1/2, 0 and 0/1, 1/2 and 2/4, -1 and 1/2, or 0 and -0 | credited | refused |
+| Case 556, another admitted rounding: 47 reports at the threshold, model 48 | refused | accepted |
+| Case 7, another admitted rounding: 41 reports with negative leads, model 40 | refused | accepted |
+| Either rounding beside all 34 discrepancies of "mode count of the last winner" | refused | credited |
+
+- **Numbers.** Both operands of a numeric discrepancy must have the oracle's spelling, differ numerically and fit the
+  field's domain. A reported machine ratio must be zero or representable with a 64-bit mantissa and an allowed binary
+  exponent. For an expected value computed from printed ratios the classifier uses bounds derived from the tolerance,
+  or the field's domain if the metric values themselves are reported wrong.
+- **Roundings.** The oracle compares ratios within 1e-12 times the larger of one and the absolute expected value.
+  It decides threshold equality and the sign of a lead from the printed values. The classifier derives which reports
+  can change either decision within tolerance: two for threshold equality and 57 for negative leads. In the absence
+  of other discrepancies the possible counts are 46 to 48 and 40 to 97 respectively. The other 20 behavior counts
+  stay exact. These bounds are necessary conditions: a summary cannot identify which reports rounded differently.
+- **Controls.** The 15 genuine discrepancies, 75 kinds of impossible evidence and 17 impossible summaries are retained.
+  New controls exercise both findings through the oracle command, 24 invalid number texts and programs reaching both
+  ends of the derived ranges. A control that used to reject any change to these counts now rejects the first count
+  outside each bound.
+- **Check for over-refusal.** A one-off randomized check accepted all 1,140 valid campaigns, including 400 in which a
+  rounding-sensitive behavior count changed.
+
+### R3 candidate
+
+Candidate `4081ca5` (tree `593a0e0`) contains `main` at `fff3625`. All 15 gates exited 0 in a single memory-limited
+systemd user service, one gate at a time. All three detached worktrees remained clean. The next commit adds only this
+record and the mutation evidence.
+
+- **System GNAT 14.2.0 and pinned Alire** (`gnat_native` 14.2.1, `gprbuild` 25.0.1): `test-validation-minute-stability`
+  and `test-external-validation-minute-stability` passed at O0 and O2. The four clean summaries match R2, with all 22
+  behaviors and the totals listed under Oracle. All 20 controls passed together on each toolchain without skips.
+  `test-validation-minute-stability-sqlite` passed on Alire at both levels.
+- **Reproductions.** The R2 and R3 reproductions ran as gates. Each rounding alone and both together passed clean,
+  preserved the single case 3 mode discrepancy and preserved all 34 mode discrepancies of the complete mutation
+  (first in case 16, expected 3, observed 1).
+- **Mutations.** All 56 were detected for their declared reasons: 46 exact exceptions and messages, 10 exact oracle
+  field sets. All 56 lines match R2. The golden and full oracle controls passed.
+- **Retained results.** No other target reads the changed classifier or controls. The other regressions, `test-examples`
+  and the benchmark were not repeated.
+
+No published guide, example or source changed in R3. The pull request lists the documentation gates on the final commit.
