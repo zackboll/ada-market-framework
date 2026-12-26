@@ -30,8 +30,10 @@ formals, 10 named numbers, 2 operators and 1 constant.
 
 `source_check.py` reads the Ada sources itself and does not use the
 enhancer's results to decide what a link should be. For the new scope it now
-handles generic packages, package renamings and `use` clauses in type names,
-and the exact forms GNATdoc prints: without `overriding`, `is abstract`,
+handles generic packages, package renamings and `use` clauses in type names
+(each read where the profile stands, see
+[MARKET-DOC-032](MARKET-DOC-032.md#second-independent-review-r1)), and the
+exact forms GNATdoc prints: without `overriding`, `is abstract`,
 `is null` and `renames`, and with long enumerations abbreviated. For every
 operation without a body link, the reason that the check finds in the source
 must agree with the reason the enhancer recorded.

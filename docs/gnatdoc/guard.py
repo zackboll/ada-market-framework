@@ -42,16 +42,16 @@ feature work cannot add documentation debt without it showing up:
 * **Source browsing.** When ``enhance.toml`` enables ``[source_view]``, the
   committed evidence must list exactly the eligible published specifications
   (and, in schema 2, bodies) with their current digests, so a change to a
-  published file fails here, before GNATdoc runs, until ``make
-  docs-source-pin-adopt`` refreshes it. A change to the evidence is listed for
+  published file fails here, before GNATdoc runs, until ``alr -n exec --
+  make docs-source-pin-adopt`` refreshes it. A change to the evidence is listed for
   independent review with the files it newly authorizes or changes.
   Disabling source browsing or dropping from schema 2 to schema 1 is a scope
   reduction (MARKET-DOC-022, MARKET-DOC-023).
 * **Guides.** The authored contract (``docs/gnatdoc/authored.json``) must pin
   the current bytes of the landing page, the guide stylesheet, every
   published guide and every example program, so an edit to any of them fails
-  here until ``make docs-source-pin-adopt`` refreshes it; a change to the
-  contract is listed for independent review. Every Markdown file in
+  here until ``alr -n exec -- make docs-source-pin-adopt`` refreshes it; a
+  change to the contract is listed for independent review. Every Markdown file in
   ``docs/`` must be published or listed with a reason under
   ``unpublished_guides`` in ``api-scope.json`` (MARKET-DOC-025, 027).
 
@@ -589,7 +589,7 @@ def check_source_view(root: Path, base: Snapshot, head: Snapshot, report: Report
                          f"{', '.join(changed) or 'none'}")
     report.review.append("source-view authorization evidence changed (independent review: each "
                          "listed file is published whole, private parts and bodies included; "
-                         "compare with the `make docs-source-pin` report): " + "; ".join(parts))
+                         "compare with the `alr -n exec -- make docs-source-pin` report): " + "; ".join(parts))
 
 
 def check_guides(root: Path, base: Snapshot, head: Snapshot, report: Report) -> None:
@@ -631,8 +631,8 @@ def check_guides(root: Path, base: Snapshot, head: Snapshot, report: Report) -> 
             shown = ", ".join(items[:12]) + (f" and {len(items) - 12} more" if len(items) > 12 else "")
             parts.append(f"{label}: {shown}")
     report.review.append("authored guide evidence changed (independent review: each listed guide "
-                         "and input is published as rendered; compare with the `make "
-                         "docs-source-pin` report): " + "; ".join(parts))
+                         "and input is published as rendered; compare with the `alr -n exec "
+                         "-- make docs-source-pin` report): " + "; ".join(parts))
 
 
 def check_policy(root: Path, base: str, report: Report) -> None:

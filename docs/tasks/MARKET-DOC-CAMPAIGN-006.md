@@ -62,8 +62,9 @@ Each was retested with a minimal project or on this site's own data.
 | U13 (new): private generic library package taken as public | Blocks `market_optimization` | Fails with `private generic`; `private package` and a public generic pass |
 | U14 (new): operator functions have no source links | Minor | A function named `"="` has no link; the same function named `Same` has both links. Two declarations affected |
 
-U13 and U14 have not been reported upstream yet. The enhancer was not
-changed.
+U13 and U14 have not been reported upstream yet; a separate enhancer task
+handles them. The enhancer was not changed. The owner's review found U13 in
+the inventory parser of 0.1.11 too, so this campaign does not wait for it.
 
 ## Qualification
 
@@ -72,7 +73,7 @@ pull request names the exact commit. All checks passed:
 
 | Check | Result |
 | --- | --- |
-| `make test-docs` | 137 tests |
+| `make test-docs` | 147 tests, 2 of them with GNAT |
 | `make docs-check` | 83 packages, 314 files, 40,498 links; 143 source pages identical to their files; second build byte-identical |
 | `make docs-coverage` | 116 of 116 package descriptions, 0 gaps, 0 private-part findings |
 | `make docs-inventory`, `docs-guard`, `docs-tokens` | Every file classified; no regression; 40 Ada files changed in comments only |
@@ -84,6 +85,13 @@ An independent review covered scope, links, evidence, release pins, checks
 and the accuracy of every changed comment. Its confirmed findings were
 corrected: 11 on documentation, and the check defects described in
 [MARKET-DOC-032](MARKET-DOC-032.md#independent-review).
+
+The owner's independent review of `d62ee29` then found that the check of body
+links ignored declaration order, that reviewed exceptions did not tell
+overloads apart, and that some commands lacked the Alire environment. All are
+corrected ([R1](MARKET-DOC-032.md#second-independent-review-r1)). No figure in
+this report changed, and no published link was wrong. GNAT's cross references
+pair the same declaration and body for each of the 351 links.
 
 ## Remaining limitations
 

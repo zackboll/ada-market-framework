@@ -41,8 +41,8 @@
   `docs/gnatdoc/api-scope.json`, and
   the guides in `docs/` and the examples they show as rendered pages. If you
   change one of these files, review it as published text, refresh the
-  evidence with `make docs-source-pin-adopt`, and list the files it newly
-  authorizes or changes in the pull request. A new Markdown file in `docs/`
+  evidence with `alr -n exec -- make docs-source-pin-adopt`, and list the
+  files it newly authorizes or changes in the pull request. A new Markdown file in `docs/`
   is published or listed with a reason as unpublished
   (`docs/documentation-standard.md`).
 - Run Make and Alire from the repository root. Use `gpr/` paths for direct

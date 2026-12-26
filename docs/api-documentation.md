@@ -172,9 +172,9 @@ they denote where the enhancer can resolve it. Writing a guide:
 
 **Refreshing the guide evidence.** Any edit to a published guide, an example,
 the landing page or the layout, and any change to a published package's
-pristine GNATdoc page, makes the contract stale. `make docs-source-pin` prints
-the inputs, guides and entry points it would change, and `make
-docs-source-pin-adopt` writes `docs/gnatdoc/authored.json` and its digest in
+pristine GNATdoc page, makes the contract stale. `alr -n exec -- make
+docs-source-pin` prints the inputs, guides and entry points it would change,
+and `alr -n exec -- make docs-source-pin-adopt` writes `docs/gnatdoc/authored.json` and its digest in
 `enhance.toml`. Commit both and list the report
 (`build/docs/reports/source-pin.json`) in the pull request. The labels,
 paths and entry points of the guides are edited in the contract by hand;
@@ -231,14 +231,14 @@ pages ([Source browsing](#source-browsing)); private library units, such as
 
 To publish another library: add its GPR to `docs/gnatdoc/market_api_docs.gpr`,
 set it to `published` in `api-scope.json`, and add its source directory and
-packages to `docs/gnatdoc/enhance.toml`. `make docs-check` fails until the
-three agree. GNATdoc documents every project the root imports, so `docs.py`
+packages to `docs/gnatdoc/enhance.toml`. `alr -n exec -- make docs-check`
+fails until the three agree. GNATdoc documents every project the root imports, so `docs.py`
 excludes each one that is not published (Sparrow, `market_filesystem` and
 `market_optimization`); a new import of such a project is recorded under
 `publication_dependencies` in `api-scope.json`, with its importer and a
 reason. Source browsing then also publishes the library's complete
-specifications and bodies: review them, refresh the evidence (`make
-docs-source-pin-adopt`) and describe both in the PR.
+specifications and bodies: review them, refresh the evidence (`alr -n
+exec -- make docs-source-pin-adopt`) and describe both in the PR.
 
 ## Documentation treatment
 
@@ -294,15 +294,24 @@ way.
 constants and named subprograms link to their specification line; exceptions,
 named numbers, package instantiations, generic formals and operator functions
 do not. A body link needs one direct body with the same kind, name and
-profile. `docs-check` compares every link with its own reading of the source,
-resolving package renamings, `with` and `use` clauses, and groups the
-operations that have no body link by the reason the source shows. The
-enhancer must have recorded a matching reason, or the check fails. The
-operations with an unresolved profile must be those that
-`unresolved_body_links` in `api-scope.json` lists, one entry per overload,
-and a type, constant or subprogram without a specification
-link must be listed under `unlinked_declarations`, so a link cannot
-disappear unreviewed. Update either record after reviewing the difference:
+profile. `docs-check` compares every link with its own reading of the source
+(`docs/gnatdoc/ada_names.py`). It resolves each name of the two profiles where
+the profile stands: a declaration, package renaming or `use` clause counts
+only after its own place, inner declarations hide outer ones, and private
+parts count only where Ada lets them. A name that it cannot decide never
+matches. The operations without a body link are grouped by the reason that the
+source shows, and the enhancer must have recorded a matching reason.
+
+Two lists in `api-scope.json` hold the reviewed exceptions:
+`unresolved_body_links`, the operations with an unresolved profile, and
+`unlinked_declarations`, any type, constant or subprogram without a
+specification link. An entry identifies one declaration, not only its name: a
+subprogram by its kind, full name and profile with every subtype by its full
+name, for example `function market.replay.initialize (input : not null access
+constant market.replay.snapshot) return market.replay.session`. A missing,
+stale or repeated entry fails `docs-check`, which prints the identity, so a
+link cannot disappear unreviewed even if another overload gains one. Update a
+list only after reviewing the difference:
 
 | Category | Operations |
 | --- | --- |
@@ -333,8 +342,9 @@ in a visible part, for example), makes the evidence stale:
 **Refreshing the evidence.** After reviewing the changed files:
 
 ```sh
-make docs-source-pin          # candidate in build/docs/source-pin, with what it changes
-make docs-source-pin-adopt    # writes the evidence and its digest into the tree
+alr -n build --stop-after=generation         # once: gets the pinned Sparrow projects
+alr -n exec -- make docs-source-pin          # candidate in build/docs/source-pin, with what it changes
+alr -n exec -- make docs-source-pin-adopt    # writes the evidence and its digest into the tree
 git add docs/gnatdoc/source-native-bodies.json docs/gnatdoc/enhance.toml
 ```
 

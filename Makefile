@@ -897,6 +897,7 @@ docs-live:
 	$(DOCS_TOOL) live --base-url "$(PAGES_URL)"
 
 test-docs:
+	$(PYTHON) -B docs/gnatdoc/tests/test_ada_names.py
 	$(PYTHON) -B docs/gnatdoc/tests/test_docs.py
 
 demo: build

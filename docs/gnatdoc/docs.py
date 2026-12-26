@@ -559,26 +559,37 @@ def dependency_problems(scope: dict) -> list[str]:
                        for p in closure if not p.is_relative_to(ROOT)]
 
 
+def record_problems(scope: dict, key: str, found: list[str], what: str) -> list[str]:
+    """Compare the declarations without a source link with the reviewed list
+    ``key`` of api-scope.json. Both name each one by its identity
+    (``source_check.identity``), which overloads never share, so a declaration
+    cannot take the place of another one of the same name."""
+    reviewed = scope.get(key, [])
+    if not isinstance(reviewed, list) or not all(isinstance(entry, str) for entry in reviewed):
+        return [f"{SCOPE.name} {key} must be a list of identities"]
+    problems = [f"{SCOPE.name} {key} lists {name} {count} times"
+                for name, count in sorted(Counter(reviewed).items()) if count > 1]
+    problems += [f"{name}: {count} declarations share this identity"
+                 for name, count in sorted(Counter(found).items()) if count > 1]
+    problems += [f"{name} {what} and {SCOPE.name} does not list it in {key}"
+                 for name in sorted(set(found) - set(reviewed))]
+    return problems + [f"{SCOPE.name} {key}: {name} has that link now, has another reason to lack "
+                       "it, or is not published" for name in sorted(set(reviewed) - set(found))]
+
+
 def unlinked_problems(scope: dict, unlinked: list[list[str]]) -> list[str]:
-    """Any other declaration without a specification link is reviewed by name."""
-    found = {f"{package}.{name}" for package, name, kind in unlinked
-             if kind not in source_check.UNLINKED_KINDS}
-    reviewed = set(scope.get("unlinked_declarations", ()))
-    return [f"{name} has no specification link and {SCOPE.name} does not list it in "
-            "unlinked_declarations" for name in sorted(found - reviewed)] + [
-        f"{SCOPE.name} unlinked_declarations: {name} has a specification link or is not published"
-        for name in sorted(reviewed - found)]
+    """Every other declaration without a specification link is reviewed."""
+    return record_problems(scope, "unlinked_declarations", [
+        identity for _, _, kind, identity in unlinked if kind not in source_check.UNLINKED_KINDS],
+        "has no specification link")
 
 
 def unresolved_problems(scope: dict, omissions: list[list]) -> list[str]:
-    """The operations whose body the enhancer could not match are reviewed by
-    name, one entry per overload, so no link disappears with a plausible reason."""
-    found = Counter(f"{package}.{name}" for package, name, _, category, _ in omissions
-                    if category == source_check.UNRESOLVED)
-    reviewed = Counter(scope.get("unresolved_body_links", ()))
-    return [f"{name}: {found[name]} operations without a body link because of an "
-            f"{source_check.UNRESOLVED}, but {SCOPE.name} unresolved_body_links lists {reviewed[name]}"
-            for name in sorted(found.keys() | reviewed.keys()) if found[name] != reviewed[name]]
+    """Every operation whose body the enhancer could not match is reviewed,
+    so a verified link cannot disappear with a plausible reason."""
+    return record_problems(scope, "unresolved_body_links", [
+        identity for *_, category, _, identity in omissions if category == source_check.UNRESOLVED],
+        f"has no body link ({source_check.UNRESOLVED})")
 
 
 def scope_problems() -> list[str]:
@@ -876,7 +887,7 @@ def cmd_build(args) -> None:
 def cmd_check(args) -> None:
     site = OUT / "site"
     if not (site / "index.html").is_file():
-        raise DocsError("no built site; run `make docs` first")
+        raise DocsError("no built site; run `alr -n exec -- make docs` first")
     problems = scope_problems()
     # The second build shares no output with the site under check and runs in
     # its own processes, so it proceeds while the pages are read.
@@ -1047,15 +1058,16 @@ def cmd_coverage(args) -> None:
             print(f"    {count} added in {package}; each addition needs a reviewer-approved reason")
         return
     if not BASELINE.is_file():
-        raise DocsError(f"missing {BASELINE.relative_to(ROOT)}; run `make docs-coverage-baseline`")
+        raise DocsError(f"missing {BASELINE.relative_to(ROOT)}; run `alr -n exec -- make "
+                        "docs-coverage-baseline`")
     new, resolved = coverage.ratchet(measurement.gaps, coverage.read_baseline(BASELINE))
     messages = []
     if new:
         messages.append("new documentation gaps (document these declarations; see "
                         "docs/documentation-standard.md):\n    " + "\n    ".join(new))
     if resolved:
-        messages.append("baseline entries that are no longer gaps (run `make docs-coverage-baseline` "
-                        "and commit the shorter baseline):\n    " + "\n    ".join(resolved))
+        messages.append("baseline entries that are no longer gaps (run `alr -n exec -- make "
+                        "docs-coverage-baseline` and commit the shorter baseline):\n    " + "\n    ".join(resolved))
     if messages:
         raise DocsError("\n  ".join(messages))
     print(f"docs-coverage: no new gaps; baseline of {len(measurement.gaps)} accepted gaps is current")
@@ -1115,7 +1127,7 @@ def cmd_pages(args) -> None:
     site, staged = OUT / "site", OUT / "pages"
     for report in ("build.json", "check.json"):
         if not (REPORTS / report).is_file():
-            raise DocsError(f"missing {report}; run make docs-check first")
+            raise DocsError(f"missing {report}; run `alr -n exec -- make docs-check` first")
     env = os.environ
     run = None
     if env.get("GITHUB_RUN_ID"):
@@ -1277,8 +1289,8 @@ def cmd_source_pin(args) -> None:
         return
     if not args.adopt:
         print("docs-source-pin: review the files above (a newly authorized or changed source "
-              "file is published whole; a guide input is published as rendered), then run `make "
-              f"docs-source-pin-adopt` and commit {manifest}, {guide_setting.manifest} and "
+              "file is published whole; a guide input is published as rendered), then run `alr "
+              f"-n exec -- make docs-source-pin-adopt` and commit {manifest}, {guide_setting.manifest} and "
               f"{CONFIG}")
         return
     if not source_unchanged:

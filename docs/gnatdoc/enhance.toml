@@ -129,7 +129,7 @@ type_links = true
 # Published guides (MARKET-DOC-025 to 027): docs/index.html and the Markdown
 # guides docs/<id>.md named by the authored contract below, rendered by the
 # pinned markdown-it-py and mdurl wheels in toolchain.json. The contract pins
-# every published input and the pristine GNATdoc pages; `make
+# every published input and the pristine GNATdoc pages; `alr -n exec -- make
 # docs-source-pin-adopt` refreshes it and docs-guard and docs-check verify
 # it. Ada fences are highlighted, and names of published declarations in
 # them link to the reference pages where the enhancer can prove the
@@ -145,8 +145,8 @@ ada_example_api_links = true
 external_hosts = ["github.com"]
 
 # Source browsing (MARKET-DOC-021A/B). The table pins reviewed evidence of the
-# pristine GNATdoc output and of every published file; `make
-# docs-source-pin-adopt` writes it, docs-guard and docs-check verify it, and
+# pristine GNATdoc output and of every published file; `alr -n exec --
+# make docs-source-pin-adopt` writes it, docs-guard and docs-check verify it, and
 # a pull request that changes it needs independent review. See
 # docs/api-documentation.md#source-browsing.
 

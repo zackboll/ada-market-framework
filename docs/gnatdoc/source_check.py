@@ -17,10 +17,12 @@ in ``docs/gnatdoc/enhance.toml``. This module does not reuse the enhancer. It
   against this repository's own scanner: a specification link must land on
   the line of the declaration whose profile the package page shows under
   that heading (so overloads cannot be swapped), and a body link on the
-  only subprogram body in the file with the same kind, name and profile
-  tokens. A link this check cannot confirm is a failure; a declaration
-  without a link is listed, not failed, because the enhancer omits links it
-  cannot establish (``SourceFacts.unlinked``).
+  only subprogram body of the package with the same kind, name and profile,
+  each name resolved where it stands (``ada_names.py``). A link this check
+  cannot confirm is a failure; a declaration without a link is listed with
+  its identity, because the enhancer omits links it cannot establish
+  (``SourceFacts.unlinked``, ``SourceFacts.no_body_link``), and ``docs.py``
+  compares the list with the reviewed one.
 
 Like the rest of the documentation tooling it is lexical, not an Ada
 compiler; the functional builds compile the same sources.
@@ -37,6 +39,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import ada_names
 import ada_specs
 
 MODES = {1: "public-specifications", 2: "public-specifications-and-bodies"}
@@ -53,8 +56,9 @@ LINK_TEXTS = {1: ("View source",), 2: ("View specification", "View body")}
 #: 0.1.10, MARKET-DOC-028); it works without the API frame or JavaScript.
 RETURN_TEXT = "Back to API documentation"
 #: How to refresh the evidence; appended once to every evidence failure.
-PIN_HINT = ("refresh it with `make docs-source-pin`, review the candidate report, then `make "
-            "docs-source-pin-adopt` and commit the evidence with docs/gnatdoc/enhance.toml for "
+PIN_HINT = ("refresh it with `alr -n exec -- make docs-source-pin`, review the candidate report, "
+            "then `alr -n exec -- make docs-source-pin-adopt` and commit the evidence with "
+            "docs/gnatdoc/enhance.toml for "
             "independent review (docs/api-documentation.md#source-browsing)")
 
 
@@ -458,252 +462,55 @@ def rendered_code(declaration: ada_specs.Declaration) -> list[list[str]]:
     return shown + ([short] if short else [])
 
 
-#: What follows ``is`` when a subprogram or package has no nested region here.
-_NO_REGION = ("new", "separate", "abstract", "null", "(", "[", "<>")
+def callable_code(declaration: ada_specs.Declaration) -> list[str]:
+    """The tokens of a declaration without its overriding indicator."""
+    code = list(declaration.code)
+    return code[2 if code[:1] == ["not"] else 1 if code[:1] == ["overriding"] else 0:]
 
 
-def nesting(words: list[str]) -> list[tuple[str | None, ...]]:
-    """The constructs that are open around each token of a library unit,
-    outermost first: a package by its name, anything else as None.
-
-    Context clauses and the unit's own header have none, and the unit's
-    declarations have one; a nested unit, record, block or statement adds one.
-    Every ``end`` must close the construct it names; anything else raises
-    ``ValueError``, so no conclusion rests on a misread file."""
-    around: list[tuple[str | None, ...]] = []
-    stack: list[list] = []           # [kind, name, whether its ``begin`` was seen, package name]
-    header: list | None = None       # a unit header whose ``is`` or ``;`` is pending
-    parens = skip = 0
-    for i, word in enumerate(words):
-        around.append(tuple(entry[3] for entry in stack))
-        before = words[i - 1] if i else ";"
-        after = words[i + 1] if i + 1 < len(words) else ""
-        if skip:
-            skip -= 1
-        elif word in ("(", "["):
-            parens += 1
-        elif word in (")", "]"):
-            parens -= 1
-            if parens < 0:
-                raise ValueError(f"unmatched {word}")
-        elif parens:
-            continue
-        elif word == "end":
-            if not stack:
-                raise ValueError("an end closes nothing")
-            kind, name, *_ = stack.pop()
-            if after in ("if", "case", "loop", "record", "select"):
-                if kind != after:
-                    raise ValueError(f"end {after} closes a {kind}")
-                skip = 1
-            elif after in ("return", "do"):
-                if kind != "do":
-                    raise ValueError(f"end {after} closes a {kind}")
-                skip = 1
-            else:
-                if kind not in ("unit", "block", "do"):
-                    raise ValueError(f"end {after} closes a {kind}")
-                closing = ""
-                while i + 1 + skip < len(words) and words[i + 1 + skip] != ";":
-                    closing += words[i + 1 + skip]
-                    skip += 1
-                if name and closing and closing != name:
-                    raise ValueError(f"end {closing} closes {name}")
-        elif header is not None:
-            if word in (";", "renames"):
-                header = None
-            elif word == "is":
-                if after not in _NO_REGION or (header[0] == "task" and after == "new"):
-                    stack.append(["unit", header[1], False, header[1] if header[0] == "package" else None])
-                header = None
-        elif word in ("package", "procedure", "function", "task", "protected", "entry"):
-            if before in ("access", "with", "use") or after in ("interface", "procedure", "function") \
-                    or (before == "protected" and word in ("procedure", "function")):
-                continue
-            j = i + 1 + (after in ("body", "type"))
-            name = ""
-            while j < len(words) and (re.fullmatch(r"\w+", words[j]) or words[j] == "."
-                                      or words[j].startswith('"')) \
-                    and words[j] not in ("is", "renames", "return", "with", "when"):
-                name += words[j]
-                j += 1
-            header = ["task" if word in ("task", "protected") else word, name]
-        elif word in ("if", "case", "loop", "select"):
-            stack.append([word, "", False, None])
-        elif word == "record" and before != "null":
-            stack.append(["record", "", False, None])
-        elif word == "do":
-            stack.append(["do", "", False, None])
-        elif word == "declare":
-            stack.append(["block", "", False, None])
-        elif word == "begin":
-            if stack and stack[-1][0] in ("unit", "block") and not stack[-1][2]:
-                stack[-1][2] = True
-            else:
-                stack.append(["block", "", True, None])
-    if stack or parens or header:
-        raise ValueError("the unit does not end")
-    return around
+def declared_at(source: ada_names.Source, declaration: ada_specs.Declaration) -> int:
+    """The position of the defining name of a subprogram in its specification."""
+    code, nested = callable_code(declaration), tuple(p.lower() for p in declaration.scope[1:])
+    found = [i + 1 for i, token in enumerate(source.tokens[1:]) if token.line == declaration.line
+             and source.words[i:i + len(code)] == code and source.nested(i) == nested]
+    if len(found) != 1 or code[0] not in ("procedure", "function"):
+        raise ValueError(f"line {declaration.line} declares no single subprogram {declaration.name}")
+    return found[0]
 
 
-class _View:
-    """What names mean at the level of one package: its declarations and
-    those of its ancestors, innermost first, and the ``with`` and ``use``
-    clauses that apply there. Clauses and renamings inside nested units do
-    not apply and are not read."""
-
-    def __init__(self, levels: list[tuple[tuple[str, ...], list[str]]]):
-        self.ancestors = [ancestor for ancestor, _ in levels]
-        self.units = set(self.ancestors)
-        self.declared: dict[tuple[str, ...], set[str]] = {a: set() for a in self.ancestors}
-        self.renamings: dict[tuple[str, ...], dict[str, set[tuple[str, ...]]]] = {
-            a: {} for a in self.ancestors}
-        uses: list[tuple[str, ...]] = []
-        for ancestor, texts in levels:
-            for text in texts:
-                uses += self._read(ancestor, [t.low for t in ada_specs.code_tokens(text)])
-        self.used = {self.package(name) for name in uses} - {None}
-
-    def _read(self, ancestor: tuple[str, ...], words: list[str]) -> list[tuple[str, ...]]:
-        uses = []
-        for i, (word, around) in enumerate(zip(words, nesting(words))):
-            depth = len(around)
-            if depth > 1:
-                continue
-            before = words[i - 1] if i else ";"
-            after = words[i + 1:i + 3]
-            if word == "with" and depth == 0 and before in (";", "limited", "private") \
-                    and after[:1] not in (["procedure"], ["function"], ["package"]):
-                for name in self._names(words, i + 1):
-                    self.units.update(name[:n] for n in range(1, len(name) + 1))
-            elif word == "use" and before in (";", "is", "private") \
-                    and after[:1] not in (["type"], ["all"]):
-                uses += self._names(words, i + 1)
-            elif word == "package" and depth == 1 and after[:1] != ["body"]:
-                if after[1:] == ["renames"]:
-                    self.renamings[ancestor].setdefault(after[0], set()).update(
-                        self._names(words, i + 3))
-                else:
-                    self.declared[ancestor].add(after[0])
-            elif word in ("type", "subtype") and before not in ("use", "all"):
-                self.declared[ancestor].add(after[0])
-        return uses
-
-    @staticmethod
-    def _names(words: list[str], start: int) -> list[tuple[str, ...]]:
-        """The comma-separated names from ``start`` to the next semicolon."""
-        end = words.index(";", start) if ";" in words[start:] else len(words)
-        names = [tuple(n.split(".")) for n in "".join(words[start:end]).split(",")]
-        return [n for n in names if all(re.fullmatch(r"\w+", part) for part in n)]
-
-    def package(self, name: tuple[str, ...], hops: int = 0) -> tuple[str, ...] | None:
-        """The full name of the package that ``name`` denotes; None if its
-        first part has two meanings in one region."""
-        for ancestor in self.ancestors:
-            targets = self.renamings[ancestor].get(name[0], set())
-            if targets:
-                if len(targets) > 1 or name[0] in self.declared[ancestor] or hops > 8:
-                    return None
-                target = self.package(next(iter(targets)), hops + 1)
-                return None if target is None else target + name[1:]
-            if name[0] in self.declared[ancestor] or ancestor + name[:1] in self.units:
-                return ancestor + name
-        return name
-
-    def direct(self, name: str) -> tuple[str, ...]:
-        """The full name of a type written without a prefix, or only its own
-        name if no package of the hierarchy declares it."""
-        for ancestor in self.ancestors:
-            if name in self.declared[ancestor]:
-                return (*ancestor, name)
-        return (name,)
-
-    def canonical(self, profile: list[str]) -> list[tuple[str, ...] | None]:
-        """``profile`` as one item per name or symbol, every name written in
-        full; parameter names stay as they are."""
-        items: list[tuple[str, ...] | None] = []
-        i = 0
-        while i < len(profile):
-            before = profile[i - 1] if i else ""
-            name = [profile[i]]
-            while re.fullmatch(r"\w+", profile[i]) and profile[i + 1:i + 2] == ["."]:
-                i += 2
-                name.append(profile[i])
-            if len(name) > 1:
-                prefix = self.package(tuple(name[:-1]))
-                items.append(None if prefix is None else (*prefix, name[-1]))
-            elif before in ("(", ";", ",") and profile[i + 1:i + 2] in ([":"], [","]):
-                items.append((name[0],))
-            else:
-                items.append(self.direct(name[0]))
-            i += 1
-        return items
-
-
-class Scope:
-    """Decides whether a profile in a package body is the one that the
-    package's specification declares, although the two may name the same
-    package differently.
-
-    ``specs`` holds the text of the package's specification and of its
-    ancestors' specifications by lower-case package name. A name that cannot
-    be resolved never matches a different one."""
-
-    def __init__(self, package: str, specs: dict[str, str], body: str):
-        parts = package.lower().split(".")
-        names = [".".join(parts[:n]) for n in range(len(parts), 0, -1)]
-        levels = [(tuple(n.split(".")), [specs[n]] if n in specs else []) for n in names]
-        self.spec = _View(levels)
-        self.body = _View([(levels[0][0], levels[0][1] + [body])] + levels[1:])
-
-    def same(self, wanted: list[str], found: list[str]) -> bool:
-        """Whether ``found``, read in the body, is the profile ``wanted`` of
-        the specification. A name without a prefix matches one with a prefix
-        only if that package is used at this level."""
-        left, right = self.spec.canonical(wanted), self.body.canonical(found)
-        return len(left) == len(right) and all(
-            a is not None and b is not None and (
-                a == b or a[-1] == b[-1] and (
-                    len(a) == 1 < len(b) and b[:-1] in self.spec.used
-                    or len(b) == 1 < len(a) and a[:-1] in self.body.used))
-            for a, b in zip(left, right))
-
-
-def body_lines(tokens: list[ada_specs.Token], declaration: ada_specs.Declaration,
-               scope: Scope | None = None,
-               around: list[tuple[str | None, ...]] | None = None) -> list[int]:
+def body_lines(scope: ada_names.Scope, declaration: ada_specs.Declaration) -> list[int]:
     """Lines of the defining names of the subprogram bodies in the package
     that declares ``declaration``, the library package or one nested in it,
-    (ordinary, null or expression functions) whose kind and name equal those
-    of ``declaration`` and whose profile has the same tokens or, given a
-    ``scope``, the same meaning. ``scope`` describes the library package's
-    own level, so in a nested package only identical tokens match. Local
+    (ordinary, null or expression functions) whose kind, name and profile
+    equal those of ``declaration``. Each profile is read at its own place, so
+    a renaming or use clause that follows it does not count. Local
     subprograms, declarations, stubs, renamings, instantiations and
-    access-to-subprogram types are not such bodies. ``around`` is
-    ``nesting`` of the tokens, if already known."""
-    code = list(declaration.code)
-    code = code[2 if code[:1] == ["not"] else 1 if code[:1] == ["overriding"] else 0:]
-    if len(code) < 2 or code[0] not in ("procedure", "function"):
-        return []
-    wanted, _ = _profile(code[2:])
-    words = [t.low for t in tokens]
-    around = nesting(words) if around is None else around
-    nested = tuple(part.lower() for part in declaration.scope[1:])
-    if nested:
-        scope = None
+    access-to-subprogram types are not such bodies."""
+    at = declared_at(scope.spec, declaration)
+    body, kind, name = scope.body, *scope.spec.words[at - 1:at + 1]
+    nested = scope.spec.nested(at)
     found = []
-    for i in range(len(tokens) - 1):
-        if len(around[i]) != 1 + len(nested) or around[i][1:] != nested or words[i] != code[0] or words[i + 1] != code[1] \
-                or (i and words[i - 1] == "access"):
+    for i in range(1, len(body.words)):
+        if body.words[i - 1:i + 1] != [kind, name] or body.nested(i) != nested \
+                or body.words[i - 2:i - 1] in (["access"], ["protected"], ["with"]):
             continue
-        profile, end = _profile(words[i + 2:])
-        if not end.startswith("is ") or not (scope.same(wanted, profile) if scope
-                                             else profile == wanted):
-            continue
-        if end.split()[1] in ("separate", "new", "abstract", "<>"):
-            continue
-        found.append(tokens[i + 1].line)
+        _, end = _profile(body.words[i + 1:])
+        if end.startswith("is ") and end.split()[1] not in ("separate", "new", "abstract", "<>") \
+                and scope.same_profile(at, i):
+            found.append(body.tokens[i].line)
     return found
+
+
+def identity(scope: ada_names.Scope, declaration: ada_specs.Declaration) -> str:
+    """What identifies a declaration without a source link in the reviewed
+    records of ``api-scope.json``: its kind, its full name and, for a
+    subprogram, its profile with every subtype by its full name. Two overloads
+    never share it, and neither moving the declaration nor another spelling of
+    a subtype changes it. Raises ValueError if a subtype is not resolved."""
+    name = ".".join((*declaration.scope, declaration.name.lower()))
+    if declaration.category != "subprogram":
+        return f"{declaration.kind or declaration.category} {name}"
+    return f"{declaration.kind} {name} {scope.text(declared_at(scope.spec, declaration))}".strip()
 
 
 #: Kinds of declaration that enhancer 0.1.10 never links to their specification.
@@ -750,12 +557,13 @@ class SourceFacts:
     spec_links: int = 0
     body_links: int = 0
     package_links: int = 0
-    #: Rendered declarations with no specification link: (package, name, kind).
-    unlinked: list[tuple[str, str, str]] = field(default_factory=list)
+    #: Rendered declarations with no specification link: (package, name, kind,
+    #: ``identity``).
+    unlinked: list[tuple[str, str, str, str]] = field(default_factory=list)
     #: Callable declarations with a specification but no body link (schema 2):
     #: (package, name, specification line, category from ``OMISSIONS``, number
-    #: of bodies with the same kind, name and profile tokens).
-    no_body_link: list[tuple[str, str, int, str, int]] = field(default_factory=list)
+    #: of bodies with the same profile, ``identity`` if unresolved, else "").
+    no_body_link: list[tuple[str, str, int, str, int, str]] = field(default_factory=list)
     #: Verified links per package: declarations, callables, bodies.
     packages: dict[str, dict[str, int]] = field(default_factory=dict)
 
@@ -833,6 +641,12 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
     allowed: dict[str, set[tuple[str, int]]] = {}    # source page -> (target page, line)
     pairs: dict[str, set[tuple[int, int]]] = {}       # package -> (spec line, body line)
     reference: dict[str, str] = {}                    # package -> its reference page
+    sources: dict[str, ada_names.Source] = {}         # package -> names of its specification
+    for package, (path, _) in units.items():
+        try:
+            sources[package] = ada_names.Source(texts[path])
+        except ValueError as error:
+            problems.append(f"{path}: cannot read its declarations: {error}")
 
     def link_target(href: str, base: str) -> tuple[str, int] | None:
         parts = urlsplit(href)
@@ -858,16 +672,13 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
         spec_page = f"api/source/{spec_path}.html"
         body_path = body_of.get(package.lower())
         body_page = f"api/source/{body_path}.html" if body_path else None
-        body_tokens = ada_specs.code_tokens(texts[body_path]) if body_path else []
-        scope, around = None, []
-        if body_path:
-            try:
-                around = nesting([t.low for t in body_tokens])
-                scope = Scope(package, {n: texts[p] for n, (p, _) in units.items()}, texts[body_path])
-            except ValueError as error:
-                problems.append(f"{relative}: cannot establish the nesting of {body_path} or a "
-                                f"specification it depends on: {error}")
-                continue
+        try:
+            scope = ada_names.Scope(package, sources,
+                                    ada_names.Source(texts[body_path]) if body_path else None)
+        except ValueError as error:
+            problems.append(f"{relative}: cannot read the declarations of {body_path or spec_path} "
+                            f"or of a specification it depends on: {error}")
+            continue
         head = entries[0]
         wanted = [(LINK_TEXTS[schema][0], (spec_page, unit_line(texts[spec_path], unit.name, False)))]
         if body_path:
@@ -897,18 +708,27 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
             texts_shown = [t for t, _ in links]
             counts["declarations"] += 1
             if not links:
-                kind = ((candidates[0].kind or candidates[0].category) if candidates else
-                        "generic formal" if title.lower() in formals else "?")
-                if kind == "?":
-                    problems.append(f"{where}: the specification declares no {title}")
-                if any(d.category == "subprogram" for d in candidates):
+                shown_code = snippet_tokens(entry["snippet"] or "")
+                matches = [d for d in candidates if shown_code in rendered_code(d)]
+                if not candidates and title.lower() in formals:
+                    facts.unlinked.append((package, title, "generic formal", ""))
+                    continue
+                if len(matches) != 1:
+                    problems.append(f"{where}: the specification declares no {title}" if not candidates
+                                    else f"{where}: {len(matches)} declarations are the one shown "
+                                    "under this heading without a source link")
+                    continue
+                declaration = matches[0]
+                kind = declaration.kind or declaration.category
+                if declaration.category == "subprogram":
                     # Enhancer 0.1.10 reads only identifiers as subprogram
                     # names, so an operator has no source link (finding U14).
                     if title.startswith('"'):
                         kind = "operator"
                     else:
                         problems.append(f"{where}: an operation needs a specification link")
-                facts.unlinked.append((package, title, kind))
+                facts.unlinked.append((package, title, kind, "" if kind in UNLINKED_KINDS
+                                       else identity(scope, declaration)))
                 continue
             if texts_shown[0] != LINK_TEXTS[schema][0] or len(links) > 2 or (
                     len(links) == 2 and (schema == 1 or texts_shown[1] != "View body")):
@@ -939,10 +759,22 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                 if len(links) == 2:
                     problems.append(f"{where}: a {declaration.category} has no body destination")
                 continue
-            found = body_lines(body_tokens, declaration, scope, around)
+            try:
+                found = body_lines(scope, declaration) if body_path else []
+            except ValueError as error:
+                problems.append(f"{where}: cannot read the profile on line {declaration.line} or that "
+                                f"of a body: {error}")
+                continue
             if len(links) == 1:
                 category = omission(declaration, unit, body_path is not None)
-                facts.no_body_link.append((package, title, declaration.line, category, len(found)))
+                name = ""
+                if category == UNRESOLVED:
+                    try:
+                        name = identity(scope, declaration)
+                    except ValueError as error:
+                        problems.append(f"{where}: cannot identify the operation on line "
+                                        f"{declaration.line}: {error}")
+                facts.no_body_link.append((package, title, declaration.line, category, len(found), name))
                 reason = recorded.get((spec_path, declaration.line))
                 if reason not in OMISSIONS[category]:
                     problems.append(f"{where}: no body link; the source shows a {category}, but "

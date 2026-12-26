@@ -66,6 +66,10 @@ Started 2026-12-25 UTC from `main` `fff3625f7944a97808db6e622f084604b5a25d1b`,
 which has CAMPAIGN-005 (#59). Enhancer 0.1.10 resolves U1, so the site grows
 from 10 packages to 83. Figures, package matrix, upstream findings and
 qualification: [report](tasks/MARKET-DOC-CAMPAIGN-006.md).
+R1 corrects the findings of the owner's independent review: names are
+resolved where they stand, reviewed exceptions identify each overload, and
+evidence commands name the Alire environment
+([record](tasks/MARKET-DOC-032.md#second-independent-review-r1)).
 
 **Resume point.** After merge, confirm that the push to `main` deploys and
 that `verify-live` passes. Report U13 and U14 upstream. When a release fixes

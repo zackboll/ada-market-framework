@@ -125,7 +125,7 @@ An example in documentation must compile against the current API.
 - A complete example belongs in `examples/ada/` with its expected output,
   shown verbatim by a guide `docs/example-*.md` (see
   [compiled examples](api-documentation.md#compiled-examples)). `make
-  test-examples` and `make docs-check` keep the program, its output and the
+  test-examples` and `alr -n exec -- make docs-check` keep the program, its output and the
   page in step. Write it with full names (`Market.Bars.Create`, not a
   renaming or `use type`), so that the published page can link each name to
   its declaration.
@@ -186,7 +186,7 @@ documentation task does it. Before requesting review:
    published package, `make docs-guard` and `make docs-check` reject the
    committed evidence and name the file. Read each such file as published
    text (no credentials, host paths, account data or private strategy
-   code), then run `make docs-source-pin-adopt` and commit
+   code), then run `alr -n exec -- make docs-source-pin-adopt` and commit
    `docs/gnatdoc/source-native-bodies.json` with `docs/gnatdoc/enhance.toml`.
    Do not adopt evidence for a file you have not reviewed, and do not
    disable source browsing to pass a check: that is a scope reduction. The
@@ -198,10 +198,11 @@ documentation task does it. Before requesting review:
    `docs/api-documentation.md`). CI runs all of them, and `make
    docs-browser`, on the pull request merged into its base branch.
 9. **Pull request.** List the documentation changes and check results, and
-   any source-view or guide evidence change with the files `make
-   docs-source-pin` reported as newly authorized or changed; the reviewer
-   confirms each may be published whole or as rendered. A change with no observable contract change (an internal
-   refactoring, a test or build fix) says why no documentation changed.
+   any source-view or guide evidence change with the files `alr -n exec --
+   make docs-source-pin` reported as newly authorized or changed; the
+   reviewer confirms each may be published whole or as rendered. A change
+   with no observable contract change (an internal refactoring, a test or
+   build fix) says why no documentation changed.
 
 Do not write comments that restate a name to satisfy a check, and do not
 rewrite the comments of declarations that a change does not affect.
@@ -267,8 +268,8 @@ the committed `docs/gnatdoc/coverage-baseline.txt`, which is empty:
 
 - **New gap:** document the new or changed public declaration. The baseline
   cannot be used to accept it (`make docs-guard` rejects the addition).
-- **Resolved gap:** remove the line (or run `make docs-coverage-baseline` and
-  check that the diff only removes lines).
+- **Resolved gap:** remove the line (or run `alr -n exec -- make
+  docs-coverage-baseline` and check that the diff only removes lines).
 - **Newly measured package:** document it before adding its project to the
   measured scope where practical. Otherwise its existing gaps may be admitted
   as historical debt in the same change: `make docs-guard` accepts baseline
