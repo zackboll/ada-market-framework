@@ -80,7 +80,8 @@ The [daily interface](strategies.md) and [minute interface](intraday-strategies.
 share exact quantities, outcomes and private proposal types, not callbacks,
 clocks or decision encodings. `Market.Strategies.Intraday.Runner` consumes
 already admitted minute sessions; no SQLite connection crosses admission.
-Both clocks support portfolio accounting; downstream research remains daily.
+Both clocks support portfolio accounting and the research terminal; the research
+CLI remains daily.
 
 ## Simulated minute execution
 
@@ -259,7 +260,15 @@ SQLite snapshot, closes SQLite, executes once, then projects drawdowns, indicato
 and fill references before publishing the result. Presentation reads
 only the frozen replay and portfolio. The CLI contract and dependency boundary
 are unchanged. No collection client, provider adapter, libcurl or brokerage
-interface is linked by the terminal. See the [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md).
+interface is linked by the terminal.
+
+Daily and minute research are two instances of one generic coordinator, which owns
+authorization, revisions, admission, the worker and shutdown. Minute mode counts the
+scheduled releases from the calendar before it opens SQLite, captures through
+`Market.Replay.Intraday.SQLite`, runs `Market.Backtest.Intraday.Portfolios` once and
+analyzes it with `Market.Backtest.Intraday.Performance`. It copies the admitted bars
+into a grid with their indicators and frees the snapshot before publishing. See the
+[research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md).
 
 ## Alpaca data collection
 

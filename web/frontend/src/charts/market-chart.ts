@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, TickMarkType, createChart } from 'lightweight-charts';
-import type { CandlestickData, HistogramData, ISeriesApi, MouseEventParams, Time, UTCTimestamp, WhitespaceData } from 'lightweight-charts';
+import { CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, createChart } from 'lightweight-charts';
+import type { CandlestickData, HistogramData, ISeriesApi, MouseEventParams, TickMarkType, Time, UTCTimestamp, WhitespaceData } from 'lightweight-charts';
 import { chartDate, compareDecimal } from '../api/contracts.ts';
 import type { Bar } from '../api/contracts.ts';
 import type { Indicator } from '../api/analysis.ts';
 import { minuteSeconds } from '../api/minute-contracts.ts';
-import { chartNumber } from './chart-values.ts';
+import { chartNumber, minuteText, minuteTick } from './chart-values.ts';
 
 const rising = '#36c8a3';
 const falling = '#f47b84';
@@ -30,22 +30,6 @@ function dayCoordinate(bar: Bar): UTCTimestamp {
   // Use UTC midnight seconds: TradingView BusinessDay uses Date.UTC, which
   // remaps years 0001–0099 to 1901–1999 and could merge two validated dates.
   return (Date.parse(chartDate(bar.timestamp) + 'T00:00:00Z') / 1000) as UTCTimestamp;
-}
-
-// All parts come from the UTC ISO text. The library's default tick formatter
-// goes through a local Date, which shifts labels in a skipped DST hour.
-function minuteText(time: Time): string {
-  return typeof time === 'number' ? new Date(time * 1000).toISOString().slice(0, 16).replace('T', ' ') : '';
-}
-
-function minuteTick(time: Time, type: TickMarkType): string {
-  const text = minuteText(time);
-  switch (type) {
-    case TickMarkType.Year: return text.slice(0, 4);
-    case TickMarkType.Month: return text.slice(0, 7);
-    case TickMarkType.DayOfMonth: return text.slice(5, 10);
-    default: return text.slice(11);
-  }
 }
 
 export function mountMarketChart(host: HTMLElement, onInspect: (bar: Bar) => void,

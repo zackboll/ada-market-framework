@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "database": "/absolute/private/invented.db",
+  "calendar": "/absolute/private/minute-research-calendar.json",
+  "series": [
+    {
+      "provider": "synthetic",
+      "symbol": "INVENT00",
+      "feed": "synthetic",
+      "adjustment": "raw",
+      "timeframe": "1Min",
+      "currency": "USD",
+      "asof": "2024-01-02"
+    },
+    {
+      "provider": "synthetic",
+      "symbol": "INVENT01",
+      "feed": "synthetic",
+      "adjustment": "raw",
+      "timeframe": "1Min",
+      "currency": "USD",
+      "asof": "2024-01-02"
+    }
+  ],
+  "replay_start": "2024-01-02T14:30:00Z",
+  "evaluation_start": "2024-01-02T15:20:00Z",
+  "replay_end": "2024-01-03T20:59:00Z",
+  "availability_lag_seconds": 5,
+  "availability_cutoff": "2024-01-03T21:00:05Z",
+  "missing_policy": "allow-missing",
+  "strategy": {
+    "type": "dual_sma",
+    "parameters": {
+      "fast_period": 20,
+      "slow_period": 50,
+      "target_shares": "1.25000000"
+    }
+  },
+  "starting_capital": "10000.00000000",
+  "maximum_target_quantity": "10.00000000",
+  "fixed_commission": "0.10000000",
+  "commission_bps": 5,
+  "slippage_bps": 3,
+  "sessions_per_year": 250
+}

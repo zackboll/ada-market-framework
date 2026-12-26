@@ -6,6 +6,11 @@ const labels: Record<string, string> = {
   evaluation_start: 'Evaluation start (financial periods begin)', replay_end: 'Replay end (inclusive)',
   commission_bps: 'Proportional commission (bps)', slippage_bps: 'Adverse slippage (bps)', realized_pnl: 'Realized P&L',
   unrealized_pnl: 'Unrealized P&L', net_profit: 'Net profit or loss', cagr: 'CAGR (ACT/365)', sharpe: 'Sharpe ratio',
+  approved_range_utc: 'Approved range (UTC)', warm_up_releases: 'Warm-up releases', opening_utc: 'Execution opening (UTC)',
+  label_utc: 'Bar label (UTC)', available_utc: 'Modeled availability (UTC)', decision_label_utc: 'Decision bar label (UTC)',
+  decision_available_utc: 'Decision available (UTC)', calendar_sha256: 'Calendar SHA-256',
+  sessions_per_year: 'Sessions per year', annualized_sharpe: 'Annualized Sharpe ratio (session returns)',
+  annualized_volatility: 'Annualized volatility', availability_lag_seconds: 'Availability lag (seconds)',
   replay_sha256: 'Replay-content SHA-256', opening_schedule_sha256: 'Opening-schedule SHA-256',
   financial_trace_sha256: 'Financial-trace SHA-256', run_sha256: 'Research-run SHA-256',
 };
@@ -45,6 +50,7 @@ export function details(title: string, ...nodes: HTMLElement[]) {
 export function block(title: string, ...children: HTMLElement[]) {
   const box = el('article'); box.append(el('h2', title), ...children); return box;
 }
+export function notice(text: string) { const node = el('p', text); node.className = 'notice'; return node; }
 export function live(text = '') { const node = el('p', text); node.setAttribute('role', 'status'); return node; }
 export function table(headings: string[], rows: (string | HTMLElement)[][], title: string) {
   const box = el('div'); box.className = 'scroll'; box.tabIndex = 0; box.setAttribute('aria-label', title);
@@ -60,4 +66,30 @@ export function table(headings: string[], rows: (string | HTMLElement)[][], titl
 }
 export function identity(key: SeriesIdentity) {
   return `${key.symbol} · ${key.provider}/${key.feed}/${key.adjustment}/${key.timeframe}/${key.currency}/${key.asof}`;
+}
+export function stepper<T>(rows: T[], inspect: (row: T) => void, noun = 'observation') {
+  const node = el('div'); let index = 0;
+  const previous = button(`Previous ${noun}`, () => show(index - 1));
+  const next = button(`Next ${noun}`, () => show(index + 1));
+  function show(i: number) {
+    index = i; previous.disabled = i <= 0; next.disabled = i + 1 >= rows.length;
+    if (rows.length) inspect(rows[i]!);
+  }
+  // Follows a row selected elsewhere, for example with the crosshair.
+  function follow(row: T) {
+    const at = rows.indexOf(row);
+    if (at >= 0) { index = at; previous.disabled = at === 0; next.disabled = at + 1 >= rows.length; }
+  }
+  node.append(previous, next); show(0); return { node, follow };
+}
+// A bounded accessible table over rows already in memory.
+export function pagedTable<T>(headings: string[], rows: readonly T[], cells: (row: T) => (string | HTMLElement)[], title: string, noun: string) {
+  const node = el('div'), size = 64; let offset = 0;
+  const back = button(`Previous ${noun} page`, () => { offset -= size; render(); });
+  const next = button(`Next ${noun} page`, () => { offset += size; render(); });
+  function render() {
+    back.disabled = offset === 0; next.disabled = offset + size >= rows.length;
+    node.replaceChildren(back, next, table(headings, rows.slice(offset, offset + size).map(cells), title));
+  }
+  render(); return node;
 }

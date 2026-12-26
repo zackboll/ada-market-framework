@@ -9,7 +9,7 @@ h1, h2, h3, p { margin-block: .3rem .7rem; }
 input, button, select { color: inherit; background: #203450; border: 1px solid #7894b8; border-radius: .25rem; padding: .4rem .6rem; font: inherit; max-width: 100%; }
 button { cursor: pointer; margin-inline-end: .4rem; }
 button:disabled { opacity: .55; cursor: default; }
-label { display: inline-flex; align-items: center; gap: .35rem; }
+label { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; }
 label:has(input:not([type=checkbox])), label:has(select) { align-items: start; flex-direction: column; }
 :focus-visible { outline: 3px solid #8ee0ff; outline-offset: 2px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .65rem; margin-block: .7rem; }
@@ -29,3 +29,13 @@ a { color: #8ee0ff; }
 .inspector { min-height: 4rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
+.chart.minute { height: 380px; }
+.chart.studies { height: 480px; }
+.visible-range { font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; border: 1px solid currentColor; border-radius: .25rem; padding: 0 .4rem; margin-inline-end: .4rem; }
+.badge.buy, .badge.fill { color: #00e5a8; }
+.badge.sell { color: #ff5c8a; }
+.badge.insufficient_cash { color: #ffb347; }
+.badge.missing { color: #b8cbe2; border-style: dashed; }
+.badge.decision { color: #b9a7ff; }
+.badge.pending { color: #ffd589; border-style: dotted; }

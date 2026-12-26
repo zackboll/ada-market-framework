@@ -293,8 +293,9 @@ portfolio example](docs/example-minute-portfolio.md). To inspect the account
 before each decision, implement `Account_Strategy` and use `Run_With_Account`
 as in the [compiled sizing example](docs/example-minute-account-feedback.md).
 Run `make test-external-account-minute` to build it outside the framework.
-The research CLI and
-terminal remain daily-only.
+The research CLI
+remains daily-only; the [research terminal](docs/research-terminal.md#intraday-mode)
+also simulates stored minutes.
 
 ## Implement an Ada strategy against offline replay
 
@@ -413,6 +414,10 @@ alr exec -- make build-backtest-terminal
 
 Open <http://127.0.0.1:8081/research>. See the guide for owner-only token
 provisioning, invented screenshots and [REST limits](docs/research-api.md).
+To simulate stored one-minute bars, start it with `--minute-config` and a
+[minute configuration](examples/minute-research-config.json) instead of `--config`.
+The page then shows candles with simulated buy and sell markers and two performance
+views. See the [intraday guide](docs/research-terminal.md#intraday-mode).
 
 ## Collect Alpaca historical daily bars
 
@@ -454,8 +459,8 @@ without migration. Select `--timeframe 1Day` or `--timeframe 1Min` explicitly.
 See the [intraday guide](docs/intraday-market-data.md) for the minute request,
 completed-interval semantics, and an offline Ada retrieval example. The separate
 [minute replay API](docs/replay.md#completed-minute-bars) plays completed bars
-offline. The installed market-data service, synchronization terminal,
-reference strategies and research tools remain daily-only. Historical charts are
+offline. The installed market-data service, synchronization terminal and research
+CLI remain daily-only. Historical charts are
 daily unless the operator starts the terminal with `--minute-history`.
 See the [storage guide](docs/storage.md) for examples, API, and local import steps.
 

@@ -174,4 +174,10 @@ package Research_Config is
    procedure Validate_Schedule
      (Scope : R.Scope; Calendar : Market.Collection.Session_Calendar;
       Schedule : BT.Execution_Schedule);
+private
+   --  Checks an absolute path of at most 4,096 bytes without controls.
+   --  @param Path Path to check; nothing is opened.
+   --  @return The same path.
+   --  @exception Invalid_Config The path is not acceptable.
+   function Absolute_Path (Path : String) return String;
 end Research_Config;

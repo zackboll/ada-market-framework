@@ -76,7 +76,9 @@ v1 database, daily and minute rows may share a symbol and label without a
 collision. Exact coefficients, idempotent imports and conflict rollback use
 the same [storage contract](storage.md). Both local service export operations,
 the synchronization terminal, daily replay/backtests, the daily historical
-endpoints, and research remain daily-only. An operator can opt in to browsing
+endpoints, and the research CLI remain daily-only. The research terminal can
+[simulate stored minutes](research-api.md#minute-mode-v2) when started with a
+minute configuration. An operator can opt in to browsing
 stored minute series through
 [separate read-only routes](historical-api.md#one-minute-history), including
 [technical indicators](historical-api.md#one-minute-analysis) that count stored

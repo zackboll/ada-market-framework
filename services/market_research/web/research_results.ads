@@ -4,6 +4,7 @@ with Market.Collection.Calendars;
 with Market.Backtest.Performance;
 with Market.Indicators;
 with Research_Config;
+with Research_Jobs;
 with Research_Report;
 
 package Research_Results is
@@ -67,11 +68,7 @@ package Research_Results is
    type Result_Access is access Result;
 
    --  Phases of a run, reported through `Execute`'s Progress.
-   --  @enum Capturing Checking the schedule and reading the input.
-   --  @enum Simulating Simulating the portfolio.
-   --  @enum Hashing Hashing the trace.
-   --  @enum Projecting Building the browser view and summary.
-   type Phase is (Capturing, Simulating, Hashing, Projecting);
+   subtype Phase is Research_Jobs.Phase;
 
    --  Capture with a fresh read-only connection, then run once and build a
    --  bounded view. Failures reclaim all candidate allocations.
