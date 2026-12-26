@@ -1,0 +1,32 @@
+O0 -gnata -gnato clean control: directed and full independent oracle passed
+current close: compiled; detected: prior trend reading
+future volatility: compiled; detected: sample sigma
+opening equality: compiled; detected: opening tie
+double lag: compiled; detected: single lag
+UTC day: compiled; detected: overnight clipping
+forward fill endpoint: compiled; detected: endpoint gap
+skip missing session: compiled; detected: endpoint gap
+short window: compiled; detected: full window
+strict trend: compiled; detected: trend equality
+population variance: compiled; detected: sample sigma
+no scaling: compiled; detected: volatility scaling
+omit unknown: compiled; detected: unknown attribution
+no self edges: compiled; detected: self transitions
+fold refund: compiled; detected: PROGRAM_ERROR : regime reconciliation
+attribute warmup: compiled; detected: warmup excluded
+passive replaces strategy: compiled; detected: PROGRAM_ERROR : regime reconciliation
+reverse excess: compiled; detected: PROGRAM_ERROR : regime reconciliation
+zero return invented: compiled; detected: zero return
+repeat fees: compiled; detected: PROGRAM_ERROR : regime reconciliation
+double slip: compiled; detected: PROGRAM_ERROR : regime reconciliation
+ignore held: compiled; detected: stale endpoints
+reset by label: compiled; detected: PROGRAM_ERROR : session drawdown presence
+reset each one-session fold: compiled; detected: PROGRAM_ERROR : session drawdown presence
+latest equal peak: compiled; detected: PROGRAM_ERROR : session drawdown coordinates
+late recovery: compiled; detected: PROGRAM_ERROR : session drawdown coordinates
+omit reference: compiled; detected: clock/3
+omit threshold: compiled; detected: clock/3
+omit parent: compiled; detected: report/3
+ignore lookback budget: compiled; detected: admission
+unchecked narrow product: compiled; detected: wide cross product
+30 detected; byte restoration and final clean control passed
