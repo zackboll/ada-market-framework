@@ -4,8 +4,8 @@ For completed one-minute bars use [intraday strategies](intraday-strategies.md)
 and the [compiled minute example](example-minute-strategy.md). The rest of
 this guide describes daily strategies and their optional daily account hooks.
 
-Use `Market.Strategies` to implement a concrete strategy and
-`Market.Strategies.Runner` to run it against an admitted `Market.Replay.Session`.
+Use [`Market.Strategies`](api:Market.Strategies) to implement a concrete strategy and
+[`Market.Strategies.Runner`](api:Market.Strategies.Runner) to run it against an admitted [`Market.Replay.Session`](api:Market.Replay.Session).
 The reusable GPR imports replay, the storage *interface*, the session calendar
 type and the domain core. It does not import SQLite, indicators, provider code,
 HTTP, JSON, browser code, broker credentials or the installed data service.
@@ -13,7 +13,7 @@ An application can choose how to admit replay data separately.
 
 ## Implement and consume a strategy
 
-Extend the limited `Market.Strategies.Strategy` interface in an ordinary Ada
+Extend the limited [`Market.Strategies.Strategy`](api:Market.Strategies.Strategy) interface in an ordinary Ada
 package. Own configuration in a typed record, and own all mutable state in each
 concrete instance. Implement `Start`, `On_Release` and `Finish`. The runner uses
 normal Ada dispatch. There is no registry, dynamic plugin loading or JSON
@@ -91,9 +91,9 @@ execution, leverage, cash or fills.
 ## Opt into simulated account feedback
 
 For a cash-constrained backtest, derive your concrete type from
-`Market.Backtest.Portfolios.Account_Strategy` instead of directly from
+[`Market.Backtest.Portfolios.Account_Strategy`](api:Market.Backtest.Portfolios.Account_Strategy) instead of directly from
 `Market.Strategies.Strategy`. Implement `Start`, `On_Account_Release` and
-`Finish`, then pass the instance to `Market.Backtest.Portfolios.Run_With_Account`. The
+`Finish`, then pass the instance to [`Market.Backtest.Portfolios.Run_With_Account`](api:Market.Backtest.Portfolios.Run_With_Account). The
 strategy receives the original completed batch and a read-only account value
 after current opening settlement and closing valuation, but before any new
 target is accepted. The same `Set_Target` validation applies. A proposed target
@@ -116,7 +116,7 @@ and the [compiled example](https://github.com/zackboll/ada-market-framework/blob
 not a new strategy kind in the research CLI or REST contracts.
 
 To coordinate several instruments in that private project, also use
-`Market.Backtest.Allocation` from the same `market_backtest.gpr`. In
+[`Market.Backtest.Allocation`](api:Market.Backtest.Allocation) from the same `market_backtest.gpr`. In
 `On_Account_Release`, compute desired shares (for example via `Sizing`), build
 one `Request_List` with the selected slots, full keys and explicit ranks, and
 call `Plan` once against the callback's batch and account. Inspect each row's

@@ -1,7 +1,7 @@
 # Account feedback example
 
-This synthetic strategy uses `Market.Backtest.Portfolios.Run_With_Account` and
-`Market.Backtest.Sizing.Percent_Of_Equity`. It assigns 25% of marked equity at
+This synthetic strategy uses [`Market.Backtest.Portfolios.Run_With_Account`](api:Market.Backtest.Portfolios.Run_With_Account) and
+[`Market.Backtest.Sizing.Percent_Of_Equity`](api:Market.Backtest.Sizing.Percent_Of_Equity). It assigns 25% of marked equity at
 the supplied close on its first evaluation release. One holding then moves
 equity while the other has a constant closing price. This is an accounting
 illustration, not an investment rule or a recommendation.

@@ -824,7 +824,11 @@ test-synchronization-terminal: build-collection-terminal
 check: test
 	git diff --check
 
-# API documentation (MARKET-DOC-001). Output stays under build/docs.
+# API documentation (MARKET-DOC-001). Output stays under build/docs. The
+# published SQLite and calendar libraries import Sparrow through alire.toml
+# (MARKET-DOC-019): run `alr -n build --stop-after=generation` once, then the
+# targets that run GNATdoc (docs, docs-check, docs-coverage,
+# docs-coverage-baseline, docs-source-pin and docs-source-pin-adopt) as `alr -n exec -- make docs-check`.
 docs-tools:
 	$(DOCS_TOOL) tools
 
@@ -834,9 +838,6 @@ docs:
 docs-check: test-docs docs
 	$(DOCS_TOOL) check
 
-# The measured scope imports Sparrow through alire.toml (MARKET-DOC-013): run
-# `alr -n build --stop-after=generation` once, then `alr -n exec -- make
-# docs-coverage`. The publication targets above need no Alire dependency.
 docs-coverage:
 	$(DOCS_TOOL) coverage
 
@@ -896,6 +897,7 @@ docs-live:
 	$(DOCS_TOOL) live --base-url "$(PAGES_URL)"
 
 test-docs:
+	$(PYTHON) -B docs/gnatdoc/tests/test_ada_names.py
 	$(PYTHON) -B docs/gnatdoc/tests/test_docs.py
 
 demo: build

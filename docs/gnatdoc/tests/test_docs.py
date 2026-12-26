@@ -7,6 +7,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -21,6 +22,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import ada_names  # noqa: E402
 import ada_specs  # noqa: E402
 import coverage  # noqa: E402
 import docs  # noqa: E402
@@ -324,6 +326,159 @@ class WarningTests(unittest.TestCase):
             "src/demo.ads:6: package renaming F has no comment above it (GNATdoc 26.0.0 does not "
             "render package renamings, so this is checked lexically)"])
 
+    def test_exception_tags_name_the_simple_exception(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            unit = ada_specs.scan(write(root, "src/demo.ads", """
+                package Demo is
+                   --  Demo package.
+
+                   --  Runs.
+                   --  @exception Costs.Invalid Bad cost.
+                   --  @exception Invalid (Costs.Invalid) Bad cost.
+                   --  @exception Failed Stops. Nothing is kept.
+                   procedure Run;
+                end Demo;
+                """), root)
+            with mock.patch.object(docs, "ROOT", root):
+                problems = docs.exception_tag_problems({unit.path: unit})
+        self.assertEqual(problems, ['src/demo.ads:5: `@exception Costs.Invalid` renders as "Costs"; '
+                                    "write the simple name and its package in parentheses"])
+        # The rule holds for every specification, measured or not.
+        everything = [ada_specs.scan(docs.ROOT / path, docs.ROOT) for path in docs.tracked_specs()]
+        self.assertEqual(docs.exception_tag_problems({u.path: u for u in everything}), [])
+
+    def test_undocumented_private_items_fail_the_measurement(self):
+        measurement = mock.Mock(warnings_expected=Counter(), gaps=[], packages=[])
+        for count, expected in ((0, None), (2, "GNATdoc reports 2 undocumented private-part items")):
+            classes = Counter({"private part": count}) if count else Counter()
+            with self.subTest(count), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.multiple(docs, ROOT=Path(tmp), REPORTS=Path(tmp), OUT=Path(tmp) / "out",
+                                        BASELINE=write(Path(tmp), "baseline.txt", ""),
+                                        gnatdoc_tool=mock.Mock(return_value={"path": "", "version": ""}),
+                                        remove=mock.Mock(), coverage_exclusions=mock.Mock(return_value=[]),
+                                        run_gnatdoc=mock.Mock(return_value=""), git_identity=mock.Mock(return_value={}),
+                                        projects_with=mock.Mock(return_value=[]),
+                                        project_names=mock.Mock(return_value=[]),
+                                        coverage_markdown=mock.Mock(return_value=""),
+                                        classify_warnings=mock.Mock(return_value=(classes, Counter(), []))), \
+                    mock.patch.object(coverage, "read_site", return_value={}), \
+                    mock.patch.object(coverage, "measure", return_value=measurement), \
+                    mock.patch.object(coverage, "read_baseline", return_value=[]), \
+                    mock.patch("builtins.print"):
+                args = mock.Mock(gnatdoc="", write_baseline=False)
+                if expected is None:
+                    docs.cmd_coverage(args)
+                else:
+                    with self.assertRaisesRegex(docs.DocsError, expected):
+                        docs.cmd_coverage(args)
+
+
+    def test_lexical_findings_fail_the_measurement(self):
+        measurement = mock.Mock(warnings_expected=Counter(), gaps=[], packages=[])
+        for check in ("unrendered_problems", "exception_tag_problems"):
+            with self.subTest(check), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.multiple(docs, ROOT=Path(tmp), REPORTS=Path(tmp), OUT=Path(tmp) / "out",
+                                        gnatdoc_tool=mock.Mock(return_value={"path": "", "version": ""}),
+                                        coverage_exclusions=mock.Mock(return_value=[]),
+                                        remove=mock.Mock(), run_gnatdoc=mock.Mock(return_value=""),
+                                        git_identity=mock.Mock(return_value={}),
+                                        projects_with=mock.Mock(return_value=[]),
+                                        project_names=mock.Mock(return_value=[]),
+                                        coverage_markdown=mock.Mock(return_value=""),
+                                        classify_warnings=mock.Mock(return_value=(Counter(), Counter(), []))), \
+                    mock.patch.object(docs, check, return_value=["found by the check"]), \
+                    mock.patch.object(coverage, "read_site", return_value={}), \
+                    mock.patch.object(coverage, "measure", return_value=measurement), \
+                    mock.patch("builtins.print"):
+                with self.assertRaisesRegex(docs.DocsError, "found by the check"):
+                    docs.cmd_coverage(mock.Mock(gnatdoc="", write_baseline=False))
+
+
+class CheckCommandTests(unittest.TestCase):
+    """``docs-check`` acts on what each of its parts reports."""
+
+    def run_check(self, unit: ada_specs.Unit, omissions: list[list], reviewed: list[str], unlinked=(), names=()):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            write(out, "site/index.html", "")
+            write(out, "gnatdoc-publication.log", "")
+            facts = mock.Mock()
+            facts.as_json.return_value = {
+                "source_body_omissions": {}, "source_unlinked_declarations": list(unlinked),
+                "source_operations_without_body_link": omissions, "source_pages": 0, "source_lines": 0,
+                "source_package_links": 0, "source_declaration_links": 0, "source_body_links": 0}
+            site = mock.Mock(return_value=([], {"package_pages": 1, "files": 1, "links_checked": 0,
+                                                "search_records": 0}))
+            setting = source_check.Settings(2, source_check.MODES[2], "m.json", "0" * 64)
+            with mock.patch.multiple(
+                    docs, ROOT=out, OUT=out, REPORTS=out, scope_problems=mock.Mock(return_value=[]),
+                    gnatdoc_tool=mock.Mock(return_value={"path": ""}),
+                    enhancer_tool=mock.Mock(return_value={"path": ""}),
+                    produce=mock.Mock(return_value=(out / "native", out / "site", {}, "")),
+                    projects_with=mock.Mock(return_value=[]), scan_dirs=mock.Mock(return_value={"u": unit}),
+                    tracked_specs=mock.Mock(return_value=[]), tracked_files=mock.Mock(return_value=[]),
+                    load_json=mock.Mock(return_value={"guide_url_prefix": "x",
+                                                      "unresolved_body_links": reviewed,
+                                                      "unlinked_declarations": list(names)}),
+                    read_file=mock.Mock(), guide_settings=mock.Mock(),
+                    source_settings=mock.Mock(return_value=setting), git_identity=mock.Mock(return_value={}),
+                    source_directories=mock.Mock(return_value=[])), \
+                    mock.patch.object(guide_check, "load", return_value=(None, [])), \
+                    mock.patch.object(source_check, "evidence_problems",
+                                      return_value=({"sources": {}, "bodies": {}}, [])), \
+                    mock.patch.object(source_check, "native_problems", return_value=[]), \
+                    mock.patch.object(source_check, "page_problems", return_value=([], facts)), \
+                    mock.patch.object(site_check, "check_site", site), mock.patch("builtins.print"):
+                docs.cmd_check(mock.Mock(gnatdoc=""))
+        return site.call_args.kwargs["declarations"]
+
+    def test_generic_formals_renamings_and_reviewed_omissions(self):
+        text = """generic
+               type Element is private;
+            package Demo is
+               --  Money.
+               package Money renames Lib.Money;
+               procedure Go;
+            end Demo;"""
+        unit = ada_specs.scan_text(text, "demo.ads")
+        one, two, three = (f"procedure demo.run (x : {t})" for t in ("lib.a", "lib.b", "lib.c"))
+
+        def omitted(*names: str) -> list[list]:
+            return [["Demo", "Run", line, source_check.UNRESOLVED, 1, name] for line, name in enumerate(names, 3)] \
+                + [["Demo", "Own", 7, "renaming", 0, ""]]
+        unresolved, run = omitted(one, two), [one, two]
+        self.assertEqual(self.run_check(unit, unresolved, run), {"Demo": ["Go", "Element"]})
+        # The reviewed overloads, not only their number: with the same name and
+        # count, another overload that loses its link is a failure.
+        for found, reviewed, message in (
+                (omitted(one, three), run, rf"{re.escape(three)} has no body link .* does not list it"),
+                (omitted(one, three), run, rf"unresolved_body_links: {re.escape(two)} has that link now"),
+                (omitted(one, two, three), run, rf"{re.escape(three)} has no body link"),
+                (omitted(one), run, rf"{re.escape(two)} has that link now"),
+                (unresolved, [one], rf"{re.escape(two)} has no body link"),
+                (unresolved, [one, two, two], rf"lists {re.escape(two)} 2 times"),
+                (omitted(one, one), [one], rf"{re.escape(one)}: 2 declarations share this identity"),
+                (unresolved, ["Demo.Run", "Demo.Run"], rf"{re.escape(one)} has no body link"),
+                (unresolved, {one: "", two: ""}, "must be a list of identities")):
+            with self.subTest(message), self.assertRaisesRegex(docs.DocsError, message):
+                self.run_check(unit, found, reviewed)
+        failure = ["Demo", "Failure", "exception", ""]
+        mark, inner = "constant demo.mark", "constant demo.inner.mark"
+        constant = ["Demo", "Mark", "constant", mark]
+        self.run_check(unit, unresolved, run, [failure, constant], [mark])
+        for found, reviewed, message in (
+                ([failure, constant], [], f"{mark} has no specification link"),
+                ([failure], [mark], f"unlinked_declarations: {mark} has that link now"),
+                ([["Demo", "Mark", "constant", inner]], [mark], f"{inner} has no specification link"),
+                ([constant, constant], [mark], f"{mark}: 2 declarations share this identity"),
+                ([constant], [mark, mark], f"unlinked_declarations lists {mark} 2 times")):
+            with self.subTest(message), self.assertRaisesRegex(docs.DocsError, message):
+                self.run_check(unit, unresolved, run, found, reviewed)
+        bare = ada_specs.scan_text(text.replace("--  Money.", ""), "demo.ads")
+        with self.assertRaisesRegex(docs.DocsError, "package renaming Money has no comment"):
+            self.run_check(bare, unresolved, run)
+
 
 class MeasurementEnvironmentTests(unittest.TestCase):
     """The coverage closure, its exclusions and the publication isolation."""
@@ -369,24 +524,89 @@ class MeasurementEnvironmentTests(unittest.TestCase):
         self.assertIn("market_storage.gpr imports sparrow_sqlite.gpr", str(raised.exception))
         self.assertIn("alr -n exec -- make docs-coverage", str(raised.exception))
 
-    def test_publication_cannot_need_an_alire_dependency(self):
+    def test_publication_exclusions_leave_only_published_projects(self):
+        closure = [docs.ROOT / docs.PUBLICATION_GPR] + [
+            docs.ROOT / "gpr" / name for name in ("market_storage.gpr", "market_filesystem.gpr",
+                                                  "market_optimization.gpr")] + [
+            Path("/cache/sparrow_json/sparrow_json.gpr")]
+        with mock.patch.object(docs, "project_closure", return_value=([p.resolve() for p in closure], [])):
+            excluded = docs.publication_exclusions()
+        self.assertEqual(docs.project_names(excluded), [
+            "gpr/market_filesystem.gpr", "gpr/market_optimization.gpr",
+            "sparrow_json.gpr (Alire dependency)"])
+        self.assertTrue(docs.exclusion_argument(excluded)[1].startswith("MARKET_DOCS_EXCLUDED_PROJECTS=/"))
+
+    def test_gnatdoc_receives_the_publication_exclusions(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.multiple(docs, remove=mock.Mock(), REPORTS=Path(tmp),
+                                    publication_exclusions=mock.Mock(return_value=[Path("/x/internal.gpr")])), \
+                mock.patch.object(docs, "run_gnatdoc", side_effect=docs.DocsError("stop")) as gnatdoc:
+            with self.assertRaisesRegex(docs.DocsError, "stop"):
+                docs.produce(Path(tmp), "publication", "", "")
+        self.assertIn(("-X", "MARKET_DOCS_EXCLUDED_PROJECTS=/x/internal.gpr"), gnatdoc.call_args.args)
+
+    def test_project_imports_are_read_in_every_form(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write(Path(tmp), "a.gpr", 'with "one.gpr", "two";\nWith "three.gpr";\n'
+                         'limited with\n  "four.gpr";\n--  with "never.gpr";\n'
+                         'with "five.gpr", --  a note; and more\n  "six.gpr";project A extends all "base.gpr" is\n'
+                         'end A;\n')
+            self.assertEqual(docs.gpr_imports(path), [
+                "one.gpr", "two.gpr", "three.gpr", "four.gpr", "five.gpr", "six.gpr", "base.gpr"])
+
+    def scope_findings(self, edit=lambda scope: None, extra: dict[str, list[str]] | None = None):
+        """What ``scope_problems`` reports after editing the scope record or
+        adding imports to a project file."""
+        scope, load, imports = docs.load_json(docs.SCOPE), docs.load_json, docs.gpr_imports
+        edit(scope)
+        with mock.patch.object(docs, "load_json",
+                               side_effect=lambda p: scope if p == docs.SCOPE else load(p)), \
+                mock.patch.object(docs, "gpr_imports",
+                                  side_effect=lambda p: imports(p) + (extra or {}).get(p.name, [])):
+            return docs.scope_problems()
+
+    def test_publication_dependencies_are_recorded_for_each_importer(self):
+        def record(name, **fields):
+            return lambda scope: scope["publication_dependencies"].setdefault(name, {}).update(fields)
+        prefix, unrecorded = "publication_dependencies: ", "which is not published and not recorded for it"
+        self.assertEqual(self.scope_findings(), [])
+        # A new dependency, a recorded one of another library, and a
+        # repository project that is not published.
+        for name, shown in (("curl.gpr", "curl.gpr"), ("sparrow_json.gpr", "sparrow_json.gpr"),
+                            ("market_filesystem.gpr", "gpr/market_filesystem.gpr")):
+            with self.subTest(name):
+                self.assertEqual(self.scope_findings(extra={"market_framework.gpr": [name]}), [
+                    f"{prefix}market_framework.gpr imports {shown}, {unrecorded}"])
+        # The closure continues through unpublished projects.
+        self.assertEqual(self.scope_findings(extra={"market_optimization.gpr": ["curl.gpr", "market_filesystem.gpr"]}), [
+            f"{prefix}market_optimization.gpr imports curl.gpr, {unrecorded}",
+            f"{prefix}market_optimization.gpr imports gpr/market_filesystem.gpr, {unrecorded}"])
+        self.assertEqual(self.scope_findings(lambda s: s["publication_dependencies"].pop("sparrow_json.gpr")), [
+            f"{prefix}market_session_calendar.gpr imports sparrow_json.gpr, {unrecorded}"])
+        self.assertEqual(self.scope_findings(record("curl.gpr", importers=["market_replay.gpr"], reason="x")), [
+            f"{prefix}market_replay.gpr does not import curl.gpr"])
+        self.assertEqual(self.scope_findings(record("sparrow_json.gpr", reason=" ")), [
+            f"{prefix}sparrow_json.gpr needs importers and a reason"])
+
+    def test_dependencies_outside_the_repository_are_rejected(self):
         real = docs.project_closure
+        with mock.patch.object(docs, "project_closure", side_effect=lambda *a, **k: (
+                real(*a, **k)[0] + [Path("/elsewhere/other.gpr")], real(*a, **k)[1])):
+            self.assertEqual(docs.dependency_problems(docs.load_json(docs.SCOPE)), [
+                f"{docs.PUBLICATION_GPR} imports a project outside the repository: other.gpr"])
 
-        def closure(project, search_path=None):
-            found, missing = real(project, search_path)
-            if project == docs.PUBLICATION_GPR:
-                found = found + [Path("/cache/sparrow_json/sparrow_json.gpr")]
-            return found, missing
-        with mock.patch.object(docs, "project_closure", side_effect=closure):
-            problems = docs.scope_problems()
-        self.assertEqual(problems, [f"{docs.PUBLICATION_GPR} must not need Alire dependencies: "
-                                    "sparrow_json.gpr"])
+    def test_only_supported_libraries_are_published(self):
+        def edit(scope):
+            next(p for p in scope["projects"] if p["gpr"] == "gpr/market_storage.gpr")["support"] = "component"
+        self.assertIn("gpr/market_storage.gpr is published but is not a supported library (component)",
+                      self.scope_findings(edit))
 
-    def test_repository_publication_closure_is_inside_the_repository(self):
-        closure, missing = docs.project_closure(docs.PUBLICATION_GPR, search_path="")
-        self.assertEqual(missing, [])
-        self.assertTrue(all(p.is_relative_to(docs.ROOT) for p in closure))
-        self.assertIn("../../gpr/market_storage.gpr", docs.gpr_imports(docs.ROOT / docs.COVERAGE_GPR))
+    def test_missing_alire_dependencies_explain_how_to_publish(self):
+        with mock.patch.object(docs, "project_closure",
+                               return_value=([], ["market_storage.gpr imports sparrow_sqlite.gpr"])):
+            with self.assertRaises(docs.DocsError) as raised:
+                docs.publication_exclusions()
+        self.assertIn("alr -n exec -- make docs-check", str(raised.exception))
 
 
 class SiteCheckTests(unittest.TestCase):
@@ -432,6 +652,7 @@ class SiteCheckTests(unittest.TestCase):
             "broken fragment": lambda s: write(s, "guides/g.html", f'<a href="../api/{A1}.html#nope">x</a>'),
             "unexpected published files": lambda s: write(s, "api/source/demo.ads.html", "x"),
             "host path": lambda s: write(s, "guides/g.html", "built in /home/someone/repo"),
+            "or file URL leaked": lambda s: write(s, "guides/g.html", "see file:///srv/x"),
             "external link outside the allowlist": lambda s: write(
                 s, "guides/g.html", '<a href="https://elsewhere.test/x">x</a>'),
             "has no file in this tree": lambda s: write(
@@ -478,7 +699,7 @@ class ToolPinTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             wheel = write(Path(tmp), name, "not the published wheel")
             with mock.patch.dict(os.environ, {"ENHANCER_WHEEL": str(wheel)}), \
-                    self.assertRaisesRegex(docs.DocsError, "published v0.1.9 digest"):
+                    self.assertRaisesRegex(docs.DocsError, "published v0.1.10 digest"):
                 docs.acquire_wheel(pin)
             self.assertTrue(wheel.exists())          # a supplied file is never deleted
             other = write(Path(tmp), "other.whl", "x")
@@ -488,20 +709,20 @@ class ToolPinTests(unittest.TestCase):
 
     def test_pins_match_the_reviewed_release(self):
         pins = docs.load_json(docs.TOOLCHAIN)
-        self.assertEqual(pins["enhancer"]["version"], "0.1.9")
+        self.assertEqual(pins["enhancer"]["version"], "0.1.10")
         self.assertRegex(pins["enhancer"]["wheel_sha256"], r"^[0-9a-f]{64}$")
-        self.assertIn("/v0.1.9/", pins["enhancer"]["wheel_url"])
+        self.assertIn("/v0.1.10/", pins["enhancer"]["wheel_url"])
         self.assertTrue(pins["gnatdoc"]["version_output"].startswith("GNATdoc 26.0.0 "))
         # The source-view pin utility ships only in the same release's sdist.
-        self.assertIn("/v0.1.9/", pins["enhancer"]["sdist_url"])
-        self.assertTrue(pins["enhancer"]["sdist_url"].endswith("-0.1.9.tar.gz"))
+        self.assertIn("/v0.1.10/", pins["enhancer"]["sdist_url"])
+        self.assertTrue(pins["enhancer"]["sdist_url"].endswith("-0.1.10.tar.gz"))
         self.assertRegex(pins["enhancer"]["sdist_sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual(pins["enhancer"]["pin_script"]["path"],
-                         "ada_gnatdoc_enhancer-0.1.9/scripts/pin_source_view.py")
+                         "ada_gnatdoc_enhancer-0.1.10/scripts/pin_source_view.py")
 
     def test_guide_renderer_pins_match_the_enhancer_requirement(self):
         renderer = docs.load_json(docs.TOOLCHAIN)["guide_renderer"]
-        # ada-gnatdoc-enhancer 0.1.9 refuses any other renderer versions.
+        # ada-gnatdoc-enhancer 0.1.10 refuses any other renderer versions.
         self.assertEqual([(r["name"], r["version"]) for r in renderer],
                          [("markdown-it-py", "3.0.0"), ("mdurl", "0.1.2")])
         for r in renderer:
@@ -928,8 +1149,21 @@ def source_page(path: str, text: str, nav: str = "") -> str:
                    for n, line in enumerate(lines, 1))
     digest = hashlib.sha256(text.encode()).hexdigest()
     return (f'<!DOCTYPE html><html><head><link rel="stylesheet" href="x.css"></head>'
-            f'<body><h1>{path}</h1><p>SHA-256: <samp>{digest}</samp></p>{nav}'
+            f'<body><h1>{path}</h1><p>SHA-256: <samp>{digest}</samp></p>'
+            f'<p><a href="../../{A1}.html">Back to API documentation</a></p>{nav}'
             f'<pre class="source-code"><code>{body}</code></pre></body></html>')
+
+
+LIB = "package Lib is\nend Lib;\n"
+
+
+def body_lines(spec: str, body: str, name: str, specs: dict[str, str] | None = None) -> list[list[int]]:
+    """The body lines found for each visible declaration of ``name``."""
+    unit = ada_specs.scan_text(spec, "demo.ads")
+    texts = {"lib": LIB} | (specs or {}) | {unit.name.lower(): spec}
+    scope = ada_names.Scope(unit.name, {n: ada_names.Source(t) for n, t in texts.items()},
+                            ada_names.Source(body))
+    return [source_check.body_lines(scope, d) for d in unit.visible if d.name == name]
 
 
 class SourceViewTests(unittest.TestCase):
@@ -1002,7 +1236,7 @@ class SourceViewTests(unittest.TestCase):
                 self.assertEqual(self.problems(setting, repo, site), [])
                 self.assertEqual(self.facts.spec_links, 2)
                 self.assertEqual(self.facts.body_links, 2 if schema == 2 else 0)
-                self.assertEqual(self.facts.unlinked, [("Demo", "Failure", "exception")])
+                self.assertEqual(self.facts.unlinked, [("Demo", "Failure", "exception", "")])
                 self.assertEqual(source_check.expected_files(
                     json.loads((repo / setting.manifest).read_text()), schema),
                     {"api/gnatdoc-source.css", "api/source/src/demo.ads.html"}
@@ -1093,6 +1327,15 @@ class SourceViewTests(unittest.TestCase):
                 "<pre class=ada-code-snippet><code>Failure"),
             "package links of Demo": edit(package_page, 'demo.adb.html#L1"', 'demo.adb.html#L2"'),
             "is not a verified correspondence": edit(body_page, 'demo.ads.html#L6">x', 'demo.ads.html#L5">x'),
+            # Every source page returns to its own package's reference page, once.
+            "return links open []": edit(
+                body_page, f'<p><a href="../../{A1}.html">Back to API documentation</a></p>', ""),
+            f"return links open ['api/{A2}.html']": edit(
+                spec_page, f'../../{A1}.html', f'../../{A2}.html'),
+            f"return links open ['api/{A1}.html#{A2}']": edit(
+                spec_page, f'../../{A1}.html', f'../../{A1}.html#{A2}'),
+            f"return links open ['api/{A1}.html', 'api/{A1}.html']": edit(
+                spec_page, "<nav>", f'<a href="../../{A1}.html">Back to API documentation</a><nav>'),
             "no corresponding-operation link": edit(
                 spec_page, '<li><a href="#L11">Demo.Next (line 11)</a> <a href="demo.adb.html#L2">x</a></li>', ""),
         }
@@ -1104,16 +1347,355 @@ class SourceViewTests(unittest.TestCase):
                 self.assertTrue(any(expected in p for p in problems), problems)
 
     def test_body_destinations_need_one_matching_body(self):
-        unit = ada_specs.scan_text(DEMO_SPEC, "demo.ads")
-        one, two = [d for d in unit.visible if d.name == "Next"]
-        tokens = ada_specs.code_tokens(DEMO_BODY)
-        self.assertEqual((source_check.body_lines(tokens, one), source_check.body_lines(tokens, two)),
-                         ([7], [2]))
-        stub = ada_specs.code_tokens(DEMO_BODY.replace("is (Item + 1);", "is separate;"))
-        self.assertEqual(source_check.body_lines(stub, one), [])
-        declared = ada_specs.code_tokens("package body Demo is\n   function Next (Item : Integer) "
-                                         "return Integer;\nend Demo;\n")
-        self.assertEqual(source_check.body_lines(declared, one), [])
+        self.assertEqual(body_lines(DEMO_SPEC, DEMO_BODY, "Next"), [[7], [2]])
+        stub = DEMO_BODY.replace("is (Item + 1);", "is separate;")
+        self.assertEqual(body_lines(DEMO_SPEC, stub, "Next"), [[], [2]])
+        declared = ("package body Demo is\n   function Next (Item : Integer) return Integer;\nend Demo;\n")
+        self.assertEqual(body_lines(DEMO_SPEC, declared, "Next"), [[], []])
+
+    def test_profiles_match_through_verified_package_names_only(self):
+        spec = """with Lib.Money;
+            package Lib.Demo is
+               package Perf renames Lib.Performance;
+               function Cost (Item : Lib.Money.Amount) return Money.Amount;
+            end Lib.Demo;"""
+
+        def lines(context: str, declarations: str, profile: str) -> list[int]:
+            body = (f"{context}\npackage body Lib.Demo is\n{declarations}\n"
+                    f"function Cost {profile} is (Item);\nend Lib.Demo;\n")
+            return body_lines(spec, body, "Cost")[0]
+        same = "(Item : Money.Amount) return Lib.Money.Amount"
+        self.assertEqual(lines("", "", same), [4])
+        self.assertEqual(lines("", "package M renames Money;",
+                               "(Item : M.Amount) return M.Amount"), [4])
+        self.assertEqual(lines("", "use Money;", "(Item : Amount) return Amount"), [4])
+        # Never by the last name alone: another package, no use clause, an
+        # alias with two meanings, another type, mode or parameter name.
+        for context, declarations, profile in (
+                ("with Lib.Other;", "", "(Item : Other.Amount) return Money.Amount"),
+                ("with Lib.Other;", "use Other;", "(Item : Amount) return Amount"),
+                ("", "", "(Item : Amount) return Amount"),
+                ("", "use type Money.Amount;", "(Item : Amount) return Amount"),
+                ("with Lib.Other;", "package M renames Money; package M renames Lib.Other;",
+                 "(Item : M.Amount) return M.Amount"),
+                # Clauses and renamings of a nested unit do not apply here.
+                ("", "procedure Q is use Money; begin null; end Q;", "(Item : Amount) return Amount"),
+                ("", "procedure Q is package M renames Money; begin null; end Q;",
+                 "(Item : M.Amount) return M.Amount"),
+                # A declaration of the package hides what a use clause shows.
+                ("", "use Money; type Amount is range 0 .. 5;", "(Item : Amount) return Amount"),
+                ("", "package Money is type Amount is range 0 .. 5; end Money;",
+                 "(Item : Money.Amount) return Money.Amount"),
+                ("", "", "(Item : Money.Rate) return Money.Amount"),
+                ("", "", "(Item : in out Money.Amount) return Money.Amount"),
+                ("", "", "(Value : Money.Amount) return Money.Amount")):
+            with self.subTest(profile, context=context, declarations=declarations):
+                self.assertEqual(lines(context, declarations, profile), [])
+        for first, second in (("Money", "Lib.Other"), ("Lib.Other", "Money")):
+            self.assertEqual(lines("with Lib.Other;", f"package M renames {first}; package M renames {second};",
+                                   "(Item : M.Amount) return M.Amount"), [])
+
+    def test_ancestor_names_and_overriding_indicators_are_resolved(self):
+        specs = {"lib": "package Lib is\n   type Id is range 1 .. 9;\nend Lib;",
+                 "lib.demo": "package Lib.Demo is\n   overriding procedure Go (Item : Lib.Id);\n"
+                             "end Lib.Demo;"}
+        body = "package body Lib.Demo is\nprocedure Go (Item : Id) is null;\nend Lib.Demo;\n"
+        self.assertEqual(body_lines(specs["lib.demo"], body, "Go", specs), [[2]])
+
+    def test_only_bodies_of_the_package_itself_count(self):
+        body = ("package body Demo is\n   procedure Run is\n      procedure Go is null;\n   begin\n"
+                "      Go;\n   end Run;\n   procedure Go is null;\nend Demo;\n")
+        self.assertEqual(body_lines("package Demo is\n   procedure Go;\nend Demo;", body, "Go"), [[7]])
+
+    def test_operations_of_a_nested_package_open_their_own_bodies(self):
+        spec = ("package Lib.Demo is\n   package Inner is\n      procedure Go;\n   end Inner;\n"
+                "end Lib.Demo;\n")
+        body = ("package body Lib.Demo is\n   procedure Go is null;\n   package body Inner is\n"
+                "      procedure Go is null;\n   end Inner;\nend Lib.Demo;\n")
+        self.assertEqual(self.published(spec, body, [("Go", 3, 4)]), [])
+        self.assertIn("the matching subprogram bodies are on lines [4]",
+                      "\n".join(self.published(spec, body, [("Go", 3, 2)])))
+
+    def test_clauses_and_names_apply_on_their_own_side(self):
+        def lines(spec: str, body: str) -> list[int]:
+            return body_lines(spec, body, "P")[0]
+        spec = "with Lib.Money;{} package Lib.Demo is\nprocedure P (X : {});\nend Lib.Demo;"
+        body = "package body Lib.Demo is\n{}\nprocedure P (X : {}) is null;\nend Lib.Demo;"
+        # The body's use clause does not explain a direct name in the
+        # specification; the specification's explains both.
+        self.assertEqual(lines(spec.format("", "Amount"), body.format("use Money;", "Money.Amount")), [])
+        self.assertEqual(lines(spec.format(" use Lib.Money;", "Amount"), body.format("", "Money.Amount")), [3])
+        self.assertEqual(lines(spec.format("", "Money.Amount"), body.format("use Money;", "Amount")), [3])
+        # A parameter keeps its name when the body declares a type like it.
+        self.assertEqual(lines(spec.format("", "Money.Amount"),
+                               body.format("type X is (A, B);", "Money.Amount")), [3])
+
+    def test_a_body_link_must_open_the_body_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            setting, repo, site = self.build(Path(tmp))
+            page = site / f"api/{A1}.html"
+            page.write_text(page.read_text().replace("demo.adb.html#L7", "demo.ads.html#L7"))
+            self.assertIn("body link does not open api/source/src/demo.adb.html",
+                          "\n".join(self.problems(setting, repo, site)))
+
+    def test_nesting_is_read_exactly_or_not_at_all(self):
+        def depths(text: str) -> list[int]:
+            return [len(a) for a in ada_names.nesting([t.low for t in ada_specs.code_tokens(text)])]
+        body = """with Lib;
+            package body P is
+               type R (D : Boolean) is record
+                  case D is when True => X : Integer; when False => null; end case;
+               end record with Size => 64;
+               type N is new T with null record;
+               type A is access protected procedure (X : Integer);
+               package I is new G (T);
+               function "=" (L, R : N) return Boolean is (if L.X = 1 then True else False);
+               function F return Integer with Pre => True is
+               begin
+                  return X : Integer := 1 do if X = 1 then null; end if; end return;
+               end F;
+               protected Lock is procedure Take; entry Wait; private Busy : Boolean; end Lock;
+               protected body Lock is
+                  procedure Take is null;
+                  entry Wait when not Busy is begin null; end Wait;
+               end Lock;
+               task body Work is begin select accept Stop do null; end Stop; or terminate; end select; end Work;
+               procedure Q is separate;
+               function Three return Numbers is [1, 2, 3];
+               Mark : Integer;
+            begin
+               Outer : while True loop declare Y : Integer; begin null; end; exit Outer; end loop Outer;
+            end P;"""
+        words = [t.low for t in ada_specs.code_tokens(body)]
+        self.assertEqual({w: depths(body)[words.index(w)] for w in ("lib", "case", "i", "take", "mark")},
+                         {"lib": 0, "case": 2, "i": 1, "take": 2, "mark": 1})
+        for wrong in ("package P is", "package P is end Q;", "package P is end P; end P;",
+                      "package body P is procedure Q is begin if X then null; end loop; end Q; end P;",
+                      "package P is procedure Q (X : Integer; end P;",
+                      "package P is X : Integer := 1); end P;", "package P is end P; (",
+                      "package P is ) X : Integer ( ; end P;"):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                depths(wrong)
+
+    def published(self, spec: str, body: str, links: list[tuple[str, int | None, int | None]],
+                  omissions: dict[int, str] | None = None, lib: str = LIB) -> list[str]:
+        """Problems of a site that shows ``spec`` and ``body`` of Lib.Demo and
+        whose headings have ``links``: name, specification line, body line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, site = Path(tmp) / "repo", Path(tmp) / "site"
+            files = {"src/demo.ads": spec, "src/demo.adb": body}
+            write(repo, "src/lib.ads", lib)
+            line = next(n for n, text in enumerate(lib.splitlines(), 1) if text.startswith("package "))
+            write(site, f"api/{A2}.html", f'<h1>Lib</h1><a class="view-source" href="source/src/lib.ads.html#L{line}'
+                                          '">View specification</a>')
+            write(site, "api/source/src/lib.ads.html", source_page("src/lib.ads", lib, "").replace(A1, A2))
+            for path, text in files.items():
+                write(repo, path, text)
+            shown = {d.line: " ".join(d.code) for d in ada_specs.scan_text(spec, "demo.ads").visible}
+            own = [next(n for n, line in enumerate(t.splitlines(), 1) if "package " in line)
+                   for t in files.values()]
+            opens = '<a class="view-source" href="source/src/demo.{}.html#L{}">View {}</a>'
+            page = "<h1>Lib.Demo</h1>" + opens.format("ads", own[0], "specification") + \
+                opens.format("adb", own[1], "body")
+            navigation = {"ads": f'<a href="demo.adb.html#L{own[1]}">b</a>',
+                          "adb": f'<a href="demo.ads.html#L{own[0]}">s</a>'}
+            for name, line, target in links:
+                page += f"<h4 id=x>{name}</h4>"
+                if line:
+                    page += opens.format("ads", line, "specification")
+                if target:
+                    page += opens.format("adb", target, "body")
+                    navigation["ads"] += f'<a href="demo.adb.html#L{target}">b</a>'
+                    navigation["adb"] += f'<a href="demo.ads.html#L{line}">s</a>'
+                page += f"<pre class=ada-code-snippet><code>{shown.get(line, name)}</code></pre>"
+            write(site, f"api/{A1}.html", page)
+            for suffix, (path, text) in zip(("ads", "adb"), files.items()):
+                write(site, f"api/source/{path}.html",
+                      source_page(path, text, f"<nav>{navigation[suffix]}</nav>"))
+            write(site, "api/presentation.json", json.dumps({"source_view": {"files": [
+                {"source": "src/demo.ads", "declarations": [
+                    {"line": n, "body_omission": r} for n, r in (omissions or {}).items()]}]}}))
+            data = {"sources": {"src/demo.ads": {"package": "Lib.Demo"}, "src/lib.ads": {"package": "Lib"}},
+                    "bodies": {"src/demo.adb": {"package": "Lib.Demo"}}}
+            setting = source_check.Settings(2, source_check.MODES[2], "m", "0" * 64)
+            problems, self.facts = source_check.page_problems(site, repo, setting, data)
+            return problems
+
+    def test_a_renaming_never_opens_a_body(self):
+        spec = "package Lib.Demo is\n   procedure Run;\n   procedure Go renames Run;\nend Lib.Demo;\n"
+        body = ("package body Lib.Demo is\n   procedure Run is\n      procedure Go is\n      begin\n"
+                "         null;\n      end Go;\n   begin\n      Go;\n   end Run;\nend Lib.Demo;\n")
+        reason = {3: "specification-renaming"}
+        self.assertEqual(self.published(spec, body, [("Run", 2, 2), ("Go", 3, None)], reason), [])
+        self.assertIn("a renaming has no body of its own",
+                      "\n".join(self.published(spec, body, [("Run", 2, 2), ("Go", 3, 3)])))
+        # Its missing link needs the enhancer's reason like any other.
+        self.assertIn("the source shows a renaming",
+                      "\n".join(self.published(spec, body, [("Run", 2, 2), ("Go", 3, None)])))
+
+    def test_overloads_keep_their_own_bodies(self):
+        spec = ("with Lib.Money;\npackage Lib.Demo is\n   type Amount is range 0 .. 5;\n"
+                "   procedure P (X : Money.Amount);\n   procedure P (X : Amount);\nend Lib.Demo;\n")
+        body = ("with Lib.Other;\npackage body Lib.Demo is\n   package M renames Lib.Money;\n"
+                "   procedure P (X : M.Amount) is\n      package M renames Lib.Other;\n"
+                "      use Money;\n   begin\n      null;\n   end P;\n"
+                "   procedure P (X : Amount) is null;\nend Lib.Demo;\n")
+        kind = ("Amount", 3, None)
+        self.assertEqual(self.published(spec, body, [kind, ("P", 4, 4), ("P", 5, 10)]), [])
+        for links in ([kind, ("P", 4, 10), ("P", 5, 10)], [kind, ("P", 4, 10), ("P", 5, 4)]):
+            with self.subTest(links):
+                self.assertIn("but the matching subprogram bodies are on lines [4]",
+                              "\n".join(self.published(spec, body, links)))
+        # A nested package hides the library package with the same simple name.
+        spec = ("with Lib.Money;\npackage Lib.Demo is\n   package Money is\n"
+                "      type Amount is range 0 .. 5;\n   end Money;\n"
+                "   procedure P (X : Lib.Money.Amount);\n   procedure P (X : Money.Amount);\n"
+                "end Lib.Demo;\n")
+        body = ("package body Lib.Demo is\n   procedure P (X : Lib.Money.Amount) is null;\n"
+                "   procedure P (X : Money.Amount) is null;\nend Lib.Demo;\n")
+        self.assertEqual(self.published(spec, body, [("P", 6, 2), ("P", 7, 3)]), [])
+        self.assertTrue(self.published(spec, body, [("P", 6, 3), ("P", 7, 2)]))
+
+    def test_a_later_renaming_does_not_move_a_link(self):
+        """The independent review's fixture as a published site."""
+        lib = ("with Types_A, Types_B;\npackage Lib is\n   package R1 renames Types_A;\n"
+               "   package R2 renames Types_B;\nend Lib;\n")
+        spec = "package Lib.Demo is\n   procedure P (X : R1.T);\nend Lib.Demo;\n"
+        body = ("with Types_A, Types_C;\npackage body Lib.Demo is\n   procedure P (X : R1.T) is null;\n"
+                "   procedure P (X : R2.T) is null;\n   package R1 renames Types_C;\n"
+                "   package R2 renames Types_A;\nend Lib.Demo;\n")
+        self.assertEqual(self.published(spec, body, [("P", 2, 3)], lib=lib), [])
+        self.assertIn("body link opens line 4 of src/demo.adb, but the matching subprogram bodies are on lines [3]",
+                      "\n".join(self.published(spec, body, [("P", 2, 4)], lib=lib)))
+
+    def test_a_lost_link_of_one_overload_is_not_the_reviewed_one(self):
+        """A link that disappears, end to end: the enhancer's reason is
+        plausible, but the reviewed record names another overload."""
+        spec = ("package Lib.Demo is\n   type A is new Integer;\n   type B is new Integer;\n"
+                "   procedure P (X : A);\n   procedure P (X : B);\nend Lib.Demo;\n")
+        body = ("package body Lib.Demo is\n   procedure P (X : A) is null;\n"
+                "   procedure P (X : B) is null;\nend Lib.Demo;\n")
+        kinds = [("A", 2, None), ("B", 3, None)]
+        reviewed = {"unresolved_body_links": ["procedure lib.demo.p (x : lib.demo.a)"]}
+        why = "unsupported-or-unresolved-profile"
+        self.assertEqual(self.published(spec, body, kinds + [("P", 4, None), ("P", 5, 3)], {4: why}), [])
+        self.assertEqual(docs.unresolved_problems(reviewed, self.facts.no_body_link), [])
+        self.assertEqual(self.published(spec, body, kinds + [("P", 4, 2), ("P", 5, None)], {5: why}), [])
+        self.assertEqual([p.split(" has ")[0] for p in docs.unresolved_problems(reviewed, self.facts.no_body_link)],
+                         ["procedure lib.demo.p (x : lib.demo.b)",
+                          "api-scope.json unresolved_body_links: procedure lib.demo.p (x : lib.demo.a)"])
+
+    def test_two_operations_cannot_open_one_body(self):
+        spec = "package Lib.Demo is\n   procedure P;\n   procedure P;\nend Lib.Demo;\n"
+        body = "package body Lib.Demo is\n   procedure P is null;\nend Lib.Demo;\n"
+        self.assertIn("two operations open the body on line 2",
+                      "\n".join(self.published(spec, body, [("P", 2, 2), ("P", 3, 2)])))
+
+    def test_unknown_headings_and_unreadable_bodies_are_reported(self):
+        spec = "package Lib.Demo is\n   procedure P;\nend Lib.Demo;\n"
+        body = "package body Lib.Demo is\n   procedure P is null;\nend Lib.Demo;\n"
+        self.assertEqual(self.published(spec, body, [("P", 2, 2)]), [])
+        self.assertIn("P: 0 declarations are the one shown under this heading without a source link",
+                      "\n".join(self.published(spec, body, [("P", None, None)])))
+        self.assertIn("the specification declares no Ghost",
+                      "\n".join(self.published(spec, body, [("P", 2, 2), ("Ghost", None, None)])))
+        self.assertIn("cannot read the declarations", "\n".join(self.published(
+            spec, body.replace("end Lib.Demo", "end Lib.Other"), [("P", 2, 2)])))
+
+    def test_rendered_declarations_are_modelled_exactly(self):
+        literals = [f"L{n}" for n in range(1, 13)]
+        unit = ada_specs.scan_text(f"""package Demo is
+               type Kind is ({", ".join(literals)});
+               type Short is (A, B);
+               procedure Go (Self : Kind) is abstract;
+               overriding procedure Stop (Self : in out Kind);
+               function Own (Value : String) return Text renames Lib.Convert;
+            end Demo;""", "demo.ads")
+        kind, short, go, stop, own = unit.visible
+
+        def shown(declaration, text):
+            return source_check.snippet_tokens(text) in source_check.rendered_code(declaration)
+        first = ", ".join(literals[:8])
+        self.assertTrue(shown(kind, f"type Kind is ({first},\n,\n,\n\u2026, L12);"))
+        for wrong in (f"type Kind is ({first},\n,\n\u2026, L12);",       # an excess comma short
+                      f"type Kind is ({first},\n,\n,\n\u2026, L11);",   # another last literal
+                      f"type Kind is ({first}, \u2026, L12);", "type Kind is (\u2026);"):
+            with self.subTest(wrong):
+                self.assertFalse(shown(kind, wrong))
+        self.assertIsNone(source_check.abbreviated(short))
+        self.assertTrue(shown(go, "procedure Go (Self : Kind)"))
+        self.assertFalse(shown(go, "procedure Go (Self : in out Kind)"))
+        self.assertTrue(shown(stop, "procedure Stop (Self : in out Kind)"))
+        self.assertFalse(shown(stop, "procedure Stop (Self : in out Kind) is null"))
+        self.assertTrue(shown(own, "function Own (Value : String) return Text"))
+        self.assertFalse(shown(own, "function Own (Value : String) return Other"))
+
+    def test_generic_packages_publish_a_specification_but_no_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, "src/pool.ads", "generic\n   type Item is private;\npackage Pool is\nend Pool;\n")
+            write(root, "src/pool.adb", "package body Pool is\nend Pool;\n")
+            write(root, "src/pool-secret.ads",
+                  "private generic\n   type T is private;\npackage Pool.Secret is\nend Pool.Secret;\n")
+            self.assertEqual(source_check.eligible(root, ["src"]), ({"src/pool.ads": "Pool"}, {}))
+
+    def test_missing_body_links_need_the_reason_the_source_shows(self):
+        text = """package Demo is
+               procedure A is abstract;
+               procedure N is null;
+               function E return Integer is (1);
+               procedure R renames Lib.Run;
+               procedure P;
+            end Demo;"""
+        unit = ada_specs.scan_text(text, "demo.ads")
+        generic = ada_specs.scan_text("generic\n" + text, "demo.ads")
+        self.assertEqual([source_check.omission(d, unit, True) for d in unit.visible], [
+            "abstract declaration", "null declaration", "specification-only implementation",
+            "renaming", "unsupported or unresolved profile"])
+        self.assertEqual(source_check.omission(unit.visible[4], unit, False), "package without a body")
+        self.assertEqual(source_check.omission(generic.visible[4], generic, False),
+                         "generic package without a published body")
+        # A link that disappears must be explained by the enhancer's own record.
+        for reason, accepted in (("unsupported-or-unresolved-profile", True),
+                                 ("specification-abstract", False), (None, False)):
+            with self.subTest(reason), tempfile.TemporaryDirectory() as tmp:
+                setting, repo, site = self.build(Path(tmp))
+                for name, old in ((f"api/{A1}.html", '<a class="view-source" href="source/src/demo.adb.html#L7">'
+                                   'View body</a>'),
+                                  ("api/source/src/demo.ads.html", '<li><a href="#L6">Demo.Next (line 6)</a> '
+                                   '<a href="demo.adb.html#L7">x</a></li>'),
+                                  ("api/source/src/demo.adb.html", '<li><a href="#L7">Demo.Next (line 7)</a> '
+                                   '<a href="demo.ads.html#L6">x</a></li>')):
+                    page = (site / name).read_text()
+                    self.assertIn(old, page)
+                    (site / name).write_text(page.replace(old, ""))
+                entry = {"line": 6} | ({"body_omission": reason} if reason else {})
+                write(site, "api/presentation.json", json.dumps(
+                    {"source_view": {"files": [{"source": "src/demo.ads", "declarations": [entry]}]}}))
+                problems = self.problems(setting, repo, site)
+                self.assertEqual(problems == [], accepted, problems)
+                self.assertEqual(self.facts.no_body_link,
+                                 [("Demo", "Next", 6, "unsupported or unresolved profile", 1,
+                                   "function demo.next (item : standard.integer) return standard.integer")])
+                self.assertEqual(self.facts.packages["Demo"], {
+                    "declarations": 3, "specification_links": 2, "operations": 2, "body_links": 1})
+
+    def test_only_operators_may_lack_a_specification_link(self):
+        def problems(name: str) -> list[str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                setting, repo, site = self.build(Path(tmp))
+                spec = DEMO_SPEC.replace("   --  Raised never.", f"   --  Compares.\n   function {name} "
+                                         "(Left, Right : Integer) return Boolean;\n\n   --  Raised never.")
+                write(repo, "src/demo.ads", spec)
+                page = site / f"api/{A1}.html"
+                page.write_text(page.read_text() + f"<h4 id={A2}>{name}</h4><pre class=ada-code-snippet>"
+                                f"<code>function {name} (Left, Right : Integer) return Boolean</code></pre>")
+                found = self.problems(setting, repo, site)
+                self.kinds = [kind for _, title, kind, _ in self.facts.unlinked if title == name]
+                return [p for p in found if "needs a specification link" in p]
+        self.assertEqual(problems('"="'), [])
+        self.assertEqual(self.kinds, ["operator"])
+        self.assertEqual(len(problems("Same")), 1)
 
     def test_settings_require_a_supported_pinned_table(self):
         self.assertIsNone(source_check.settings({}))
@@ -1147,7 +1729,7 @@ class SourceViewTests(unittest.TestCase):
             fake = write(Path(tmp), name, "not the release")
             with mock.patch.object(docs, "TOOLS", Path(tmp) / "tools"), \
                     mock.patch.dict(os.environ, {"ENHANCER_SDIST": str(fake)}), \
-                    self.assertRaisesRegex(docs.DocsError, "published v0.1.9 digest"):
+                    self.assertRaisesRegex(docs.DocsError, "published v0.1.10 digest"):
                 docs.pin_tool()
             # An archive with the right digest but another script is refused.
             archive = Path(tmp) / "x" / name
@@ -1195,7 +1777,7 @@ class PagesTests(unittest.TestCase):
         source = {k: self.IDENTITY[k] for k in ("commit", "tree")} | {"modified": False}
         tools = {"gnatdoc": {"path": "/local/gnatdoc", "version": "GNATdoc 26.0.0", "release": "r",
                              "sha256": "c" * 64, "archive_sha256": "d" * 64},
-                 "enhancer": {"path": "/local/enhancer", "version": "0.1.9",
+                 "enhancer": {"path": "/local/enhancer", "version": "0.1.10",
                               "wheel_sha256": "e" * 64, "wheel_url": "https://example.invalid/w"}}
         self.build = {"source": source, "tools": tools, "site_files": files,
                       "site_sha256": pages.tree_digest(files), "native_sha256": "f" * 64}
@@ -1296,6 +1878,34 @@ class PagesTests(unittest.TestCase):
             self.live(b"{}", "http://zackboll.github.io/ada-market-framework/")
 
 
+class InstructionTests(unittest.TestCase):
+    """Commands that regenerate reviewed evidence run GNATdoc on libraries
+    that import Sparrow, so without Alire they fail: every active instruction
+    and message gives them with ``alr -n exec --``."""
+
+    COMMAND = re.compile(r"(alr -n exec -- )?make docs-(?:source-pin-adopt|source-pin|coverage-baseline)\b")
+
+    def bare(self, text: str) -> list[str]:
+        # A table of targets names them under a heading that says how to run them.
+        lines = [re.sub(r"^\| `make [a-z-]+` \|", "|", line) for line in text.split("\n")]
+        joined = re.sub(r"\s+", " ", re.sub(r'(?m)^\s*#+|"\s*\n\s*f?"', " ", "\n".join(lines)))
+        return [match[0] for match in self.COMMAND.finditer(joined) if not match[1]]
+
+    def test_evidence_commands_name_the_alire_environment(self):
+        for bare in ("run `make docs-source-pin`", "# then `make\n# docs-source-pin-adopt`",
+                     'f"run `make "\n    f"docs-coverage-baseline`"'):
+            self.assertEqual(len(self.bare(bare)), 1, bare)
+        self.assertEqual(self.bare("`alr -n exec --\n  make docs-source-pin`"), [])
+        self.assertEqual(self.bare("| `make docs-source-pin` | Writes it. |"), [])
+        active = [docs.ROOT / name for name in (
+            "AGENTS.md", "README.md", "Makefile", "docs/api-documentation.md", "docs/documentation-standard.md",
+            "docs/gnatdoc/enhance.toml")] + sorted((docs.ROOT / "docs/gnatdoc").glob("*.py"))
+        self.assertGreater(sum(len(self.COMMAND.findall(p.read_text())) for p in active), 5)
+        for path in active:
+            with self.subTest(path.name):
+                self.assertEqual(self.bare(path.read_text(encoding="utf-8")), [])
+
+
 class ScopeTests(unittest.TestCase):
     """The committed scope, GPRs and enhancer configuration agree."""
 
@@ -1305,75 +1915,62 @@ class ScopeTests(unittest.TestCase):
     def test_every_tracked_specification_is_classified(self):
         data, unclassified = docs.inventory()
         self.assertEqual(unclassified, [])
-        published = {r["unit"] for r in data["units"]
-                     if r["publication"] == "published" and not r["private_unit"]}
-        self.assertEqual(published, {
-            "Market", "Market.Bars", "Market.Fixtures", "Market.Indicators",
+        public = {state: {r["unit"] for r in data["units"]
+                          if r["publication"] == state and not r["private_unit"]}
+                  for state in ("published", "measured")}
+        self.assertEqual(public["published"], {
+            "Market", "Market.Backtest", "Market.Backtest.Allocation", "Market.Backtest.Benchmarks",
+            "Market.Backtest.Costs", "Market.Backtest.Intraday", "Market.Backtest.Intraday.Allocation",
+            "Market.Backtest.Intraday.Benchmarks", "Market.Backtest.Intraday.Performance",
+            "Market.Backtest.Intraday.Performance.Relative", "Market.Backtest.Intraday.Portfolios",
+            "Market.Backtest.Money", "Market.Backtest.Performance",
+            "Market.Backtest.Performance.Relative", "Market.Backtest.Portfolios",
+            "Market.Backtest.Portfolios.Segmented", "Market.Backtest.Sizing", "Market.Bars",
+            "Market.Collection", "Market.Collection.Calendars", "Market.Collection.Intraday",
+            "Market.Collection.Intraday.Calendars", "Market.Fixtures", "Market.Indicators",
             "Market.Indicators.ATR", "Market.Indicators.Bollinger", "Market.Indicators.EMA",
-            "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA"})
-        measured = {r["unit"] for r in data["units"]
-                    if r["publication"] == "measured" and not r["private_unit"]}
-        self.assertEqual(measured, {"Market.Storage", "Market.Collection", "Market.Replay",
-                                    "Market.Replay.Intraday", "Market.Replay.Intraday.SQLite",
-                                    "Market.Strategies", "Market.Strategies.Runner", "Market.Backtest",
-                                    "Market.Backtest.Intraday", "Market.Backtest.Intraday.Portfolios",
-                                    "Market.Backtest.Intraday.Allocation", "Market.Backtest.Intraday.Performance",
-                                    "Market.Backtest.Intraday.Benchmarks",
-                                    "Market.Backtest.Intraday.Performance.Relative",
-                                    "Market.Strategies.Intraday", "Market.Strategies.Intraday.Runner",
-                                    "Market.Backtest.Money", "Market.Backtest.Costs",
-                                    "Market.Backtest.Performance", "Market.Backtest.Portfolios",
-                                    "Market.Backtest.Portfolios.Segmented",
-                                    "Market.Backtest.Sizing", "Market.Backtest.Allocation",
-                                    "Market.Backtest.Benchmarks", "Market.Backtest.Performance.Relative",
-                                    "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
-                                    "Market.Reference.Dual_SMA", "Market.Reference.RSI",
-                                    "Market.Storage.SQLite", "Market.Replay.SQLite",
-                                    "Market.Optimization", "Market.Optimization.Sweeps",
-                                    "Market.Optimization.Intraday_Sweeps",
-                                    "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
-                                    "Market.Optimization.Intraday_Analysis",
-                                    "Market.Optimization.Intraday_Analysis.From_Sweeps",
-                                    "Market.Validation", "Market.Validation.Analysis",
-                                    "Market.Validation.Intraday", "Market.Validation.Intraday.Holdouts",
-                                    "Market.Validation.Intraday.Windows",
-                                    "Market.Validation.Intraday.Holdouts.Walk_Forward",
-                                    "Market.Validation.Intraday.Holdouts.Continuous",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
-                                    "Market.Validation.Intraday.Holdouts.Continuous.Sources",
-                                    "Market.Validation.Statistics.Intraday",
-                                    "Market.Validation.Walk_Forward", "Market.Validation.Windows",
-                                    "Market.Validation.Continuous", "Market.Validation.Continuous.Analysis",
-                                    "Market.Validation.Continuous.Sensitivity", "Market.Validation.Continuous.Sensitivity.Analysis",
-                                    "Market.Validation.Benchmarks",
-                                    "Market.Validation.Regimes", "Market.Validation.Regimes.Analysis",
-                                    "Market.Validation.Stability",
-                                    "Market.Validation.Statistics", "Market.Validation.Statistics.Random",
-                                    "Market.Validation.Statistics.Bootstrap", "Market.Validation.Statistics.Distributions",
-                                    "Market.Validation.Statistics.Inference",
-                                    "Market.Validation.Statistics.Multiple_Testing",
-                                    "Market.Validation.Statistics.Trials",
-                                    "Market.Validation.Statistics.Trials.From_Sweeps",
-                                    "Market.Validation.Statistics.Overfitting",
-                                    "Market.Validation.Statistics.Overfitting.CSCV",
-                                    "Market.Validation.Statistics.Continuous",
-                                    "Market.Validation.Sensitivity", "Market.Validation.Sensitivity.Analysis",
-                                    "Market.Validation.Sensitivity.Runs", "Market.Validation.Sensitivity.Scenarios",
-                                    "Market.Collection.Intraday", "Market.Collection.Intraday.Calendars",
-                                    "Market.Collection.Calendars", "Research_Config", "Research_Report",
-                                    "Research_Simulation", "Alpaca", "Alpaca.Collector",
-                                    "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON", "Alpaca.Pages",
-                                    "Alpaca.Requests", "Alpaca.Times", "Alpaca.Sync",
-                                    "Alpaca.Storage_Import", "Market.Data_Access.Storage_Import",
-                                    "Market.Filesystem", "Market.Filesystem.Paths",
-                                    "Market.Filesystem.Privacy", "Market.Data_Access",
-                                    "Market.Data_Access.Client", "Market.Data_Access.Exports",
-                                    "Market.Data_Access.Protocol", "Market.Data_Access.Wire",
-                                    "Market.Analysis", "Market.Web", "Market.Web.Server",
-                                    "Sparrow.Http.Requests.Market_Local"})
+            "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA",
+            "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
+            "Market.Reference.Dual_SMA", "Market.Reference.RSI", "Market.Replay",
+            "Market.Replay.Intraday", "Market.Replay.Intraday.SQLite", "Market.Replay.SQLite",
+            "Market.Storage", "Market.Storage.SQLite", "Market.Strategies",
+            "Market.Strategies.Intraday", "Market.Strategies.Intraday.Runner",
+            "Market.Strategies.Runner", "Market.Validation", "Market.Validation.Analysis",
+            "Market.Validation.Benchmarks", "Market.Validation.Continuous",
+            "Market.Validation.Continuous.Analysis", "Market.Validation.Continuous.Sensitivity",
+            "Market.Validation.Continuous.Sensitivity.Analysis", "Market.Validation.Intraday",
+            "Market.Validation.Intraday.Holdouts", "Market.Validation.Intraday.Holdouts.Continuous",
+            "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks",
+            "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
+            "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
+            "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
+            "Market.Validation.Intraday.Holdouts.Continuous.Sources",
+            "Market.Validation.Intraday.Holdouts.Walk_Forward", "Market.Validation.Intraday.Windows",
+            "Market.Validation.Regimes", "Market.Validation.Regimes.Analysis",
+            "Market.Validation.Sensitivity", "Market.Validation.Sensitivity.Analysis",
+            "Market.Validation.Sensitivity.Runs", "Market.Validation.Sensitivity.Scenarios",
+            "Market.Validation.Stability", "Market.Validation.Statistics",
+            "Market.Validation.Statistics.Bootstrap", "Market.Validation.Statistics.Continuous",
+            "Market.Validation.Statistics.Distributions", "Market.Validation.Statistics.Inference",
+            "Market.Validation.Statistics.Intraday", "Market.Validation.Statistics.Multiple_Testing",
+            "Market.Validation.Statistics.Overfitting",
+            "Market.Validation.Statistics.Overfitting.CSCV", "Market.Validation.Statistics.Random",
+            "Market.Validation.Statistics.Trials", "Market.Validation.Statistics.Trials.From_Sweeps",
+            "Market.Validation.Walk_Forward", "Market.Validation.Windows"})
+        # The optimization library waits for finding U13; the others are
+        # internal components.
+        self.assertEqual(public["measured"], {
+            "Alpaca", "Alpaca.Collector", "Alpaca.Datasets", "Alpaca.HTTPS", "Alpaca.JSON",
+            "Alpaca.Pages", "Alpaca.Requests", "Alpaca.Storage_Import", "Alpaca.Sync", "Alpaca.Times",
+            "Market.Analysis", "Market.Data_Access", "Market.Data_Access.Client",
+            "Market.Data_Access.Exports", "Market.Data_Access.Protocol",
+            "Market.Data_Access.Storage_Import", "Market.Data_Access.Wire", "Market.Filesystem",
+            "Market.Filesystem.Paths", "Market.Filesystem.Privacy", "Market.Optimization",
+            "Market.Optimization.Analysis", "Market.Optimization.Analysis.From_Sweeps",
+            "Market.Optimization.Intraday_Analysis",
+            "Market.Optimization.Intraday_Analysis.From_Sweeps", "Market.Optimization.Intraday_Sweeps",
+            "Market.Optimization.Sweeps", "Market.Web", "Market.Web.Server", "Research_Config",
+            "Research_Report", "Research_Simulation", "Sparrow.Http.Requests.Market_Local"})
         by_unit = {r["unit"]: r for r in data["units"]}
         # The credential policy, fixed destination and native filesystem
         # binding stay private units of measured projects, so GNATdoc never
@@ -1390,7 +1987,9 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual((by_unit[unit]["publication"], by_unit[unit]["private_unit"]),
                              ("measured", True))
         self.assertEqual((by_unit["Market.Replay.SQLite"]["support"],
-                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "measured"))
+                          by_unit["Market.Replay.SQLite"]["publication"]), ("library", "published"))
+        self.assertEqual((by_unit["Market.Optimization.Selection_Order"]["publication"],
+                          by_unit["Market.Optimization.Selection_Order"]["private_unit"]), ("measured", True))
         self.assertEqual((by_unit["Research_Config"]["support"],
                           by_unit["Research_Config"]["publication"]), ("component", "measured"))
         self.assertEqual(by_unit["Replay_Test_Data"]["publication"], "excluded")
@@ -1429,7 +2028,7 @@ class ScopeTests(unittest.TestCase):
                          ("subunit", "sync/alpaca/alpaca-sync.ads"))
         self.assertEqual(by_file["examples/ada/example_bar.adb"]["treatment"], "test or example")
         treatment = {r["unit"]: r["treatment"] for r in data["units"]}
-        self.assertEqual([treatment[u] for u in ("Market.Bars", "Market.Backtest", "Alpaca.Pages",
+        self.assertEqual([treatment[u] for u in ("Market.Backtest", "Market.Optimization", "Alpaca.Pages",
                                                  "Market.Data_Access.Coordinator",
                                                  "Market.Filesystem.Native", "Replay_Test_Data")],
                          ["published library API", "library API awaiting publication",
@@ -1446,7 +2045,7 @@ class ScopeTests(unittest.TestCase):
         scope = docs.load_json(docs.SCOPE)
         for project in scope["projects"]:
             if project["gpr"] == "gpr/market_storage_interface.gpr":
-                project["publication"] = "published"
+                project["publication"] = "measured"
         with mock.patch.object(docs, "load_json",
                                side_effect=lambda path: scope if path == docs.SCOPE else
                                json.loads(path.read_text(encoding="utf-8"))):
@@ -1464,13 +2063,13 @@ class ScopeTests(unittest.TestCase):
     def test_unpublished_library_needs_a_recorded_limitation(self):
         scope = docs.load_json(docs.SCOPE)
         for project in scope["projects"]:
-            if project["gpr"] == "gpr/market_replay.gpr":
+            if project["gpr"] == "gpr/market_optimization.gpr":
                 del project["limitation"]
         with mock.patch.object(docs, "load_json",
                                side_effect=lambda path: scope if path == docs.SCOPE else
                                json.loads(path.read_text(encoding="utf-8"))):
             problems = docs.scope_problems()
-        self.assertEqual(problems, ["gpr/market_replay.gpr: an unpublished library must record "
+        self.assertEqual(problems, ["gpr/market_optimization.gpr: an unpublished library must record "
                                     "the limitation that blocks its publication"])
 
 

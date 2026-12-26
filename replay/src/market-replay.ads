@@ -100,8 +100,9 @@ package Market.Replay is
       Missing : Missing_Policy := Require_Complete;
    end record;
 
-   --  Errors of `Admit`. Each carries a short code as its message, such as
-   --  `invalid_replay_scope`; none contains data.
+   --  Errors of `Admit`, shared by `Market.Replay.Intraday`; `Slice` also
+   --  raises `Invalid_Request`. In this package each carries a short code
+   --  as its message, such as `invalid_replay_scope`; none contains data.
    --
    --  - `Invalid_Request`: the request or a key is invalid, a scheduled
    --    release is later than the cutoff, or keys repeat.
@@ -362,6 +363,9 @@ package Market.Replay is
 
 private
    --  Encode validated Key for lexical comparison by the seven wire fields.
+   --  @param Key Key that `Market.Storage.Validate` accepted, so no field contains NUL.
+   --  @return Provider, symbol, feed, adjustment, timeframe, currency and asof as text, in
+   --    that order, separated by NUL.
    function Sort_Key (Key : Storage.Series) return String;
 
    --  Index into `Snapshot_Data.Observations` by scheduled session and

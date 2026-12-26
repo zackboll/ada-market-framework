@@ -194,7 +194,7 @@ package body Market.Validation.Continuous.Sensitivity is
                raise Scenario_Failure with "scenario=" & Trim (Active'Image) & " invalid_stress_selection";
             when Fault : others =>
                if In_Baseline then
-                  --  Preflight errors (e.g. invalid provenance) retain their API types.
+                  --  Preflight errors raised before any training retain their API types.
                   raise;
                end if;
                raise Scenario_Failure with "scenario=" & Trim (Active'Image) & " cause=" & Ada.Exceptions.Exception_Name (Fault);

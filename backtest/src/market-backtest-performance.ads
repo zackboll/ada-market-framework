@@ -65,7 +65,8 @@ package Market.Backtest.Performance is
       Total_Return : Ratio;
       --  Maximum peak-relative loss over baseline and evaluation observations.
       Maximum_Drawdown : Drawdown_Extent;
-      --  Sample return standard deviation multiplied by sqrt(Periods).
+      --  Sample return standard deviation multiplied by sqrt(Periods);
+      --  unavailable with fewer than two periods or any undefined return.
       Annualized_Volatility : Metric;
       --  Zero risk-free rate; unavailable with zero or unavailable dispersion.
       Sharpe : Metric;

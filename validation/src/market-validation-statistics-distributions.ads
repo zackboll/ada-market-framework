@@ -29,7 +29,8 @@ package Market.Validation.Statistics.Distributions is
       Mean : Performance.Metric;
       --  Empirical 50th percentile, absent with insufficient coverage.
       Median : Performance.Metric;
-      --  Sample standard deviation, absent below two values or if unrepresentable.
+      --  Sample standard deviation, absent with insufficient coverage, below two
+      --  values or if unrepresentable.
       Sample_Deviation : Performance.Metric;
    end record;
 

@@ -1,4 +1,4 @@
-# ada-gnatdoc-enhancer 0.1.9 configuration (MARKET-DOC-001).
+# ada-gnatdoc-enhancer 0.1.10 configuration (MARKET-DOC-001).
 # Paths are relative to the repository root. `make docs-check` requires the
 # directories and packages below to equal the "published" projects in
 # api-scope.json and their public library units.
@@ -9,10 +9,43 @@ project = "Ada Market Framework"
 version = "26.0.0"
 
 [sources]
-directories = ["src", "indicators/src"]
+directories = [
+  "src",
+  "indicators/src",
+  "storage/interface",
+  "storage/sqlite/src",
+  "replay/src",
+  "strategies/src",
+  "backtest/src",
+  "validation/src",
+  "strategies/reference",
+  "sync/planner",
+  "replay/sqlite",
+  "sync/calendar",
+]
 packages = [
   "Market",
+  "Market.Backtest",
+  "Market.Backtest.Allocation",
+  "Market.Backtest.Benchmarks",
+  "Market.Backtest.Costs",
+  "Market.Backtest.Intraday",
+  "Market.Backtest.Intraday.Allocation",
+  "Market.Backtest.Intraday.Benchmarks",
+  "Market.Backtest.Intraday.Performance",
+  "Market.Backtest.Intraday.Performance.Relative",
+  "Market.Backtest.Intraday.Portfolios",
+  "Market.Backtest.Money",
+  "Market.Backtest.Performance",
+  "Market.Backtest.Performance.Relative",
+  "Market.Backtest.Portfolios",
+  "Market.Backtest.Portfolios.Segmented",
+  "Market.Backtest.Sizing",
   "Market.Bars",
+  "Market.Collection",
+  "Market.Collection.Calendars",
+  "Market.Collection.Intraday",
+  "Market.Collection.Intraday.Calendars",
   "Market.Fixtures",
   "Market.Indicators",
   "Market.Indicators.ATR",
@@ -21,8 +54,65 @@ packages = [
   "Market.Indicators.MACD",
   "Market.Indicators.RSI",
   "Market.Indicators.SMA",
+  "Market.Reference",
+  "Market.Reference.Buy_Hold",
+  "Market.Reference.Cash",
+  "Market.Reference.Dual_SMA",
+  "Market.Reference.RSI",
+  "Market.Replay",
+  "Market.Replay.Intraday",
+  "Market.Replay.Intraday.SQLite",
+  "Market.Replay.SQLite",
+  "Market.Storage",
+  "Market.Storage.SQLite",
+  "Market.Strategies",
+  "Market.Strategies.Intraday",
+  "Market.Strategies.Intraday.Runner",
+  "Market.Strategies.Runner",
+  "Market.Validation",
+  "Market.Validation.Analysis",
+  "Market.Validation.Benchmarks",
+  "Market.Validation.Continuous",
+  "Market.Validation.Continuous.Analysis",
+  "Market.Validation.Continuous.Sensitivity",
+  "Market.Validation.Continuous.Sensitivity.Analysis",
+  "Market.Validation.Intraday",
+  "Market.Validation.Intraday.Holdouts",
+  "Market.Validation.Intraday.Holdouts.Continuous",
+  "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks",
+  "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sources",
+  "Market.Validation.Intraday.Holdouts.Walk_Forward",
+  "Market.Validation.Intraday.Windows",
+  "Market.Validation.Regimes",
+  "Market.Validation.Regimes.Analysis",
+  "Market.Validation.Sensitivity",
+  "Market.Validation.Sensitivity.Analysis",
+  "Market.Validation.Sensitivity.Runs",
+  "Market.Validation.Sensitivity.Scenarios",
+  "Market.Validation.Stability",
+  "Market.Validation.Statistics",
+  "Market.Validation.Statistics.Bootstrap",
+  "Market.Validation.Statistics.Continuous",
+  "Market.Validation.Statistics.Distributions",
+  "Market.Validation.Statistics.Inference",
+  "Market.Validation.Statistics.Intraday",
+  "Market.Validation.Statistics.Multiple_Testing",
+  "Market.Validation.Statistics.Overfitting",
+  "Market.Validation.Statistics.Overfitting.CSCV",
+  "Market.Validation.Statistics.Random",
+  "Market.Validation.Statistics.Trials",
+  "Market.Validation.Statistics.Trials.From_Sweeps",
+  "Market.Validation.Walk_Forward",
+  "Market.Validation.Windows",
 ]
 comment_style = "leading"
+# The GNAT switch the libraries are compiled with (gpr/*.gpr). GNAT accepts
+# `Parallel` as a name, which RM 2.9 reserves; enhancer 0.1.10 needs the mode
+# to read such sources (finding S1, MARKET-DOC-028).
+language_mode = "gnat2022"
 
 [navigation]
 mode = "packages"
@@ -39,7 +129,7 @@ type_links = true
 # Published guides (MARKET-DOC-025 to 027): docs/index.html and the Markdown
 # guides docs/<id>.md named by the authored contract below, rendered by the
 # pinned markdown-it-py and mdurl wheels in toolchain.json. The contract pins
-# every published input and the pristine GNATdoc pages; `make
+# every published input and the pristine GNATdoc pages; `alr -n exec -- make
 # docs-source-pin-adopt` refreshes it and docs-guard and docs-check verify
 # it. Ada fences are highlighted, and names of published declarations in
 # them link to the reference pages where the enhancer can prove the
@@ -47,7 +137,7 @@ type_links = true
 [guides]
 mode = "authored-markdown"
 manifest = "docs/gnatdoc/authored.json"
-sha256 = "54372b9f401088ff62b680d093fe0830547a9b3b7eed0bc3b19d67b9cc3145b4"
+sha256 = "5aabfa8c3274d46fe0b75a66291c80ad361224b183a7a6977b184f33e8531a8e"
 ada_example_highlighting = true
 ada_example_api_links = true
 
@@ -55,8 +145,8 @@ ada_example_api_links = true
 external_hosts = ["github.com"]
 
 # Source browsing (MARKET-DOC-021A/B). The table pins reviewed evidence of the
-# pristine GNATdoc output and of every published file; `make
-# docs-source-pin-adopt` writes it, docs-guard and docs-check verify it, and
+# pristine GNATdoc output and of every published file; `alr -n exec --
+# make docs-source-pin-adopt` writes it, docs-guard and docs-check verify it, and
 # a pull request that changes it needs independent review. See
 # docs/api-documentation.md#source-browsing.
 
@@ -64,4 +154,4 @@ external_hosts = ["github.com"]
 schema_version = 2
 mode = "public-specifications-and-bodies"
 native_manifest = "docs/gnatdoc/source-native-bodies.json"
-native_manifest_sha256 = "046b900477d9eb4ff9df20c509a0bc602e28795252a4241ba6ec07750aa160fb"
+native_manifest_sha256 = "e1e60226298e5153e0119ea57e0dfc5e799c7157574d0eccf9d4004473cf26a4"

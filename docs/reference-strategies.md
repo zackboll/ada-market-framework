@@ -1,6 +1,6 @@
 # Reference strategies for daily-bar qualification
 
-Import `market_reference_strategies.gpr` to use the four `Market.Reference`
+Import `market_reference_strategies.gpr` to use the four [`Market.Reference`](api:Market.Reference)
 children. They are ordinary limited tagged implementations of
 [`Market.Strategies.Strategy`](strategies.md), not plugins and not part of the
 core strategy interface. The library needs GNAT but no SQLite, JSON or network

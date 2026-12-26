@@ -24,7 +24,8 @@ package Market.Validation.Statistics.Intraday is
    --  @return Owned source whose parent is the SHA-256 of the ledger trace.
    --  @exception Invalid_Source No evaluations or invalid Origin.
    --  @exception Stale_Source Policy rejects a session endpoint.
-   --  @exception Limit_Exceeded Session count exceeds Max_Source or the schedule limit.
+   --  @exception Limit_Exceeded Session count exceeds Max_Source or
+   --  Market.Replay.Max_Sessions (4,096).
    function Capture
      (Item : Backtest.Intraday.Portfolios.Result;
       Sessions_Per_Year : Backtest.Intraday.Performance.Frequency;
@@ -40,7 +41,8 @@ package Market.Validation.Statistics.Intraday is
    --  @exception Invalid_Source Session groups disagree or do not cover every
    --  evaluation, or invalid Origin.
    --  @exception Stale_Source Policy rejects a session endpoint.
-   --  @exception Limit_Exceeded Session count exceeds Max_Source or the schedule limit.
+   --  @exception Limit_Exceeded Session count exceeds Max_Source or
+   --  Market.Replay.Max_Sessions (4,096).
    function Capture
      (Item : Backtest.Intraday.Benchmarks.Result;
       Policy : Stale_Policy; Max_Source : Natural; Origin : Digest := No_Origin) return Source;

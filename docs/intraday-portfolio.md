@@ -11,7 +11,7 @@ successful Finish. EOF keeps the last targets and full evaluation coverage.
 Compare the completed result against cash or a passive holding with
 [intraday benchmarks](intraday-benchmarks.md), without another active run.
 
-`Market.Backtest.Intraday.Portfolios` answers a different question from
+[`Market.Backtest.Intraday.Portfolios`](api:Market.Backtest.Intraday.Portfolios) answers a different question from
 [idealized minute execution](intraday-backtest.md): which whole target changes
 can one cash account actually fund? An unaffordable purchase leaves shares
 unchanged, so the next trade cannot be computed from idealized fills.
@@ -29,7 +29,7 @@ or build its [standalone project](https://github.com/zackboll/ada-market-framewo
 with `make test-external-portfolio-minute`. Neither requires SQLite.
 
 1. Supply one aliased immutable [minute snapshot](replay.md), admitted in
-   memory or captured separately with `Market.Replay.Intraday.SQLite`.
+   memory or captured separately with [`Market.Replay.Intraday.SQLite`](api:Market.Replay.Intraday.SQLite).
    Replay validates the seven-field identifiers. Select distinct economic
    symbols, raw USD `1Min` only, even across different feeds or mapping dates.
 2. Set `Configuration` explicitly. Capital is 1 through 10^35 ticks of
@@ -176,7 +176,8 @@ its opening and release records. Slot lists use canonical order. One account
 is ten USD fields: cash, basis, realized, unrealized, market value, equity,
 commissions, slippage, buy notional, sell notional.
 
-1. `market-portfolio-minute-v1`, replay SHA-256 hex,
+1. `market-portfolio-minute-v1` (`market-portfolio-minute-segmented-v1` for a
+   `Run_Segmented` result), replay SHA-256 hex,
    `CASH_CONSTRAINED_NEXT_ELIGIBLE_MINUTE_OPEN`, `weighted-average-usd-v1`,
    starting capital, ceiling, fixed fee, proportional and slippage basis
    points, instrument count K. For each instrument: provider, symbol, feed,

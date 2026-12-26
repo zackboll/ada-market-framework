@@ -2,7 +2,7 @@
 """Published guides: the authored contract and its independent checks
 (MARKET-DOC-025, 026 and 027).
 
-ada-gnatdoc-enhancer 0.1.9 highlights Ada examples and links them to the
+ada-gnatdoc-enhancer 0.1.10 highlights Ada examples and links them to the
 reference pages only in its ``authored-markdown`` guide mode. In that mode
 ``enhance.toml`` pins the SHA-256 of a schema-2 contract,
 ``docs/gnatdoc/authored.json``, which names every published guide and binds
@@ -11,9 +11,9 @@ stylesheet, each guide and each example program) and of every pristine
 GNATdoc page that a guide link may target (``native_sha256``). The enhancer
 refuses to publish anything that differs. Editing a guide, the landing page,
 an example or a published specification therefore needs refreshed evidence:
-``make docs-source-pin`` recomputes the generated fields
-(``candidate``) and ``make docs-source-pin-adopt`` writes them for review
-(MARKET-DOC-022).
+``alr -n exec -- make docs-source-pin`` recomputes the generated fields
+(``candidate``) and ``alr -n exec -- make docs-source-pin-adopt`` writes them
+for review (MARKET-DOC-022).
 
 This module does not reuse the enhancer. It
 
@@ -73,8 +73,8 @@ NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*")
 ADA_FENCE = re.compile(r"^```ada[ \t]*\n(.*?)^```[ \t]*$", re.S | re.M)
 TEXT_FENCE = re.compile(r"^```text[ \t]*\n(.*?)^```[ \t]*$", re.S | re.M)
 #: How to refresh the evidence; appended once to every stale-evidence failure.
-PIN_HINT = ("refresh it with `make docs-source-pin`, review the candidate report, then `make "
-            "docs-source-pin-adopt` and commit docs/gnatdoc/authored.json with "
+PIN_HINT = ("refresh it with `alr -n exec -- make docs-source-pin`, review the candidate report, "
+            "then `alr -n exec -- make docs-source-pin-adopt` and commit docs/gnatdoc/authored.json with "
             "docs/gnatdoc/enhance.toml for independent review "
             "(docs/api-documentation.md#guides)")
 

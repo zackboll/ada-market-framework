@@ -1,6 +1,6 @@
 # Market regimes
 
-Use `Market.Validation.Regimes` and its `Analysis` child through
+Use [`Market.Validation.Regimes`](api:Market.Validation.Regimes) and its `Analysis` child through
 `market_validation.gpr`. This is offline historical description, not a
 signal or a test that a market condition caused a profit. See the
 [synthetic example](example-regimes.md) and [parameter stability](parameter-stability.md).

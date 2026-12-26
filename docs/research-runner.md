@@ -1,7 +1,7 @@
 # Offline daily research runner
 
 `market-backtest` runs the cash-constrained portfolio engine once per command.
-It selects only configured series, opens SQLite read-only through `Market.Replay.SQLite`,
+It selects only configured series, opens SQLite read-only through [`Market.Replay.SQLite`](api:Market.Replay.SQLite),
 closes the read transaction after immutable capture and never uses a provider,
 broker, installed collection service, credentials, HTTP listener or browser.
 For typed parameter sweeps in a separate Ada application, use the

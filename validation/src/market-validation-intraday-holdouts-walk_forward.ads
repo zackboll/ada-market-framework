@@ -62,7 +62,7 @@ package Market.Validation.Intraday.Holdouts.Walk_Forward is
                     Process : not null access procedure (Evidence : Report));
 
    --  Train fixed strategies, then replay the winner once per fold.
-   --  Sweep, analysis and factory exceptions propagate without a report.
+   --  Sweep, analysis, factory, strategy and settlement exceptions propagate without a report.
    --  @param Input Immutable source borrowed until all workers join.
    --  @param Split Session geometry passed to Windows.Generate.
    --  @param Values Typed training axes, stable throughout the call.
@@ -93,7 +93,7 @@ package Market.Validation.Intraday.Holdouts.Walk_Forward is
       Execution : Optimization.Execution_Policy := Optimization.Sequential) return Result;
 
    --  Train account strategies, then replay the winner once per fold.
-   --  Sweep, analysis and factory exceptions propagate without a report.
+   --  Sweep, analysis, factory, strategy and settlement exceptions propagate without a report.
    --  @param Input Immutable source borrowed until all workers join.
    --  @param Split Session geometry passed to Windows.Generate.
    --  @param Values Typed training axes, stable throughout the call.

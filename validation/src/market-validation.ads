@@ -2,8 +2,10 @@
 
 package Market.Validation is
    --  Offline chronological validation of parameter selection on supplied
-   --  replays. Intraday selects once on minute sessions. For daily
-   --  replays Windows plans the folds. Walk_Forward selects on training
+   --  replays. Intraday validates minute sessions: its Windows child plans
+   --  folds, its Holdouts child selects once, and Walk_Forward and
+   --  Continuous below Holdouts select per fold. For daily replays
+   --  Windows plans the folds. Walk_Forward selects on training
    --  history only and evaluates each frozen winner with fresh capital;
    --  Continuous carries one funded portfolio across folds; Benchmarks
    --  compares a completed continuous validation with one continuously funded

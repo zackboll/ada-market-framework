@@ -12,7 +12,7 @@ Import `market_backtest.gpr`. These Ada APIs are offline and do not require
 SQLite. Pick the passive policy before inspecting the results. Neither API
 runs an active strategy, trains parameters or places orders.
 
-- `Market.Backtest.Intraday.Benchmarks.Compare` takes a completed minute
+- [`Market.Backtest.Intraday.Benchmarks.Compare`](api:Market.Backtest.Intraday.Benchmarks.Compare) takes a completed minute
   portfolio from fixed shares, account feedback or allocation and an admitted
   passive replay. The [compiled example](example-minute-benchmarks.md) shows
   a second investment in the same series. You can instead supply a different

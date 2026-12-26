@@ -1,6 +1,6 @@
 # Deterministic historical market replay
 
-`Market.Replay.Slice` copies a nonempty scheduled interval without contacting
+[`Market.Replay.Slice`](api:Market.Replay.Slice) copies a nonempty scheduled interval without contacting
 the original source. It preserves full keys, missing slots, original labels
 and modeled availability; the caller selects the first evaluation release.
 The new snapshot has local ordinals, the slice's calendar span and cutoff,
@@ -8,10 +8,10 @@ and no original calendar file-byte digest. Its ordinary replay v1 identity
 does not contain observations outside the slice. See [validation](validation.md)
 for how training and testing use independent slices.
 
-Import `market_replay.gpr` and use `Market.Replay` for the standalone Ada
-library. `Market.Replay.SQLite` (`market_replay_sqlite.gpr`) adds offline SQLite
+Import `market_replay.gpr` and use [`Market.Replay`](api:Market.Replay) for the standalone Ada
+library. [`Market.Replay.SQLite`](api:Market.Replay.SQLite) (`market_replay_sqlite.gpr`) adds offline SQLite
 capture. Both projects are exposed through Alire. The core imports the domain
-types and `Market.Collection` but does not link SQLite, JSON, HTTP, provider
+types and [`Market.Collection`](api:Market.Collection) but does not link SQLite, JSON, HTTP, provider
 authentication, brokerage interfaces, browser code, or indicators.
 
 ## Completed minute bars
@@ -24,15 +24,15 @@ Sequence numbers restart at one. The slice v1 digest frames
 with series count, adding session day and phase image before each label.
 It excludes the parent digest and unselected calendar and observations.
 
-Import the same projects and choose `Market.Replay.Intraday` for memory or
-`Market.Replay.Intraday.SQLite.Capture` for storage. This is a separate
-clock, not a new input to daily strategies. Both use `Market.Replay.Series_List`,
+Import the same projects and choose [`Market.Replay.Intraday`](api:Market.Replay.Intraday) for memory or
+[`Market.Replay.Intraday.SQLite.Capture`](api:Market.Replay.Intraday.SQLite.Capture) for storage. This is a separate
+clock, not a new input to daily strategies. Both use [`Market.Replay.Series_List`](api:Market.Replay.Series_List),
 exceptions, phases and missing policies. Supply distinct full `1Min` keys;
 `asof` is a symbol-mapping date, not a revision filter. No daily, mixed,
 duplicate or empty selection is accepted. The original daily API remains
 `1Day` only.
 
-Use `Market.Collection.Intraday.Create` or `Market.Collection.Intraday.Calendars.Decode`
+Use [`Market.Collection.Intraday.Create`](api:Market.Collection.Intraday.Create) or [`Market.Collection.Intraday.Calendars.Decode`](api:Market.Collection.Intraday.Calendars.Decode)
 for a [v2 schedule](incremental-collection.md). `Scope` takes inclusive
 `First`, `Evaluation_Start`, `Last` in that order, then `Lag` in whole seconds
 (0 through 604800), `Availability_Cutoff` and `Missing`. All three labels must
@@ -127,14 +127,14 @@ absent. The seven batches (four present bars, ten absent slots) hash to
 
 ## Daily admission and availability
 
-Supply one or more explicit `Market.Storage.Series` keys: provider, symbol,
+Supply one or more explicit [`Market.Storage.Series`](api:Market.Storage.Series) keys: provider, symbol,
 feed, adjustment, timeframe, currency and `asof` mapping date. Only `1Day` is
 accepted: `Admit` rejects any other timeframe with `Invalid_Request`
 (`invalid_daily_series`). Even keys with the same symbol remain separate. No values are
 selected for you. `asof` is a mapping date, **not** a point-in-time data vintage.
 
-Supply a validated `Market.Collection.Session_Calendar`, for example the
-`Calendar` field returned by `Market.Collection.Calendars.Decode` or
+Supply a validated [`Market.Collection.Session_Calendar`](api:Market.Collection.Session_Calendar), for example the
+`Calendar` field returned by [`Market.Collection.Calendars.Decode`](api:Market.Collection.Calendars.Decode) or
 `Read_Private`, and a `Scope` with inclusive replay start/end dates, evaluation
 start and canonical UTC availability cutoff. The three dates are ordered and
 within declared calendar coverage. Replay uses the calendar's **explicit**
@@ -235,7 +235,7 @@ direct incremental processing. See [indicator semantics](indicators.md).
 
 ## SQLite capture
 
-Pass a trusted private existing database to `Market.Replay.SQLite.Capture`.
+Pass a trusted private existing database to [`Market.Replay.SQLite.Capture`](api:Market.Replay.SQLite.Capture).
 The adapter uses ordinary [read-only v1 admission](storage.md) and a single
 `BEGIN DEFERRED` read transaction, not a new connection per series. With DELETE
 journaling the first selected-series read establishes the snapshot; a
