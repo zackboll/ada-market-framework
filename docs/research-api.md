@@ -208,14 +208,16 @@ Rows by resource:
 
 ### Relations a client can check
 
-The documents of one minute run satisfy these relations exactly, in units of
-0.00000001. The page refuses documents that do not.
+Clients can compare shares and money exactly as integer ticks of 0.00000001.
+These checks use the supplied values, not a second simulation.
 
-- **Clock:** labels, availability times and `interval` increase with `sequence`. Within
-  an interval minutes are consecutive. An interval opens on the UTC date of its `day`
-  and lasts at most 24 hours.
-- **Bars:** with `missing_policy` `complete` there is one row per release. The last row
-  is the final `mark`. A moving average of N is present from the Nth admitted bar and an
+- **Clock:** labels and availability times increase with `sequence`. The `interval`
+  ordinal stays constant within an interval and increases at each new one. Minutes
+  within an interval are consecutive. An interval opens on the UTC date of its `day`
+  and lasts at most 24 hours, so it can cross midnight.
+- **Bars:** with `missing_policy` `complete` there is one row per release per instrument.
+  With either policy the final `mark` identifies the last admitted close, or is null
+  if there was none. A moving average of N is present from the Nth admitted bar and an
   RSI of N from bar N + 1; an RSI lies in 0 through 100.
 - **Markers:** a bar has an `event` exactly when the latest target available strictly
   before its label differs from the shares then held.
@@ -227,9 +229,10 @@ The documents of one minute run satisfy these relations exactly, in units of
   would overdraw the account. A sale is deferred when its commission exceeds its proceeds
   and the cash.
 - **Valuations:** `equity` is `cash` + `invested`, `change` is the difference from the
-  previous row or the starting capital, and `loss` is the difference from the highest
-  earlier equity. Sessions cover every evaluation once, and each ends with the values of
-  its last release.
+  previous row or the starting capital, and `loss` is the highest equity through this
+  row (including starting capital) minus current equity. Sessions cover every evaluation
+  once. Each ends with its last release's balances and stale counts, but has its own
+  change, return and drawdown.
 - **Counts:** `report.execution` gives the number of rows of each unfiltered or
   disposition-filtered ledger. For one of several instruments the API gives no total.
 

@@ -6,6 +6,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import sqlite3
@@ -241,6 +242,13 @@ def browser_controls():
     """Each browser control must have applied to at least one of the runs above."""
     with fixture('a') as (port, cfg, document, rows):
         data, _ = qualify(port, cfg, document, rows)
+        # A $10 purchase plus its $10 fee leaves no cash to pay the excess
+        # of the next fee over the sale proceeds ($9). This is a real refusal.
+        base = get(port, 'configuration')['settings']
+        deferred, _ = qualify(port, cfg, document, rows, base | dict(starting_capital='20.00000000', fixed_commission='10.00000000'))
+        sale = deferred['events'][-1]
+        assert sale['disposition'] == 'insufficient_cash' and sale['attempt']['side'] == 'sell'
+        assert sale['attempt']['basis_after'] == '20.00000000' and sale['attempt']['after'] == '1.00000000'
     assert data['controls'] == REFUSED, sorted(data['controls'] - REFUSED)
     print(f'browser decoders refused all {len(REFUSED)} controls')
 
@@ -255,18 +263,29 @@ def finalization():
         config = fx.provision(directory, cfg, document, rows)
         want, seen, retired = oracle.expected(cfg, document, rows), [], []
         with (directory / 'faults').open('w+') as log:
-            with serve(directory, config, audit=False, extra={'LD_PRELOAD': str(FAULTS), 'RESEARCH_FAULTS': str(log.fileno())},
-                       inherit=(log.fileno(),)) as (port, *_):
+            with serve(directory, config, pause=True, extra={'LD_PRELOAD': str(FAULTS), 'RESEARCH_FAULTS': str(log.fileno())},
+                       inherit=(log.fileno(),)) as (port, _, events, send):
                 settings = get(port, 'configuration')['settings']
                 first, data = run(port, settings)
                 oracle.verify(data, want, cfg)
                 clear(port, first)
                 retired.append(first)
+                observed = []
+                deadline = monotonic() + 120
                 while True:
+                    assert monotonic() < deadline, 'allocation sweep did not finish'
                     start = idle(get(port, 'status'))
                     run_id = submit(port, settings, start)
                     while (status := get(port, 'status'))['state'] not in ('completed', 'failed'):
-                        sleep(.001)
+                        assert monotonic() < deadline, status
+                        if select.select([events], [], [], .005)[0]:
+                            read_event(events, b'F')
+                            pending = get(port, 'status')
+                            assert pending['state'] == 'finalizing' and pending['run_id'] == run_id, pending
+                            assert pending['run_sha256'] is None and pending['elapsed_ms'] is None
+                            get(port, f'result/summary?run_id={run_id}', code=409)
+                            observed.append(len(seen) + 1)
+                            os.write(send, b'G')
                     if status['state'] == 'completed':
                         break
                     seen.append(status['diagnostic'])
@@ -279,6 +298,7 @@ def finalization():
                             get(port, 'runs?' + urlencode({'idle': revision}), settings, 409)
                         assert get(port, 'status') == status
                     assert clear(port, run_id)['state'] == 'idle'
+                    get(port, 'runs?' + urlencode({'idle': start}), settings, 409)
                     get(port, 'acknowledge', {'schema_version': 2, 'run_id': run_id}, 409)
                     retired.append(run_id)
                 data = collect(port, run_id)
@@ -296,9 +316,10 @@ def finalization():
         print('allocation faults:', {k: seen.count(k) for k in sorted(set(seen))}, 'live blocks at run start:', sorted(set(blocks[1:])))
         assert [n for n, _ in faults] == list(range(1, len(seen) + 1)), (len(faults), len(seen))
         assert seen == sorted(seen, reverse=True) and set(seen) == {'simulation_failed', 'finalization_failed'}, seen
-        #  The report buffer is allocated last, when every other object exists.
-        assert any(size > 64_512 and seen[n - 1] == 'finalization_failed' for n, size in faults)
-        assert len(set(blocks[1:])) == 1, blocks
+        assert observed and observed == [n for n, size in faults if size > 64_512]
+        assert all(seen[n - 1] == 'finalization_failed' for n in observed)
+        print('observed finalizing at fault(s):', observed)
+        assert len(blocks) == len(seen) + 3 and len(set(blocks[1:])) == 1, blocks
 
 
 def controls(data, want, cfg):

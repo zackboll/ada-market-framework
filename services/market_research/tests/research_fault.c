@@ -27,9 +27,10 @@ extern void __libc_free(void *);
 
 enum { SLOTS = 1 << 18, SMALL = 100 };
 static uintptr_t blocks[SLOTS];
-static long live;
+static atomic_long live;
 static atomic_flag busy = ATOMIC_FLAG_INIT;
-static long worker, run, count;
+static atomic_long worker;
+static long run, count;
 static int armed;
 
 static int on_worker(void) { return worker && syscall(SYS_gettid) == worker; }
@@ -67,10 +68,17 @@ static int refuse(size_t size)
 {
     char text[96];
     void *frames[24];
-    if (!armed || size <= SMALL || !on_worker() || ++count != run - 1) return 0;
+    if (size <= SMALL || !on_worker() || !armed || ++count != run - 1) return 0;
     armed = 0;
     snprintf(text, sizeof text, "fault %ld %zu\n", run - 1, size);
     record(text);
+    /* The minute summary buffer is allocated during projection. Keep the
+       worker there until the test has inspected the reactor's public state. */
+    if (size > 64512) {
+        char code;
+        if (write(atoi(getenv("RESEARCH_EVENTS")), "F", 1) != 1 ||
+            read(atoi(getenv("RESEARCH_RELEASE")), &code, 1) != 1 || code != 'G') _exit(94);
+    }
     backtrace_symbols_fd(frames, backtrace(frames, 24), atoi(getenv("RESEARCH_FAULTS")));
     return 1;
 }
