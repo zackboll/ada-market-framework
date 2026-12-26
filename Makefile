@@ -737,12 +737,13 @@ test-data-access: build-data-access
 # target needs only Python and Git; the other adds the unmodified Ada service. The
 # optional check against a disposable OpenBao is qualify-openbao, below, and is not
 # part of either.
-.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao qualify-openbao-persistent
+.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao qualify-openbao-persistent qualify-openbao-systemd
 test-openbao-example:
 	$(PYTHON) -B deploy/examples/openbao/test_safety.py
 	$(PYTHON) -B deploy/examples/openbao/test_persistence.py
 	$(PYTHON) -B deploy/examples/openbao/test_platforms.py
 	$(PYTHON) -B deploy/examples/openbao/test_provisioning.py
+	$(PYTHON) -B deploy/examples/openbao/test_guest.py
 	$(PYTHON) -B deploy/examples/openbao/test_systemd_creds.py
 
 test-openbao-provisioning: build-data-access test-openbao-example
@@ -759,6 +760,14 @@ qualify-openbao:
 # restored snapshots. Also needs openssl.
 qualify-openbao-persistent:
 	OPENBAO_BIN="$(OPENBAO_BIN)" $(PYTHON) -B deploy/examples/openbao/integration_persistence.py pinned
+
+# SECRETS-004: the whole delivery in a disposable Debian 13 guest. Also needs QEMU, KVM,
+# the image recorded in deploy/examples/openbao/guest-image.json, and the executables of
+# build-data-access, which it does not build: make qualify-openbao-systemd
+# OPENBAO_BIN=/path/to/bao GUEST_IMAGE=/path/to/image.qcow2
+GUEST_IMAGE ?=
+qualify-openbao-systemd:
+	OPENBAO_BIN="$(OPENBAO_BIN)" GUEST_IMAGE="$(GUEST_IMAGE)" $(PYTHON) -B deploy/examples/openbao/integration_systemd.py pinned
 
 test-export-import: build-data-access
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

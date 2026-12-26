@@ -1,0 +1,8 @@
+{
+  "name": "debian-13-nocloud-amd64-20261217-2695.qcow2",
+  "version": "20261217-2695",
+  "url": "https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-nocloud-amd64-20261217-2695.qcow2",
+  "sha256": "f0f0feb398f6af34a3e14396a4a81b89c3a2de2561ad3cb7df01d824529efe5f",
+  "sha512": "614fad3eb62fa8863cff30e27dd5728e61a815f07d31e1c369da9afa00f5109ce5cfbb156a62136872f488d6e1537be4939213af180664154528173596a4437a",
+  "virtual_size": 3221225472
+}
