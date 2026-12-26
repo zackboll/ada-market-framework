@@ -449,3 +449,31 @@ Only `Makefile` changed on both sides. It merged without conflicts.
 - **OpenBao.** The expanded commands of `test-openbao-example`, `test-openbao-provisioning`, `qualify-openbao` and
   `qualify-openbao-persistent` match `1a7236c`. Their scripts, service sources and build projects are unchanged from
   that commit. This comparison did not run OpenBao or repeat its qualification.
+
+## R4: bounded integer-domain membership
+
+At `841f7ae`, a fabricated fractional amount in a discrepancy summary could make `admitted()` search a monetary
+range one quantum at a time. Candidate `91a7ba1` checks the denominator before range membership. A reduced fraction
+with denominator one has its integer value as numerator, so the new lookup is identical to the old integer lookup.
+No other fraction can equal an integer. None is truncated. Ratio bounds and lists of permitted ratios still admit
+`1/2`. Parsing, the oracle, tolerance, rounding bounds and production code are unchanged.
+
+- **Regression.** Start with the genuine case 3 `folds.adverse` discrepancy (expected `200000000`, observed
+  `200000001`). Substitute `1/2` or `-1/2` for the observation. A guard on `Fraction.__eq__` fails at the first
+  comparison of a linear scan, without a timing threshold. Both substitutions tripped the guard on R3. R4 refuses
+  both with `NotDetected` without reaching the guard.
+- **Equivalence.** A separate comparison across ten monetary fields matched R3 on 90 integer probes, including
+  both type limits and one quantum outside each. R4 rejected both signs of a half quantum in all ten fields without
+  scanning. The R3 command-line reproductions gave byte-identical results, including case 7's genuine ratio, the
+  malformed numbers and the clean, single-mode and 34-mode outcomes for each rounding and both together.
+- **Run on R4.** `test-validation-minute-stability` passed in clean detached worktrees of `91a7ba1` on system
+  GNAT 14.2.0 and pinned Alire (`gnat_native` 14.2.1, `gprbuild` 25.0.1). All 21 controls passed without skips
+  on each. The O0 and O2 goldens matched. All four clean summaries were identical to R3, with the totals under
+  Oracle and all 22 behaviors. Only the test harness and this record changed; no publication hashes changed.
+  The pull request lists the documentation gates on the final commit.
+- **Retained R3 evidence.** The compiled 56/56 mutation result remains attributed to `4081ca5`. The faults, Ada
+  inputs, oracle and assertion rule are unchanged. The stored log matched the committed evidence. Rechecking its
+  46 exception/message pairs and ten oracle field sets found no change. All ten first discrepancies matched the
+  same comparisons on R3 and R4, and the counts fit the comparison bounds. The log did not contain full mutant
+  JSON. Neither a full JSON replay nor a new compiled mutation campaign is claimed. The external and SQLite targets
+  do not read the changed files; their R3 results stand.
