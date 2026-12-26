@@ -219,12 +219,12 @@ These checks use the supplied values, not a second simulation.
   With either policy the final `mark` identifies the last admitted close, or is null
   if there was none. A moving average of N is present from the Nth admitted bar and an
   RSI of N from bar N + 1; an RSI lies in 0 through 100.
-- **Targets and markers:** a decision's grid index is `(sequence - 1) × series count
-  + slot`. Its trading day, interval, label, availability and target agree with the
-  admitted bar. A bar has an `event` exactly when the latest target available strictly
-  before its label differs from the shares then held. The attempt names that decision,
-  even if it repeated an earlier target. Its delay is the opening time minus the
-  decision's availability in seconds. A detail and a ledger row with the same event
+- **Targets and markers:** a decision's grid index is
+  `(sequence - 1) × series count + slot`. Its trading day, interval, label, availability
+  and target agree with the admitted bar. A bar has an `event` exactly when the latest
+  target available strictly before its label differs from the shares then held. The
+  attempt names that decision, even if it repeated an earlier target. Its delay is
+  the opening time minus the decision's availability in seconds. A detail and a ledger row with the same event
   index agree on every field.
 - **Fills:** `quantity` is the absolute difference of `target` and `before`. A purchase
   changes cash by −(`notional` + `commission`) and adds the same amount to basis. A sale
