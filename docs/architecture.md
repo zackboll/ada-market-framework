@@ -162,6 +162,10 @@ completed result into an owned `Market.Validation.Statistics.Source`, one row pe
 trading day, for the existing bootstrap. The `Sources` children of `Continuous`
 and its `Benchmarks` borrow the private evidence;
 `Market.Validation.Statistics.Intraday` maps sessions to rows.
+[Intraday market regimes](intraday-market-regimes.md) reuse that capture
+behind `Regimes.Analysis` and the two continuous `Attribution` adapters.
+The classifier consumes only an admitted reference replay, never strategy
+state. No label feeds back into the simulation or training.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada

@@ -211,6 +211,7 @@ samples, whatever the replicate count. Independent sampling removes serial
 dependence; blocks keep only part of it. An interval is conditional on the
 historical sample and the simulated execution model.
 
-Release-level and hierarchical resampling, parameter stability, regime
-attribution, multiple-testing and overfitting extensions for intraday evidence and
+[Intraday regime attribution](intraday-market-regimes.md) also uses session
+capture, without resampling. Release-level and hierarchical resampling,
+parameter stability, multiple-testing and overfitting extensions for intraday evidence and
 stored results are not implemented.

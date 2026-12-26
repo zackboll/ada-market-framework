@@ -1150,7 +1150,8 @@ benchmark-validation-minute-continuous:
 # consumer can reuse the build directories. Keep local runs serial by default.
 MINUTE_VALIDATION_SUITES := test-validation-minute-continuous-sensitivity \
                             test-validation-minute-benchmarks \
-                            test-validation-minute-statistics
+                            test-validation-minute-statistics \
+                            test-validation-minute-regimes
 .PHONY: $(addsuffix -simulation,$(MINUTE_VALIDATION_SUITES)) $(addsuffix -controls,$(MINUTE_VALIDATION_SUITES))
 
 ifeq ($(PARALLEL_MINUTE_CONTROLS),1)
@@ -1282,3 +1283,41 @@ mutate-validation-minute-statistics:
 .PHONY: benchmark-validation-minute-statistics
 benchmark-validation-minute-statistics:
 	$(PYTHON) -B validation/tests/benchmark_minute_statistics.py
+
+.PHONY: test-validation-minute-regimes test-external-validation-minute-regimes
+
+test-validation-minute-regimes-simulation:
+	@set -eu; for opt in 0 2; do \
+	  dir=v16-O$$opt; \
+	  $(GPRBUILD) -p -j$(JOBS) -P validation/tests/minute_regimes_tests.gpr --subdirs=$$dir -cargs:Ada -O$$opt; \
+	  $(PYTHON) -B validation/tests/minute_regimes_oracle.py ./build/bin/$$dir/test_minute_regimes; \
+	done
+
+test-validation-minute-regimes-controls:
+	$(PYTHON) -B validation/tests/test_minute_regimes_oracle.py
+
+test-external-validation-minute-regimes:
+	@set -eu; scratch=$$(mktemp -d); trap 'rm -rf "$$scratch"' EXIT; \
+	cp validation/tests/external_minute_regimes.gpr examples/ada/example_minute_regimes.adb "$$scratch/"; \
+	for opt in 0 2; do \
+	  GPR_PROJECT_PATH="$(CURDIR)/gpr" $(GPRBUILD) -p -j$(JOBS) -P "$$scratch/external_minute_regimes.gpr" --subdirs=v16-O$$opt -cargs:Ada -O$$opt -gnata -gnato; \
+	  "$$scratch/bin/v16-O$$opt/example_minute_regimes" > "$$scratch/result"; \
+	  diff -u examples/ada/expected/example_minute_regimes.txt "$$scratch/result"; \
+	done
+
+.PHONY: test-validation-minute-regimes-sqlite
+test-validation-minute-regimes-sqlite:
+	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
+	$(PYTHON) -B validation/tests/minute_regimes_sqlite.py
+
+.PHONY: demo-validation-minute-regimes
+demo-validation-minute-regimes: test-external-validation-minute-regimes
+	@cat examples/ada/expected/example_minute_regimes.txt
+
+.PHONY: mutate-validation-minute-regimes
+mutate-validation-minute-regimes:
+	$(PYTHON) -B validation/tests/mutate_minute_regimes.py
+
+.PHONY: benchmark-validation-minute-regimes
+benchmark-validation-minute-regimes:
+	$(PYTHON) -B validation/tests/benchmark_minute_regimes.py

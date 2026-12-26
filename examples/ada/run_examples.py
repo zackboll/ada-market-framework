@@ -50,6 +50,7 @@ EXAMPLES = {
         "example_minute_continuous_sensitivity": [],
         "example_minute_continuous_benchmarks": [],
         "example_minute_statistics": [],
+        "example_minute_regimes": [],
         "example_minute_walk": [],
         "example_strategy": [],
         "example_account_feedback": [],

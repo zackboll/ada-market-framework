@@ -1,5 +1,8 @@
 # Continuous intraday passive benchmarks
 
+[Regime attribution](intraday-market-regimes.md) separates passive and active
+contributions by pre-opening conditions without another passive run.
+
 Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
 with a typed minute sweep, then its `Continuous` child, then that child's
 `Benchmarks` child. `Compare` asks one question: did a continuously funded,
