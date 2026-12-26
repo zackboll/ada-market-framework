@@ -1,5 +1,8 @@
 # Continuous intraday cost sensitivity
 
+For [regime attribution](intraday-market-regimes.md), pass a completed
+scenario to the continuous attribution adapter inside its visitor.
+
 Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
 with a typed minute sweep, then its `Continuous` child, then that child's
 `Sensitivity` child and, optionally, `Sensitivity.Analysis`. This is an offline

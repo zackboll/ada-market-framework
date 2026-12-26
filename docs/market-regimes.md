@@ -1,5 +1,7 @@
 # Market regimes
 
+Use [intraday market regimes](intraday-market-regimes.md) for minute replays.
+
 Use `Market.Validation.Regimes` and its `Analysis` child through
 `market_validation.gpr`. This is offline historical description, not a
 signal or a test that a market condition caused a profit. See the

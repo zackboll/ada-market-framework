@@ -393,6 +393,9 @@ compare a completed minute validation or cost scenario with cash or an
 executable passive investment funded once across every fold.
 [Intraday session statistics](docs/intraday-statistical-robustness.md) bootstrap
 the trading sessions of any of these results without rerunning them.
+[Intraday market regimes](docs/intraday-market-regimes.md) attribute session
+profit, costs, benchmark differences and drawdowns by pre-opening conditions.
+Run `make demo-validation-minute-regimes` for a synthetic Unknown bucket.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects

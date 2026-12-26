@@ -1,5 +1,7 @@
 # Intraday performance and drawdowns
 
+[Regime attribution](intraday-market-regimes.md) uses the session view, not release troughs.
+
 For excess profit, tracking error and relative drawdown use
 [executable intraday benchmarks](intraday-benchmarks.md). To resample the
 session view of a completed validation use

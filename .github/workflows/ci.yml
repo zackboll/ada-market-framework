@@ -62,7 +62,9 @@ jobs:
         if: matrix.lane == 'debian-minute-statistics'
         env:
           PARALLEL_MINUTE_CONTROLS: '1'
-        run: make test-validation-minute-statistics test-external-validation-minute-statistics
+        run: |
+          make test-validation-minute-statistics test-external-validation-minute-statistics
+          make test-validation-minute-regimes test-external-validation-minute-regimes
 
   alire:
     name: ${{ matrix.lane }}
@@ -155,6 +157,8 @@ jobs:
         run: |
           alr -n exec -- make test-validation-minute-statistics test-external-validation-minute-statistics
           alr -n exec -- make test-validation-minute-statistics-sqlite
+          alr -n exec -- make test-validation-minute-regimes test-external-validation-minute-regimes
+          alr -n exec -- make test-validation-minute-regimes-sqlite
       - name: Daily research, examples, services and CLI smoke test
         if: matrix.lane == 'alire'
         run: |
