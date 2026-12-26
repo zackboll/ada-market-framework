@@ -572,7 +572,7 @@ class Adapter(Case):
     def test_nothing_connects_outside_the_guest(self):
         client = self.client()
         del client.call
-        with mock.patch.object(adapter.socket, "create_connection") as connect:
+        with mock.patch.object(adapter.socket, "create_connection", side_effect=AssertionError("connect before guard")) as connect:
             self.assertRaises(disposable.Refused, client.call, "GET", "x")
         connect.assert_not_called()
         self.assertTrue(issubclass(ProvisioningError, Exception))

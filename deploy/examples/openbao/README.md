@@ -41,11 +41,12 @@ rest is optional for it, but not for the checks against a real OpenBao:
 
 | Capability | Without it, the offline proof | Without it, a check against OpenBao |
 | --- | --- | --- |
-| Owning processes: `/proc/self/task/*/children` (a kernel with `CONFIG_PROC_CHILDREN`), process handles (`os.pidfd_open`, `signal.pidfd_send_signal`, `os.waitid` with `os.P_PIDFD`), `prctl` with `PR_GET_CHILD_SUBREAPER` and `PR_SET_CHILD_SUBREAPER`, `socket.send_fds` and `recv_fds` | Skips the tests in `test_persistence.py` whose processes outlive their parent, and names what is missing. Without `PR_SET_CHILD_SUBREAPER`, see below | The persistent one is `NOT RUN`; the other does not use it |
-| File seals: `os.MFD_ALLOW_SEALING` and the `F_SEAL_*`, `F_ADD_SEALS` and `F_GET_SEALS` of `fcntl`, which some portable builds lack | Skips nothing: the tests use the kernel's numbers | Both are `NOT RUN`. An unsealed copy is never run |
-| Unprivileged user, mount, PID and network namespaces | Prints `NOT RUN` for `test_systemd_creds.py` | Both are `NOT RUN` |
-| `systemd-creds` | Prints `NOT RUN` for the same file | Not used |
-| `openssl`, `mount`, `umount` | Not used; `test_service.py` needs `openssl` | The persistent one is `NOT RUN` |
+| Owning processes: `/proc/self/task/*/children` (a kernel with `CONFIG_PROC_CHILDREN`), process handles (`os.pidfd_open`, `signal.pidfd_send_signal`, `os.waitid` with `os.P_PIDFD`), `prctl` with `PR_GET_CHILD_SUBREAPER` and `PR_SET_CHILD_SUBREAPER`, `socket.send_fds` and `recv_fds` | Skips the tests in `test_persistence.py` whose processes outlive their parent, and names what is missing. Without `PR_SET_CHILD_SUBREAPER`, see below | The persistent and systemd checks are `NOT RUN`; dev mode does not use it |
+| File seals: `os.MFD_ALLOW_SEALING` and the `F_SEAL_*`, `F_ADD_SEALS` and `F_GET_SEALS` of `fcntl`, which some portable builds lack | Skips nothing: the tests use the kernel's numbers | All three are `NOT RUN`. An unsealed copy is never run |
+| Unprivileged user, mount, PID and network namespaces | Prints `NOT RUN` for `test_systemd_creds.py` | All three are `NOT RUN` |
+| `systemd-creds` | Prints `NOT RUN` for the same file | Only the systemd check uses it, inside the guest |
+| `openssl`, `mount`, `umount` | Not used; `test_service.py` needs `openssl` | The persistent check needs all three on the host. All checks need `mount` for isolation |
+| KVM, QEMU, OVMF, recorded image and collector binaries | Not needed | Only the [systemd check](#running-it) needs them |
 
 **A skip is acceptable only offline.** The last line of each file counts the skipped tests.
 A mandatory check never skips: it ends with status 1 and prints no verdict if anything is
@@ -440,8 +441,8 @@ TrueNAS.
 
 The kernel may move `tmpfs` pages to swap, and it does not let an unprivileged mount
 prevent that. The values are invented and every key, share and token dies with the run,
-but on a host with unencrypted swap, traces of them can stay there. Neither check looks
-for them.
+but on a host with unencrypted swap, traces of them can stay there. None of the checks
+searches swap or overwrites freed disk blocks.
 
 ### Tested configuration
 
@@ -650,9 +651,9 @@ places:
   environments of the tools it starts, errors, captured output, and the logs of the
   optional servers. Output is shown only after it has been checked. The persistence
   check also searches every file of its servers and the unpacked snapshots, and looks
-  for tokens, unseal shares and TLS keys too. The systemd check searches the guest's whole
-  disk, `/run`, `/tmp`, the journal of both boots, the audit log, its reports and the
-  console.
+  for tokens, unseal shares and TLS keys too. The systemd check searches regular files on the
+  guest's root filesystem, `/run` and `/tmp`, the journal of both boots, the audit log,
+  its reports and the console.
 
 If a value appears, the run fails and names the place but withholds the text.
 `test_service.py` briefly writes the pair to an owner-only scratch directory,
