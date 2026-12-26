@@ -10,6 +10,7 @@ Nothing here needs privileges, and nothing is installed or changed on the host.
 """
 
 import base64
+from contextlib import ExitStack
 import hashlib
 import io
 import json
@@ -27,7 +28,6 @@ import disposable
 import qualification
 from synthetic import ENV, HERE, ROOT
 
-IMAGE = json.loads((HERE / "guest-image.json").read_text())
 QEMU = "qemu-system-x86_64"
 TOOLS = (QEMU, "qemu-img")
 FIRMWARE = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")  # With SeaBIOS the image's boot loader resets in a loop.
@@ -102,28 +102,58 @@ def reading(descriptor, flags=os.O_RDONLY):
     return os.open(f"/proc/self/fd/{descriptor}", flags | os.O_CLOEXEC)
 
 
-def regular(path):
-    """Reads a file that has to be a regular one, and not a symlink."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    with open(descriptor, "rb") as file:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+def pinned_path(stack, path, parent=None, directory=False):
+    """Pin each component without opening it for I/O. Never follow a symlink,
+    even in the root path. The stack owns the descriptors until the read ends."""
+    path = Path(path)
+    if (parent is not None and path.is_absolute()) or ".." in path.parts or not path.parts:
+        raise Broken("invalid input path")
+    for index, part in enumerate(path.parts):
+        flags = os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC
+        if directory or index + 1 < len(path.parts):
+            flags |= os.O_DIRECTORY
+        parent = os.open(part, flags, dir_fd=parent)
+        stack.callback(os.close, parent)
+    return parent
+
+
+def regular(path, parent=None):
+    """Read only the pinned regular file, not a second resolution of its name."""
+    with ExitStack() as stack:
+        pinned = pinned_path(stack, path, parent)
+        if not stat.S_ISREG(os.fstat(pinned).st_mode):
             raise Broken(f"{path} is not a regular file")
-        return file.read()
+        with open(f"/proc/self/fd/{pinned}", "rb") as file:
+            return file.read()
+
+
+IMAGE = json.loads(regular(HERE / "guest-image.json"))
 
 
 def pack(bao, root=ROOT):
     """Puts exactly the named files into memory. Returns the descriptor, the digest of the
     whole and the digest of each file."""
-    memory, digests = os.memfd_create("payload", os.MFD_CLOEXEC), {}
-    with open(memory, "w+b", closefd=False) as output, tarfile.open(fileobj=output, mode="w:") as archive:
+    with ExitStack() as stack:
+        parent = pinned_path(stack, root, directory=True)
+        memory = os.memfd_create("payload")  # Default is MFD_CLOEXEC.
+        stack.callback(os.close, memory)
+        with open(memory, "w+b", closefd=False) as output:
+            digests = write_payload(output, parent, bao)
+            output.seek(0)
+            digest = hashlib.file_digest(output, "sha256").hexdigest()
+        return os.dup(memory), digest, digests
+
+
+def write_payload(output, parent, bao):
+    digests = {}
+    with tarfile.open(fileobj=output, mode="w:") as archive:
         for name in (*PAYLOAD, "bao"):
-            content = regular(root / name) if name != "bao" else Path(f"/proc/self/fd/{bao}").read_bytes()
+            content = regular(name, parent) if name != "bao" else Path(f"/proc/self/fd/{bao}").read_bytes()
             member = tarfile.TarInfo(name)
             member.size, member.mode = len(content), 0o755 if name in (*PROGRAMS, "bao") else 0o644
             archive.addfile(member, io.BytesIO(content))
             digests[name] = hashlib.sha256(content).hexdigest()
-    with open(reading(memory), "rb") as stream:
-        return memory, hashlib.file_digest(stream, "sha256").hexdigest(), digests
+    return digests
 
 
 def arguments(base, disk, payload, report, console, credentials, name):
@@ -154,8 +184,9 @@ class Machine:
 
     def __init__(self, image, bao, mode):
         self.name, self.lines, self.held, self.process = secrets.token_hex(16), [], [], None
-        self.console, self.errors = (self.hold(os.memfd_create(name, os.MFD_CLOEXEC)) for name in ("console", "errors"))
+        self.channel = None
         try:
+            self.console, self.errors = (self.hold(os.memfd_create(name)) for name in ("console", "errors"))
             self.start(image, bao, mode)
         except BaseException:
             self.close()
@@ -167,14 +198,15 @@ class Machine:
 
     def start(self, image, bao, mode):
         disk = self.hold(nameless())
-        self.links = os.fstat(disk).st_nlink
+        info = os.fstat(disk)
+        self.links, self.disk = info.st_nlink, (info.st_dev, info.st_ino)
         base = self.hold(qualification.sealed(image))
         if not recorded(f"/proc/self/fd/{base}"):  # What was checked before may have changed.
             raise Broken("the image is not the recorded one")
         payload, digest, self.digests = pack(bao)
         self.hold(payload)
         made = subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-u", "-b", "base", "-F", "qcow2",
-                               f"/proc/self/fd/{disk}", str(IMAGE["virtual_size"])], pass_fds=(disk,), env=ENV, capture_output=True)
+                               f"/proc/self/fd/{disk}", str(IMAGE["virtual_size"])], pass_fds=(disk,), env=ENV, capture_output=True, timeout=30)
         if made.returncode:
             raise Broken("the disposable disk could not be made")
         plan = {"mode": mode, "sha256": digest, "size": os.fstat(payload).st_size}
@@ -184,16 +216,24 @@ class Machine:
                        "systemd.unit-dropin.multi-user.target": "[Unit]\nWants=qualification.service\n",
                        "systemd.extra-unit.systemd-firstboot.service": ""}  # It would wait for a key press.
         self.channel, channel = socket.socketpair()
-        passed = [self.hold(reading(base)), disk, self.hold(reading(payload)), channel.fileno(), self.hold(reading(self.console, os.O_WRONLY))]
         with channel:
+            passed = [self.hold(reading(base)), disk, self.hold(reading(payload)), channel.fileno(),
+                      self.hold(reading(self.console, os.O_WRONLY))]
             self.process = subprocess.Popen(arguments(*passed, credentials, self.name), pass_fds=passed, env=ENV,
                                             stdin=subprocess.DEVNULL, stdout=self.errors, stderr=self.errors)
 
     def reports(self, deadline=DEADLINE):
         """Yields each line of the guest until the machine has ended."""
         end, pending = time.monotonic() + deadline, b""
+
+        def remaining():
+            left = end - time.monotonic()
+            if left <= 0:
+                raise Broken("the guest did not end in time")
+            return left
+
         while True:
-            self.channel.settimeout(max(0.01, end - time.monotonic()))
+            self.channel.settimeout(remaining())
             try:
                 received = self.channel.recv(1 << 16)
             except TimeoutError:
@@ -202,9 +242,15 @@ class Machine:
                 break
             *lines, pending = (pending + received).split(b"\n")
             for line in lines:
+                remaining()  # Readable sockets and buffered lines do not imply time remains.
                 self.lines.append(line)
                 yield line
-        if pending or self.process.wait(30):
+        try:
+            status = self.process.wait(min(30, remaining()))
+        except subprocess.TimeoutExpired:
+            raise Broken("the guest did not end in time") from None
+        remaining()
+        if pending or status:
             said = Path(f"/proc/self/fd/{self.errors}").read_text(errors="replace").strip()[-300:]
             raise Broken("the machine did not end in order" + (said and ": " + said))
 
@@ -214,9 +260,14 @@ class Machine:
 
     def close(self):
         """Ends the machine and gives up its disks. Can be called again."""
-        if self.process:
-            self.process.kill()
-            self.process.wait()
-            self.channel.close()
-        while self.held:
-            os.close(self.held.pop())
+        with ExitStack() as cleanup:
+            while self.held:
+                cleanup.callback(os.close, self.held.pop())
+            if self.channel is not None:
+                cleanup.callback(self.channel.close)
+            if self.process:
+                self.process.kill()
+                try:
+                    self.process.wait(30)  # Separate, bounded cleanup even on deadline expiry.
+                except subprocess.TimeoutExpired:
+                    raise Broken("the guest could not be reaped") from None

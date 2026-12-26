@@ -35,6 +35,7 @@ import qualification
 import supervision
 from synthetic import ENV, HERE, ROOT, leaked, main, marker, response, run
 from test_provisioning import BEFORE_RENAME, Case
+from test_safety import Opens
 
 NONCE = "0123456789abcdef" * 2
 
@@ -173,10 +174,10 @@ class Reports(unittest.TestCase):
     def test_a_reboot_is_needed(self):
         found = double.reports()
         for report in found:
-            report["boot"] = "boot-one"
+            report["boot"] = double.BOOTS[0]
         self.refuses(found, "reboot")
         found = double.reports()
-        found[-1]["boot"] = "boot-three"
+        found[-1]["boot"] = double.BOOTS[0]
         self.refuses(found, "reboot")
         found = double.reports()
         found[evidence.ORDER.index("rebooting") + 1]["facts"]["uptime"] = 300.0
@@ -203,6 +204,34 @@ class Reports(unittest.TestCase):
                     del next(r for r in found if r["facts"].get("name") == name)["facts"]["observed"][key]
                     self.refuses(found)
 
+    def test_observed_http_headers(self):
+        def pair(version):
+            return [header + b": " + marker(name, version).encode() for name, header in guest.HEADERS.items()]
+
+        def collect(lines):
+            provider = types.SimpleNamespace(requests=[])
+
+            def answer(*args):
+                provider.requests.append(b"GET / HTTP/1.1\r\n" + b"\r\n".join(lines) + b"\r\n\r\n")
+                return types.SimpleNamespace(stdout="{}", returncode=0)
+            with mock.patch.object(guest, "as_user", answer), mock.patch.object(guest, "kept"):
+                return guest.Collector(provider).collect()["received"]
+
+        one, two = pair(1), pair(2)
+        varied = [line.partition(b":")[0].lower() + b":\t" + line.partition(b":")[2] for line in one]
+        self.assertEqual(collect(varied), [evidence.values(1)])
+        for index in (0, 1):
+            for lines, reason in ((one + two, "duplicate"), (two + one, "duplicate"), (one + [one[index]], "duplicate"),
+                                  (one + [varied[index]], "duplicate"), ([one[index]], "missing"),
+                                  (one + [one[index].replace(b":", b" :")], "malformed"),
+                                  (one + [b" folded"], "malformed"), ([one[index].split(b":")[0] + b": "], "malformed")):
+                with self.assertRaisesRegex(guest.Failed, reason) as caught:
+                    collect(lines)
+                self.assertFalse(leaked(str(caught.exception)))
+            mixed = one.copy()
+            mixed[index] = two[index]
+            self.refuses(self.changed("encrypted_collection", "collected", "received", to=collect(mixed)), "exactly the pair")
+
     def test_another_version_or_a_mixed_pair(self):
         key, secret = NAMES
         mixed = {key: evidence.values(1)[key], secret: evidence.values(2)[secret]}
@@ -222,13 +251,17 @@ class Reports(unittest.TestCase):
     def test_plain_credentials_or_another_unit(self):
         plain = [["alpaca-key", "/etc/marketdata/credentials/alpaca-key"]]
         looks = [("initial_provisioning", "look"), ("encrypted_collection", "look"), ("guest_reboot", "production"),
-                 ("vault_outage_and_sealed_restart", "sealed", "look"), ("guest_reboot", "look"), ("audit_isolation_and_cleanup", "look")]
+                 ("vault_outage_and_sealed_restart", "sealed", "look"), ("guest_reboot", "look"), ("audit_isolation_and_cleanup", "look"),
+                 ("credential_rotation", "look"), ("rollback", "look"), ("interrupted_provisioning", "look"),
+                 ("vault_outage_and_sealed_restart", "stopped", "look"), ("guest_reboot", "after_collection"), ("guest_reboot", "final_look")]
         for path in looks:
             for key, value, reason in (
                     ("plain", plain, "plain text"), ("encrypted", evidence.CREDENTIALS[:1], "not the two"), ("encrypted", [], "not the two"),
                     ("executable", "other", "another executable"), ("unit", "other", "not the production one"),
                     ("dropins", {"/etc/systemd/system/marketdata.service.d/x.conf": ""}, "drop-in"),
-                    ("sandbox", lambda old: {**old, "ProtectHome": "no"}, "sandbox"), ("variables", ["BAO_ADDR"], "knows of a vault"),
+                    ("sandbox", lambda old: {**old, "ProtectHome": "no"}, "sandbox"),
+                    ("variables", lambda old: old + ["BAO_ADDR"], "knows of a vault"),
+                    ("variables", lambda old: old + ["role_id"], "knows of a vault"),
                     ("variables", ["APCA_API_KEY_ID"], "knows of a vault"), ("access", lambda old: {}, "permissions")):
                 with self.subTest(path, key=key):
                     self.refuses(self.changed(*path, key, to=value), reason)
@@ -277,6 +310,61 @@ class Reports(unittest.TestCase):
             self.refuses(self.changed(*path, to=lost), "changed the collector's state")
         self.refuses(self.changed("guest_reboot", "kept", to=lost), "the reboot changed")
         self.refuses(self.changed("guest_reboot", "early", "reply", to={"ok": True}))
+
+    def test_each_restart_must_prove_encrypted_delivery(self):
+        for name in ("credential_rotation", "rollback", "interrupted_provisioning"):
+            with self.subTest(name):
+                reports = self.changed(name, "look", "plain", to=[["extra", "/etc/hostname"]])
+                self.refuses(reports, "loaded in plain text")
+                self.assertEqual(set(systemd.SCENARIOS) - set(Host().outcomes(reports)), {"test_" + name})
+
+    def test_permanent_loss_from_a_boundary(self):
+        """Rewrite every later snapshot, not merely one side of a comparison."""
+        def damage(item):
+            if isinstance(item, list):
+                for part in item:
+                    damage(part)
+            elif isinstance(item, dict):
+                if "archives" not in item:
+                    for part in item.values():
+                        damage(part)
+                elif fault == "ledger":
+                    ledger = item["ledger"]
+                    if ledger["boot"] == double.BOOTS[0]:
+                        ledger["ticks"].pop(0)
+                        ledger["attempts"] -= 1
+                else:
+                    for path in list(item["archives"]):
+                        if path.startswith("run-000001/"):
+                            if fault == "delete":
+                                del item["archives"][path]
+                            else:
+                                item["archives"][path] = double.digest("altered")
+
+        for boundary, reason in (("credential_rotation", "before rotation"), ("rollback", "before rollback")):
+            for fault in ("delete", "change", "ledger"):
+                with self.subTest(boundary, fault=fault):
+                    reports = double.reports()
+                    damage(reports[evidence.ORDER.index(boundary):])
+                    self.refuses(reports, reason)
+        self.refuses(self.changed("audit_isolation_and_cleanup", "kept", "archives", to={}), "state changed at cleanup")
+
+    def test_reboot_and_client_consistency(self):
+        for invalid in ("", None, "not-a-boot", "0" * 36):
+            found = json.loads(json.dumps(double.reports()).replace(json.dumps(double.BOOTS[1]), json.dumps(invalid)))
+            self.refuses(found, "kernel boot identity")
+        for invalid in (None, "", "x" * 64, "a" * 63):
+            found = self.changed("guest_reboot", "host_key", to=invalid)
+            found[evidence.ORDER.index("rebooting")]["facts"]["durable"]["host_key"] = invalid
+            self.refuses(found, "host key digest")
+        for step, status, ok, disposition, category, reason in (
+                ("early", 0, True, "completed", "other", "old ledger"),
+                ("collected", 1, False, "failed", "rate_limited", "did not complete")):
+            self.refuses(self.changed("guest_reboot", step, "exit", to=status), reason)
+            for key, value in (("ok", ok), ("disposition", disposition), ("category", category)):
+                self.refuses(self.changed("guest_reboot", step, "reply", key, to=value), reason)
+        self.refuses(self.changed("guest_reboot", "collected", "kept", "ledger", "boot", to=double.BOOTS[0]), "does not continue")
+        self.refuses(self.changed("guest_reboot", "collected", "interval_ms", 0, to=59_999), "reboot ledger transition")
 
     def test_ledger_expiry_during_a_slow_run(self):
         state = double.State()
@@ -386,12 +474,13 @@ class Host(unittest.TestCase):
             systemd.start()
         self.assertEqual(enter.call_args.args[2:6], ("Systemd", systemd.SCENARIOS, systemd.VERDICT, systemd.rehearsal))
 
-    def outcomes(self, found=None, error=None):
+    def outcomes(self, found=None, error=None, failed=None):
         """Runs the unchanged tests on invented reports; returns the names that passed."""
         ended = types.SimpleNamespace(lines=[json.dumps(line).encode() for line in found or ()], name=double.RUN, digests=double.DIGESTS,
-                                      links=0, held=[], process=types.SimpleNamespace(returncode=0))
-        bad = types.SimpleNamespace(**{**vars(ended), "lines": [json.dumps(
-            {"run": double.RUN, "kind": "failed", "facts": {"what": "on request"}}).encode()]})
+                                      links=0, held=[], process=types.SimpleNamespace(returncode=0), disk=(-1, -1),
+                                      channel=mock.Mock(fileno=mock.Mock(return_value=-1)))
+        failure = double.failed() if failed is None else failed
+        bad = types.SimpleNamespace(**{**vars(ended), "lines": [json.dumps(line).encode() for line in failure]})
         enabled = type("Enabled", (systemd.Systemd,), {"__unittest_skip__": False})
         passed = []
         observe = mock.Mock(side_effect=error or (lambda mode: (ended if mode == "complete" else bad, b"")))
@@ -410,6 +499,17 @@ class Host(unittest.TestCase):
         self.assertEqual(self.outcomes(found), [name for name in systemd.SCENARIOS if name != "test_encrypted_collection"])
         self.assertLessEqual(set(self.outcomes(double.reports()[:-1])), {"test_failed_guest"})
         self.assertEqual(self.outcomes(error=machine.Broken("invented")), [])
+
+    def test_failure_must_follow_provisioning(self):
+        failed = double.failed()
+        good = double.reports()
+        self.assertEqual(self.outcomes(good, failed=failed), list(systemd.SCENARIOS))
+        altered = double.failed()
+        altered[1]["facts"]["observed"]["result"] = "failed"
+        wrong = double.failed()
+        wrong[2]["facts"]["what"] = "not on request"
+        for invalid in ([], failed[2:], failed[:1] + failed[2:], failed[:2], failed[::-1], altered, wrong, failed * 2):
+            self.assertEqual(set(systemd.SCENARIOS) - set(self.outcomes(good, failed=invalid)), {"test_failed_guest"})
 
     def test_snapshot_waits_for_the_collector_to_discard_its_stage(self):
         with tempfile.TemporaryDirectory(prefix="secrets-004-") as scratch, mock.patch.object(guest, "STATE", Path(scratch)):
@@ -459,6 +559,87 @@ class Host(unittest.TestCase):
                 make()
                 self.assertRaises((OSError, machine.Broken), machine.pack, bao, root)
 
+    def test_no_open_outside_payload_and_no_failed_pack_leak(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as bao:
+            root = Path(directory, "repo")
+            outside = Path(directory, "elsewhere")
+            for name in (*machine.PAYLOAD, "build/bin/untracked"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("invented")
+            watch = Opens(root / "build/bin/untracked")
+            self.addCleanup(os.close, watch.descriptor)
+            fd, _, _ = machine.pack(bao.fileno(), root)
+            os.close(fd)
+            self.assertFalse(watch.any())
+            for name in ("build", "build/bin", machine.PROGRAMS[0]):
+                with self.subTest(name):
+                    original = root / name
+                    original.rename(outside)
+                    original.symlink_to(outside)
+                    watch = Opens(outside, root / machine.PROGRAMS[0])
+                    self.addCleanup(os.close, watch.descriptor)
+                    before = sorted(os.listdir("/proc/self/fd"))
+                    self.assertRaises((NotADirectoryError, machine.Broken), machine.pack, bao.fileno(), root)
+                    self.assertFalse(watch.any())
+                    self.assertEqual(sorted(os.listdir("/proc/self/fd")), before)
+                    original.unlink()
+                    outside.rename(original)
+            path = root / machine.PROGRAMS[0]
+            path.unlink()
+            for make, remove in ((path.mkdir, path.rmdir), (lambda: os.mkfifo(path), path.unlink)):
+                make()
+                watch = Opens(path)
+                self.addCleanup(os.close, watch.descriptor)
+                self.assertRaisesRegex(machine.Broken, "not a regular file", machine.pack, bao.fileno(), root)
+                self.assertFalse(watch.any())
+                remove()
+            before = sorted(os.listdir("/proc/self/fd"))
+            self.assertRaises(FileNotFoundError, machine.pack, bao.fileno(), root)
+            if not qualification.lacking():
+                self.assertRaises(FileNotFoundError, qualification.sealed, path)
+            self.assertEqual(sorted(os.listdir("/proc/self/fd")), before)
+
+    def test_failed_sealing_releases_copy(self):
+        before = sorted(os.listdir("/proc/self/fd"))
+        with mock.patch.object(qualification.os, "MFD_ALLOW_SEALING", 2, create=True), \
+                mock.patch.object(qualification.os, "MFD_CLOEXEC", 1, create=True), \
+                mock.patch.object(qualification.shutil, "copyfileobj", side_effect=OSError("copy failed")):
+            self.assertRaisesRegex(OSError, "copy failed", qualification.sealed, os.devnull)
+        self.assertEqual(sorted(os.listdir("/proc/self/fd")), before)
+
+    def test_exceptional_descriptor_ownership(self):
+        create = os.memfd_create
+        before = sorted(os.listdir("/proc/self/fd"))
+        with mock.patch.object(machine.os, "MFD_CLOEXEC", 1, create=True), \
+                mock.patch.object(machine.os, "memfd_create", side_effect=[create("first"), OSError("second")]):
+            self.assertRaisesRegex(OSError, "second", machine.Machine, "unused", 0, "complete")
+        self.assertEqual(sorted(os.listdir("/proc/self/fd")), before)
+        with mock.patch.object(machine, "nameless", side_effect=lambda: create("disk")), \
+                mock.patch.object(qualification, "sealed", side_effect=lambda path: create("image")), \
+                mock.patch.object(machine, "recorded", return_value=True), \
+                mock.patch.object(machine, "pack", side_effect=lambda bao: (create("payload"), "digest", {})), \
+                mock.patch.object(machine.subprocess, "run", return_value=mock.Mock(returncode=0)), \
+                mock.patch.object(machine, "reading", side_effect=OSError("no duplicate")), \
+                mock.patch.object(machine.subprocess, "Popen") as launch:
+            self.assertRaisesRegex(OSError, "no duplicate", machine.Machine, "unused", 0, "complete")
+            launch.assert_not_called()
+        self.assertEqual(sorted(os.listdir("/proc/self/fd")), before)
+
+    def test_disk_identity_not_a_path_prefix(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(machine, "STORAGE", directory), \
+                tempfile.TemporaryFile(dir=directory), tempfile.TemporaryFile(dir=directory) as disk:
+            self.assertEqual(self.outcomes(double.reports()), list(systemd.SCENARIOS))
+            info = os.fstat(disk.fileno())
+            ended = types.SimpleNamespace(links=0, held=[], disk=(info.st_dev, info.st_ino),
+                                          channel=mock.Mock(fileno=lambda: -1), process=mock.Mock(returncode=0))
+            duplicate = os.dup(disk.fileno())
+            disk.close()
+            try:
+                self.assertRaisesRegex(AssertionError, "guest disk still open", systemd.Systemd().released, ended)
+            finally:
+                os.close(duplicate)
+            systemd.Systemd().released(ended)
+
     def test_reports_of_a_machine_that_does_not_end_well(self):
         """A cut line, a failed process and silence are never the end of a good run."""
         for sent, status, closed in ((b'{"a": 1}\n{"b"', 0, True), (b'{"a": 1}\n', 1, True), (b'{"a": 1}\n', 0, False)):
@@ -474,11 +655,29 @@ class Host(unittest.TestCase):
             self.assertEqual(made.lines, [b'{"a": 1}'])
             os.close(made.errors)
 
+    def test_deadline_even_with_readable_input(self):
+        for at, expected in ((901, []), (0, [b"first"])):
+            made = machine.Machine.__new__(machine.Machine)
+            made.lines, made.process = [], mock.Mock(wait=mock.Mock(return_value=0))
+            made.channel, other = socket.socketpair()
+            clock = mock.Mock(return_value=0)
+            with made.channel, other, mock.patch.object(machine.time, "monotonic", clock):
+                other.sendall(b"first\nsecond\n")
+                other.shutdown(socket.SHUT_WR)
+                stream = made.reports()
+                clock.side_effect = [0, at, at, 901, 901, 901, 901, 901]
+                self.assertRaisesRegex(machine.Broken, "did not end in time", list, stream)
+                self.assertEqual(made.lines, expected)
+                made.process.wait.assert_not_called()
+        made.channel = mock.Mock(recv=mock.Mock(return_value=b""))
+        with mock.patch.object(machine.time, "monotonic", side_effect=[0, 895, 897, 901]):
+            self.assertRaisesRegex(machine.Broken, "did not end in time", list, made.reports())
+        made.process.wait.assert_called_once_with(3)
+
     def test_target(self):
         make = (ROOT / "Makefile").read_text()
         self.assertRegex(make, r"(?m)^qualify-openbao-systemd:\n\tOPENBAO_BIN=.* GUEST_IMAGE=.* deploy/examples/openbao/integration_systemd.py pinned$")
-        for workflow in (ROOT / ".github/workflows").iterdir():
-            self.assertNotIn("qualify-openbao", workflow.read_text())
+        # test_safety.Published checks workflows in Git without opening local entries.
         self.assertRegex(machine.IMAGE["url"], "^https://cloud.debian.org/images/cloud/trixie/[0-9-]+/" + re.escape(machine.IMAGE["name"]) + "$")
 
 

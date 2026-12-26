@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import socket
 import subprocess
@@ -293,6 +294,25 @@ def kept():
         "ticks": [int(line) for line in lines[1:]]}}
 
 
+def credential_headers(request):
+    """Extract the pair without collapsing repeated fields or reporting any value."""
+    head, separator, body = request.partition(b"\r\n\r\n")
+    need(separator and not body, "invalid request framing")
+    fields = {}
+    for line in head.split(b"\r\n")[1:]:
+        name, colon, value = line.partition(b":")
+        need(colon and re.fullmatch(rb"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name) and
+             not re.search(rb"[\x00-\x08\x0a-\x1f\x7f]", value), "malformed header")
+        name = name.upper()
+        if name in HEADERS.values():
+            need(name not in fields, "duplicate credential header")
+            value = value.strip(b" \t")
+            need(re.fullmatch(rb"[A-Za-z0-9._~-]{1,255}", value), "malformed credential header")
+            fields[name] = hashlib.sha256(value).hexdigest()
+    need(len(fields) == len(HEADERS), "missing credential header")
+    return {name: fields[header] for name, header in HEADERS.items()}
+
+
 class Collector:
     """The installed unit, the clients of its socket and the loopback provider."""
 
@@ -311,6 +331,7 @@ class Collector:
         command("systemctl", "reset-failed", UNIT, check=False)  # So many starts would reach systemd's limit.
         command("systemctl", "start", UNIT)
         until(SOCKET.exists, "the collector is not ready")
+        return self.look()  # Observe this invocation before any client operation.
 
     def stop(self):
         command("systemctl", "stop", UNIT)
@@ -331,7 +352,10 @@ class Collector:
         shown = dict(line.partition("=")[::2] for line in shown.splitlines())
         process = Path("/proc", shown.pop("MainPID"))
         dropins = shown.pop("DropInPaths").split()
-        variables = [item.partition(b"=")[0].decode() for item in (process / "environ").read_bytes().split(b"\0")[:-1]]
+        environment = (process / "environ").read_bytes()
+        need(not leaked(environment) and not any(token.encode() in environment for token in TOKENS),
+             "the collector environment contains a value or token")
+        variables = [item.partition(b"=")[0].decode() for item in environment.split(b"\0")[:-1]]
         return {"executable": digest(process / "exe"), "plain": loaded("LoadCredential"),
                 "encrypted": loaded("LoadCredentialEncrypted"), "sandbox": shown, "variables": sorted(variables),
                 "dropins": {path: Path(path).read_text() for path in dropins}, "unit": digest(INSTALLED_UNIT),
@@ -346,10 +370,7 @@ class Collector:
         found = as_user("mddev", CLIENT, *ARGS)
         end = time.monotonic_ns() // 1_000_000
         reply = json.loads(found.stdout)
-        received = []
-        for request in self.provider.requests[before:]:
-            lines = dict(line.partition(b": ")[::2] for line in request.split(b"\r\n")[1:])
-            received.append({name: hashlib.sha256(lines.get(header, b"")).hexdigest() for name, header in HEADERS.items()})
+        received = [credential_headers(request) for request in self.provider.requests[before:]]
         return {"exit": found.returncode, "reply": reply, "received": received, "kept": kept(), "interval_ms": [start, end]}
 
 
@@ -404,16 +425,15 @@ class Scenarios:
         self.vault.write(1)
         before = generations()
         result = self.refresh(1)
-        self.collector.start(synthetic=False)
+        look = self.collector.start(synthetic=False)
         facts = {"host_key": [key, access(HOST_KEY)], "health": [health, self.vault.health()], "result": result, "before": before,
-                 "after": generations(), "status": self.collector.status(), "look": self.collector.look(), "kept": kept(),
+                 "after": generations(), "status": self.collector.status(), "look": look, "kept": kept(),
                  "vault": digest(Path("/proc", command("systemctl", "show", "-P", "MainPID", VAULT), "exe")),
                  "accepted": self.collector.provider.accepted}
         return {**facts, "stopped": self.collector.stop()}
 
     def encrypted_collection(self):
-        self.collector.start()
-        return {"look": self.collector.look(), "generations": generations(), "collected": self.collector.collect()}
+        return {"look": self.collector.start(), "generations": generations(), "collected": self.collector.collect()}
 
     def credential_rotation(self):
         self.vault.write(2)
@@ -422,8 +442,8 @@ class Scenarios:
         ended = self.collector.stop()
         result = self.refresh(2)
         after, state = generations(), kept()
-        self.collector.start()
-        return {"publication": publication, "stopped": ended, "result": result, "generations": after, "kept": [before, state],
+        return {"look": self.collector.start(), "publication": publication, "stopped": ended, "result": result,
+                "generations": after, "kept": [before, state],
                 "collected": self.collector.collect(), "rollback": self.unchanged(lambda: provisioner("rollback"))}
 
     def vault_outage_and_sealed_restart(self):
@@ -433,8 +453,8 @@ class Scenarios:
             change()
             facts[name] = {"health": self.vault.health(), "refresh": self.unchanged(lambda: self.refresh(1, wrapped=wrappers.pop())),
                            "running": self.collector.collect(), "ended": self.collector.stop()}
-            self.collector.start()
-            facts[name].update(restarted=self.collector.collect(), look=self.collector.look(), health_after=self.vault.health())
+            facts[name].update(look=self.collector.start(), restarted=self.collector.collect(),
+                               after_collection=self.collector.look(), health_after=self.vault.health())
         self.vault.unseal(self.vault.shares[-THRESHOLD:])
         return {**facts, "health": self.vault.health()}
 
@@ -443,8 +463,8 @@ class Scenarios:
         ended = self.collector.stop()
         result = provisioner("rollback")
         after = generations(), kept()
-        self.collector.start()
-        return {"stopped": ended, "result": result, "generations": [before[0], after[0]], "kept": [before[1], after[1]],
+        return {"look": self.collector.start(), "stopped": ended, "result": result,
+                "generations": [before[0], after[0]], "kept": [before[1], after[1]],
                 "collected": self.collector.collect()}
 
     def rejected_refreshes(self):
@@ -513,8 +533,7 @@ class Scenarios:
             code = self.paused(2, stage).kill()
             killed = generations()
             facts.append({"stage": stage, "exit": code, "killed": killed, "recovery": provisioner("recover"), "recovered": generations()})
-        self.collector.start()
-        return {"before": before, "stages": facts, "collected": self.collector.collect()}
+        return {"look": self.collector.start(), "before": before, "stages": facts, "collected": self.collector.collect()}
 
     def durable(self):
         """What a reboot has to keep."""
@@ -524,13 +543,12 @@ class Scenarios:
         """The second boot. The host compares it with what the first one reported."""
         until(lambda: self.vault.health() is not None, "the vault did not start")
         facts = {"health": [self.vault.health()], "kept": kept(), "generations": generations(), "host_key": digest(HOST_KEY)}
-        self.collector.start(synthetic=False)
-        facts.update(status=self.collector.status(), production=self.collector.look())
+        facts.update(production=self.collector.start(synthetic=False), status=self.collector.status())
         self.collector.stop()
-        self.collector.start()
+        facts["look"] = self.collector.start()
         facts.update(early_uptime=uptime(), early=self.collector.collect())  # The old ledger still limits it.
         until(lambda: uptime() > 63, "the clock stands still", 90)
-        facts.update(collected=self.collector.collect(), look=self.collector.look())
+        facts.update(collected=self.collector.collect(), after_collection=self.collector.look())
         facts["health"].append(self.vault.health())
         self.vault.unseal(self.vault.shares[1:1 + THRESHOLD])
         facts["health"].append(self.vault.health())
@@ -539,7 +557,7 @@ class Scenarios:
         facts["stopped"] = self.collector.stop()
         facts["result"] = self.refresh(8)
         facts["provisioned"] = generations()
-        self.collector.start()
+        facts["final_look"] = self.collector.start()
         facts["final"] = self.collector.collect()
         return facts
 
@@ -573,7 +591,7 @@ class Scenarios:
         control.write_text(marker(NAMES[0], 1))
         found = search(PATTERNS)
         control.unlink()
-        return {"look": look, "denied": denied, "outside": [outside.returncode, outside.stdout], "delivered": delivered,
+        return {"kept": kept(), "look": look, "denied": denied, "outside": [outside.returncode, outside.stdout], "delivered": delivered,
                 "stopped": ended, "health": self.vault.health(), "tokens": len(tokens), "boots": len(boots),
                 "journal": [leaked(journal), any(token in journal for token in tokens), UNIT.encode() in journal, VAULT.encode() in journal],
                 "audit": [leaked(audit), any(token in audit for token in tokens), KV_PATH.encode() in audit, b"hmac-sha256:" in audit],

@@ -12,6 +12,7 @@ that prints ACTUAL_OPENBAO_SYSTEMD_QUALIFIED. Where no real guest can be made, i
 OPENBAO_SYSTEMD_QUALIFICATION_BLOCKED and status 1. There is no substitute for the guest.
 """
 
+import errno
 import json
 import os
 import sys
@@ -42,8 +43,8 @@ def observe(mode):
         guest.close()
 
 
-def judge(guest, console):
-    return Evidence(guest.lines, guest.name, guest.digests, qualification.RELEASE["binary_sha256"], console)
+def judge(guest, console, *, failing=False):
+    return Evidence(guest.lines, guest.name, guest.digests, qualification.RELEASE["binary_sha256"], console, failing=failing)
 
 
 @unittest.skipUnless(qualification.isolated(), "needs the isolated child that running this file starts")
@@ -96,7 +97,7 @@ class Systemd(unittest.TestCase):
     def test_failed_guest(self):
         """A guest that fails midway ends by itself, leaves nothing and proves nothing."""
         guest, console = observe("failing")
-        self.assertRaisesRegex(Invalid, "^the guest failed: .*on request", judge, guest, console)
+        judge(guest, console, failing=True)
         self.released(guest)
 
     def test_disposable_storage(self):
@@ -105,11 +106,15 @@ class Systemd(unittest.TestCase):
     def released(self, guest):
         """The machine has ended, and nobody has its disk open, which never had a name."""
         self.assertEqual((guest.links, guest.held, guest.process.returncode), (0, [], 0))
+        self.assertEqual(guest.channel.fileno(), -1)
         for number in os.listdir("/proc/self/fd"):
             try:
-                self.assertFalse(os.readlink("/proc/self/fd/" + number).startswith(machine.STORAGE))
-            except FileNotFoundError:
-                pass  # The descriptor of the listing itself.
+                info = os.fstat(int(number))
+            except OSError as error:
+                if error.errno == errno.EBADF:  # The listing's own descriptor is gone.
+                    continue
+                raise
+            self.assertNotEqual((info.st_dev, info.st_ino), guest.disk, "guest disk still open")
 
 
 def rehearsal(ready):

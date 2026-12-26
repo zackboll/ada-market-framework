@@ -324,8 +324,39 @@ class Published(unittest.TestCase):
                 self.assertTrue(leaked("prefix " + data + " suffix"))
         self.assertFalse(leaked("syn."))
 
+    def check_workflows(self, root):
+        workflows = {path: data for path, data in synthetic.published(root)
+                     if path.startswith(b".github/workflows/") and path.endswith((b".yml", b".yaml"))}
+        self.assertIn(b".github/workflows/ci.yml", workflows)
+        for path, data in workflows.items():
+            self.assertNotIn(b"qualify-openbao", data, path)
+
     def test_repository(self):
         self.assertIn(os.fsencode((HERE / "README.md").relative_to(ROOT)), check_published(ROOT))
+        self.check_workflows(ROOT)
+
+    def test_workflows_only_from_git(self):
+        self.assertEqual(run(["git", "init", "-q", self.root]).returncode, 0)
+        folder = self.root / ".github/workflows"
+        folder.mkdir(parents=True)
+        tracked = folder / "ci.yml"
+        tracked.write_text("offline")
+        self.add(".github")
+        outside = self.root / "private"
+        unrelated = folder / "extra.yaml"
+        for path in (outside, unrelated):
+            path.write_text("qualify-openbao")
+        (folder / "link.yml").symlink_to(outside)
+        self.add(".github/workflows/link.yml")
+        tracked.unlink()
+        tracked.symlink_to(outside)
+        (folder / "untracked.yml").symlink_to(outside)
+        watch = Opens(outside, unrelated)
+        self.addCleanup(os.close, watch.descriptor)
+        self.check_workflows(self.root)
+        self.assertFalse(watch.any())
+        self.add(".github/workflows/extra.yaml")
+        self.assertRaisesRegex(AssertionError, "qualify-openbao", self.check_workflows, self.root)
 
     def test_only_published_files_are_read(self):
         value = marker("alpaca-key", 1)

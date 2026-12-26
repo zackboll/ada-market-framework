@@ -600,11 +600,24 @@ container, to emulation or to the host's systemd.
 - **The disk.** The image is copied into sealed memory and only read. What the guest writes
   goes to a file on the host's disk that never has a name, so the kernel frees it when the
   machine ends, even after a crash.
-- **The files.** Exactly the ones that `PAYLOAD` in `machine.py` names enter the guest, each
-  a regular file and no symlink, together with the verified `bao`.
+- **The files.** Only the regular files named in `PAYLOAD` plus the verified `bao` enter
+  the payload. The launcher pins the root and walks each relative component with Linux
+  `O_PATH` and `O_NOFOLLOW`. It checks the final descriptor before reading through it,
+  never a second lookup by name. This excludes symlinks, not hard links or a malicious
+  build. Use a trusted checkout and build. The offline workflow check reads regular Git
+  index blobs, not local directory entries.
+- **Time and cleanup.** The report stream, buffered lines and normal process exit share
+  one 900 s monotonic deadline. Forced cleanup has a separate bounded wait. The host
+  checks the actual anonymous disk's device and inode, not unrelated files in `/var/tmp`.
 - **The verdict.** The guest only reports what it saw. The host derives every expected digest,
   order and refusal itself. A report that is missing, repeated, out of order, from another
-  run or without the reboot fails the whole check.
+  run or without the reboot fails the whole check. The deliberate failure must instead
+  show startup, verified initial provisioning and exactly the requested failure on one boot.
+  The complete run requires two distinct kernel boot UUIDs, matching SHA-256 host-key
+  digests and consistent client exits, success flags, dispositions and refusal categories.
+  Each collector start reports the executable, unit, encrypted loads, drop-ins, sandbox,
+  access and environment names. Each request must have exactly one of each credential
+  header, counting field names without regard to case. Only digests of the pair are reported.
 
 ### What it showed
 
@@ -623,6 +636,9 @@ runtime drop-in selects the loopback TLS test executable, port and CA. It does n
 the credential directives or sandbox. After each reply the check waits for `archives/.work`
 to disappear before comparing published files. It checks the ledger against the collector's
 60,001 ms rolling window, so a slow guest may prune expired attempts but not recent ones.
+Rotation and rollback start from the preceding collection's exact state, not a fresh
+baseline. Old archives must remain byte-identical through cleanup. Only the first successful
+collection on the new boot can replace the previous boot's ledger.
 
 Two things to know for operation:
 

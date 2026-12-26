@@ -91,14 +91,22 @@ def generations(found, live, previous):
 
 
 def ready(status):
-    need(status["ok"] is True and status["disposition"] == "ready" and status["export_enabled"] is False, "the collector is not ready")
+    need(status["ok"] is True and status["disposition"] == "ready" and status["export_enabled"] is False and
+         "category" not in status, "the collector is not ready")
 
 
 class Evidence:
     """The reports of one run. `digests` are those of the files that the host packed."""
 
-    def __init__(self, lines, run, digests, release, console):
+    def __init__(self, lines, run, digests, release, console, *, failing=False):
         self.digests, self.release = digests, release
+        try:
+            self.read(lines, run, console, failing)
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError) as error:
+            raise Invalid(f"malformed report: {type(error).__name__}") from None
+
+    def read(self, lines, run, console, failing):
+        """The deliberate failure has its own exact prefix, never a partial success."""
         need(not any(map(leaked, (*lines, console))), "a value left the guest (withheld)")
         need(not any(map(TOKEN.search, (*lines, console))), "a token or key left the guest (withheld)")
         reports = []
@@ -109,23 +117,41 @@ class Evidence:
                 raise Invalid("a report cannot be read") from None
         for report in reports:
             need(isinstance(report, dict) and report.get("run") == run, "a report is of another run")
-            need(report["kind"] != "failed", f"the guest failed: {report['facts']}")
+            if not failing:
+                need(report["kind"] != "failed", "the guest failed")
+            need(report["kind"] in ("started", "scenario", "rebooting", "finished", "failed"), "invalid report kind")
+            need(isinstance(report["facts"], dict), "missing report facts")
+            if report["kind"] == "scenario":
+                need(report["facts"]["name"] in FIRST + SECOND, "unknown scenario")
+        expected = ("started", "initial_provisioning", "failed") if failing else ORDER
         found = tuple(report["facts"]["name"] if report["kind"] == "scenario" else report["kind"] for report in reports)
-        need(found == ORDER, "the reports are not exactly the expected ones, in order: " + ", ".join(found))
-        need([report["number"] for report in reports] == list(range(len(ORDER))), "the reports are not numbered in order")
+        need(found == expected, "the reports are not exactly the expected ones, in order: " + ", ".join(found))
+        for number, report in enumerate(reports):
+            need(type(report["number"]) is int and report["number"] == number, "the reports are not numbered in order")
+            need(isinstance(report["boot"], str) and re.fullmatch(
+                r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}", report["boot"]),
+                "invalid kernel boot identity")
         middle = ORDER.index("rebooting") + 1
-        boots = [{report["boot"] for report in part} for part in (reports[:middle], reports[middle:])]
-        need(all(len(boot) == 1 for boot in boots) and boots[0] != boots[1], "there was not exactly one reboot")
+        parts = (reports,) if failing else (reports[:middle], reports[middle:])
+        boots = [{report["boot"] for report in part} for part in parts]
+        need(all(len(boot) == 1 for boot in boots) and (failing or boots[0] != boots[1]), "unexpected reboot sequence")
         self.boots = [boot.pop() for boot in boots]
         self.systems = [report["facts"] for report in reports if report["kind"] == "started"]
-        self.durable = reports[middle - 1]["facts"]["durable"]
+        if not failing:
+            self.durable = reports[middle - 1]["facts"]["durable"]
         scenarios = [report["facts"] for report in reports if report["kind"] == "scenario"]
         self.observed = {facts["name"]: facts["observed"] for facts in scenarios}
         self.seconds = {facts["name"]: facts["seconds"] for facts in scenarios}
         for system in self.systems:
             need((system["virtualization"], system["init"], system["interfaces"]) == ("kvm", "systemd", ["lo"]), "not the disposable guest")
             need(system["debian"].startswith("13.") and system["root"][:2] == ["/dev/vda1", "ext4"], "not the recorded system")
-        need(self.systems[1]["uptime"] < 60, "the second boot is not a new one")
+        if failing:
+            self.check("initial_provisioning")
+            failure = reports[-1]["facts"]
+            need(failure["what"] == "on request" and isinstance(failure["where"], list) and failure["where"] and
+                 all(re.fullmatch(r"guest\.py:[1-9][0-9]*", place) for place in failure["where"]), "unexpected guest failure")
+        else:
+            need(0 <= self.systems[1]["uptime"] < 60, "the second boot is not a new one")
 
     def check(self, name):
         """Judges one scenario. A missing or oddly shaped observation is invalid, too."""
@@ -143,7 +169,10 @@ class Evidence:
         need(sorted(found["encrypted"]) == CREDENTIALS, "the encrypted credentials are not the two of the unit")
         need(found["sandbox"] == SANDBOX, "the sandbox is not that of the unit")
         need(found["access"] == ACCESS, "the socket or state has other permissions")
-        need(not any(re.search("VAULT|BAO|APCA|TOKEN|SECRET", name) for name in found["variables"]), "the collector knows of a vault or value")
+        variables = found["variables"]
+        need(isinstance(variables, list) and "CREDENTIALS_DIRECTORY" in variables and not any(
+            re.search("VAULT|BAO|APCA|TOKEN|SECRET|ROLE_?ID|APPROLE|WRAPP", name, re.I) for name in variables),
+            "the collector knows of a vault or value, or lacks its credentials directory")
         need(list(found["dropins"]) == [DROPIN] * synthetic, "there is an unexpected drop-in")
         for text in found["dropins"].values():
             need(re.fullmatch(r"\[Service\]\nExecStart=\nExecStart=/usr/local/libexec/market-data-service-tls-test\n"
@@ -155,7 +184,8 @@ class Evidence:
         """One completed collection with both headers of this version. Older archives stay,
         and the ledger adds one attempt after pruning expired reservations."""
         reply, kept = found["reply"], found["kept"]
-        need(found["exit"] == 0 and reply["disposition"] == "completed", "the collection did not complete")
+        need(type(found["exit"]) is int and found["exit"] == 0 and reply["ok"] is True and
+             reply["disposition"] == "completed" and "category" not in reply, "the collection did not complete")
         need((reply["observations"], reply["http_attempts"]) == (1, 1), "the collection is not the synthetic one")
         need(found["received"] == [values(version)], f"the provider did not receive exactly the pair of version {version}")
         run = f"run-{reply['run_id']}/"
@@ -163,6 +193,7 @@ class Evidence:
         need(new == {run + name for name in ("bars.csv", "manifest.json", "raw/page-000001.json")}, "the archive is incomplete")
         need(kept["ledger"]["attempts"] >= 1, "there is no ledger of attempts")
         if before is not None:
+            need(new.isdisjoint(before["archives"]), "a run reused an archive")
             older = {name: digest for name, digest in kept["archives"].items() if name not in new}
             other = sorted(name for name, _ in older.items() ^ before["archives"].items())
             need(not other, "an older archive was lost or changed: " + ", ".join(other[:6]))
@@ -175,6 +206,8 @@ class Evidence:
             cut = len(old) + 1 - len(ticks)
             need((kept["ledger"]["boot"], kept["ledger"]["attempts"]) == (before["ledger"]["boot"], len(ticks)),
                  "the ledger does not continue")
+            need(all(type(t) is int and t >= 0 for t in (start, end, *ticks)) and (not old or old[-1] <= start),
+                 "invalid ledger interval")
             need(ticks and 0 <= cut and ticks[:-1] == old[cut:] and start <= ticks[-1] <= end,
                  "the ledger lost or changed an attempt")
             earliest = max(start, old[cut - 1] + 60_001) if cut else start
@@ -202,6 +235,8 @@ class Evidence:
         ready(found["status"])
         self.look(found["look"], synthetic=False)
         need(found["accepted"] == 0 and found["kept"]["archives"] == {}, "the production executable made a request")
+        need(found["kept"]["ledger"] == {"boot": None, "ticks": [], "attempts": 0, "sha256": None},
+             "there was already a ledger")
         need(found["stopped"] is True, "the collector did not stop")
 
     def encrypted_collection(self, found):
@@ -214,7 +249,9 @@ class Evidence:
         need(found["stopped"] is True and found["result"] == "done", "the rotation failed")
         generations(found["generations"], 2, 1)
         need(found["generations"]["previous"]["files"] == found["publication"]["after"]["live"]["files"], "version 1 was not kept")
+        self.look(found["look"])
         need(found["kept"][0] == found["kept"][1], "the rotation changed the collector's state")
+        need(found["kept"][0] == self.observed["encrypted_collection"]["collected"]["kept"], "state changed before rotation")
         self.collected(found["collected"], 2, found["kept"][0])
         self.refused(found["rollback"], "service_running", 2, 1)
 
@@ -229,6 +266,7 @@ class Evidence:
             need(part["ended"] is True, "the collector did not stop")
             self.look(part["look"])
             kept = self.collected(part["restarted"], 2, kept)
+            self.look(part["after_collection"])
         need(found["health"] == 200, "the vault was not unsealed again")
 
     def rollback(self, found):
@@ -238,7 +276,10 @@ class Evidence:
         generations(after, 1, 2)
         need((after["live"]["files"], after["previous"]["files"]) == (before["previous"]["files"], before["live"]["files"]),
              "the rollback did not exchange the generations")
+        self.look(found["look"])
         need(found["kept"][0] == found["kept"][1], "the rollback changed the collector's state")
+        need(found["kept"][0] == self.observed["vault_outage_and_sealed_restart"]["sealed"]["restarted"]["kept"],
+             "state changed before rollback")
         self.collected(found["collected"], 1, found["kept"][0])
 
     def rejected_refreshes(self, found):
@@ -248,6 +289,7 @@ class Evidence:
         self.collected(found["collected"], 1, self.observed["rollback"]["collected"]["kept"])
 
     def interrupted_provisioning(self, found):
+        self.look(found["look"])
         need([part["stage"] for part in found["stages"]] == list(KILLED), "the interrupted stages are not exactly the expected ones")
         generations(found["before"], 1, 2)
         for part in found["stages"]:
@@ -267,6 +309,7 @@ class Evidence:
 
     def guest_reboot(self, found):
         need(found["health"] == [503, 503, 200], "the vault was not sealed until it was unsealed")
+        need(isinstance(found["host_key"], str) and re.fullmatch("[a-f0-9]{64}", found["host_key"]), "invalid host key digest")
         for name in ("kept", "generations", "host_key", "vault"):
             need(found[name] == self.durable[name], f"the reboot changed: {name}")
         need(self.durable["kept"] == self.observed["interrupted_provisioning"]["collected"]["kept"], "the state changed before the reboot")
@@ -277,7 +320,16 @@ class Evidence:
         self.look(found["production"], synthetic=False)
         self.look(found["look"])
         early = found["early"]  # The ledger of the first boot still counts.
-        need(found["early_uptime"] < 60 and early["reply"]["category"] == "rate_limited", "the old ledger did not count")
+        reply = early["reply"]
+        need(0 <= found["early_uptime"] < 60 and type(early["exit"]) is int and early["exit"] == 1 and
+             reply["ok"] is False and reply["disposition"] == "failed" and reply["category"] == "rate_limited",
+             "the old ledger did not count")
+        need(found["kept"]["ledger"]["boot"] == self.boots[0] and found["collected"]["interval_ms"][0] >= 60_001,
+             "invalid reboot ledger transition")
+        self.look(found["after_collection"])
+        self.look(found["final_look"])
+        start, end = early["interval_ms"]
+        need(0 <= start <= end < 60_001, "limited attempt outside first minute")
         need(early["received"] == [] and early["kept"] == found["kept"], "a limited attempt had an effect")
         before = {"archives": found["kept"]["archives"], "ledger": {"boot": self.boots[1], "attempts": 0}}
         kept = self.collected(found["collected"], 2, before)
@@ -286,6 +338,7 @@ class Evidence:
         self.collected(found["final"], 8, kept)
 
     def audit_isolation_and_cleanup(self, found):
+        need(found["kept"] == self.observed["guest_reboot"]["final"]["kept"], "state changed at cleanup")
         self.look(found["look"])
         wanted = {(user, path) for user in ("marketdata", "mddev", "mdoutside") for path in PRIVATE}
         wanted |= {(user, "/var/lib/marketdata/attempts.v1") for user in ("mddev", "mdoutside")}

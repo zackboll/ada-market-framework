@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the two checks against a real OpenBao share.
+"""What the three checks against a real OpenBao share.
 
 `enter` is their entry point. It decides which executable may run, starts the
 isolated child and names the result. `Vault` holds the requests and assertions that
@@ -58,13 +58,17 @@ def sealed(path):
     between the check and a launch has no effect. Raises OSError rather than
     return a copy that the kernel does not report as sealed."""
     copy = os.memfd_create("bao", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
-    with open(path, "rb") as source, open(copy, "wb", closefd=False) as target:
-        shutil.copyfileobj(source, target, 1 << 20)
-    seals = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
-    fcntl.fcntl(copy, fcntl.F_ADD_SEALS, seals)
-    if fcntl.fcntl(copy, fcntl.F_GET_SEALS) & seals != seals:
-        raise OSError("the copy is not sealed")
-    return copy
+    try:
+        with open(path, "rb") as source, open(copy, "wb", closefd=False) as target:
+            shutil.copyfileobj(source, target, 1 << 20)
+        seals = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
+        fcntl.fcntl(copy, fcntl.F_ADD_SEALS, seals)
+        if fcntl.fcntl(copy, fcntl.F_GET_SEALS) & seals != seals:
+            raise OSError("the copy is not sealed")
+        return copy
+    except BaseException:
+        os.close(copy)  # Ownership transfers only on success.
+        raise
 
 
 def loopback_up():
