@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.parse import urlencode
 
+import minute_comparison_oracle as comparison
 import minute_fixtures as fx
 import minute_research_oracle as oracle
 import test_research_web as web
@@ -28,6 +29,7 @@ FRONTEND = fx.ROOT / 'web/frontend'
 FAULTS = fx.ROOT / 'build/research-terminal/research_fault.so'
 REPLIES = []
 REFUSED = set()
+COMPARED = dict(controls=set(), refused=set())
 
 
 def serve(directory, config, **options):
@@ -102,6 +104,10 @@ def accepted(configuration, summary, port, comparison=None):
     found = json.loads(done.stdout)
     assert found['pages'] == len(REPLIES) and not found['accepted'], found['accepted']
     REFUSED.update(found['refused'])
+    if comparison:
+        assert not found['compared']['wrong'], found['compared']['wrong']
+        for key, names in COMPARED.items():
+            names.update(found['compared'][key])
     return set(found['controls'])
 
 
@@ -113,6 +119,8 @@ def browser(settings):
 
 def narrowed(cfg, settings):
     chosen = {k: v for k, v in settings.items() if k not in ('schema_version', 'series')}
+    if 'series' in chosen.get('benchmark', {}):
+        chosen['benchmark'] = chosen['benchmark'] | dict(series=cfg['series'][chosen['benchmark']['series'] - 1])
     return cfg | chosen | dict(series=[cfg['series'][i - 1] for i in settings['series']])
 
 
@@ -272,7 +280,7 @@ def browser_controls():
     print(f'browser decoders refused all {len(REFUSED)} controls')
 
 
-def finalization():
+def finalization(benchmark=None, compare=None):
     """After one clean run, run N + 1 loses its Nth large allocation after capture.
     Every failure is classified, publishes nothing, frees its memory and can be
     retired; the sweep ends with the first run that no fault reaches."""
@@ -281,12 +289,22 @@ def finalization():
         cfg, document, rows = fx.fixture_a(directory)
         config = fx.provision(directory, cfg, document, rows)
         want, seen, retired = oracle.expected(cfg, document, rows), [], []
+        #  The exact moments of a comparison need numbers of up to 200 bytes,
+        #  which the faults must leave alone (see research_fault.c).
+        smallest = {'RESEARCH_FAULT_SMALL': '256'} if benchmark else {}
+        wanted = ['simulation_failed', *(['benchmark_failed'] if benchmark else []), 'finalization_failed']
+
+        def check(port, data):
+            oracle.verify(data, want, cfg)
+            if benchmark:
+                chosen = narrowed(cfg, dict(series=[1], benchmark=benchmark))
+                comparison.verify(compare(port, data['summary']), comparison.expected(chosen, document, rows, want), want, chosen)
         with (directory / 'faults').open('w+') as log:
-            with serve(directory, config, pause=True, extra={'LD_PRELOAD': str(FAULTS), 'RESEARCH_FAULTS': str(log.fileno())},
+            with serve(directory, config, pause=True, extra={'LD_PRELOAD': str(FAULTS), 'RESEARCH_FAULTS': str(log.fileno()), **smallest},
                        inherit=(log.fileno(),)) as (port, _, events, send):
-                settings = get(port, 'configuration')['settings']
+                settings = get(port, 'configuration')['settings'] | (dict(benchmark=benchmark) if benchmark else {})
                 first, data = run(port, settings)
-                oracle.verify(data, want, cfg)
+                check(port, data)
                 clear(port, first)
                 retired.append(first)
                 observed = []
@@ -309,7 +327,7 @@ def finalization():
                         break
                     seen.append(status['diagnostic'])
                     assert status['run_id'] == run_id and status['run_sha256'] is None and status['elapsed_ms'] is None, status
-                    if status['diagnostic'] == 'finalization_failed':
+                    if status['diagnostic'] != 'simulation_failed':
                         for old in (run_id, retired[-1]):
                             for name in BUDGET:
                                 get(port, f'result/{name}?run_id={old}' + ('&slot=1' if name == 'bars' else ''), code=409)
@@ -321,12 +339,12 @@ def finalization():
                     get(port, 'acknowledge', {'schema_version': 2, 'run_id': run_id}, 409)
                     retired.append(run_id)
                 data = collect(port, run_id)
-                oracle.verify(data, want, cfg)
+                check(port, data)
                 for old in retired:
                     get(port, f'result/summary?run_id={old}', code=409)
                 clear(port, run_id)
                 last, again = run(port, settings)
-                oracle.verify(again, want, cfg)
+                check(port, again)
                 clear(port, last)
             log.seek(0)
             lines = [line.split() for line in log.read().splitlines() if line.startswith(('run ', 'fault '))]
@@ -334,7 +352,7 @@ def finalization():
         blocks = [int(live) for kind, _, live in lines if kind == 'run']
         print('allocation faults:', {k: seen.count(k) for k in sorted(set(seen))}, 'live blocks at run start:', sorted(set(blocks[1:])))
         assert [n for n, _ in faults] == list(range(1, len(seen) + 1)), (len(faults), len(seen))
-        assert seen == sorted(seen, reverse=True) and set(seen) == {'simulation_failed', 'finalization_failed'}, seen
+        assert seen == sorted(seen, key=wanted.index) and set(seen) == set(wanted), seen
         assert observed and observed == [n for n, size in faults if size > 64_512]
         assert all(seen[n - 1] == 'finalization_failed' for n in observed)
         print('observed finalizing at fault(s):', observed)
@@ -691,7 +709,7 @@ def widest_rows():
     print(f'widest summary: {total} of {BUDGET["summary"]} bytes')
 
 
-def published(name, directory):
+def published(name, directory, benchmark=None):
     """Provision a fixture and print the oracle's documents for the browser."""
     if name == 'max' or name == 'over':
         built = fx.large(directory) if name == 'max' else fx.large(directory, series=2, releases=4097)
@@ -704,13 +722,24 @@ def published(name, directory):
     texts = {k: [r | {f: fx.money(r[f]) for f in ('equity', 'change', 'loss')} | dict(period=None, fraction=float(r['fraction']))
                  for r in want[k]] for k in ('equity', 'sessions')}
     bars = {s: [b | {k: None if b[k] is None else float(b[k]) for k in ('fast', 'slow')} for b in r] for s, r in want['bars'].items()}
+    compared = {}
+    if benchmark:
+        #  Exact fractions travel as text; the browser test compares approximately.
+        c = comparison.expected(narrowed(cfg, dict(series=range(1, len(cfg['series']) + 1), benchmark=benchmark)), document, rows, want)
+        names = ('strategy_wealth', 'benchmark_wealth', 'relative_wealth', 'cumulative_return', 'active_return', 'loss')
+        compared = dict(comparison=dict(
+            execution=c['execution'], costs=c['costs'], identity=c['identity'], account=c['passive']['account'], excess=c['totals'][0],
+            **{clock: dict(stats=[None if x is None else float(x) for x in view[0][1:]],
+                           rows=[dict(benchmark=fx.money(p['equity']), **{k: None if x is None else float(x) for k, x in zip(names, w[-6:])})
+                                 for w, p in zip(view[1:], c['passive'][key], strict=True)])
+               for clock, key, view in (('releases', 'equity', c['views']['releases']), ('sessions', 'sessions', c['views']['sessions']))}))
     print(json.dumps(dict(texts, bars=bars, events=want['events'], decisions=want['decisions'], positions=want['positions'],
-                          account=want['account'], counts=want['counts'], run_sha256=want['run_sha256'])))
+                          account=want['account'], counts=want['counts'], run_sha256=want['run_sha256'], **compared)))
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == '--fixture':
-        published(sys.argv[2], Path(sys.argv[3]).resolve())
+    if len(sys.argv) in (4, 5) and sys.argv[1] == '--fixture':
+        published(sys.argv[2], Path(sys.argv[3]).resolve(), *map(json.loads, sys.argv[4:]))
         return
     widest_rows()
     if '--benchmark' in sys.argv:

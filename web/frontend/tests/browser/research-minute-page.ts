@@ -21,16 +21,24 @@ export interface OraclePoint { sequence: number; day: string; interval: number; 
   cash: string; invested: string; held: number; first: number; count: number; change: string; loss: string; fraction: number; peak: number }
 export interface OracleBar { index: number; day: string; available_at: string; warmup: boolean; bar: Record<string, string>; fast: number | null;
   slow: number | null; decision: string | null; event: [number, string, string] | null }
+type Nullable = number | null;
+export interface OracleView { stats: Nullable[]; rows: { benchmark: string; strategy_wealth: number; benchmark_wealth: number; relative_wealth: Nullable;
+  cumulative_return: Nullable; active_return: Nullable; loss: Nullable }[] }
+// Present only when a benchmark was given to `withMinute`.
+export interface OracleComparison { execution: { outcome: string; desired: { target: string; available_at: string } | null; decision_close: string | null;
+  acquisition: Record<string, string | number> | null; shares: string; cash_deferrals: number }; costs: Record<string, string>; identity: Record<string, string>;
+  account: Record<string, string>; excess: string; releases: OracleView; sessions: OracleView }
 export interface Oracle { equity: OraclePoint[]; sessions: OraclePoint[]; bars: Record<string, OracleBar[]>; events: OracleEvent[];
   decisions: { slot: number; label: string; available_at: string; target: string; sequence: number }[];
   positions: { series: { symbol: string }; shares: string; remaining_basis: string; realized_pnl: string; unrealized_pnl: string;
     mark: { stale: boolean; label: string; price: string } | null; unresolved: { target: string } | null }[];
-  account: Record<string, string>; counts: Record<string, number>; run_sha256: string }
+  account: Record<string, string>; counts: Record<string, number>; run_sha256: string; comparison: OracleComparison }
 export interface Server { origin: string; oracle: Oracle; release: () => void; restart: () => Promise<void> }
 
 // Starts the embedded executable on an invented database. With `pause`, the
 // first capture waits for `release`.
-export async function withMinute<T>(name: 'a' | 'b' | 'c' | 'long' | 'funded' | 'half' | 'epoch' | 'max' | 'over', action: (server: Server) => Promise<T>, pause = false): Promise<T> {
+export async function withMinute<T>(name: 'a' | 'b' | 'c' | 'long' | 'funded' | 'half' | 'epoch' | 'max' | 'over' | 'deferral' | 'zero' | 'prefix', action: (server: Server) => Promise<T>,
+  pause = false, benchmark?: object): Promise<T> {
   const cwd = await mkdtemp(join(tmpdir(), 'market-research-minute-invented-'));
   const socket = createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');
@@ -39,7 +47,7 @@ export async function withMinute<T>(name: 'a' | 'b' | 'c' | 'long' | 'funded' | 
   await new Promise<void>((resolve, reject) => socket.close(error => error ? reject(error) : resolve()));
   const origin = `http://127.0.0.1:${at.port}`;
   try {
-    const oracle = JSON.parse(execFileSync('/usr/bin/python3', ['-B', join(root, 'services/market_research/tests/test_research_minute.py'), '--fixture', name, cwd],
+    const oracle = JSON.parse(execFileSync('/usr/bin/python3', ['-B', join(root, 'services/market_research/tests/test_research_minute.py'), '--fixture', name, cwd, ...(benchmark ? [JSON.stringify(benchmark)] : [])],
       { encoding: 'utf8', timeout: 20_000 })) as Oracle;
     const db = join(cwd, 'invented.db'), before = await readFile(db);
     async function launch(held: boolean) {
@@ -79,6 +87,14 @@ export const editor = (page: Page) => block(page, 'Intraday simulation configura
 export const prices = (page: Page) => block(page, 'Minute prices and simulated executions');
 export const equity = (page: Page) => block(page, 'Equity and drawdown');
 export const ledgers = (page: Page) => block(page, 'Execution and target ledgers');
+export const comparison = (page: Page) => block(page, 'Performance comparison');
+// Chooses a policy in the settings form without applying it.
+export async function choose(page: Page, policy: string, instrument?: string, amount?: [string, string]) {
+  const form = editor(page);
+  await form.getByLabel('Benchmark policy').selectOption(policy);
+  if (instrument) await form.getByLabel('Benchmark instrument').selectOption(instrument);
+  if (amount) await form.getByLabel(amount[0]).fill(amount[1]);
+}
 export const runButton = (page: Page) => page.getByRole('button', { name: 'Run backtest', exact: true });
 
 export async function unlock(page: Page) {

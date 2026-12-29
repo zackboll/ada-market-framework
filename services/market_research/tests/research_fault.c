@@ -5,7 +5,7 @@
    fault with its call stack, and the research task's live heap blocks at the
    start of every run.
 
-   Allocations of at most SMALL bytes are left alone. They include the numbers of
+   Allocations of at most RESEARCH_FAULT_SMALL (default SMALL) bytes are left alone. They include the numbers of
    Ada.Numerics.Big_Numbers, whose Adjust in GNAT 14 and 16 keeps a shared
    pointer when it cannot allocate, so that the runtime then frees it twice. */
 #define _GNU_SOURCE
@@ -32,6 +32,7 @@ static atomic_flag busy = ATOMIC_FLAG_INIT;
 static atomic_long worker;
 static long run, count;
 static int armed;
+static size_t small = SMALL;
 
 static int on_worker(void) { return worker && syscall(SYS_gettid) == worker; }
 
@@ -62,13 +63,19 @@ static void track(void *p, int add)
 }
 
 /* The first backtrace loads a library and allocates, so it happens here. */
-__attribute__((constructor)) static void prepare(void) { void *frame[1]; backtrace(frame, 1); }
+__attribute__((constructor)) static void prepare(void)
+{
+    void *frame[1];
+    const char *limit = getenv("RESEARCH_FAULT_SMALL");
+    backtrace(frame, 1);
+    if (limit) small = strtoul(limit, NULL, 10);
+}
 
 static int refuse(size_t size)
 {
     char text[96];
     void *frames[24];
-    if (size <= SMALL || !on_worker() || !armed || ++count != run - 1) return 0;
+    if (size <= small || !on_worker() || !armed || ++count != run - 1) return 0;
     armed = 0;
     snprintf(text, sizeof text, "fault %ld %zu\n", run - 1, size);
     record(text);

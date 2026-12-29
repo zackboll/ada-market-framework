@@ -148,6 +148,8 @@ test-backtest-web: build-backtest-terminal build-research-fixture
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o $(RESEARCH_TERMINAL)/research_fault.so services/market_research/tests/research_fault.c -ldl -lsqlite3
 	$(PYTHON) -B services/market_research/tests/test_research_web.py
 	$(PYTHON) -B services/market_research/tests/test_research_minute.py
+	$(GPRBUILD) -p -j$(JOBS) -P services/market_research/tests/comparison_probe.gpr
+	$(PYTHON) -B services/market_research/tests/test_research_comparison.py
 	cd $(FRONTEND) && $(NPM) run test:unit
 
 test-backtest-terminal: test-backtest-web
@@ -156,6 +158,8 @@ test-backtest-terminal: test-backtest-web
 benchmark-backtest-terminal: build-backtest-terminal build-research-fixture
 	$(PYTHON) -B services/market_research/tests/test_research_web.py --benchmark
 	$(PYTHON) -B services/market_research/tests/test_research_minute.py --benchmark
+	$(GPRBUILD) -p -j$(JOBS) -P services/market_research/tests/comparison_probe.gpr
+	$(PYTHON) -B services/market_research/tests/test_research_comparison.py --benchmark
 
 build-research-fixture: build-backtest-cli
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

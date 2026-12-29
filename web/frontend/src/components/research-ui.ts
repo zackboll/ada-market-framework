@@ -9,6 +9,7 @@ const labels: Record<string, string> = {
   approved_range_utc: 'Approved range (UTC)', warm_up_releases: 'Warm-up releases', opening_utc: 'Execution opening (UTC)',
   label_utc: 'Bar label (UTC)', available_utc: 'Modeled availability (UTC)', decision_label_utc: 'Decision bar label (UTC)',
   decision_available_utc: 'Decision available (UTC)', calendar_sha256: 'Calendar SHA-256',
+  delay_from_availability_to_opening: 'Delay from availability to opening',
   sessions_per_year: 'Sessions per year', annualized_sharpe: 'Annualized Sharpe ratio (session returns)',
   annualized_volatility: 'Annualized volatility', availability_lag_seconds: 'Availability lag (seconds)',
   replay_sha256: 'Replay-content SHA-256', opening_schedule_sha256: 'Opening-schedule SHA-256',

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { calendarDate, compareDecimal, ContractError, decimal, decodeBar, timestamp } from './contracts.ts';
+import { calendarDate, compareDecimal, ContractError, decimal, decodeBar, record, timestamp } from './contracts.ts';
 import { decodeSeriesIdentity, envelope, shape } from './history-contracts.ts';
 import type { SeriesIdentity } from './history-contracts.ts';
 
@@ -18,7 +18,7 @@ const performanceCounts = ['evaluation_valuations', 'stale_valuations', 'undefin
 const positionAmounts = ['remaining_basis', 'invested_value', 'realized_pnl', 'unrealized_pnl'] as const;
 const attemptAmounts = ['notional', 'commission', 'realized_pnl', 'cash_after'] as const;
 const attemptQuantities = ['quantity', 'before', 'after', 'open', 'price'] as const;
-export const activeStates = ['accepted', 'capturing', 'simulating', 'finalizing'] as const;
+export const activeStates = ['accepted', 'capturing', 'simulating', 'comparing', 'finalizing'] as const;
 const states = ['idle', ...activeStates, 'completed', 'failed'] as const;
 
 export function requireValue(test: unknown): asserts test {
@@ -157,11 +157,14 @@ export function decodeStatus(value: unknown, instance: string, version: 1 | 2 = 
   requireValue(data.schema_version === version);
   const state = oneOf(data.state, states), id = nullable(data.run_id, runId), hash = nullable(data.run_sha256, digest);
   const n = revision(data.revision);
-  const failure = nullable(data.diagnostic, v => oneOf(v, ['capture_failed', 'incomplete_replay', 'simulation_failed', 'finalization_failed']));
-  const phases = ['capturing', 'simulating', 'hashing', 'projecting'] as const;
+  const failure = nullable(data.diagnostic, v => oneOf(v, ['capture_failed', 'incomplete_replay', 'simulation_failed', 'benchmark_failed', 'finalization_failed']));
+  const compared = version === 2 && data.elapsed_ms !== null && Object.hasOwn(record(data.elapsed_ms), 'benchmark_simulation');
+  const phases = ['capturing', 'simulating', 'hashing', 'projecting',
+    ...(compared ? ['benchmark_admission', 'benchmark_simulation', 'benchmark_analysis', 'benchmark_identity'] : [])];
   const elapsed = nullable(data.elapsed_ms, v => fields(shape(v, phases), phases, n => integer(n, 0, Number.MAX_SAFE_INTEGER)));
   requireValue(instanceId(data.instance) === instance && id === (state === 'idle' ? null : `${instance}-${n}`)
     && (hash !== null) === (state === 'completed') && (elapsed !== null) === (state === 'completed')
+    && (version === 2 || state !== 'comparing' && failure !== 'benchmark_failed')
     && (failure !== null) === (state === 'failed'));
   return { state, id, hash, failure, elapsed, idle: `${instance}-${n}` };
 }

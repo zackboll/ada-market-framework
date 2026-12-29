@@ -7,6 +7,7 @@ import { decodeConfiguration, decodeSettings, decodeStatus, decodeSummary, finan
   type Configuration, type Identity, type Settings, type Status } from './api/research-contracts.ts';
 import { decodeApplied, decodeMinuteConfiguration, decodeMinuteSettings, decodeMinuteSummary, minuteFinance, minuteLabels, minuteLimits,
   type MinuteConfiguration, type MinuteSettings, type MinuteSize } from './api/research-minute-contracts.ts';
+import { benchmarkFields, describeBenchmark } from './components/research-benchmark.ts';
 import { settingsEditor } from './components/research-editor.ts';
 import { renderMinuteResult } from './components/research-minute-result.ts';
 import { block, button, el, label, live, notice, values } from './components/research-ui.ts';
@@ -22,7 +23,7 @@ interface Mode {
   version: 1 | 2;
   instance: string;
   editor: HTMLElement;
-  question: string;
+  question: () => string;
   body: () => Body;
   runnable: () => boolean;
   load: (who: Identity) => Promise<() => ResultView>;
@@ -117,7 +118,7 @@ function startMutation() {
 }
 async function submit() {
   if (!mode || !current || run.disabled) return;
-  if (!window.confirm(mode.question)) return;
+  if (!window.confirm(mode.question())) return;
   const idle = current.idle, { instance, version } = mode, settings = mode.body();
   const owner = startMutation();
   try {
@@ -153,7 +154,7 @@ function dailyMode(approved: Configuration): Mode {
   let effective: Settings = approved.settings;
   const initial = approved.settings;
   return { version: 1, instance: approved.instance, body: () => effective, runnable: () => true,
-    question: 'Run the applied visual research settings once? This simulation can continue after disconnect.',
+    question: () => 'Run the applied visual research settings once? This simulation can continue after disconnect.',
     editor: settingsEditor<Settings>({ ...editorState(), title: 'Research configuration', approved: approved.approved, initial,
       range: intervalKeys.slice(0, 3), minutes: false, finance: financeKeys,
       decode: raw => decodeSettings(raw, approved.approved.length, initial),
@@ -172,7 +173,8 @@ function minuteMode(approved: MinuteConfiguration): Mode {
   let effective: MinuteSettings = approved.settings, size: MinuteSize = approved.size, checked = size;
   const initial = approved.settings, { calendar } = approved;
   return { version: 2, instance: approved.instance, body: () => effective, runnable: () => size.runnable,
-    question: 'Run this intraday simulation once with the applied settings? No order is placed. It can continue after disconnect.',
+    question: () => 'Run this intraday simulation once with the applied settings? No order is placed. It can continue after disconnect.'
+      + (effective.benchmark ? `\n\nBenchmark: ${describeBenchmark(effective.benchmark, approved.approved)}. It is simulated once, with the capital, costs and execution rule of the strategy.` : ''),
     editor: settingsEditor<MinuteSettings>({ ...editorState(), title: 'Intraday simulation configuration', approved: approved.approved, initial,
       range: minuteLabels, minutes: true, finance: minuteFinance,
       decode: raw => decodeMinuteSettings(raw, approved.approved.length, initial),
@@ -182,9 +184,10 @@ function minuteMode(approved: MinuteConfiguration): Mode {
         return reply.settings;
       },
       effective: () => effective, accept: saved => { effective = saved; size = checked; dirty = false; buttons(); },
-      invalid: 'Invalid settings. Use exact eight-decimal amounts, whole UTC minutes within the approved range and valid parameters. '
+      invalid: 'Invalid settings. Use exact eight-decimal amounts, whole UTC minutes within the approved range, valid parameters and an included benchmark instrument. '
         + 'The previously applied settings are unchanged.',
-      notes: () => [el('h3', 'Scheduled size'), values({ scheduled_releases: size.releases, warm_up_releases: size.warmup,
+      extra: benchmarkFields(approved.approved, initial.series),
+      notes: () => [el('p', `Benchmark: ${describeBenchmark(effective.benchmark, approved.approved)}.`), el('h3', 'Scheduled size'), values({ scheduled_releases: size.releases, warm_up_releases: size.warmup,
         evaluation_releases: size.releases - size.warmup, logical_slots: size.slots }),
         ...(size.runnable ? [] : [notice(`One run is limited to ${minuteLimits.releases} releases and ${minuteLimits.slots} slots. `
           + 'Apply a shorter range or fewer series before running.')])],
