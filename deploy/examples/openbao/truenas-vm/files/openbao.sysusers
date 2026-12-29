@@ -1,0 +1,4 @@
+# Install as /etc/sysusers.d/openbao.conf, then run systemd-sysusers. Both are system
+# accounts without a login shell. The snapshot job cannot read the server's storage.
+u openbao          - "OpenBao server"        /var/lib/openbao       /usr/sbin/nologin
+u openbao-snapshot - "OpenBao snapshot job"  /srv/openbao-snapshots /usr/sbin/nologin

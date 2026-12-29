@@ -1,0 +1,33 @@
+# Install as /etc/systemd/system/openbao-snapshot.service. The token can only save
+# snapshots and renew itself (policies/openbao-snapshot.hcl).
+[Unit]
+Description=Save an OpenBao Raft snapshot
+After=openbao.service
+RequiresMountsFor=/srv/openbao-snapshots
+AssertPathIsMountPoint=/srv/openbao-snapshots
+
+[Service]
+Type=oneshot
+User=openbao-snapshot
+Group=openbao-snapshot
+LoadCredentialEncrypted=.vault-token:/etc/openbao/credentials/snapshot-token.cred
+Environment=HOME=%d BAO_ADDR=https://{{SERVER_NAME}}:8200 BAO_CACERT=/etc/openbao-client/ca.crt
+ExecStart=/usr/local/libexec/openbao-snapshot
+TimeoutStartSec=10min
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/srv/openbao-snapshots
+InaccessiblePaths=/var/lib/openbao /var/log/openbao
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LimitCORE=0
+MemorySwapMax=0

@@ -598,12 +598,12 @@ class Scenarios:
                 "files": {"values": found, "tokens": search(tokens)}, "left": [str(p) for p in (FILES, SOCKET) if p.exists()]}
 
 
-def search(patterns):
-    """Names every file on the disk, in /run and in /tmp that holds one of the patterns. They
-    are in memory only, and in no argument."""
+def search(patterns, places=("/", "/run", "/tmp")):
+    """Names every file on these file systems, by default the disk, /run and /tmp, that holds
+    one of the patterns. They are in memory only, and in no argument."""
     memory = os.memfd_create("patterns")
     os.write(memory, b"\n".join(patterns))
-    script = f"find / /run /tmp -xdev -type f -print0 | xargs -0 grep -laF -f /proc/self/fd/{memory} --"
+    script = f"find {' '.join(places)} -xdev -type f -print0 | xargs -0 grep -laF -f /proc/self/fd/{memory} --"
     found = subprocess.run(["sh", "-c", script], env=ENV, capture_output=True, text=True, timeout=300, pass_fds=(memory,))
     os.close(memory)
     need(not found.stderr, "the search could not read every file")

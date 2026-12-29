@@ -13,7 +13,7 @@ Rerun the proof, offline and unprivileged, from the repository root:
 alr -n exec -- make test-openbao-provisioning
 ```
 
-`make test-openbao-example` runs the part that needs only Python and Git.
+`make test-openbao-example` and `make test-openbao-truenas` run the parts that need no Ada build.
 
 ## What each part proves
 
@@ -29,8 +29,10 @@ alr -n exec -- make test-openbao-provisioning
 | `integration_persistence.py` | **Actual OpenBao 2.7.4, optional.** TLS, initialization, unsealing, restarts on Raft storage, snapshot and restore, audit, cleanup | The same release, and `openssl` |
 | `test_guest.py` | **The systemd check itself.** Refusal outside the disposable guest, and more than 400 altered reports that must not qualify | [Invented reports](guest_double.py); nothing is started |
 | `integration_systemd.py` | **Actual OpenBao, `systemd-creds`, systemd and collector together, optional.** The [whole delivery](#optional-check-of-the-whole-delivery) with rotation, outage, rollback, refusals, interruption and a reboot | The same release, the unmodified unit and service, in a disposable Debian 13 virtual machine |
+| `test_truenas_vm.py`, `test_network.py` | **The files for a VM on TrueNAS, and the network check itself.** Unsafe configurations and altered reports are refused | `openssl` and the three scripts; the rest is [invented](network_double.py) |
+| `integration_network.py` | **Actual OpenBao, systemd and nftables, optional.** The [files for the VM](truenas-vm/README.md) on [isolated networks](#optional-check-of-the-network-isolation) | The same release and guest image, and recorded Debian packages |
 
-Only the last one starts a systemd unit, so the offline proof does not exercise
+Only the two checks in a virtual machine start a systemd unit, so the offline proof does not exercise
 `LoadCredentialEncrypted=` itself. A part whose tools or namespaces are missing prints
 `NOT RUN`.
 
@@ -276,66 +278,32 @@ invented data, so each of these still needs a design, a rehearsal and approval:
 | --- | --- |
 | Client | A reviewed `fetch` that verifies the server's certificate against a named CA, refuses redirects, bounds time and size, and takes its SecretID from a file or stdin |
 | Storage | [Integrated storage](https://openbao.org/docs/configuration/storage/raft/) on a dedicated, access-restricted dataset, and a test of that disk's durability |
+| Network | A listener on one address behind a firewall that names each client ([files and test](truenas-vm/README.md)) |
 | TLS | A certificate for the listener, its private CA, and rehearsed renewal. No plain HTTP listener outside loopback |
 | Initialization | A supervised, one-time step. Hand each unseal share to its holder, then revoke the root token |
 | Unsealing | Who does it after each restart, or an auto-unseal key kept on another system |
 | Audit | At least two devices in the server's configuration, with rotation and space limits, because a full or blocked device can stop the vault |
 | Backup, recovery | Scheduled `bao operator raft snapshot save`, copies on another system, and a timed restore on an isolated host ([procedure](#backup-and-restore), [what opens a backup](#restoring-a-vault-backup)) |
-| Upgrades | A new release is recorded, verified and passes all three optional checks before use |
+| Upgrades | A new release is recorded, verified and passes all four optional checks before use |
 
 ### Suggested architecture on TrueNAS
 
-This is a recommendation for a later, separately approved task. It is untested, and
-no TrueNAS system was contacted.
+[`truenas-vm/`](truenas-vm/README.md) has an operator guide, configuration files and a checker for
+**a dedicated Debian 13 VM with one OpenBao node**. No TrueNAS system was contacted, and nothing is
+installed. The files themselves ran in the [network check](#optional-check-of-the-network-isolation).
 
-```text
-TrueNAS: one OpenBao node (custom app, or a small VM)
-  datasets: configuration and TLS | Raft storage | audit log | snapshot staging
-        | HTTPS 8200, admitted only from the administrator's host
-        v
-collector's host: provisioning run by the administrator --> sealed local generation
-```
-
-- **One node is enough.** The collector starts from its local generation, so a sealed
-  or stopped vault delays only the next rotation.
-- **Prefer Shamir unsealing by hand** for the same reason. A
-  [static key](https://openbao.org/docs/configuration/seal/static/) on the same NAS
-  would let anyone who copies its disks open the vault.
-- As a [custom app](https://apps.truenas.com/managing-apps/installing-custom-apps/):
-  the official image pinned by digest, its own unprivileged user, no added
-  capabilities, and host-path datasets that no share exports. The check covered the
-  Linux archive, not the image; repeat it for whatever is deployed.
-- **A NAS administrator can read the vault's memory and replace its program**, in an
-  app or a VM. Use another machine if that is not acceptable.
-- Use Raft snapshots for recovery and treat ZFS snapshots as a second copy
-  ([why](#raft-snapshots-and-zfs-snapshots)). Keep unseal shares away from both.
-- Do not publish the port to the internet or place it behind a proxy that ends TLS.
-
-**Container image or a VM?** The next preparation task should decide this. Neither was
-tested or deployed:
-
-| | Official image as a custom app | Dedicated Debian VM |
-| --- | --- | --- |
-| Closest evidence | None for the image. It needs its own digest, signature check and all optional checks | The [guest check](#optional-check-of-the-whole-delivery) ran the Linux archive under systemd on ext4, in a VM without a network |
-| Storage | Host-path datasets, visible to ZFS snapshots per purpose | A virtual disk; one ZFS snapshot covers everything at once |
-| Isolation | Shares the NAS kernel | Its own kernel and firewall |
-| Upkeep | Replace the image by digest | Also patch a whole operating system |
-
-Recommendation: **prepare the VM first**, because it differs least from what was tested, and
-adopt the image only after the same checks have passed with it. In both cases that task still
-has to test a network listener with a firewall, the storage's behavior at a power loss, a
-restore on another host, and who unseals after a NAS reboot.
-
-One dataset per purpose, because each needs different access and retention:
-
-| Dataset | Content | Access and retention |
-| --- | --- | --- |
-| `config` | `server.hcl`, certificate, TLS key | Read-only for the server. The CA key is **not** here; it stays with the administrator |
-| `raft` | Integrated storage | Only the server. Never roll it back alone while the server runs |
-| `audit` | Audit log and its rotated files | Only the server, with its own quota and an alert well below it: a full audit dataset stops the vault. Separate, so that a storage rollback does not erase the record |
-| `backup` | Raft snapshots before they are copied to another system | Written by the backup job, which needs a token of its own. Old versions of secrets live on here until the files are deleted |
-
-The unseal shares and the root token belong in none of them.
+- **One node is enough.** The collector starts from its local generation, so a sealed or stopped vault
+  delays only the next rotation. For the same reason people can unseal it by hand. A
+  [static key](https://openbao.org/docs/configuration/seal/static/) on the same NAS would let anyone who
+  copies its disks open the vault.
+- **A VM rather than the container image:** it differs least from what was tested, and it has its own
+  kernel and firewall. In return a whole operating system needs updates. The image as a
+  [custom app](https://apps.truenas.com/managing-apps/installing-custom-apps/) would first need its own
+  digest, signature check and all four optional checks.
+- **A NAS administrator can read the vault's memory and replace its program**, in an app or a VM. Use
+  another machine if that is not acceptable.
+- Raft snapshots are for recovery, and ZFS snapshots are at most a second copy
+  ([why](#raft-snapshots-and-zfs-snapshots)). Keep unseal shares and the CA key away from both.
 
 ## Optional check against a disposable OpenBao
 
@@ -582,7 +550,7 @@ make qualify-openbao-systemd OPENBAO_BIN="$bao_dir/bao" \
 Debian publishes the checksums over HTTPS without a signature. The recorded digest pins what
 was tested, but does not prove who made it.
 
-Keep the verified `bao` until all three checks have finished. If you removed its directory
+Keep the verified `bao` until all four checks have finished. If you removed its directory
 in the first example, repeat the download and verification before running the others.
 The target does not build the collector; it reports the digests of the files that it used.
 It prints `ACTUAL_OPENBAO_SYSTEMD_QUALIFIED` only if all eleven scenarios pass and nothing of
@@ -651,6 +619,58 @@ Two things to know for operation:
 
 [SECRETS-004](../../../docs/tasks/SECRETS-004.md) records the results. The reboot was an
 orderly one on a virtual disk. It is no evidence about a power loss, ZFS or TrueNAS.
+
+## Optional check of the network isolation
+
+The checks above reach the server over loopback. This one takes the files for the
+[VM on TrueNAS](truenas-vm/README.md), fills them in with documentation addresses and runs them behind
+their own firewall, with clients elsewhere on a network:
+
+```text
+disposable guest, no network device; its own namespace has only loopback
+   authorized 198.51.100.20 ---+
+   unauthorized 198.51.100.30 -+-- bridge -- server 198.51.100.10: nftables, openbao.service
+   restore, without a neighbour: a replacement server for the snapshot
+```
+
+It needs what the [systemd check](#running-it) needs, except the collector, plus five Debian packages
+that the image lacks. Download those that [`guest-packages.json`](guest-packages.json) records:
+
+```sh
+package_dir=$(mktemp -d)
+python3 - deploy/examples/openbao/guest-packages.json <<'END' | (cd "$package_dir" && xargs -n 1 curl -fsSLO)
+import json, sys
+record = json.load(open(sys.argv[1]))
+print(*(record["mirror"] + package["path"] for package in record["packages"]), sep="\n")
+END
+make qualify-openbao-network OPENBAO_BIN="$bao_dir/bao" GUEST_PACKAGES="$package_dir" \
+  GUEST_IMAGE="$image_dir/debian-13-nocloud-amd64-20261217-2695.qcow2"
+```
+
+The check compares each package with its recorded SHA-256 digest, which came from Debian's signed
+package index. The packages are installed in the guest only, and the guest stays without a network
+device: the guard of the systemd check is unchanged.
+
+It prints `ACTUAL_OPENBAO_NETWORK_QUALIFIED` only if all eighteen scenarios pass and nothing is left:
+twelve of the complete run with its reboot, four deliberate faults, a failed guest and the disks. If
+something is missing it prints `OPENBAO_NETWORK_QUALIFICATION_BLOCKED` and ends with an error.
+
+**When does a blocked connection count?** Silence alone proves nothing: a wrong route or a missing
+listener is silent or refused, too. For each connection the host therefore requires all of these:
+
+1. The same connection **succeeds without the rules**, so route and listener exist. OpenBao does not
+   listen on the cluster port or IPv6 there, so stand-ins do.
+2. With the rules it gets no answer, and **exactly the counter of the intended rule** grows. Without a
+   connection no counter grows.
+3. Right before and after it, the authorized client connects to port 8200.
+4. The kernel names the source address, and the rules read back from it equal the rendered file.
+
+**The faults** are put in after `prepare.py`, which would refuse three of them: a firewall that admits
+everyone, a certificate for another name, a missing audit destination and a listener on all addresses.
+Each has to be noticed for its own reason after everything before it has passed.
+
+[SECRETS-005](../../../docs/tasks/SECRETS-005.md) records the results. No verdict is about TrueNAS, and
+[what differs](truenas-vm/README.md#what-was-tested) from a real installation is listed there.
 
 ## Handling of synthetic values
 

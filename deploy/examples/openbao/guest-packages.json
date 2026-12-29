@@ -1,0 +1,16 @@
+{
+  "suite": "trixie 13.8, main, amd64",
+  "mirror": "https://deb.debian.org/debian/",
+  "packages": [
+    {"path": "pool/main/n/nftables/nftables_1.1.3-1_amd64.deb",
+     "sha256": "2ddfa61baaf3a76e2c499db9e521ba6affb226f85af0b6fef739f346ac5f0c39"},
+    {"path": "pool/main/n/nftables/libnftables1_1.1.3-1_amd64.deb",
+     "sha256": "c7cbee3dce8452ae5c3c4269f6f52e96b896d36a46ea3c490e0e11e8ff359896"},
+    {"path": "pool/main/j/jansson/libjansson4_2.14-2+b3_amd64.deb",
+     "sha256": "60707a62fe6c1228c3389b12a13ca4efd76defc5532473e547a29e99cf7d2a6e"},
+    {"path": "pool/main/libe/libedit/libedit2_3.1-20250104-1_amd64.deb",
+     "sha256": "b002ea172b9c1e34a67bc497c523c67bb74c3f0a4e98113cb083990a1f1d3bfe"},
+    {"path": "pool/main/l/logrotate/logrotate_3.22.0-1_amd64.deb",
+     "sha256": "6acd9410fb2f2c9b439e7ee83c7095140e56e343ce7bc90d31fd95bf23f296b7"}
+  ]
+}

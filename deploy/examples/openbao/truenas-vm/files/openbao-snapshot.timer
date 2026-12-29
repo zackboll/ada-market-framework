@@ -1,0 +1,12 @@
+# Install as /etc/systemd/system/openbao-snapshot.timer. It says nothing about copies on
+# another system, which are what protects against losing the NAS.
+[Unit]
+Description=Scheduled OpenBao Raft snapshots
+
+[Timer]
+OnCalendar={{SNAPSHOT_CALENDAR}}
+RandomizedDelaySec=10min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

@@ -3,7 +3,7 @@
 
 At each boot the guest gets this file from the virtual firmware and runs it by itself, so it
 uses only the standard library. It checks, unpacks the files of the run at the first boot,
-and starts guest.py. Everything else that runs in the guest calls `require` first.
+and starts the guest script that the plan names. Everything else that runs in the guest calls `require` first.
 
 No argument or variable takes part in the answer. The run's name comes from the virtual
 firmware and has to be in the serial number of the disk that holds the root file system. A
@@ -20,9 +20,10 @@ import sys
 import tarfile
 
 NONCE = "run/credentials/@system/qualification.nonce"
-PLAN = "run/credentials/@system/qualification.json"  # Digest and size of the payload, and the mode.
+PLAN = "run/credentials/@system/qualification.json"  # Digest and size of the payload, the script and the mode.
 PAYLOAD = "/dev/disk/by-id/virtio-payload"
 INSTALLED = "opt/qualification"
+ENTRIES = ("guest.py", "network_guest.py")
 SHARED = ("9p", "virtiofs", "nfs", "nfs4", "cifs", "smb3", "vboxsf", "vmhgfs")
 # None of this may exist before the installation.
 FOREIGN = ("etc/marketdata", "var/lib/marketdata", "etc/systemd/system/marketdata.service", "etc/openbao",
@@ -97,6 +98,14 @@ def require(fresh=False):
     return Path("/", NONCE).read_text().strip()
 
 
+def entry():
+    """The script of this run, which has to be one of ENTRIES."""
+    name = json.loads(Path("/", PLAN).read_text()).get("entry")
+    if name not in ENTRIES:
+        raise Refused("REFUSED, the plan names no known script")
+    return name
+
+
 def unpack(nonce):
     """Unpacks the read-only payload disk after checking its digest."""
     plan = json.loads(Path("/", PLAN).read_text())
@@ -125,6 +134,7 @@ if __name__ == "__main__":
         if first:
             unpack(run)
         require()
+        script = entry()
     except Refused as refusal:
         sys.exit(str(refusal))
-    os.execv(sys.executable, [sys.executable, "-B", f"/{INSTALLED}/deploy/examples/openbao/guest.py"])
+    os.execv(sys.executable, [sys.executable, "-B", f"/{INSTALLED}/deploy/examples/openbao/{script}"])

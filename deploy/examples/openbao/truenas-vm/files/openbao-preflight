@@ -1,0 +1,34 @@
+#!/bin/sh
+# Install as /usr/local/libexec/openbao-preflight. openbao.service runs it as the service
+# account before each start. It only reads, and any doubt means that the server stays down.
+set -eu
+
+fail() {
+    echo "openbao-preflight: REFUSED, $1" >&2
+    exit 1
+}
+
+config=/etc/openbao/server.hcl
+key=/etc/openbao/tls/server.key
+[ -r "$config" ] || fail "the configuration cannot be read"
+if grep -qF '{{' "$config"; then
+    fail "the configuration has an unresolved placeholder"
+fi
+
+# A blank or foreign disk under the right mount point would otherwise become a new vault.
+for disk in /var/lib/openbao /var/log/openbao; do
+    [ "$(cat "$disk/deployment-id" 2>/dev/null)" = "{{DEPLOYMENT_ID}}" ] ||
+        fail "$disk is not a disk of this deployment"
+done
+if [ -e /etc/openbao/initialized ]; then
+    [ -s /var/lib/openbao/raft/vault.db ] && [ -s /var/lib/openbao/raft/raft/raft.db ] ||
+        fail "this vault was initialized, but its storage is empty"
+fi
+[ -w /var/log/openbao ] || fail "the audit directory is not writable"
+
+# The group may read the key. Nobody else has access, and only root may change it.
+case $(stat -L -c %a "$key") in
+    400 | 440 | 600 | 640) ;;
+    *) fail "the TLS key has unsafe permissions" ;;
+esac
+/usr/local/libexec/openbao-check-certificate 0 || fail "the certificate cannot be used"

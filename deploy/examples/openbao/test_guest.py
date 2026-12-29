@@ -622,7 +622,7 @@ class Host(unittest.TestCase):
         with mock.patch.object(machine, "nameless", side_effect=lambda: create("disk")), \
                 mock.patch.object(qualification, "sealed", side_effect=lambda path: create("image")), \
                 mock.patch.object(machine, "recorded", return_value=True), \
-                mock.patch.object(machine, "pack", side_effect=lambda bao: (create("payload"), "digest", {})), \
+                mock.patch.object(machine, "pack", side_effect=lambda bao, **_: (create("payload"), "digest", {})), \
                 mock.patch.object(machine.subprocess, "run", return_value=mock.Mock(returncode=0)), \
                 mock.patch.object(machine, "reading", side_effect=OSError("no duplicate")), \
                 mock.patch.object(machine.subprocess, "Popen") as launch:

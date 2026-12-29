@@ -1,0 +1,26 @@
+#!/bin/sh
+# Install as /usr/local/libexec/openbao-check-certificate. Checks the server's certificate:
+# issued by the private CA, for the server's name, matching the key, and valid for at least
+# the given number of days. The CA's own key is never on this machine.
+set -eu
+
+fail() {
+    echo "openbao-check-certificate: $1" >&2
+    exit 1
+}
+
+days=${1:?days}
+tls=/etc/openbao/tls
+name="{{SERVER_NAME}}"
+openssl x509 -in "$tls/server.crt" -noout 2>/dev/null || fail "there is no readable certificate"
+openssl verify -no-CApath -no-CAstore -CAfile "$tls/ca.crt" -untrusted "$tls/server.crt" \
+    -purpose sslserver -no_check_time "$tls/server.crt" >/dev/null 2>&1 ||
+    fail "certificate authority: not issued by the CA in ca.crt"
+# Clients ignore the common name, so the name has to be a DNS entry of the certificate.
+openssl x509 -in "$tls/server.crt" -noout -ext subjectAltName 2>/dev/null | tr ',' '\n' |
+    sed 's/^[[:space:]]*//' | grep -qxF "DNS:$name" ||
+    fail "certificate identity: not issued for $name"
+[ "$(openssl x509 -in "$tls/server.crt" -noout -pubkey)" = "$(openssl pkey -in "$tls/server.key" -pubout 2>/dev/null)" ] ||
+    fail "certificate key: the key belongs to another certificate"
+openssl x509 -in "$tls/server.crt" -noout -checkend "$((days * 86400))" >/dev/null ||
+    fail "certificate lifetime: expires within $days days, or has expired"

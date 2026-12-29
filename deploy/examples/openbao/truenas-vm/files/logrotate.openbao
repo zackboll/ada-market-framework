@@ -1,0 +1,17 @@
+# Install as /etc/logrotate.d/openbao. Copy the rotated files to another system before the
+# last one is deleted. The journal has its own limits (journald.conf).
+/var/log/openbao/audit.log {
+    su openbao openbao
+    daily
+    maxsize 64M
+    rotate {{AUDIT_ROTATIONS}}
+    missingok
+    notifempty
+    create 0600 openbao openbao
+    compress
+    delaycompress
+    postrotate
+        # SIGHUP makes the server reopen the file. It does not seal the server.
+        /usr/bin/systemctl kill --kill-whom=main --signal=HUP openbao.service || true
+    endscript
+}

@@ -1,0 +1,6 @@
+# Append to /etc/fstab. Each label is given once, when the disk is formatted.
+# `nofail` keeps SSH and the console usable when a disk is missing. OpenBao itself does not
+# start then: openbao.service requires these mount points.
+LABEL=openbao-raft  /var/lib/openbao       ext4 rw,nodev,nosuid,noexec,nofail,x-systemd.device-timeout=30s 0 2
+LABEL=openbao-audit /var/log/openbao       ext4 rw,nodev,nosuid,noexec,nofail,x-systemd.device-timeout=30s 0 2
+LABEL=openbao-snap  /srv/openbao-snapshots ext4 rw,nodev,nosuid,noexec,nofail,x-systemd.device-timeout=30s 0 2

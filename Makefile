@@ -741,7 +741,8 @@ test-data-access: build-data-access
 # target needs only Python and Git; the other adds the unmodified Ada service. The
 # optional check against a disposable OpenBao is qualify-openbao, below, and is not
 # part of either.
-.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao qualify-openbao-persistent qualify-openbao-systemd
+.PHONY: test-openbao-example test-openbao-truenas test-openbao-provisioning qualify-openbao qualify-openbao-persistent \
+	qualify-openbao-systemd qualify-openbao-network
 test-openbao-example:
 	$(PYTHON) -B deploy/examples/openbao/test_safety.py
 	$(PYTHON) -B deploy/examples/openbao/test_persistence.py
@@ -750,7 +751,13 @@ test-openbao-example:
 	$(PYTHON) -B deploy/examples/openbao/test_guest.py
 	$(PYTHON) -B deploy/examples/openbao/test_systemd_creds.py
 
-test-openbao-provisioning: build-data-access test-openbao-example
+# SECRETS-005: the deployment files for a VM on TrueNAS, and the harness of the network
+# check. Offline and unprivileged.
+test-openbao-truenas:
+	$(PYTHON) -B deploy/examples/openbao/test_truenas_vm.py
+	$(PYTHON) -B deploy/examples/openbao/test_network.py
+
+test-openbao-provisioning: build-data-access test-openbao-example test-openbao-truenas
 	$(PYTHON) -B deploy/examples/openbao/test_service.py
 
 # SECRETS-002: opt-in, never in CI. Runs only the executable recorded in
@@ -772,6 +779,14 @@ qualify-openbao-persistent:
 GUEST_IMAGE ?=
 qualify-openbao-systemd:
 	OPENBAO_BIN="$(OPENBAO_BIN)" GUEST_IMAGE="$(GUEST_IMAGE)" $(PYTHON) -B deploy/examples/openbao/integration_systemd.py pinned
+
+# SECRETS-005: the configuration of truenas-vm/ on isolated networks in the same kind of guest.
+# Also needs the packages recorded in deploy/examples/openbao/guest-packages.json, but no Ada
+# build: make qualify-openbao-network OPENBAO_BIN=... GUEST_IMAGE=... GUEST_PACKAGES=/directory
+GUEST_PACKAGES ?=
+qualify-openbao-network:
+	OPENBAO_BIN="$(OPENBAO_BIN)" GUEST_IMAGE="$(GUEST_IMAGE)" GUEST_PACKAGES="$(GUEST_PACKAGES)" \
+		$(PYTHON) -B deploy/examples/openbao/integration_network.py pinned
 
 test-export-import: build-data-access
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
