@@ -113,7 +113,7 @@ FAULTS = [
     ('unshifted deviation', A, WELFORD + [(
         'Math.Sqrt (To_Real (N * M.Squares - M.Total * M.Total) / Count / (Count - 1.0)) / 10.0 ** Places',
         'Math.Sqrt (M.M2 / (Count - 1.0))')], 'lost dispersion'),
-    ('eighteen places', A, [('Places : constant := 168;', 'Places : constant := 18;')], 'cancelled mean'),
+    ('eighteen places', A, [('Places : constant := 168;', 'Places : constant := 18;')], 'lost dispersion'),
     ('population deviation', A, [('/ Count / (Count - 1.0))', '/ Count / Count)')], 'sample deviation'),
     ('keep truncation residue', A, [(MEAN, 'To_Real (M.Total) / 10.0 ** Places / Count')], 'zero mean'),
     ('unordered mean', A, [("Real'Min (D.Best.Value, Real'Max (D.Worst.Value, Mean))", 'Mean')], 'mean order'),

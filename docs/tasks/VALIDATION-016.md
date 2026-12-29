@@ -108,3 +108,70 @@ and mutation. The initial documentation inventory assertion correctly
 rejected four unlisted measured units; add those names, not a coverage
 exception. The delivery PR records final identities, commands, retained
 results, publication inputs, trial merge and the single hosted observation.
+
+## R1 — precision, evidence and detection corrections
+
+Independent review of `c07285fd681959246f3db2e09178c37c3b2fcae8` held the
+change for three findings. Each was reproduced on that revision first.
+
+**Financial distributions.** The running mean and unshifted Welford update
+lost information that the session engines keep. Equity paths in USD quanta,
+held through real portfolios and passive comparisons:
+
+| Path | Quantity | Exact | Reviewed | Corrected |
+| --- | --- | --- | --- | --- |
+| `[1, X, Y, Y]` against `[1, 1, 1, X]`, X = 127·2^52, Y = 2^59 | active mean | 1/381 = 2.62467191601049869e−3 | 0 | 2.62467191601049869e−3 |
+| `[4807526976, 7778742049, 12586269025]` | sample deviation | 1.89083617383938233e−20 | 0 | 1.89083617383938233e−20 |
+
+All four distributions now sum exact fractions truncated at 168 decimal
+places, as `Performance.Relative` does, and round once after cancellation.
+Sign counts, extrema, availability and the N−1 denominator are unchanged. An
+exactly zero sum reports a zero mean, where the engines keep a truncation
+residue near 1e−108 or 1e−168. No simulation, framed field or identity uses
+these values, so no digest or golden output changes. The daily
+`Market.Validation.Regimes.Analysis` and the reference volatility window keep
+their documented floating recurrences; they are outside this correction.
+
+The oracle adds 132 exact equity paths of one to eight sessions: both paths
+above, near-equal, constant, singleton, mixed-sign, zero-equity and 35-digit
+cases, and 120 generated ones. Expected values come from `Fraction` and
+70-digit `Decimal`; tolerances are relative to the value, never absolute. Both
+whole-session engines are compared on the same paths. The reviewed binary
+fails 40 of the 132, and 12 means of the original 248 experiments.
+
+**Oracle evidence.** The original comparison allowed 2e−17 absolutely, so
+values that contradict their own record were clean, and larger ones were
+credited as discrepancies. Values that follow from exact fields of the same
+output (returns, extrema, singletons, coverage, episode lengths, drawdown
+magnitudes, signs, availability, retained decisions, feasible deviations) now
+reject the campaign when wrong. Digests, readings, means and deviations that
+are possible but wrong stay discrepancies. Controls run each impossible value
+alone and beside a genuine digest discrepancy.
+
+**Mutation detection.** An identity fault was credited from its first
+diagnostic; one wrong clock digest in 248 experiments sufficed. The oracle now
+returns every discrepancy, with a separate bounded sample for people. Credit
+needs valid evidence and an ordered list equal to the model's prediction for
+the omitted field: 248 `clock/3` and 496 `report/3` for the reference or the
+threshold, 496 `report/3` alone for the parent. The counts derive from the
+fixtures and the identity dependencies. Seven compiled faults for the
+accumulators join the original thirty. A first campaign on `ca104e9` refused
+one of them, 18 decimal places, because it raised `lost dispersion` where
+`cancelled mean` had been declared: 1/127 happens to truncate closely enough
+there, while the two near-equal returns collapse. Only that declaration was
+corrected, and the complete campaign was repeated.
+
+**Integration.** Main `3ce0d890567e7a90e93ced6fe7231a97b88a050f` (WEB-009 and
+SECRETS-004) is merged normally. Only guide digests conflicted; both
+inventories are kept and the digests regenerated with the repository tool.
+VALIDATION-015 (#92) is still open and is not included.
+
+**Cost.** The [benchmark record](VALIDATION-016-benchmark.txt) holds the
+original run and a new pair, reviewed then corrected code, on one host. That
+host ran both slower than the original record, so compare within the pair. At
+1,000 sessions of five minutes, where accumulation matters most, attribution
+rose from 62.840 to 69.053 ms for a ledger and from 19.181 to 29.785 ms for a
+pair, about 6 and 11 microseconds per session. At 250 sessions of 240 minutes
+the ledger measured 805.176 then 746.142 ms and the pair 89.004 then 98.589 ms;
+the ledger difference is run-to-run noise. Retained heap differs by less than
+1 KiB in every cell. The integer sums are temporary and not retained.
