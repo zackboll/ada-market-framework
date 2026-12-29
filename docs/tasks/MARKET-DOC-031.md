@@ -6,7 +6,7 @@ CAMPAIGN-005. Four audits compared comments with bodies, callees and tests,
 and an independent review then rechecked every change. Each finding was
 checked against the code before it was applied.
 
-40 Ada files changed, comments only: `make docs-tokens` shows that no
+43 Ada files changed, comments only: `make docs-tokens` shows that no
 code token differs. Most corrections name exceptions that callers can
 receive but the contract omitted, with their declaring package. Others
 correct bounds, preconditions and the conditions under which an error

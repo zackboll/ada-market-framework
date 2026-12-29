@@ -131,6 +131,7 @@ build-reference-strategies:
 test-reference-strategies:
 	$(GPRBUILD) -p -j$(JOBS) -P strategies/tests/reference_tests.gpr
 	./build/bin/test_reference_strategies
+	./build/bin/test_reference_minute
 
 build-backtest-cli:
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_backtest_cli.gpr
@@ -144,7 +145,9 @@ build-backtest-terminal:
 
 test-backtest-web: build-backtest-terminal build-research-fixture
 	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o $(RESEARCH_TERMINAL)/research_audit.so services/market_research/tests/research_audit.c -ldl -lsqlite3
+	$(CC) -std=c11 -Wall -Wextra -Werror -shared -fPIC -o $(RESEARCH_TERMINAL)/research_fault.so services/market_research/tests/research_fault.c -ldl -lsqlite3
 	$(PYTHON) -B services/market_research/tests/test_research_web.py
+	$(PYTHON) -B services/market_research/tests/test_research_minute.py
 	cd $(FRONTEND) && $(NPM) run test:unit
 
 test-backtest-terminal: test-backtest-web
@@ -152,6 +155,7 @@ test-backtest-terminal: test-backtest-web
 
 benchmark-backtest-terminal: build-backtest-terminal build-research-fixture
 	$(PYTHON) -B services/market_research/tests/test_research_web.py --benchmark
+	$(PYTHON) -B services/market_research/tests/test_research_minute.py --benchmark
 
 build-research-fixture: build-backtest-cli
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr
@@ -737,12 +741,13 @@ test-data-access: build-data-access
 # target needs only Python and Git; the other adds the unmodified Ada service. The
 # optional check against a disposable OpenBao is qualify-openbao, below, and is not
 # part of either.
-.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao qualify-openbao-persistent
+.PHONY: test-openbao-example test-openbao-provisioning qualify-openbao qualify-openbao-persistent qualify-openbao-systemd
 test-openbao-example:
 	$(PYTHON) -B deploy/examples/openbao/test_safety.py
 	$(PYTHON) -B deploy/examples/openbao/test_persistence.py
 	$(PYTHON) -B deploy/examples/openbao/test_platforms.py
 	$(PYTHON) -B deploy/examples/openbao/test_provisioning.py
+	$(PYTHON) -B deploy/examples/openbao/test_guest.py
 	$(PYTHON) -B deploy/examples/openbao/test_systemd_creds.py
 
 test-openbao-provisioning: build-data-access test-openbao-example
@@ -759,6 +764,14 @@ qualify-openbao:
 # restored snapshots. Also needs openssl.
 qualify-openbao-persistent:
 	OPENBAO_BIN="$(OPENBAO_BIN)" $(PYTHON) -B deploy/examples/openbao/integration_persistence.py pinned
+
+# SECRETS-004: the whole delivery in a disposable Debian 13 guest. Also needs QEMU, KVM,
+# the image recorded in deploy/examples/openbao/guest-image.json, and the executables of
+# build-data-access, which it does not build: make qualify-openbao-systemd
+# OPENBAO_BIN=/path/to/bao GUEST_IMAGE=/path/to/image.qcow2
+GUEST_IMAGE ?=
+qualify-openbao-systemd:
+	OPENBAO_BIN="$(OPENBAO_BIN)" GUEST_IMAGE="$(GUEST_IMAGE)" $(PYTHON) -B deploy/examples/openbao/integration_systemd.py pinned
 
 test-export-import: build-data-access
 	$(GPRBUILD) -p -j$(JOBS) -P $(GPR_DIR)/market_storage_cli.gpr

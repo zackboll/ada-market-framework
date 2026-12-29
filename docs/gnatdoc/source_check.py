@@ -478,11 +478,11 @@ def declared_at(source: ada_names.Source, declaration: ada_specs.Declaration) ->
     return found[0]
 
 
-def body_lines(scope: ada_names.Scope, declaration: ada_specs.Declaration) -> list[int]:
-    """Lines of the defining names of the subprogram bodies in the package
-    that declares ``declaration``, the library package or one nested in it,
-    (ordinary, null or expression functions) whose kind, name and profile
-    equal those of ``declaration``. Each profile is read at its own place, so
+def matching_bodies(scope: ada_names.Scope, declaration: ada_specs.Declaration) -> list[tuple[int, str]]:
+    """The subprogram bodies in the package that declares ``declaration``, the
+    library package or one nested in it, whose kind, name and profile equal
+    those of ``declaration``: the line of the defining name and the form,
+    ``null``, ``expression`` or ``ordinary``. Each profile is read at its own place, so
     a renaming or use clause that follows it does not count. Local
     subprograms, declarations, stubs, renamings, instantiations and
     access-to-subprogram types are not such bodies."""
@@ -497,8 +497,14 @@ def body_lines(scope: ada_names.Scope, declaration: ada_specs.Declaration) -> li
         _, end = _profile(body.words[i + 1:])
         if end.startswith("is ") and end.split()[1] not in ("separate", "new", "abstract", "<>") \
                 and scope.same_profile(at, i):
-            found.append(body.tokens[i].line)
+            found.append((body.tokens[i].line,
+                          {"null": "null", "(": "expression"}.get(end.split()[1], "ordinary")))
     return found
+
+
+def body_lines(scope: ada_names.Scope, declaration: ada_specs.Declaration) -> list[int]:
+    """The lines of ``matching_bodies``."""
+    return [line for line, _ in matching_bodies(scope, declaration)]
 
 
 def identity(scope: ada_names.Scope, declaration: ada_specs.Declaration) -> str:
@@ -519,6 +525,16 @@ UNLINKED_KINDS = frozenset({"exception", "package", "generic formal", "named num
 #: The reason that is about the enhancer rather than the declaration.
 UNRESOLVED = "unsupported or unresolved profile"
 
+#: Forms of body that the enhancer recognizes but does not link: its reason ->
+#: (form in ``matching_bodies``, category). The reason counts only if this
+#: repository's reading finds exactly one matching body and it has that form.
+UNLINKED_FORMS = {"implementation-null": ("null", "null procedure as body"),
+                  "implementation-expression": ("expression", "expression function as body")}
+
+#: Categories of operations whose body is published but not linked. Each such
+#: operation is reviewed by identity (``unresolved_body_links``).
+REVIEWED = frozenset({UNRESOLVED} | {category for _, category in UNLINKED_FORMS.values()})
+
 #: Why a visible operation has no "View body" link, from the repository's own
 #: scan of the source, and the reasons the enhancer may record for each
 #: (``body_omission`` in api/presentation.json). A different reason means that
@@ -530,9 +546,8 @@ OMISSIONS = {
     "renaming": {"specification-renaming"},
     "generic package without a published body": {"no-qualified-package-body"},
     "package without a body": {"no-qualified-package-body"},
-    UNRESOLVED: {"unsupported-or-unresolved-profile",
-                 "implementation-expression"},
-}
+    UNRESOLVED: {"unsupported-or-unresolved-profile"},
+} | {category: {reason} for reason, (_, category) in UNLINKED_FORMS.items()}
 
 
 def omission(declaration: ada_specs.Declaration, unit: ada_specs.Unit, body: bool) -> str:
@@ -562,7 +577,7 @@ class SourceFacts:
     unlinked: list[tuple[str, str, str, str]] = field(default_factory=list)
     #: Callable declarations with a specification but no body link (schema 2):
     #: (package, name, specification line, category from ``OMISSIONS``, number
-    #: of bodies with the same profile, ``identity`` if unresolved, else "").
+    #: of bodies with the same profile, ``identity`` if ``REVIEWED``, else "").
     no_body_link: list[tuple[str, str, int, str, int, str]] = field(default_factory=list)
     #: Verified links per package: declarations, callables, bodies.
     packages: dict[str, dict[str, int]] = field(default_factory=dict)
@@ -760,27 +775,31 @@ def page_problems(site: Path, root: Path, setting: Settings, data: dict
                     problems.append(f"{where}: a {declaration.category} has no body destination")
                 continue
             try:
-                found = body_lines(scope, declaration) if body_path else []
+                matching = matching_bodies(scope, declaration) if body_path else []
             except ValueError as error:
                 problems.append(f"{where}: cannot read the profile on line {declaration.line} or that "
                                 f"of a body: {error}")
                 continue
             if len(links) == 1:
                 category = omission(declaration, unit, body_path is not None)
+                reason = recorded.get((spec_path, declaration.line))
                 name = ""
                 if category == UNRESOLVED:
+                    form, special = UNLINKED_FORMS.get(reason, ("", UNRESOLVED))
+                    if [f for _, f in matching] == [form]:
+                        category = special
                     try:
                         name = identity(scope, declaration)
                     except ValueError as error:
                         problems.append(f"{where}: cannot identify the operation on line "
                                         f"{declaration.line}: {error}")
-                facts.no_body_link.append((package, title, declaration.line, category, len(found), name))
-                reason = recorded.get((spec_path, declaration.line))
+                facts.no_body_link.append((package, title, declaration.line, category, len(matching), name))
                 if reason not in OMISSIONS[category]:
                     problems.append(f"{where}: no body link; the source shows a {category}, but "
                                     f"the enhancer recorded {reason!r}")
                 continue
             destination = links[1][1]
+            found = [line for line, _ in matching]
             if declaration.category == "renaming":
                 problems.append(f"{where}: a renaming has no body of its own")
             elif destination is None or destination[0] != body_page:

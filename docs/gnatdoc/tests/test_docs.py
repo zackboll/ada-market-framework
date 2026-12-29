@@ -1585,6 +1585,40 @@ class SourceViewTests(unittest.TestCase):
                          ["procedure lib.demo.p (x : lib.demo.b)",
                           "api-scope.json unresolved_body_links: procedure lib.demo.p (x : lib.demo.a)"])
 
+    def test_a_body_form_excuses_a_missing_link_only_where_the_source_has_it(self):
+        """The enhancer does not link null procedures and expression functions
+        that complete a declaration. Its word is not enough: the one matching
+        body must have that form, and the operation is reviewed like others."""
+        spec = ("package Lib.Demo is\n   procedure P (X : Integer);\n   procedure P (X : Boolean);\n"
+                "   function F return Integer;\nend Lib.Demo;\n")
+        body = ("package body Lib.Demo is\n   procedure P (X : Integer) is null;\n"
+                "   procedure P (X : Boolean) is\n   begin\n      null;\n   end P;\n"
+                "   function F return Integer is (1);\nend Lib.Demo;\n")
+        null, expression = "implementation-null", "implementation-expression"
+        integer, boolean = ("procedure lib.demo.p (x : standard.integer)",
+                            "procedure lib.demo.p (x : standard.boolean)")
+        links = [("P", 2, None), ("P", 3, 3), ("F", 4, None)]
+        self.assertEqual(self.published(spec, body, links, {2: null, 4: expression}), [])
+        self.assertEqual([(line, category) for _, _, line, category, _, _ in self.facts.no_body_link],
+                         [(2, "null procedure as body"), (4, "expression function as body")])
+        reviewed = {"unresolved_body_links": [integer, "function lib.demo.f return standard.integer"]}
+        self.assertEqual(docs.unresolved_problems(reviewed, self.facts.no_body_link), [])
+        for entries in ([], reviewed["unresolved_body_links"][:1],
+                        [boolean, reviewed["unresolved_body_links"][1]]):
+            with self.subTest(entries):
+                self.assertTrue(docs.unresolved_problems({"unresolved_body_links": entries},
+                                                         self.facts.no_body_link))
+        # Another form, an ordinary body, no matching body, or two of them.
+        missing = body.replace("P (X : Integer) is null", "P (X : Float) is null")
+        twice = body.replace("   function F", "   procedure P (X : Integer) is null;\n   function F")
+        for source, reasons in ((body, {2: expression, 4: expression}), (body, {2: null, 4: null}),
+                                (missing, {2: null, 4: expression}), (twice, {2: null, 4: expression})):
+            with self.subTest(reasons, source=source):
+                self.assertIn("the source shows a unsupported or unresolved profile, but the enhancer recorded",
+                              "\n".join(self.published(spec, source, links, reasons)))
+        self.assertIn("P: no body link; the source shows a unsupported or unresolved profile", "\n".join(
+            self.published(spec, body, [("P", 2, 2), ("P", 3, None), ("F", 4, 7)], {3: null})))
+
     def test_two_operations_cannot_open_one_body(self):
         spec = "package Lib.Demo is\n   procedure P;\n   procedure P;\nend Lib.Demo;\n"
         body = "package body Lib.Demo is\n   procedure P is null;\nend Lib.Demo;\n"
@@ -1931,7 +1965,10 @@ class ScopeTests(unittest.TestCase):
             "Market.Indicators.ATR", "Market.Indicators.Bollinger", "Market.Indicators.EMA",
             "Market.Indicators.MACD", "Market.Indicators.RSI", "Market.Indicators.SMA",
             "Market.Reference", "Market.Reference.Buy_Hold", "Market.Reference.Cash",
-            "Market.Reference.Dual_SMA", "Market.Reference.RSI", "Market.Replay",
+            "Market.Reference.Dual_SMA", "Market.Reference.Intraday",
+            "Market.Reference.Intraday.Buy_Hold", "Market.Reference.Intraday.Cash",
+            "Market.Reference.Intraday.Dual_SMA", "Market.Reference.Intraday.RSI",
+            "Market.Reference.RSI", "Market.Replay",
             "Market.Replay.Intraday", "Market.Replay.Intraday.SQLite", "Market.Replay.SQLite",
             "Market.Storage", "Market.Storage.SQLite", "Market.Strategies",
             "Market.Strategies.Intraday", "Market.Strategies.Intraday.Runner",
@@ -1970,7 +2007,8 @@ class ScopeTests(unittest.TestCase):
             "Market.Optimization.Intraday_Analysis",
             "Market.Optimization.Intraday_Analysis.From_Sweeps", "Market.Optimization.Intraday_Sweeps",
             "Market.Optimization.Sweeps", "Market.Web", "Market.Web.Server", "Research_Config",
-            "Research_Report", "Research_Simulation", "Sparrow.Http.Requests.Market_Local"})
+            "Research_Config.Minute", "Research_Report", "Research_Report.Minute",
+            "Research_Simulation", "Research_Simulation.Minute", "Sparrow.Http.Requests.Market_Local"})
         by_unit = {r["unit"]: r for r in data["units"]}
         # The credential policy, fixed destination and native filesystem
         # binding stay private units of measured projects, so GNATdoc never

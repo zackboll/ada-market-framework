@@ -1,7 +1,7 @@
 # MARKET-DOC-019 — Expanded API publication
 
 Publishes every supported library that the pinned tools can render and
-verify, 83 packages in 12 libraries instead of 10 in 2. It includes the
+verify, 88 packages in 12 libraries instead of 10 in 2. It includes the
 earlier tasks MARKET-DOC-005B (`Market.Storage`) and MARKET-DOC-010C
 (collection, replay, strategies and their SQLite and calendar children).
 Package matrix and figures:
@@ -43,7 +43,7 @@ conditions are unchanged.
 | Tool | ada-gnatdoc-enhancer 0.1.10. GNATdoc 26.0.0 renders the library correctly and omits the private unit |
 | Cause | The enhancer's package header pattern recognizes `private package` but not `private` before a generic declaration |
 | Proposed resolution | Treat a library unit that starts with `private generic` as private |
-| Effect on other groups | None. With that one unit removed in a scratch copy, all 90 packages built and verified |
+| Effect on other groups | None. With that one unit removed in a scratch copy, all 90 packages of that time built and verified |
 
 Making the unit public or removing it would change production code for a
 tool, so it was not done.

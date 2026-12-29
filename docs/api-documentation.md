@@ -247,18 +247,18 @@ project's support class and publication state, or from the exclusion rule
 that covers it; an exclusion rule decides even inside a project (the
 compiled examples of `examples/ada/api_examples.gpr` are examples, not
 application code). The treatment states how the file is documented and what checks it.
-Counts at MARKET-DOC-019 (162 specifications, 294 bodies):
+Counts at MARKET-DOC-CAMPAIGN-006-R2 (176 specifications, 308 bodies):
 
 | Treatment | Specifications | Bodies | Documentation | Checked by |
 | --- | --- | --- | --- | --- |
-| published library API | 83 | – | API site, source pages, guides and compiled examples | `docs-check`, `docs-coverage`, `docs-guard`, `docs-browser`, `test-examples` |
+| published library API | 88 | – | API site, source pages, guides and compiled examples | `docs-check`, `docs-coverage`, `docs-guard`, `docs-browser`, `test-examples` |
 | library API awaiting publication | 7 | – | Comments to the public standard, guides | `docs-coverage`, `docs-guard`; publication is blocked (see [Limitations](#limitations)) |
-| measured engineering interface | 26 | – | Comments to the public standard; component guides | `docs-coverage`, `docs-guard` |
-| application-internal interface | 12 | – | Maintainer comments in the specifications of the service compositions | `docs-guard` source-level checks of new and changed declarations |
-| private implementation unit | 20 | – | The [internal standard](documentation-standard.md#internal-implementation-documentation) | `docs-guard` source-level checks; GNATdoc private-unit warnings, reported but not gated (all 20 are in measured or published projects) |
-| implementation | – | 143 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent. The 60 bodies of published packages that are not generic are also published as source pages | Review; `docs-tokens` for annotation-only changes; source-view evidence for the 60 published bodies |
+| measured engineering interface | 29 | – | Comments to the public standard; component guides | `docs-coverage`, `docs-guard` |
+| application-internal interface | 15 | – | Maintainer comments in the specifications of the service compositions | `docs-guard` source-level checks of new and changed declarations |
+| private implementation unit | 23 | – | The [internal standard](documentation-standard.md#internal-implementation-documentation) | `docs-guard` source-level checks; GNATdoc private-unit warnings, reported but not gated (21 are in measured or published projects; the web service has two) |
+| implementation | – | 156 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent. The 64 bodies of published packages that are not generic are also published as source pages | Review; `docs-tokens` for annotation-only changes; source-view evidence for the 64 published bodies |
 | application entry point | – | 11 | A leading comment with purpose, usage, defaults, guide and exit statuses | Review |
-| test or example | 14 | 140 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, the component tests |
+| test or example | 14 | 141 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, the component tests |
 
 In every row except the last, `docs-guard` also checks the private parts of
 the specifications: new private declarations and added elements need
@@ -280,8 +280,8 @@ anchor, and the pages need no JavaScript. Browser Back returns to the API.
 **What is published.** The enhancer's schema 2
 (`public-specifications-and-bodies`) publishes the whole file, comments,
 private parts and private helpers included, of each public package
-specification in the published projects (83) and of each body of a package
-that is not generic (60). It publishes no body of a generic package. Private
+specification in the published projects (88) and of each body of a package
+that is not generic (64). It publishes no body of a generic package. Private
 units (`Market.Indicators.Rolling`, for example) and files outside the
 configured directories are never published. MARKET-DOC-021A/B and
 MARKET-DOC-029 reviewed the files for publication: original Apache-2.0
@@ -303,7 +303,7 @@ matches. The operations without a body link are grouped by the reason that the
 source shows, and the enhancer must have recorded a matching reason.
 
 Two lists in `api-scope.json` hold the reviewed exceptions:
-`unresolved_body_links`, the operations with an unresolved profile, and
+`unresolved_body_links`, the operations whose published body has no link, and
 `unlinked_declarations`, any type, constant or subprogram without a
 specification link. An entry identifies one declaration, not only its name: a
 subprogram by its kind, full name and profile with every subtype by its full
@@ -316,14 +316,17 @@ list only after reviewing the difference:
 | Category | Operations |
 | --- | --- |
 | generic package without a published body | 145 |
-| unsupported or unresolved profile | 39 |
+| unsupported or unresolved profile | 43 |
 | abstract declaration | 23 |
+| null procedure as body | 2 |
 | renaming | 1 |
 | null or specification-only declaration, package without a body | 0 |
 
-The 39 unresolved profiles mostly have class-wide or anonymous access
+The 43 unresolved profiles mostly have class-wide or anonymous access
 parameters, or name a type through a parent's declarations. Neither tool
-guesses a destination; the bodies are on the linked body page.
+guesses a destination; the bodies are on the linked body page. The enhancer does
+not link a body that is a null procedure or an expression function. Its reason
+counts only where `docs-check` finds that form in the one matching body.
 
 **Evidence.** The enhancer publishes source only against reviewed input
 evidence: `docs/gnatdoc/source-native-bodies.json` lists the SHA-256 of
@@ -374,8 +377,8 @@ classified in the reports:
 | project environment | `object directory ... not found`: the documentation build does not compile, so object directories may be absent. The count varies with the host. | varies |
 | package renaming (not rendered) | GNATdoc's `<PackageRenamingDecl ...>` trace for a declared package renaming (see [Documentation environment](#documentation-environment)). | 9 |
 
-The coverage build measures all published and measured packages (116 at
-MARKET-DOC-019): 0 public, 0 private-unit, 0 private-part and 18
+The coverage build measures all published and measured packages (124 at
+MARKET-DOC-CAMPAIGN-006-R2): 0 public, 0 private-unit, 0 private-part and 23
 package-renaming lines, plus environment warnings that depend on which object
 directories exist. GNATdoc does not warn about undocumented private types and
 subtypes, so a zero private-part count does not prove that every private
@@ -453,8 +456,8 @@ The "API documentation" workflow publishes the reference for `main` only:
    for up to 15 minutes while the deployment propagates, then uploads its
    result as the `live-publication` artifact.
 
-Published files are exactly the verified site (314 files at MARKET-DOC-019,
-143 of them source pages) plus `publication.json`. It records the source
+Published files are exactly the verified site (328 files at
+MARKET-DOC-CAMPAIGN-006-R2, 152 of them source pages) plus `publication.json`. It records the source
 commit and tree, the workflow run, the GNATdoc and enhancer pins, and the
 SHA-256 of every file, source pages included, so `verify-live` compares them
 too; the GitHub deployment also records the commit. Reports, logs, native

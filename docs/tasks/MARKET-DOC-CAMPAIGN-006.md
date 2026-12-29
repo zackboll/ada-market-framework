@@ -5,7 +5,7 @@ Qualification report for MARKET-DOC-[028](MARKET-DOC-028.md),
 [030](MARKET-DOC-030.md), [031](MARKET-DOC-031.md) and
 [032](MARKET-DOC-032.md), delivered in one pull request.
 
-**Result.** The site documents 83 packages in 12 libraries instead of 10 in
+**Result.** The site documents 88 packages in 12 libraries instead of 10 in
 2. One supported library, `market_optimization` (7 packages), stays
 unpublished because of a defect in enhancer 0.1.10 (U13).
 
@@ -14,28 +14,30 @@ unpublished because of a defect in enhancer 0.1.10 (U13).
 `main` `fff3625f7944a97808db6e622f084604b5a25d1b`, tree
 `9ac3120bdaee6ecb3da8ef15ad9f5db06137a912`, after PR #59. All documentation
 checks passed there with enhancer 0.1.9. `main` moved to `1a7236c` (PR #88,
-no Ada or guide changes) during the campaign and was merged.
+no Ada or guide changes) during the campaign and was merged. It then moved to
+`3ce0d89` (PRs #96 and #98) and was merged again: see
+[Main integration](#main-integration-r2). "After" below is that state.
 
 ## Before and after
 
 | Metric | Before | After | Counted as |
 | --- | --- | --- | --- |
-| Tracked Ada specs | 162 | 162 | Every tracked `.ads` |
-| Tracked Ada bodies | 294 | 294 | Every tracked `.adb`: 143 implementations, 11 entry points, 140 tests and examples |
+| Tracked Ada specs | 162 | 176 | Every tracked `.ads` |
+| Tracked Ada bodies | 294 | 308 | Every tracked `.adb`: 156 implementations, 11 entry points, 141 tests and examples |
 | Supported reusable libraries | 13 | 13 | Projects classified `library` |
 | Published reusable libraries | 2 | 12 | Of those 13 |
-| Measured packages | 116 | 116 | Public packages in `make docs-coverage`; 90 belong to supported libraries |
-| Published packages | 10 | 83 | Of those 90 |
-| Documented public declarations, measured | 1,589 of 1,589 | 1,589 of 1,589 | Types, constants, exceptions, subprograms, instantiations and generic formals that GNATdoc renders |
-| Documented public declarations, published | 83 of 83 | 1,147 of 1,147 | The same, in published packages |
+| Measured packages | 116 | 124 | Public packages in `make docs-coverage`; 95 belong to supported libraries |
+| Published packages | 10 | 88 | Of those 95 |
+| Documented public declarations, measured | 1,589 of 1,589 | 1,629 of 1,629 | Types, constants, exceptions, subprograms, instantiations and generic formals that GNATdoc renders |
+| Documented public declarations, published | 83 of 83 | 1,170 of 1,170 | The same, in published packages |
 | Documentation gaps | 0 | 0 | Undocumented declarations, parameters, results, components, literals or packages in the measured scope |
 | Published guides | 77 | 77 | 45 component guides and 32 example guides |
 | Compiled examples | 37 | 37 | 34 offline and 3 storage programs, each run twice |
-| Search records | 161 | 1,154 | Packages, types, operations and guides |
-| Verified specification links | 75 of 83 | 1,035 of 1,147 | Published declarations; exceptions and some other kinds never have links |
-| Eligible implementation links | 55 | 390 | Operations with a body on a published page |
-| Verified implementation links | 47 | 351 | Of the eligible |
-| Unresolved implementation links | 8 | 39 | Eligible, profile not matched by the enhancer. All 8 earlier ones are resolved |
+| Search records | 161 | 1,181 | Packages, types, operations and guides |
+| Verified specification links | 75 of 83 | 1,057 of 1,170 | Published declarations; exceptions and some other kinds never have links |
+| Eligible implementation links | 55 | 405 | Operations with a body on a published page |
+| Verified implementation links | 47 | 360 | Of the eligible |
+| Unresolved implementation links | 8 | 45 | Eligible, not linked by the enhancer: 43 profiles not matched, 2 null procedures. All 8 earlier ones are resolved |
 | Remaining publication blockers | 1 (U1) | 1 (U13) | Before: 11 libraries. After: 1 library |
 
 Implementation links by category, with abstract, renaming and generic cases:
@@ -48,9 +50,9 @@ Each was retested with a minimal project or on this site's own data.
 | Finding | State | Evidence |
 | --- | --- | --- |
 | U1: abstract, null and overriding subprograms rejected | Resolved | `Market.Storage` and its SQLite child publish |
-| U2: search text repeats declarations | Still reproducible | All 994 declaration records show the declaration twice and contain raw comment markers |
+| U2: search text repeats declarations | Still reproducible | All 1,016 declaration records show the declaration twice and contain raw comment markers |
 | U3: missing page for a tagged type (GNATdoc) | Still reproducible | `type Base is tagged null record` stops the enhancer with `missing local target`. No published type has this form |
-| U4: package records have no search text | Still reproducible | 83 of 83 are empty |
+| U4: package records have no search text | Still reproducible | 88 of 88 are empty |
 | U5: names in instantiation actuals not linked | Still reproducible | `Market.Bars.Bar` in `Bar_Vectors` |
 | U6: guide links cannot name the documented commit | Still reproducible | No option for it |
 | U7: exceptions, constants and instances not in search | Still reproducible | `Invalid_Bar`, `Max_Period` and `Bar_Vectors` have no records |
@@ -73,10 +75,10 @@ pull request names the exact commit. All checks passed:
 
 | Check | Result |
 | --- | --- |
-| `make test-docs` | 147 tests, 2 of them with GNAT |
-| `make docs-check` | 83 packages, 314 files, 40,498 links; 143 source pages identical to their files; second build byte-identical |
-| `make docs-coverage` | 116 of 116 package descriptions, 0 gaps, 0 private-part findings |
-| `make docs-inventory`, `docs-guard`, `docs-tokens` | Every file classified; no regression; 40 Ada files changed in comments only |
+| `make test-docs` | 148 tests, 2 of them with GNAT |
+| `make docs-check` | 88 packages, 328 files, 41,119 links; 152 source pages identical to their files; second build byte-identical |
+| `make docs-coverage` | 124 of 124 package descriptions, 0 gaps, 0 private-part findings |
+| `make docs-inventory`, `docs-guard`, `docs-tokens` | Every file classified; no regression; 43 Ada files changed in comments only |
 | `make docs-browser` (Chromium) | Source links, search and navigation; 77 guides at 375 px and in light and dark, contrast at least 4.5:1 |
 | `make test-examples`, `test-examples-storage` | 34 and 3 programs print their expected output twice |
 | `make docs-pages`, `git diff --check` | Pass |
@@ -89,14 +91,48 @@ corrected: 11 on documentation, and the check defects described in
 The owner's independent review of `d62ee29` then found that the check of body
 links ignored declaration order, that reviewed exceptions did not tell
 overloads apart, and that some commands lacked the Alire environment. All are
-corrected ([R1](MARKET-DOC-032.md#second-independent-review-r1)). No figure in
-this report changed, and no published link was wrong. GNAT's cross references
-pair the same declaration and body for each of the 351 links.
+corrected ([R1](MARKET-DOC-032.md#second-independent-review-r1)). No figure
+changed then, and no published link was wrong. GNAT's cross references pair
+the same declaration and body for each of the 360 links published now.
+
+## Main integration (R2)
+
+After R1 (`18576ad`), `main` gained PR #96 (minute backtesting in the research
+terminal) and PR #98 (OpenBao delivery through systemd). Commit `3ce0d89` was
+merged without rewriting history.
+
+| Metric | R1 | R2 | Difference |
+| --- | --- | --- | --- |
+| Specifications, bodies | 162, 294 | 176, 308 | 14 and 14 from PR #96 |
+| Measured packages | 116 | 124 | 5 published ones and 3 research components |
+| Published packages | 83 | 88 | `Market.Reference.Intraday` and its four children |
+| Published declarations | 1,147 | 1,170 | |
+| Specification links | 1,035 | 1,057 | |
+| Implementation links | 351 of 390 | 360 of 405 | 9 of 15 new operations |
+| Unresolved implementation links | 39 | 45 | The 39 reviewed ones, unchanged, and 6 new |
+| Source pages | 143 | 152 | 5 specifications and 4 bodies |
+| Search records | 1,154 | 1,181 | |
+| Documentation gaps | 0 | 0 | |
+
+- **New packages.** They belong to `market_reference_strategies`, which is
+  already published, so they are published with it. Their specifications named
+  exceptions with a dot, which GNATdoc truncates, and left out one that
+  `On_Release` can pass on. Comments only were changed. The guide, the landing
+  page and the guide's entry points name the new packages.
+- **Four conflicts.** The guide contract and its digest were regenerated, not
+  merged; the guide keeps the new title of PR #96 and the entry points of this
+  campaign. The expected package lists in `test_docs.py` have the new packages.
+  `docs/intraday-strategies.md` keeps the statements of both sides.
+- **One change to a check.** `Market.Reference.Intraday.Cash` completes its
+  operations with null procedures, which the enhancer does not link:
+  [R2 in MARKET-DOC-032](MARKET-DOC-032.md#null-procedures-as-bodies-r2).
+- **Unchanged.** Every figure of the 83 packages, the files published for
+  them and GNATdoc's pages of them.
 
 ## Remaining limitations
 
 - `market_optimization` is not published (U13).
-- 39 operations have a published body but no direct link to it, and 145
+- 45 operations have a published body but no direct link to it, and 145
   operations of generic packages have no published body.
 - Search and link limitations U2, U4 to U7, U11, U12 and U14.
 - Four observations about code behavior, for the owner:
@@ -107,7 +143,8 @@ pair the same declaration and body for each of the 351 links.
 All supported library packages. Links are shown as linked of all
 declarations or operations; "–" means there is nothing to link. The
 last column counts operations without a body link: "generic" (no published
-body), "abstract", "renaming" and "profile" (not matched by the enhancer).
+body), "abstract", "renaming", "profile" (not matched by the enhancer) and
+"null body" (a null procedure in the package body).
 
 | GPR | Package | Support | Documentation | Publication | Specification links | Implementation links | Remaining limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -194,6 +231,11 @@ body), "abstract", "renaming" and "profile" (not matched by the enhancer).
 | `market_reference_strategies.gpr` | `Market.Reference.Buy_Hold` | library | complete | published | 6/6 | 4/4 | – |
 | `market_reference_strategies.gpr` | `Market.Reference.Cash` | library | complete | published | 4/4 | 3/3 | – |
 | `market_reference_strategies.gpr` | `Market.Reference.Dual_SMA` | library | complete | published | 6/6 | 4/4 | – |
+| `market_reference_strategies.gpr` | `Market.Reference.Intraday` | library | complete | published | 0/1 | – | – |
+| `market_reference_strategies.gpr` | `Market.Reference.Intraday.Buy_Hold` | library | complete | published | 6/6 | 3/4 | 1 profile |
+| `market_reference_strategies.gpr` | `Market.Reference.Intraday.Cash` | library | complete | published | 4/4 | 0/3 | 2 null body; 1 profile |
+| `market_reference_strategies.gpr` | `Market.Reference.Intraday.Dual_SMA` | library | complete | published | 6/6 | 3/4 | 1 profile |
+| `market_reference_strategies.gpr` | `Market.Reference.Intraday.RSI` | library | complete | published | 6/6 | 3/4 | 1 profile |
 | `market_reference_strategies.gpr` | `Market.Reference.RSI` | library | complete | published | 6/6 | 4/4 | – |
 | `market_collection.gpr` | `Market.Collection` | library | complete | published | 21/31 | 10/12 | 2 profile |
 | `market_collection.gpr` | `Market.Collection.Intraday` | library | complete | published | 18/24 | 10/12 | 2 profile |

@@ -58,6 +58,11 @@ packages = [
   "Market.Reference.Buy_Hold",
   "Market.Reference.Cash",
   "Market.Reference.Dual_SMA",
+  "Market.Reference.Intraday",
+  "Market.Reference.Intraday.Buy_Hold",
+  "Market.Reference.Intraday.Cash",
+  "Market.Reference.Intraday.Dual_SMA",
+  "Market.Reference.Intraday.RSI",
   "Market.Reference.RSI",
   "Market.Replay",
   "Market.Replay.Intraday",
@@ -137,7 +142,7 @@ type_links = true
 [guides]
 mode = "authored-markdown"
 manifest = "docs/gnatdoc/authored.json"
-sha256 = "5aabfa8c3274d46fe0b75a66291c80ad361224b183a7a6977b184f33e8531a8e"
+sha256 = "c462c460389178401d02a47bce13b8d2d7eef24937a8a1e00c54367a3d5bf480"
 ada_example_highlighting = true
 ada_example_api_links = true
 
@@ -154,4 +159,4 @@ external_hosts = ["github.com"]
 schema_version = 2
 mode = "public-specifications-and-bodies"
 native_manifest = "docs/gnatdoc/source-native-bodies.json"
-native_manifest_sha256 = "e1e60226298e5153e0119ea57e0dfc5e799c7157574d0eccf9d4004473cf26a4"
+native_manifest_sha256 = "3b46560fd88da777b142c7ac16d7cdcab2d9888148e4e9b916fad306b7612089"

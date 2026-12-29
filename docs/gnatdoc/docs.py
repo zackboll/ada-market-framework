@@ -585,11 +585,11 @@ def unlinked_problems(scope: dict, unlinked: list[list[str]]) -> list[str]:
 
 
 def unresolved_problems(scope: dict, omissions: list[list]) -> list[str]:
-    """Every operation whose body the enhancer could not match is reviewed,
-    so a verified link cannot disappear with a plausible reason."""
+    """Every operation whose published body the enhancer does not link is
+    reviewed, so a verified link cannot disappear with a plausible reason."""
     return record_problems(scope, "unresolved_body_links", [
-        identity for *_, category, _, identity in omissions if category == source_check.UNRESOLVED],
-        f"has no body link ({source_check.UNRESOLVED})")
+        identity for *_, category, _, identity in omissions if category in source_check.REVIEWED],
+        "has no body link")
 
 
 def scope_problems() -> list[str]:

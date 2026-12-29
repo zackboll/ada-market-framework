@@ -27,11 +27,12 @@ alr -n exec -- make test-openbao-provisioning
 | `test_service.py` | **Actual Ada service.** Value contract, restart without a vault, rotation, rollback, preserved rate ledger and archives | Unmodified service, client and worker on loopback |
 | `integration_openbao.py` | **Actual OpenBao 2.7.4, optional.** The policy, versions, deletion, rotation, outage, revocation, AppRole, audit redaction | The [recorded release](openbao-release.json), which you download and verify |
 | `integration_persistence.py` | **Actual OpenBao 2.7.4, optional.** TLS, initialization, unsealing, restarts on Raft storage, snapshot and restore, audit, cleanup | The same release, and `openssl` |
+| `test_guest.py` | **The systemd check itself.** Refusal outside the disposable guest, and more than 400 altered reports that must not qualify | [Invented reports](guest_double.py); nothing is started |
+| `integration_systemd.py` | **Actual OpenBao, `systemd-creds`, systemd and collector together, optional.** The [whole delivery](#optional-check-of-the-whole-delivery) with rotation, outage, rollback, refusals, interruption and a reboot | The same release, the unmodified unit and service, in a disposable Debian 13 virtual machine |
 
-No part starts a systemd unit, so the proof does not exercise
-`LoadCredentialEncrypted=` itself. The existing
-[guest harness](../../../docs/tasks/DATA-ACCESS-001.md#reproduce-the-synthetic-checks)
-covers that. A part whose tools or namespaces are missing prints `NOT RUN`.
+Only the last one starts a systemd unit, so the offline proof does not exercise
+`LoadCredentialEncrypted=` itself. A part whose tools or namespaces are missing prints
+`NOT RUN`.
 
 ### What the system has to offer
 
@@ -40,11 +41,12 @@ rest is optional for it, but not for the checks against a real OpenBao:
 
 | Capability | Without it, the offline proof | Without it, a check against OpenBao |
 | --- | --- | --- |
-| Owning processes: `/proc/self/task/*/children` (a kernel with `CONFIG_PROC_CHILDREN`), process handles (`os.pidfd_open`, `signal.pidfd_send_signal`, `os.waitid` with `os.P_PIDFD`), `prctl` with `PR_GET_CHILD_SUBREAPER` and `PR_SET_CHILD_SUBREAPER`, `socket.send_fds` and `recv_fds` | Skips the tests in `test_persistence.py` whose processes outlive their parent, and names what is missing. Without `PR_SET_CHILD_SUBREAPER`, see below | The persistent one is `NOT RUN`; the other does not use it |
-| File seals: `os.MFD_ALLOW_SEALING` and the `F_SEAL_*`, `F_ADD_SEALS` and `F_GET_SEALS` of `fcntl`, which some portable builds lack | Skips nothing: the tests use the kernel's numbers | Both are `NOT RUN`. An unsealed copy is never run |
-| Unprivileged user, mount, PID and network namespaces | Prints `NOT RUN` for `test_systemd_creds.py` | Both are `NOT RUN` |
-| `systemd-creds` | Prints `NOT RUN` for the same file | Not used |
-| `openssl`, `mount`, `umount` | Not used; `test_service.py` needs `openssl` | The persistent one is `NOT RUN` |
+| Owning processes: `/proc/self/task/*/children` (a kernel with `CONFIG_PROC_CHILDREN`), process handles (`os.pidfd_open`, `signal.pidfd_send_signal`, `os.waitid` with `os.P_PIDFD`), `prctl` with `PR_GET_CHILD_SUBREAPER` and `PR_SET_CHILD_SUBREAPER`, `socket.send_fds` and `recv_fds` | Skips the tests in `test_persistence.py` whose processes outlive their parent, and names what is missing. Without `PR_SET_CHILD_SUBREAPER`, see below | The persistent and systemd checks are `NOT RUN`; dev mode does not use it |
+| File seals: `os.MFD_ALLOW_SEALING` and the `F_SEAL_*`, `F_ADD_SEALS` and `F_GET_SEALS` of `fcntl`, which some portable builds lack | Skips nothing: the tests use the kernel's numbers | All three are `NOT RUN`. An unsealed copy is never run |
+| Unprivileged user, mount, PID and network namespaces | Prints `NOT RUN` for `test_systemd_creds.py` | All three are `NOT RUN` |
+| `systemd-creds` | Prints `NOT RUN` for the same file | Only the systemd check uses it, inside the guest |
+| `openssl`, `mount`, `umount` | Not used; `test_service.py` needs `openssl` | The persistent check needs all three on the host. All checks need `mount` for isolation |
+| KVM, QEMU, OVMF, recorded image and collector binaries | Not needed | Only the [systemd check](#running-it) needs them |
 
 **A skip is acceptable only offline.** The last line of each file counts the skipped tests.
 A mandatory check never skips: it ends with status 1 and prints no verdict if anything is
@@ -56,15 +58,16 @@ still refuse `PR_SET_CHILD_SUBREAPER`. So the setting is tried, and put back, be
 anything starts. Where it is refused, `test_platforms.py` cannot tell whether a process was
 left either. It still checks everything else, but then reports those tests as skipped.
 
-Run the three real-tool files directly, as the commands here do. Each starts a child
+Run the real-tool files directly, as the commands here do. Each starts a child
 in private namespaces, and its tests are enabled only if the kernel's own tables
 show that child's user namespace and its empty, disposable mounts. Under test
 discovery, or when imported, they are skipped before any setup. An argument or
 environment variable cannot enable them.
 
 `provisioning.py` holds the demonstrated rules. It deliberately has no vault
-client: `fetch` is a parameter, and TLS and login remain to be designed and
-reviewed before any real use.
+client: `fetch` is a parameter. `adapter.py` supplies one for the systemd check only. It
+refuses to run outside the disposable guest, and a client for real use remains to be
+designed and reviewed.
 
 ## Trust boundary
 
@@ -278,7 +281,7 @@ invented data, so each of these still needs a design, a rehearsal and approval:
 | Unsealing | Who does it after each restart, or an auto-unseal key kept on another system |
 | Audit | At least two devices in the server's configuration, with rotation and space limits, because a full or blocked device can stop the vault |
 | Backup, recovery | Scheduled `bao operator raft snapshot save`, copies on another system, and a timed restore on an isolated host ([procedure](#backup-and-restore), [what opens a backup](#restoring-a-vault-backup)) |
-| Upgrades | A new release is recorded, verified and passes both optional checks before use |
+| Upgrades | A new release is recorded, verified and passes all three optional checks before use |
 
 ### Suggested architecture on TrueNAS
 
@@ -307,6 +310,21 @@ collector's host: provisioning run by the administrator --> sealed local generat
 - Use Raft snapshots for recovery and treat ZFS snapshots as a second copy
   ([why](#raft-snapshots-and-zfs-snapshots)). Keep unseal shares away from both.
 - Do not publish the port to the internet or place it behind a proxy that ends TLS.
+
+**Container image or a VM?** The next preparation task should decide this. Neither was
+tested or deployed:
+
+| | Official image as a custom app | Dedicated Debian VM |
+| --- | --- | --- |
+| Closest evidence | None for the image. It needs its own digest, signature check and all optional checks | The [guest check](#optional-check-of-the-whole-delivery) ran the Linux archive under systemd on ext4, in a VM without a network |
+| Storage | Host-path datasets, visible to ZFS snapshots per purpose | A virtual disk; one ZFS snapshot covers everything at once |
+| Isolation | Shares the NAS kernel | Its own kernel and firewall |
+| Upkeep | Replace the image by digest | Also patch a whole operating system |
+
+Recommendation: **prepare the VM first**, because it differs least from what was tested, and
+adopt the image only after the same checks have passed with it. In both cases that task still
+has to test a network listener with a firewall, the storage's behavior at a power loss, a
+restore on another host, and who unseals after a NAS reboot.
 
 One dataset per purpose, because each needs different access and retention:
 
@@ -423,8 +441,8 @@ TrueNAS.
 
 The kernel may move `tmpfs` pages to swap, and it does not let an unprivileged mount
 prevent that. The values are invented and every key, share and token dies with the run,
-but on a host with unencrypted swap, traces of them can stay there. Neither check looks
-for them.
+but on a host with unencrypted swap, traces of them can stay there. None of the checks
+searches swap or overwrites freed disk blocks.
 
 ### Tested configuration
 
@@ -514,6 +532,126 @@ tokens, shares and values were found in neither log. To rotate, rename the file 
 `SIGHUP`. If the audit file system is full, requests fail until there is space again, so
 monitor it.
 
+## Optional check of the whole delivery
+
+The checks above each replace something: the sealer, systemd or the vault. This one replaces
+none of them. In a disposable Debian 13 virtual machine a real OpenBao supplies the pair,
+the real `systemd-creds` seals it with the guest's own host key, and systemd delivers it
+through `LoadCredentialEncrypted=` to the existing Ada collector.
+
+```text
+host, unprivileged: integration_systemd.py --> private namespaces --> QEMU/KVM
+        ^ reports, judged by evidence.py                 | no network device, no shared directory
+        |                                                v
+guest:  administrator (root token, shares) --> OpenBao, own user, 127.0.0.1, TLS, Raft on ext4
+                | CA, RoleID, one wrapped SecretID       | one read, one version
+                v                                        v
+        provisioning identity, adapter.py --> seal, verify, exchange /etc/marketdata/credentials
+                                                         | LoadCredentialEncrypted at start
+                                                         v
+        marketdata.service, unmodified --> loopback HTTPS fixture
+```
+
+### Running it
+
+It needs Linux on x86-64 with `/dev/kvm`, QEMU 10 or a similar version with `qemu-img`, the
+UEFI firmware of Debian's `ovmf` package, about 7 GB of free memory, 3 GB in `/var/tmp`, and
+what the [persistent check](#optional-check-of-a-persistent-server) needs. It uses no
+privileges on the host and installs nothing there.
+
+Download the image that [`guest-image.json`](guest-image.json) records, outside Git. The
+check itself compares the SHA-256 digest:
+
+```sh
+image_dir=$(mktemp -d)
+(
+  set -eu
+  cd "$image_dir"
+  version=20261217-2695
+  image=debian-13-nocloud-amd64-$version.qcow2
+  for file in "$image" SHA512SUMS; do
+    curl -fsSLO "https://cloud.debian.org/images/cloud/trixie/$version/$file"
+  done
+  grep " $image\$" SHA512SUMS | sha512sum --check --strict
+)
+alr -n exec -- make build-data-access
+make qualify-openbao-systemd OPENBAO_BIN="$bao_dir/bao" \
+  GUEST_IMAGE="$image_dir/debian-13-nocloud-amd64-20261217-2695.qcow2"
+```
+
+Debian publishes the checksums over HTTPS without a signature. The recorded digest pins what
+was tested, but does not prove who made it.
+
+Keep the verified `bao` until all three checks have finished. If you removed its directory
+in the first example, repeat the download and verification before running the others.
+The target does not build the collector; it reports the digests of the files that it used.
+It prints `ACTUAL_OPENBAO_SYSTEMD_QUALIFIED` only if all eleven scenarios pass and nothing of
+the run is left. Where a real guest cannot be made, it names what is missing, prints
+`OPENBAO_SYSTEMD_QUALIFICATION_BLOCKED` and ends with an error. There is no fallback to a
+container, to emulation or to the host's systemd.
+
+### What keeps it in the guest
+
+- **The guard.** Before the first change, `disposable.py` requires root, systemd as process 1,
+  QEMU, Debian 13, only loopback, no shared directory and no trace of an earlier
+  installation. It also needs a random name from the virtual firmware that matches the
+  serial number of the disk with the root file system. No argument or variable can stand in
+  for these, and they are not assertions, so `python -O` keeps them.
+- **The disk.** The image is copied into sealed memory and only read. What the guest writes
+  goes to a file on the host's disk that never has a name, so the kernel frees it when the
+  machine ends, even after a crash.
+- **The files.** Only the regular files named in `PAYLOAD` plus the verified `bao` enter
+  the payload. The launcher pins the root and walks each relative component with Linux
+  `O_PATH` and `O_NOFOLLOW`. It checks the final descriptor before reading through it,
+  never a second lookup by name. This excludes symlinks, not hard links or a malicious
+  build. Use a trusted checkout and build. The offline workflow check reads regular Git
+  index blobs, not local directory entries.
+- **Time and cleanup.** The report stream, buffered lines and normal process exit share
+  one 900 s monotonic deadline. Forced cleanup has a separate bounded wait. The host
+  checks the actual anonymous disk's device and inode, not unrelated files in `/var/tmp`.
+- **The verdict.** The guest only reports what it saw. The host derives every expected digest,
+  order and refusal itself. A report that is missing, repeated, out of order, from another
+  run or without the reboot fails the whole check. The deliberate failure must instead
+  show startup, verified initial provisioning and exactly the requested failure on one boot.
+  The complete run requires two distinct kernel boot UUIDs, matching SHA-256 host-key
+  digests and consistent client exits, success flags, dispositions and refusal categories.
+  Each collector start reports the executable, unit, encrypted loads, drop-ins, sandbox,
+  access and environment names. Each request must have exactly one of each credential
+  header, counting field names without regard to case. Only digests of the pair are reported.
+
+### What it showed
+
+| Situation | Result in the guest |
+| --- | --- |
+| First provisioning, production executable | Ready with encrypted credentials only, and no request to a provider |
+| Rotation | Refused while the collector runs. After a stop both headers belong to version 2, and version 1 stays for a rollback |
+| Vault stopped, or running but sealed | The refresh fails and changes no byte. The collector goes on, restarts and collects |
+| Rollback | Both headers belong to version 1 again. Archives and the rate ledger continue |
+| 17 refused refreshes | Each has its own category, leaves both generations byte-identical and the collector ready |
+| Killed at seven stages | One complete generation is live each time, and recovery keeps the right one for a rollback |
+| Reboot | The vault returns sealed with its data. The collector starts and collects before anyone unseals |
+
+The production executable is checked for readiness without collecting. For collections a
+runtime drop-in selects the loopback TLS test executable, port and CA. It does not change
+the credential directives or sandbox. After each reply the check waits for `archives/.work`
+to disappear before comparing published files. It checks the ledger against the collector's
+60,001 ms rolling window, so a slow guest may prune expired attempts but not recent ones.
+Rotation and rollback start from the preceding collection's exact state, not a fresh
+baseline. Old archives must remain byte-identical through cleanup. Only the first successful
+collection on the new boot can replace the previous boot's ledger.
+
+Two things to know for operation:
+
+- **After a reboot the collector refuses collections during the first minute of uptime** if its
+  ledger is from the previous boot. This is the documented
+  [rate limit](../../../docs/data-access.md#bounds-and-lifecycle), not a credential problem.
+- **A provisioning process killed right after the exchange** leaves the new generation live and
+  the replaced one in `credentials.staging`. Run the recovery before a rollback, because until
+  then `credentials.previous` is one generation older. The next operation also recovers first.
+
+[SECRETS-004](../../../docs/tasks/SECRETS-004.md) records the results. The reboot was an
+orderly one on a virtual disk. It is no evidence about a power loss, ZFS or TrueNAS.
+
 ## Handling of synthetic values
 
 Values are derived in memory from a hash, so their text appears in no published
@@ -529,7 +667,9 @@ places:
   environments of the tools it starts, errors, captured output, and the logs of the
   optional servers. Output is shown only after it has been checked. The persistence
   check also searches every file of its servers and the unpacked snapshots, and looks
-  for tokens, unseal shares and TLS keys too.
+  for tokens, unseal shares and TLS keys too. The systemd check searches regular files on the
+  guest's root filesystem, `/run` and `/tmp`, the journal of both boots, the audit log,
+  its reports and the console.
 
 If a value appears, the run fails and names the place but withholds the text.
 `test_service.py` briefly writes the pair to an owner-only scratch directory,

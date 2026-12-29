@@ -91,13 +91,18 @@ destination is verified, to the bodies of its operations.</p>
 <a href="api/5c209935d4e2ed02a95fa05a7be44e8db1b1a516b027d7260f3328bd475b63ca.html">Market.Strategies.Intraday.Runner</a></li>
 </ul>
 <h3><code>gpr/market_reference_strategies.gpr</code></h3>
-<p>Four ready-made daily strategies.</p>
+<p>Four ready-made strategies, for daily and for minute bars.</p>
 <ul>
-<li><a href="api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html">Market.Reference</a>,
+<li>Daily: <a href="api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html">Market.Reference</a>,
 <a href="api/e9d0f2c110fe91a3594cbc68a592a6b7521b37696a7a5f3dc68baf0343b060ae.html">Market.Reference.Cash</a>,
 <a href="api/0365b457be726420f2816ed45fa61421f8d707e8205a853454c2a7df18dde2d4.html">Market.Reference.Buy_Hold</a>,
 <a href="api/770f037f9b5b9f12e09b9ca73218dea6515aaf1bf44783719fbbcc3264c187ec.html">Market.Reference.Dual_SMA</a>,
 <a href="api/ef6f898b8435e595bf0954caa8181e0c47e565fdd14e05d9827d694f9a182b30.html">Market.Reference.RSI</a></li>
+<li>Minute: <a href="api/1e4fbb1f8eff6ce6ef3394c481b434b2eb1d543eba275dca898a828d997a5d6b.html">Market.Reference.Intraday</a>,
+<a href="api/8a154d881b632d2f02b5301b0c12efa0622ed91009e71c8805645658048a3d57.html">Market.Reference.Intraday.Cash</a>,
+<a href="api/9047af6337757f60ffb37b648dab7ab00840ca456e8fa3da3dd982ab87333cb5.html">Market.Reference.Intraday.Buy_Hold</a>,
+<a href="api/19c8879676dc9ec0e294687101d86d51e0a7944b87376fca9843ed9e78f4a0f9.html">Market.Reference.Intraday.Dual_SMA</a>,
+<a href="api/f3378403a138b51cf4e03e698616a68b688b109ccbd3d1f69b1c6de78990ac19.html">Market.Reference.Intraday.RSI</a></li>
 </ul>
 <h3><code>gpr/market_backtest.gpr</code></h3>
 <p>Simulated execution, exact portfolio accounting, performance and passive benchmarks.</p>
@@ -210,8 +215,8 @@ these pages were built from.</p>
 <a href="api/7f7bec902fd38b75b0fedd5b9a9753902233c0c2a3a2d64e043d8f5ba5d93603.html">Market.Backtest.Intraday.Performance.Relative</a></td></tr>
 <tr><td><a href="guides/intraday-optimization.html">Intraday parameter sweeps</a></td><td>Compare typed strategies on one minute replay.</td><td><code>Market.Optimization</code> is not published</td></tr>
 <tr><td><a href="guides/intraday-optimization-analysis.html">Intraday sweep analysis</a></td><td>Filters, rankings, Pareto frontiers and grid sensitivity over completed minute sweeps, by release and session clock.</td><td><code>Market.Optimization</code> is not published</td></tr>
-<tr><td><a href="guides/reference-strategies.html">Reference strategies</a></td><td>Four ready-made strategies (cash, buy and hold, dual moving average, RSI) for qualifying daily-bar runs.</td><td><a href="api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html">Market.Reference</a>,
-<a href="api/e9d0f2c110fe91a3594cbc68a592a6b7521b37696a7a5f3dc68baf0343b060ae.html">Market.Reference.Cash</a></td></tr>
+<tr><td><a href="guides/reference-strategies.html">Reference strategies</a></td><td>Four ready-made strategies (cash, buy and hold, dual moving average, RSI) for qualifying daily and minute runs.</td><td><a href="api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html">Market.Reference</a>,
+<a href="api/1e4fbb1f8eff6ce6ef3394c481b434b2eb1d543eba275dca898a828d997a5d6b.html">Market.Reference.Intraday</a></td></tr>
 <tr><td><a href="guides/backtest.html">Simulated execution</a></td><td>Deterministic daily-bar simulated execution over an admitted replay snapshot.</td><td><a href="api/e2c2b64341b19ca527f519fb59e87d0188704608874e1cfc8127b4f6ee7c59ec.html">Market.Backtest</a>,
 <a href="api/f05e7d90371955c78b9cfbd55f3046b0e88d71632f4bb1b9840b3b12ae4d0885.html">Market.Strategies.Runner</a></td></tr>
 <tr><td><a href="guides/portfolio-accounting.html">Portfolio accounting</a></td><td>Cash-constrained daily portfolio backtests: settlement, exact arithmetic, the ledger and valuation, and the financial trace.</td><td><a href="api/3bd58f1aba7a5ea0602f5c1c915257af2c271afb2dc90e95712b39a619bc5a37.html">Market.Backtest.Portfolios</a>,

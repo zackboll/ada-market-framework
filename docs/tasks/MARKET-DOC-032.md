@@ -1,6 +1,7 @@
 # MARKET-DOC-032 — Enforcement for the expanded scope
 
-Reviews the documentation checks for the 83-package scope. No check was
+Reviews the documentation checks for the expanded scope (83 packages, 88 since
+[R2](MARKET-DOC-CAMPAIGN-006.md#main-integration-r2)). No check was
 removed, and branch protection was not changed.
 
 | Risk | Check |
@@ -90,3 +91,30 @@ comments and check messages now give the commands that regenerate evidence with
 
 No published link was wrong: the corrected check confirms the same 351 body
 links, 1,035 specification links and 143 package links.
+
+## Null procedures as bodies (R2)
+
+`Market.Reference.Intraday.Cash`, which came with the merge of `main`, is the
+first published package whose body completes operations with `is null`. The
+enhancer recognizes such a body but does not link it, and records
+`implementation-null`. The check had no category for this and failed, as it
+should.
+
+The check now has the category "null procedure as body". It does not take the
+enhancer's word: the one body that the repository's own reading pairs with the
+declaration must be a null procedure. The same rule now applies to
+`implementation-expression` (an expression function), which was accepted
+without proof before and does not occur. Both kinds are listed by identity in
+`unresolved_body_links` like every other missing link.
+
+The list grew from 39 to 45 entries; the 39 are unchanged. The six new ones are
+`Start` and `On_Release` of `Cash` and the four `Finish` operations, whose
+`Market.Strategies.Run_Outcome` the enhancer does not resolve because the
+specification has a `with` clause only for `Market.Strategies.Intraday`.
+
+Checked again on the merged state: GNAT's cross references for the 64 published
+bodies pair 402 of 407 operations as the check does, all 360 links included.
+Two are the undecided ones of R1. For the three null procedures of `Cash` GNAT
+records no body, so it neither confirms nor contradicts the check. Compared
+with the site that CI built for R1, every declaration, link and reason of the
+83 packages is the same.

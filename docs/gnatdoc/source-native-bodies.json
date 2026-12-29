@@ -136,6 +136,22 @@
       "package": "Market.Reference.Dual_SMA",
       "sha256": "4e6a5824426f43d5a6b32154b05f7ccddb1d31b145ac6aad6490967c2ba9b907"
     },
+    "strategies/reference/market-reference-intraday-buy_hold.adb": {
+      "package": "Market.Reference.Intraday.Buy_Hold",
+      "sha256": "7bc9c354a47854da3c1354e16a5fcd700d051c7f2cd1e6e0c38d91dc9f05f9f0"
+    },
+    "strategies/reference/market-reference-intraday-cash.adb": {
+      "package": "Market.Reference.Intraday.Cash",
+      "sha256": "69c7dc061ce9f7cdfafb2871ce620d835373e3250e560560d6bc25d8590959ec"
+    },
+    "strategies/reference/market-reference-intraday-dual_sma.adb": {
+      "package": "Market.Reference.Intraday.Dual_SMA",
+      "sha256": "aec1414032ae5bf9296038ef503ccf979d1a6e6b913c00ff3bf31d048023a74e"
+    },
+    "strategies/reference/market-reference-intraday-rsi.adb": {
+      "package": "Market.Reference.Intraday.RSI",
+      "sha256": "c09b52e03c954861ef9c48a1952f8e0627005d41e38e946e72ab4483d042a589"
+    },
     "strategies/reference/market-reference-rsi.adb": {
       "package": "Market.Reference.RSI",
       "sha256": "3f081fc8ab5bdccdd7be45e9e2b274173b3821e0e5b40b64b6d0b3503fb0b20a"
@@ -248,7 +264,9 @@
     "api/0f79b326f5588a90da36ba088031e579da508f8047f5f17a52baae9830d1012b.html": "1a0448c8a3f07c55fa2d68324727ca430c15eb088f89d0e041d84ef01219a158",
     "api/10d172f3fa0a17364df28ad8283c2a341fd086c30a9daccd9e1956d24f9c425e.html": "cd5f2662367dd572cdf26e217c76d1f399a062e764212c095f21f2df7f62d311",
     "api/162b0423273fe509a1ee7abde827d62e2d43d115a90e9ed2e75e824ecc2ceeb6.html": "fa7efba048ea80a3e25770994193a9ffa193847d21967fcf98b127982efdc548",
+    "api/19c8879676dc9ec0e294687101d86d51e0a7944b87376fca9843ed9e78f4a0f9.html": "1d342c66592b707a0567bf77690d79035821b9a6557dbcd76d98ea5d16d16950",
     "api/1dc4a66c6de7e9379891bba28d87a5d519295d63c4bf6521b57bca3161ed8bd1.html": "8554456fb8fa4881cbd927f83f3108a7d00485765de453315f66dc3fb9cb5f24",
+    "api/1e4fbb1f8eff6ce6ef3394c481b434b2eb1d543eba275dca898a828d997a5d6b.html": "ecbaa7b3bd63ee959ecdc7526724ce5a792bfd77df937c19d4c37c0c8d3db152",
     "api/219c9f69704c791b6a2ae8e6da732b06e7e25e4d9c4a820ab1b3c38c173b8c56.html": "cb9e959c9b99c22d3df13664781c4b5d77273e4a0c3a4ab3a6cfb9938e5936c6",
     "api/295a8d43db3da542e2be2c03c7bb316113d64ba68c107ca659f1ffccfa85f960.html": "5d6567634a7d8a28f002e0418a627751107b84740bfa071db0cfc87a95daf8ab",
     "api/2b9defc9e351dbc7bf846b5593120ae3735395b58be1029486bc628fc42b2fa1.html": "75649351a6e884b94f6288309519c8b615db8d6ea007c672631664a46529fff5",
@@ -284,9 +302,11 @@
     "api/8385c8de0d000008df33d44df60eb27695dd0a76bacc9d4e444aabfcd36db4de.html": "3a2fe6f0ed96b90703e127f24eb3993f6172469ab28f4e1d9242bcb799afabe1",
     "api/863c9bc1d781d63165e518fa0c35a06d47490924df49141e17cf92698b01c839.html": "1c48d10132c8a03bfd4b41b73e04e4702115c8620d339979619a25e92288539a",
     "api/88279e38c00cc17fe3e5baed8104c0a77c755e24e01f1e422d3d6b9377e86733.html": "5cdd41e5f48c8d532b124309272c335dee44ded8ac7c03cbe75a448212d66d7f",
+    "api/8a154d881b632d2f02b5301b0c12efa0622ed91009e71c8805645658048a3d57.html": "70aad3d8ca3aacaff29701cb24741b31310c6d992553585cfd2e5d16ecf8a6bb",
     "api/8b49134e8fb46e713d007b6e6debd1572115f3693da65108626cecaecfc85bd9.html": "fe1f618af9f66521b33e57aa751a30530014b2b2e43e5dababaa945de537b9ab",
     "api/8bba4fa8aa881ff3fb23afd803b61fdda4784c714717a637bd809c642da60fb9.html": "a792f3b222a5e45cca655c5b7c6748cd38e7f57c05c7ec63d3fee4fd4523da50",
     "api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html": "1e01b5fe1045fd66b3eec1dc5050828ce104a44ceea57429edf00229fc77f781",
+    "api/9047af6337757f60ffb37b648dab7ab00840ca456e8fa3da3dd982ab87333cb5.html": "229068f9ac7cf5479195d09254c6fa192efbb6d715fd3656ea84732b16b00eee",
     "api/949de64dbf967e9cb35f65d4a9e15372f53dcb1cd521a675cf9f5895c634dd29.html": "9bc11ff843ceb77398b9155e3808031d319ee1be7db7174bdf677fa0eec65fec",
     "api/955759c56d113ddfe221898640ea8e6e5519d73bf24cd10e4bd65b1a458ef76f.html": "bbd0747fff80e0997695d28604da13c657f4e2089eae2be4e321382b0a9b59a0",
     "api/9975d61e2d3f367624530b596fbf98432a0b3241a906a1be48abe61667d7f299.html": "707af404fd4abbdbc4466afb4f357dac580c93120f1bd80ff7d9cef224958bc0",
@@ -321,12 +341,13 @@
     "api/ef6f898b8435e595bf0954caa8181e0c47e565fdd14e05d9827d694f9a182b30.html": "59320dd51987bddadd2341aa37750de82e689d01f3ad5f013a2aa8378850f0ac",
     "api/f05e7d90371955c78b9cfbd55f3046b0e88d71632f4bb1b9840b3b12ae4d0885.html": "ae34087b6cf249b9ee57ec979710c236f4bcb311a29bf73a9044125b5bfc940b",
     "api/f20d64d290bb9113841ff25d2ee1a733f836fad4aafd5e57f87494a1264ff51d.html": "cbe98313f2ef628318e5b6de9fa46be81e5a5eacdeae30cdaeea69c1e164e544",
+    "api/f3378403a138b51cf4e03e698616a68b688b109ccbd3d1f69b1c6de78990ac19.html": "c60feaebc2c9b011e36b59802e07c3cf1ecaba91e514567a6967da621fbd3a9d",
     "api/f859a00faaf47df77cd2995dd8e6bea5656284fff30b2ceb30e2439777016e61.html": "0b577517b7c4d265587f2f561e25807ef68bcce22156105f54deeaa44b2a173f",
     "api/fb4733a704eaf1ac19faed7694ee176cf2e0157fecd48e3cc01450da9a651d03.html": "9a1f9998601cd786799be2ce8d5661ad394b818686856a2d66c611d56e3dcb7d",
     "api/fc683d3ff48e1f922984914a573dc3a9397a0ac9b8871f44260fe53bf555ce8b.html": "5766322a8f66bffc63e4425429334525466a780f3402fda494cb36fec8614e51",
     "api/fd5478704aac2657f3bc3d76ccac429f9b8c2e61424113bb23d5a40529539aa7.html": "421312b76b5131272ee79db0b7293a6d181bccdd4ba5170dd1e986ec66f9821b",
     "api/gnatdoc.css": "e86c483e8a66f80bd653129c7ceeec99e63848ecfc308e98ea9de1693fd32e0e",
-    "api/index.html": "55926cd78c4143ebeb72deceb48cb1a39f6704edd2ed212421a433678fe0d5d8"
+    "api/index.html": "7b11b086c3b6cc3d42f32e8337b7e50192b2055ba668aa7f76d30dc1e39dfa81"
   },
   "mode": "public-specifications-and-bodies",
   "schema_version": 2,
@@ -470,6 +491,26 @@
     "strategies/reference/market-reference-dual_sma.ads": {
       "package": "Market.Reference.Dual_SMA",
       "sha256": "166d18b688f8f99e0d7dff1eae316a106d6cd380a1c2348182e363f89684a98f"
+    },
+    "strategies/reference/market-reference-intraday-buy_hold.ads": {
+      "package": "Market.Reference.Intraday.Buy_Hold",
+      "sha256": "50fe2212b597dd64cf31b00d1a10dcd73d169ce9b558f2fc513a4b3910b0f9d1"
+    },
+    "strategies/reference/market-reference-intraday-cash.ads": {
+      "package": "Market.Reference.Intraday.Cash",
+      "sha256": "154f639a7c18521ccae2718a84455e3bee6678d204860615701f1cefaaaae4b5"
+    },
+    "strategies/reference/market-reference-intraday-dual_sma.ads": {
+      "package": "Market.Reference.Intraday.Dual_SMA",
+      "sha256": "a687cecfa1e8bfe67e9780c4979413595395852f09ae184ee9736f08ea79467b"
+    },
+    "strategies/reference/market-reference-intraday-rsi.ads": {
+      "package": "Market.Reference.Intraday.RSI",
+      "sha256": "0665692f3b0470ed481edd07c883cb7b8fc5cf86e353be0983a7de60002346e5"
+    },
+    "strategies/reference/market-reference-intraday.ads": {
+      "package": "Market.Reference.Intraday",
+      "sha256": "168c4fd30e0c3c6753ffe2d225a34af231b1e7f70031f31eb05666d89e212158"
     },
     "strategies/reference/market-reference-rsi.ads": {
       "package": "Market.Reference.RSI",

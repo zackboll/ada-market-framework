@@ -5,26 +5,27 @@ Extends the schema 2 source pages to every newly published package. Figures:
 
 ## Implementation navigation
 
-The published specifications have 561 subprograms. Two of them are operator
-functions, which the enhancer does not link at all (U14). The other 559:
+The published specifications have 576 subprograms. Two of them are operator
+functions, which the enhancer does not link at all (U14). The other 574:
 
 | Category | Operations | Meaning |
 | --- | --- | --- |
-| Verified body | 351 | "View body" reaches the one body with the same kind, name and profile |
+| Verified body | 360 | "View body" reaches the one body with the same kind, name and profile |
 | Abstract | 23 | No body exists |
 | Null | 0 | |
 | Specification only, or package without a body | 0 | |
 | Renaming | 1 | The declaration renames another subprogram |
-| Unsupported or unresolved profile | 39 | A body exists on the published body page; the enhancer cannot match the profile |
+| Unsupported or unresolved profile | 43 | A body exists on the published body page; the enhancer cannot match the profile |
+| Null procedure as body | 2 | The package body completes the declaration with `is null`; the enhancer does not link it |
 | Generic package without a published body | 145 | The enhancer publishes no body of a generic package |
 
-390 operations have a body on a published page, so 351 of 390 are linked.
-The 39 others mostly have class-wide or anonymous access parameters, or name
+405 operations have a body on a published page, so 360 of 405 are linked.
+The 43 with an unresolved profile mostly have class-wide or anonymous access parameters, or name
 a type through a parent's declarations.
 
-Of the 1,147 visible declarations, 1,035 link to their specification line.
-The other 112 are 59 exceptions, 27 package instantiations, 13 generic
-formals, 10 named numbers, 2 operators and 1 constant.
+Of the 1,170 visible declarations, 1,057 link to their specification line.
+The other 113 are 59 exceptions, 27 package instantiations, 13 generic
+formals, 11 named numbers, 2 operators and 1 constant.
 
 ## Independent check
 
@@ -40,7 +41,7 @@ must agree with the reason the enhancer recorded.
 
 ## Publication review
 
-The 143 source pages show 83 specifications and 60 bodies whole, private
+The 152 source pages show 88 specifications and 64 bodies whole, private
 parts included. All were scanned for credentials, host paths, account data
 and private strategy code; none was found. Each has the Apache-2.0 header.
 Private units, generic bodies, internal components and external packages are
