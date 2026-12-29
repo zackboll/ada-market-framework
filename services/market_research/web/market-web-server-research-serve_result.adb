@@ -1,7 +1,10 @@
 --  SPDX-License-Identifier: Apache-2.0
 
 separate (Market.Web.Server.Research)
-procedure Serve_Result (Route : Research_Route; Query : String; Item : Jobs.Status; Reply : in out Response) is
+procedure Serve_Result
+  (Route : Research_Route; Query : String; Data : Results.Result_Access;
+   Check : not null access procedure (ID : String); Reply : in out Response)
+is
    ID : Unbounded_String;
    After, Slot : Natural := 0;
    Filter : Unbounded_String;
@@ -64,11 +67,10 @@ begin
    Queries.Read (Query, Field'Access);
    if Length (ID) = 0 or else (Route = Result_Bars and then Slot = 0) then
       raise Queries.Invalid_Query;
-   elsif Revision_Of (To_String (ID)) /= Item.Number or else Item.Current /= Jobs.Completed then
-      raise Invalid_Reference;
    end if;
+   Check (To_String (ID));
    declare
-      View : Results.Result renames Item.Data.all;
+      View : Results.Result renames Data.all;
       Book : P.Result renames View.Portfolio.all;
       Valuations : constant Natural := P.Release_Count (Book, R.Evaluation);
       Warmup : constant Natural := P.Release_Count (Book, R.Warm_Up);
@@ -217,7 +219,7 @@ begin
       Begin_Content (Reply, OK, Application_Json);
       Json.Begin_Object;
       Count (Json, "schema_version", 1);
-      Text (Json, "run_id", Run_ID (Item.Number));
+      Text (Json, "run_id", To_String (ID));
       Text (Json, "run_sha256", View.Identity);
       if Route = Result_Summary then
          Count (Json, "sessions", View.Sessions);
