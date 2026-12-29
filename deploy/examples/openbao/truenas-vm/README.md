@@ -104,12 +104,11 @@ zvol without encryption also exposes the server's TLS key to whoever takes the d
 | In, the rest | Nobody | Dropped and counted |
 | Out | DNS and NTP to the listed servers; TCP 80 and 443 for Debian updates | The rest is dropped |
 
-- Give the VM a fixed private address, by its own configuration or a DHCP reservation, and one
-  DNS name. The certificate has to contain that **name** as a DNS entry; an address or the
+- Give the VM a fixed private address in the guest's own configuration, and one DNS name. The
+  rules allow no DHCP, so a lease would run out. The certificate has to contain that **name** as a DNS entry; an address or the
   common name is not enough. Clients use the name.
 - Do not forward a port on the router, publish the name in public DNS, or put a proxy that ends
   TLS in front.
-- The rules drop DHCP renewals sent by broadcast. Prefer a static address in the guest.
 - Firewall lists name addresses, not people. Another machine that takes over an address passes
   the firewall, but still needs a credential. A separate VLAN helps where you have one.
 
@@ -154,8 +153,8 @@ version rather than guess.
    *standard system utilities*, on the system disk.
 9. Afterwards remove the CD-ROM and the display device. Keep *Serial Shell* working for the time
    when the network does not: in the guest, `systemctl enable --now serial-getty@ttyS0.service`.
-10. Update (`apt update && apt full-upgrade`), allow SSH with keys only, and install
-    `nftables logrotate openssl`. Restart the NAS or the VM once and confirm that it comes back.
+10. Set the static address and the resolvers. Update (`apt update && apt full-upgrade`), allow SSH
+    with keys only, and install `nftables logrotate openssl`. Restart the NAS or the VM once and confirm that it comes back.
 
 **If the VM's network fails:** use *Serial Shell*. `nft list ruleset` shows the rules and their
 counters. `systemctl stop nftables` removes all of them, and stops OpenBao too, on purpose.
@@ -265,7 +264,7 @@ the server's name and `BAO_CACERT` to the CA file. Use no recording terminal.
 8. **Snapshot job:** as the administrator, create its token and seal it on the VM without showing it:
 
    ```sh
-   bao token create -orphan -policy=openbao-snapshot -no-default-policy -period=72h -field=token |
+   bao write -field=token auth/token/create-orphan policies=openbao-snapshot no_default_policy=true period=72h |
      systemd-creds encrypt --name=.vault-token - /etc/openbao/credentials/snapshot-token.cred
    systemctl start openbao-snapshot.service && systemctl enable --now openbao-snapshot.timer
    systemctl enable --now openbao-certificate.timer

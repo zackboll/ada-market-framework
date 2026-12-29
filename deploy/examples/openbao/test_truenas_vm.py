@@ -188,6 +188,7 @@ class System(Files):
         self.refuses("openbao.service", "User=openbao\n", "User=root\n", "User is not 'openbao'")
         self.refuses("openbao-snapshot.service", "AssertPathIsMountPoint=/srv/openbao-snapshots\n", "", "AssertPathIsMountPoint")
         self.refuses("fstab.openbao", "LABEL=openbao-audit /var/log/openbao", "# LABEL=openbao-audit /var/log/openbao", "not all mounted")
+        self.refuses("fstab.openbao", "LABEL=openbao-audit", "/dev/vdc", "not a labelled file system")
         self.refuses("fstab.openbao", "nodev,nosuid,noexec", "nobarrier", "other options", 3)
         self.refuses("openbao-preflight", "set -eu", "set -u", "differs from the reviewed template")
 

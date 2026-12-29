@@ -181,6 +181,41 @@ class Reports(unittest.TestCase):
             with self.subTest(name, path=path):
                 self.refuses(self.changed(name, *path, to=value), reason)
 
+    def test_each_remaining_condition(self):
+        """Conditions that no other test isolates, each with everything else intact."""
+        first, impostor, renewed = double.observations()["trust"]["issued"]
+        attempts = double.observations()["trust"]["attempts"]
+        private = {name: [digest, "0644", "openbao-snapshot", "openbao-snapshot"] for name, (digest, *_) in double.saved(2, 3)[0].items()}
+        rest = ["deployment-id", "lost+found"]
+        for name, changes, reason in (
+                ("installation", {("network", ""): ["eth0", "lo"]}, "other namespaces"), ("installation", {("network", "other"): {}}, "other namespaces"),
+                ("installation", {("network", "server", "eth0"): ["192.0.2.1"]}, "other addresses"),
+                ("refused_starts", {("another",): {}}, "not exactly the expected ones"),
+                ("trust", {("issued",): [first, first, renewed]}, "are not different"), ("trust", {("attempts",): {**attempts, "more": []}}, "another attempt"),
+                ("trust", {("lifetime", 0): double.job()}, "end was not noticed"), ("trust", {("lifetime", 0): double.job(False)}, "end was not noticed"),
+                ("trust", {("lifetime", 1): double.job()}, "identity was not checked"), ("trust", {("lifetime", 2): double.job(False)}, "identity was not checked"),
+                ("network_denials", {("without",): [], ("under",): []}, "not every connection was tried"),
+                ("sealed_restart", {("kept", 0): double.vault(1), ("kept", 1): double.vault(1)}, "a version is missing"),
+                ("snapshot_and_restore", {("jobs", 3): double.job()}, "jobs did not end as expected"),
+                ("snapshot_and_restore", {("files", 2): double.saved(1, 3), ("files", 3): double.saved(1, 3)}, "not the one removed"),
+                ("snapshot_and_restore", {("files", 2): [private, rest], ("files", 3): [private, rest]}, "not private"),
+                ("snapshot_and_restore", {("files", 3): [double.saved(2, 3)[0], [".partial", *rest]]}, "partial snapshot")):
+            found = double.reports()
+            for path, value in changes.items():
+                place = next(report["facts"] for report in found if report["facts"].get("name") == name)["observed"]
+                for key in path[:-1]:
+                    place = place[key]
+                place[path[-1]] = value
+            with self.subTest(name, changes=list(changes)):
+                self.refuses(found, reason)
+        found = double.reports()
+        found[ORDER.index("rebooting") + 1]["facts"]["uptime"] = 61.0
+        self.refuses(found, "not a new one")
+        for what, where in (("another", ["network_guest.py:9"]), ("on request", []), ("on request", ["guest.py:9"])):
+            found = double.reports(failing=True)
+            found[-1]["facts"].update(what=what, where=where)
+            self.refuses(found, "unexpected guest failure", failing=True)
+
 
 class Host(unittest.TestCase):
     """What the host starts, and what it says when it cannot. Nothing is started here."""

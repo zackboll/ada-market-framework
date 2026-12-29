@@ -253,7 +253,7 @@ class Offline(Platform):
     def test_discovery(self):
         python = self.python(*OWNERSHIP, *SEALING)
         for name, skipped in (("test_persistence.py", len(self.NATIVE)), ("test_safety.py", int(os.geteuid() == 0)),
-                              ("integration_*.py", 25), ("vault_double.py", 8)):
+                              ("integration_*.py", 43), ("vault_double.py", 8)):
             with self.subTest(name):
                 self.passes(self.witness(python, "-B", "-m", "unittest", "discover", "-s", HERE, "-p", name), skipped)
 
