@@ -175,3 +175,9 @@ pair, about 6 and 11 microseconds per session. At 250 sessions of 240 minutes
 the ledger measured 805.176 then 746.142 ms and the pair 89.004 then 98.589 ms;
 the ledger difference is run-to-run noise. Retained heap differs by less than
 1 KiB in every cell. The integer sums are temporary and not retained.
+
+**R1 qualification.** System GNAT, pinned Alire and the benchmark ran on
+`ca104e9bce834f957d9c3aba0fa0eee7e1da8409`; the complete 37-fault campaign ran
+on `1e97ba7524c856298e0def8cb4eccaa131ffddd6`, which differs only in one
+declared mutation reason and these records. Later commits change only `docs/`.
+The pull request records lane results and final identities.

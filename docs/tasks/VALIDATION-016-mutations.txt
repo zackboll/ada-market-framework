@@ -1,4 +1,4 @@
-O0 -gnata -gnato clean control: directed and full independent oracle passed
+O0 -gnata -gnato clean control: directed, full independent oracle and precision paths passed
 current close: compiled; detected: prior trend reading
 future volatility: compiled; detected: sample sigma
 opening equality: compiled; detected: opening tie
@@ -24,9 +24,16 @@ reset by label: compiled; detected: PROGRAM_ERROR : session drawdown presence
 reset each one-session fold: compiled; detected: PROGRAM_ERROR : session drawdown presence
 latest equal peak: compiled; detected: PROGRAM_ERROR : session drawdown coordinates
 late recovery: compiled; detected: PROGRAM_ERROR : session drawdown coordinates
-omit reference: compiled; detected: clock/3
-omit threshold: compiled; detected: clock/3
-omit parent: compiled; detected: report/3
+omit reference: compiled; detected: digests without reference (248 clock/3, 496 report/3 and no other discrepancy)
+omit threshold: compiled; detected: digests without threshold (248 clock/3, 496 report/3 and no other discrepancy)
+omit parent: compiled; detected: digests without parent (496 report/3 and no other discrepancy)
 ignore lookback budget: compiled; detected: admission
 unchecked narrow product: compiled; detected: wide cross product
-30 detected; byte restoration and final clean control passed
+running mean: compiled; detected: cancelled mean
+unshifted deviation: compiled; detected: lost dispersion
+eighteen places: compiled; detected: lost dispersion
+population deviation: compiled; detected: sample deviation
+keep truncation residue: compiled; detected: zero mean
+unordered mean: compiled; detected: mean order
+active sign reversed: compiled; detected: active signs
+37 detected; byte restoration and final clean control passed
