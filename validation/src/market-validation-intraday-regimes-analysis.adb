@@ -23,30 +23,57 @@ package body Market.Validation.Intraday.Regimes.Analysis is
    use type Big.Big_Integer, Real, Amount;
    Zero : constant Sum := Q (0);
 
-   procedure Add (D : in out Distribution; M2 : in out Real; X : Real; Sign : Sum) is
-      Diff : Real;
+   --  Truncate each exact return fraction to 168 decimal places, as in
+   --  Performance.Relative. Distinct active returns differ by at least
+   --  1e-148 (four 37-digit coefficients), so unequal samples keep unequal
+   --  terms. Signed sums then cancel in integers of bounded size, without
+   --  a common denominator: even N * Squares stays below 10**420.
+   Places : constant := 168;
+   Scale : constant Sum := Big.To_Big_Integer (10) ** Places;
+   type Moments is record
+      Total, Squares : Sum := Zero;
+   end record;
+
+   function To_Real (Value : Sum) return Real is (Real'Value (Big.To_String (Value)));
+
+   --  X is the rounded Num / Den, used only for extrema. Den is positive.
+   procedure Add (D : in out Distribution; M : in out Moments; X : Real; Num, Den : Sum) is
+      Scaled : constant Sum := Num * Scale / Den;
    begin
       D.Defined := D.Defined + 1;
-      if Sign > Zero then
+      if Num > Zero then
          D.Positive_Count := D.Positive_Count + 1;
-      elsif Sign < Zero then
+      elsif Num < Zero then
          D.Negative_Count := D.Negative_Count + 1;
       else
          D.Flat := D.Flat + 1;
       end if;
-      if D.Defined = 1 then
-         D.Mean := (True, X);
-         D.Best := D.Mean;
-         D.Worst := D.Mean;
-      else
-         Diff := X - D.Mean.Value;
-         D.Mean.Value := D.Mean.Value + Diff / Real (D.Defined);
-         M2 := M2 + Diff * (X - D.Mean.Value);
-         D.Dispersion := (True, Math.Sqrt (M2 / Real (D.Defined - 1)));
-         D.Best.Value := Real'Max (D.Best.Value, X);
-         D.Worst.Value := Real'Min (D.Worst.Value, X);
-      end if;
+      D.Best := (True, (if D.Defined = 1 then X else Real'Max (D.Best.Value, X)));
+      D.Worst := (True, (if D.Defined = 1 then X else Real'Min (D.Worst.Value, X)));
+      M.Total := M.Total + Scaled;
+      M.Squares := M.Squares + Scaled * Scaled;
    end Add;
+
+   --  Round once, after exact cancellation.
+   procedure Complete (D : in out Distribution; M : Moments) is
+      N : constant Sum := Big.To_Big_Integer (D.Defined);
+      Count : constant Real := Real (D.Defined);
+      Mean : Real;
+   begin
+      if D.Defined = 0 then
+         return;
+      end if;
+      --  Each truncation is below one unit, so a smaller total cannot be
+      --  told from zero, and an exact zero sum always lands here.
+      Mean := (if abs M.Total < N then 0.0 else To_Real (M.Total) / 10.0 ** Places / Count);
+      --  The exact mean lies between the exact extrema. Keep that order when
+      --  the separately rounded extrema and mean differ in the last bits.
+      D.Mean := (True, Real'Min (D.Best.Value, Real'Max (D.Worst.Value, Mean)));
+      if D.Defined > 1 then
+         D.Dispersion :=
+           (True, Math.Sqrt (To_Real (N * M.Squares - M.Total * M.Total) / Count / (Count - 1.0)) / 10.0 ** Places);
+      end if;
+   end Complete;
 
    --  Same shared clock as minute comparisons: local sequence, phase and
    --  interval numbers need not agree. No per-minute arrays are retained.
@@ -90,10 +117,10 @@ package body Market.Validation.Intraday.Regimes.Analysis is
       Path, Decline : Counts := [others => 0];
       Previous : P.Balances;
       Fees, Slip, Realized, Excess : Sum := Zero;
-      type Moments is record
-         All_S, Paired_S, Paired_B, Active : Real := 0.0;
+      type Label_Moments is record
+         All_S, Paired_S, Paired_B, Active : Moments;
       end record;
-      M2 : array (Regime) of Moments;
+      Sums : array (Regime) of Label_Moments;
       Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
 
       procedure Finish (R : in out Report; Recovery : Point; Closed : Boolean) is
@@ -176,7 +203,7 @@ package body Market.Validation.Intraday.Regimes.Analysis is
                O : constant S.Observation := S.At_Ordinal (Input, I);
                T : constant Classification := Row (Clock, I);
                C : Contribution renames R.By_Label (T.Label);
-               M : Moments renames M2 (T.Label);
+               M : Label_Moments renames Sums (T.Label);
                A : S.Period_Return renames O.Strategy;
                Change : constant Sum := Q (A.After) - Q (A.Before);
             begin
@@ -192,7 +219,7 @@ package body Market.Validation.Intraday.Regimes.Analysis is
                C.Profit := C.Profit + Change;
                C.Stale := C.Stale + A.Stale_Marks;
                if A.Change.Available then
-                  Add (C.Returns, M.All_S, A.Change.Value, Change);
+                  Add (C.Returns, M.All_S, A.Change.Value, Change, Q (A.Before));
                else
                   C.Undefined := C.Undefined + 1;
                end if;
@@ -210,9 +237,9 @@ package body Market.Validation.Intraday.Regimes.Analysis is
                            Num : constant Sum := Change * Q (Other.Before) - Gain * Q (A.Before);
                            Den : constant Sum := Q (A.Before) * Q (Other.Before);
                         begin
-                           Add (C.Strategy_Paired, M.Paired_S, A.Change.Value, Change);
-                           Add (C.Benchmark_Paired, M.Paired_B, Other.Change.Value, Gain);
-                           Add (C.Active, M.Active, Real'Value (Big.To_String (Num)) / Real'Value (Big.To_String (Den)), Num);
+                           Add (C.Strategy_Paired, M.Paired_S, A.Change.Value, Change, Q (A.Before));
+                           Add (C.Benchmark_Paired, M.Paired_B, Other.Change.Value, Gain, Q (Other.Before));
+                           Add (C.Active, M.Active, To_Real (Num) / To_Real (Den), Num, Den);
                         end;
                      end if;
                   end;
@@ -238,6 +265,12 @@ package body Market.Validation.Intraday.Regimes.Analysis is
          if Underwater > 0 then
             Finish (R, Peak, False);
          end if;
+         for L in Regime loop
+            Complete (R.By_Label (L).Returns, Sums (L).All_S);
+            Complete (R.By_Label (L).Strategy_Paired, Sums (L).Paired_S);
+            Complete (R.By_Label (L).Benchmark_Paired, Sums (L).Paired_B);
+            Complete (R.By_Label (L).Active, Sums (L).Active);
+         end loop;
          for C of R.By_Label loop
             if R.Paired then
                C.Excess := C.Profit - C.Benchmark;

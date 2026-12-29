@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compile one isolated fault at a time. Fail closed on any unexpected outcome."""
+"""Compile one isolated fault at a time. Fail closed on any unexpected outcome.
+
+A directed fault must raise exactly its named exception and message. An identity
+fault must leave complete valid evidence whose discrepancies are, in every
+experiment, exactly the digests that the model predicts for the omitted field.
+"""
+from collections import Counter
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
-from minute_regimes_oracle import cases, execute
+from minute_regimes_oracle import campaign, cases, describe, omission, run_precision, validate
 
 ROOT = Path(__file__).resolve().parents[2]
 TREES = ('src', 'gpr', 'storage', 'sync', 'replay', 'strategies', 'backtest', 'optimization', 'validation',
@@ -37,6 +43,21 @@ LEAK = '''function Leak (Offset : Natural) return Units is
 RECON = 'PROGRAM_ERROR : regime reconciliation'
 DEPTH = 'PROGRAM_ERROR : session drawdown presence'
 COORD = 'PROGRAM_ERROR : session drawdown coordinates'
+OMIT = 'digests without '
+# Digest fields that bind each omitted field, with records per experiment. The
+# timeline identity enters both reports; the parent enters only its own report.
+DEPENDENTS = {'reference': {'clock/3': 1, 'report/3': 2}, 'threshold': {'clock/3': 1, 'report/3': 2},
+              'parent': {'report/3': 2}}
+# The floating recurrences that exact sums replaced, for one moment at a time.
+WELFORD = [('Total, Squares : Sum := Zero;', 'Total, Squares : Sum := Zero; Mean, M2 : Real := 0.0;'),
+           ('M.Total := M.Total + Scaled;', '''declare
+         Diff : constant Real := X - M.Mean;
+      begin
+         M.Mean := M.Mean + Diff / Real (D.Defined);
+         M.M2 := M.M2 + Diff * (X - M.Mean);
+      end;
+      M.Total := M.Total + Scaled;''')]
+MEAN = '(if abs M.Total < N then 0.0 else To_Real (M.Total) / 10.0 ** Places / Count)'
 FAULTS = [
     ('current close', G, [("procedure Evaluate (I,", LEAK + " (I,"), ('Move : constant Units := Close (Prior)',
                                                          'Move : constant Units := Leak (0)')], 'prior trend reading'),
@@ -70,7 +91,7 @@ FAULTS = [
     ('passive replaces strategy', A, [('C.Benchmark := C.Benchmark + Gain;',
         'C.Profit := C.Profit - Change + Gain; C.Benchmark := C.Benchmark + Gain;')], RECON),
     ('reverse excess', A, [('C.Profit - C.Benchmark;', 'C.Benchmark - C.Profit;')], RECON),
-    ('zero return invented', A, [('C.Undefined := C.Undefined + 1;', 'Add (C.Returns, M.All_S, 0.0, Zero);')],
+    ('zero return invented', A, [('C.Undefined := C.Undefined + 1;', 'Add (C.Returns, M.All_S, 0.0, Zero, Q (1));')],
      'zero return'),
     ('repeat fees', A, [(' - Q (Previous.Commissions)', '')], RECON),
     ('double slip', A, [('C.Slippage := C.Slippage + Period.Slippage;',
@@ -81,13 +102,23 @@ FAULTS = [
     ('latest equal peak', A, [('if High > Peak.Equity', 'if High >= Peak.Equity')], COORD),
     ('late recovery', A, [('if Underwater > 0 then\n               Finish',
                            'if Underwater > 0 and High > Peak.Equity then\n               Finish')], COORD),
-    ('omit reference', G, [('Frame (Hash, Minute.Digest (Input.all));', '')], 'clock/3'),
-    ('omit threshold', G, [("Frame (Hash, Rules.Trend_Bps'Image);", '')], 'clock/3'),
-    ('omit parent', A, [('Frame (Hash, E.Parent);', '')], 'report/3'),
+    ('omit reference', G, [('Frame (Hash, Minute.Digest (Input.all));', '')], OMIT + 'reference'),
+    ('omit threshold', G, [("Frame (Hash, Rules.Trend_Bps'Image);", '')], OMIT + 'threshold'),
+    ('omit parent', A, [('Frame (Hash, E.Parent);', '')], OMIT + 'parent'),
     ('ignore lookback budget', G, [(' or Capacity > Limits.Lookback', '')], 'admission'),
     ('unchecked narrow product', G, [('Bound : constant Units := Base * Units (Rules.Trend_Bps);',
         '''type Narrow is mod 2 ** 45;
                      Bound : constant Units := Units (Narrow (Base) * Narrow (Rules.Trend_Bps));''')], 'wide cross product'),
+    ('running mean', A, WELFORD + [(MEAN, 'M.Mean')], 'cancelled mean'),
+    ('unshifted deviation', A, WELFORD + [(
+        'Math.Sqrt (To_Real (N * M.Squares - M.Total * M.Total) / Count / (Count - 1.0)) / 10.0 ** Places',
+        'Math.Sqrt (M.M2 / (Count - 1.0))')], 'lost dispersion'),
+    ('eighteen places', A, [('Places : constant := 168;', 'Places : constant := 18;')], 'cancelled mean'),
+    ('population deviation', A, [('/ Count / (Count - 1.0))', '/ Count / Count)')], 'sample deviation'),
+    ('keep truncation residue', A, [(MEAN, 'To_Real (M.Total) / 10.0 ** Places / Count')], 'zero mean'),
+    ('unordered mean', A, [("Real'Min (D.Best.Value, Real'Max (D.Worst.Value, Mean))", 'Mean')], 'mean order'),
+    ('active sign reversed', A, [('To_Real (Num) / To_Real (Den), Num, Den)', 'To_Real (Num) / To_Real (Den), -Num, Den)')],
+     'active signs'),
 ]
 
 
@@ -102,15 +133,39 @@ def invalidate(work, path):
         obj.unlink(missing_ok=True)
 
 
+def omitted(data, fixtures, field):
+    """Judge an identity fault on every discrepancy, never on a sample.
+
+    validate raises for incomplete, reordered or impossible evidence. Otherwise
+    the ordered list of experiment, record, field, observed and expected digest
+    must equal the model's, and its size must follow from the dependencies.
+    """
+    try:
+        errors, _ = validate(data, fixtures)
+    except ValueError as error:
+        return False, 'invalid evidence: '+str(error)[:200]
+    counts = Counter(e[2] for e in errors)
+    due = Counter({name: n*len(fixtures) for name, n in DEPENDENTS[field].items()})
+    if counts != due or errors != omission(data, fixtures, field):
+        return False, 'unexpected discrepancies: '+describe(errors, 2)[:300]
+    return True, ', '.join(f'{n} {name}' for name, n in sorted(due.items()))+' and no other discrepancy'
+
+
 def check(work, reason=None):
     proc = build(work)
-    if reason in (None, 'clock/3', 'report/3'):
+    if reason is None or reason.startswith(OMIT):
         if proc.returncode or proc.stdout != 'directed ok\n' or proc.stderr:
             return False, proc.stderr[:250]
-        errors, _ = execute(work / BIN, list(cases()))
-        if not reason:
-            return not errors, str(errors)[:200]
-        return bool(errors and errors[0].startswith('1/'+reason+':')), str(errors[:1])
+        fixtures = list(cases())
+        try:
+            data = campaign(work / BIN, fixtures)
+            inexact, _ = run_precision(work / BIN)
+            errors, _ = validate(data, fixtures) if reason is None else ([], None)
+        except (ValueError, subprocess.TimeoutExpired) as error:
+            return False, str(error)[:250]
+        if inexact or errors:
+            return False, describe(errors+inexact)[:300]
+        return omitted(data, fixtures, reason[len(OMIT):]) if reason else (True, 'clean')
     diagnostic = reason if ' : ' in reason else 'ADA.ASSERTIONS.ASSERTION_ERROR : '+reason
     return (proc.returncode == 1 and not proc.stdout and proc.stderr.strip() == 'raised '+diagnostic,
             proc.stderr.strip()[:200])
@@ -128,7 +183,7 @@ def main():
                     raise ValueError((name, anchor))
         if not check(work)[0]:
             raise SystemExit('bad clean control')
-        print('O0 -gnata -gnato clean control: directed and full independent oracle passed', flush=True)
+        print('O0 -gnata -gnato clean control: directed, full independent oracle and precision paths passed', flush=True)
         for name, unit, edits, reason in FAULTS:
             path = work / unit
             source = mutated = path.read_text()
@@ -139,7 +194,7 @@ def main():
                 invalidate(work, path)
                 ok, detail = check(work, reason)
                 if ok:
-                    print(f'{name}: compiled; detected: {reason}', flush=True)
+                    print(f'{name}: compiled; detected: {reason}' + (f' ({detail})' if reason.startswith(OMIT) else ''), flush=True)
                 else:
                     print(f'{name}: NOT DETECTED: {detail}', flush=True)
                     failures.append(name)

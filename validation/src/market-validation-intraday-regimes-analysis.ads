@@ -19,7 +19,12 @@ package Market.Validation.Intraday.Regimes.Analysis is
    --  or compared evaluations; Evaluation bounds session assignments,
    --  Buckets requires seven, Episodes includes any unrecovered drawdown.
    subtype Limits is Base.Limits;
-   --  Daily arithmetic distribution (fractional units, not annualized).
+   --  Daily distribution record (fractional units, not annualized). Here the
+   --  mean and sample deviation come from exact signed return fractions, each
+   --  truncated toward zero at 168 decimal places before integer summation.
+   --  Cancellation and near-equal returns therefore survive rounding: the
+   --  deviation is zero only for exactly equal returns. A mean that
+   --  truncation cannot tell from zero (about 1E-168) is reported as zero. Mean lies within Worst .. Best.
    subtype Distribution is Base.Distribution;
    --  Daily counts and sums; Stale and Benchmark_Stale count stale held
    --  instruments at endpoints. Cost fields are unavailable on paired reports.

@@ -1,6 +1,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --  Run directly for directed VALIDATION-016 checks, or use the regime
---  oracle's input stream with argument generated. Fail on any discrepancy.
+--  oracle's input stream with argument generated. Argument precision reads
+--  exact equity paths for the distribution oracle. Fail on any discrepancy.
 --  Reuse VALIDATION-014's synthetic VALIDATION-011/013 fixtures and factory
 --  monitor. Original validation digests guard the reproduction.
 with Market.Validation.Intraday.Regimes.Analysis;
@@ -85,6 +86,11 @@ procedure Test_Minute_Regimes is
    Gen_Length : array (1 .. 8) of Positive := [others => 5];
    Gen_Days : Positive := 6;
    Gen_Lag, Gen_Threshold : Natural := 0;
+   --  Exact closes in 1e-8 USD quanta for A and B: element zero is every
+   --  price before a session's last minute, element D the last close of day D.
+   Exact_Mode : Boolean := False;
+   type Path is array (0 .. 8) of Long_Long_Integer range 1 .. 10 ** 18 - 1;
+   Exact_Prices : array (1 .. 2) of Path := [others => [others => 1]];
 
    function Date (D : Positive) return String is
      (if D < 10 then "2024-01-0" & D'Image (2 .. 2) else "2024-01-" & D'Image (2 .. 3));
@@ -130,6 +136,16 @@ procedure Test_Minute_Regimes is
                Send (Night (Day, K), (if Day = 3 then 11.0 else 10.0),
                      (if K < 6 then (if Day = 3 then 11.0 else 10.0) elsif Day = 3 then 12.10 else 11.0));
             end loop;
+         end loop;
+         return;
+      elsif Exact_Mode then
+         for I in 30 .. 34 loop
+            declare
+               Value : constant Market.Bars.Price := Market.Bars.Price'Fixed_Value
+                 (Exact_Prices (if Symbol = "A" then 1 else 2) (if I = 34 then D else 0));
+            begin
+               Send (Stamp (D, I), Value, Value);
+            end;
          end loop;
          return;
       elsif Generated_Mode then
@@ -272,6 +288,20 @@ procedure Test_Minute_Regimes is
          X.Active := Item = 1 and not Inert;
       end return;
    end Create;
+
+   --  Buy a fractional or whole quantity of A once, on the first evaluation.
+   type Holder is limited new S.Intraday.Strategy with record
+      Shares : S.Target_Quantity;
+   end record;
+   overriding procedure Start (Self : in out Holder) is null;
+   overriding procedure Finish (Self : in out Holder; Outcome : S.Run_Outcome) is null;
+   overriding procedure On_Release (Self : in out Holder; Batch : M.Batch; Decisions : in out S.Intraday.Decision_Set);
+   overriding procedure On_Release (Self : in out Holder; Batch : M.Batch; Decisions : in out S.Intraday.Decision_Set) is
+   begin
+      if M.Information (Batch).Label = Stamp (1, 30) then
+         S.Intraday.Set_Target (Decisions, 1, M.Key_At (Batch, 1), Self.Shares);
+      end if;
+   end On_Release;
 
    --  VALIDATION-011 Case B planner; Sizing selects the VALIDATION-012 Case C
    --  variant. Generated targets are halved while cash is below a threshold.
@@ -561,6 +591,86 @@ procedure Test_Minute_Regimes is
       end;
    end Standalone;
 
+   --  Hold Shares of A against the same passive quantity of B, bought with
+   --  the entire funding on the first day at element zero. Session equity is
+   --  then the rounded notional of each path element. No day has the eight
+   --  prior closes the policy needs, so every session is Unknown.
+   procedure Hold
+     (A_Path, B_Path : Path; Days : Positive; Shares : S.Target_Quantity;
+      Visit : not null access procedure (Single, Both : A.Report; Whole : R.Comparison))
+   is
+   begin
+      Flat_Market;
+      Gen_Days := Days;
+      Exact_Mode := True;
+      Exact_Prices := [A_Path, B_Path];
+      declare
+         Releases : constant Positive := 5 * Days;
+         Input : aliased constant M.Snapshot := Admitted ([Key ("B"), Key ("A")]);
+         Self : Holder := (S.Intraday.Strategy with Shares => Shares);
+         T : constant G.Timeline := G.Classify (Input'Access, 1, 1, Releases, G.Last_Represented, (8, 1250, 8, 1250, 1), Bounds);
+         Terms : constant P.Configuration :=
+           (Config with delta Ceiling => Shares, Starting_Capital =>
+              Money.Notional (Market.Bars.Price'Fixed_Value (A_Path (0)), Shares));
+         Ledger : constant P.Result := P.Run (Input'Access, Self, Terms);
+         Y : constant B.Result := B.Compare (Ledger, Input'Access, (B.Fixed_Shares, Key ("B"), Shares), Terms, 250, 250,
+                                             (Releases, 2 * Releases, (Releases, Days, Releases + Days)));
+      begin
+         Visit (A.Attribute (Ledger, T, Cap, 250), A.Attribute (Y, T, Cap), B.Summary_Of (Y));
+      end;
+      Exact_Mode := False;
+   end Hold;
+
+   --  Returns that a floating recurrence cannot accumulate. Expected values
+   --  are exact fractions; no absolute tolerance hides a lost quantity.
+   procedure Exact_Returns is
+      X : constant := 127 * 2 ** 52;
+      Y : constant := 2 ** 59;
+      Unit : constant S.Target_Quantity := 1.0;
+      type Samples is array (Positive range <>) of A.Distribution;
+      procedure Require (Condition : Boolean; Reason : String) is
+      begin
+         if not Condition then
+            raise Ada.Assertions.Assertion_Error with Reason;
+         end if;
+      end Require;
+      function Close (Item : Perf.Metric; Exact : Perf.Ratio) return Boolean is
+        (Item.Available and then abs (Item.Value - Exact) <= 1.0E-17 * abs Exact);
+      procedure Cancelled (Single, Both : A.Report; Whole : R.Comparison) is
+         V : A.Distribution renames Both.By_Label (Daily.Unknown).Active;
+      begin
+         Require (V.Defined = 3 and V.Positive_Count = 2 and V.Negative_Count = 1, "active signs");
+         Require (Close (V.Mean, 1.0 / 381.0), "cancelled mean");
+         Require (Close (Whole.Sessions.Mean, V.Mean.Value), "engine active mean");
+      end Cancelled;
+      procedure Nearly_Equal (Single, Both : A.Report; Whole : R.Comparison) is
+         --  1 / 37396512239913013824 / sqrt (2), from an 80-digit calculation.
+         Deviation : constant Perf.Ratio := 1.89083617383938232867E-20;
+      begin
+         for V of Samples'[Single.By_Label (Daily.Unknown).Returns, Both.By_Label (Daily.Unknown).Strategy_Paired,
+                                       Both.By_Label (Daily.Unknown).Active] loop
+            Require (V.Dispersion.Value > 0.0, "lost dispersion");
+            Require (Close (V.Dispersion, Deviation), "sample deviation");
+            Require (V.Worst.Value <= V.Mean.Value and V.Mean.Value <= V.Best.Value, "mean order");
+         end loop;
+         Require (Close (Whole.Sessions.Tracking_Error, Deviation), "engine deviation");
+      end Nearly_Equal;
+      --  1/3 + 1/6 - 1/2 truncates to a nonzero decimal residue.
+      procedure Balanced (Single, Both : A.Report; Whole : R.Comparison) is
+         V : A.Distribution renames Single.By_Label (Daily.Unknown).Returns;
+         Same : A.Distribution renames Both.By_Label (Daily.Unknown).Benchmark_Paired;
+         use type Perf.Metric;
+      begin
+         Require (V.Mean.Value = 0.0 and V.Dispersion.Value > 0.0, "zero mean");
+         Require (Same.Dispersion.Value = 0.0, "constant returns");
+         Require (Same.Worst.Value = Same.Best.Value and Same.Mean = Same.Best, "constant mean");
+      end Balanced;
+   begin
+      Hold ([1, X, Y, Y, others => 1], [1, 1, 1, X, others => 1], 3, Unit, Cancelled'Access);
+      Hold ([4_807_526_976, 7_778_742_049, 12_586_269_025, others => 1], [others => 4_807_526_976], 2, Unit, Nearly_Equal'Access);
+      Hold ([18, 24, 28, 14, others => 1], [18, 180, 1_800, 18_000, others => 1], 3, Unit, Balanced'Access);
+   end Exact_Returns;
+
    procedure Directed is
       type G_Budgets is array (Positive range <>) of G.Budget;
       use type Daily.Direction;
@@ -670,8 +780,60 @@ procedure Test_Minute_Regimes is
          Require (X.Periods (1).Strategy.Change.Value = -1.0 and X.By_Label (Daily.Sideways_Low).Undefined = 1,
                   "zero return");
       end;
+      Exact_Returns;
       Put_Line ("directed ok");
    end Directed;
+
+   function Str (S : String) return String is ('"' & S & '"');
+   function Metric (V : Perf.Metric) return String is (Str (Text_Of (V)));
+   function Stats (V : A.Distribution) return String is
+     ("[" & V.Defined'Image & "," & V.Positive_Count'Image & "," & V.Negative_Count'Image & "," & V.Flat'Image
+      & "," & Metric (V.Mean) & "," & Metric (V.Best) & "," & Metric (V.Worst) & "," & Metric (V.Dispersion) & "]");
+
+   --  Read trials as sessions, shares in 1e-8 units, then both price paths
+   --  from element zero. Print one array per trial: session equity, all four
+   --  Unknown distributions, then the whole-session performance engines.
+   procedure Precision is
+      package Wide_IO is new Ada.Text_IO.Integer_IO (Long_Long_Integer);
+      function Get return Long_Long_Integer is
+         N : Long_Long_Integer;
+      begin
+         Wide_IO.Get (N);
+         return N;
+      end Get;
+      procedure Show (Single, Both : A.Report; Whole : R.Comparison) is
+         X : A.Contribution renames Single.By_Label (Daily.Unknown);
+         Y : A.Contribution renames Both.By_Label (Daily.Unknown);
+      begin
+         pragma Assert (X.Scheduled = Single.Scheduled and Y.Scheduled = Both.Scheduled, "one regime");
+         Put ("[[" & Both.Periods (1).Strategy.Before'Image & "," & Both.Periods (1).Benchmark.Before'Image & "]");
+         for V of Both.Periods loop
+            Put (",[" & V.Strategy.After'Image & "," & V.Benchmark.After'Image & "]");
+         end loop;
+         Put_Line ("," & Stats (X.Returns) & "," & Stats (Y.Returns) & "," & Stats (Y.Strategy_Paired) & ","
+                   & Stats (Y.Benchmark_Paired) & "," & Stats (Y.Active) & ",["
+                   & Metric (Whole.Strategy.Sessions.Mean) & "," & Metric (Whole.Strategy.Sessions.Deviation) & ","
+                   & Metric (Whole.Benchmark.Sessions.Mean) & "," & Metric (Whole.Benchmark.Sessions.Deviation) & ","
+                   & Metric (Whole.Sessions.Mean) & "," & Metric (Whole.Sessions.Tracking_Error) & "]]");
+      end Show;
+      Trials : constant Long_Long_Integer := Get;
+   begin
+      for Trial in 1 .. Trials loop
+         declare
+            Days : constant Positive := Positive (Get);
+            Shares : constant S.Target_Quantity := S.Target_Quantity'Fixed_Value (Get);
+            X, Y : Path := [others => 1];
+         begin
+            for D in 0 .. Days loop
+               X (D) := Get;
+            end loop;
+            for D in 0 .. Days loop
+               Y (D) := Get;
+            end loop;
+            Hold (X, Y, Days, Shares, Show'Access);
+         end;
+      end loop;
+   end Precision;
 
    --  The external oracle supplies a short integer price tape for A, B
    --  and independent reference R. Only A and B are purchased. All financial
@@ -683,16 +845,11 @@ procedure Test_Minute_Regimes is
          Ada.Integer_Text_IO.Get (N);
          return N;
       end Get;
-      function Str (S : String) return String is ('"' & S & '"');
-      function Metric (V : Perf.Metric) return String is (Str (Text_Of (V)));
       function Coord (V : M.Release) return String is
         (if not V.Occurred then "null" else
          "[" & V.Sequence'Image & "," & Str (V.Day) & "," & Str (V.Label) & "," & Str (V.Available_At) & "]");
       function Reading (V : G.Reading) return String is
         ("[" & Str (V.Status'Image) & "," & Metric (V.Value) & "," & Coord (V.First) & "," & Coord (V.Last) & "]");
-      function Stats (V : A.Distribution) return String is
-        ("[" & V.Defined'Image & "," & V.Positive_Count'Image & "," & V.Negative_Count'Image & "," & V.Flat'Image
-         & "," & Metric (V.Mean) & "," & Metric (V.Best) & "," & Metric (V.Worst) & "," & Metric (V.Dispersion) & "]");
       function Mark (V : Stat.Period_Return; Flat : Natural) return String is
         ("[" & V.Before'Image & "," & V.After'Image & "," & Metric (V.Change) & "," & V.Stale_Marks'Image
          & "," & Flat'Image & "]");
@@ -811,6 +968,8 @@ procedure Test_Minute_Regimes is
 begin
    if Ada.Command_Line.Argument_Count = 0 then
       Directed;
+   elsif Ada.Command_Line.Argument (1) = "precision" then
+      Precision;
    else
       Generated;
    end if;

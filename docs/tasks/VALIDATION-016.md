@@ -72,8 +72,8 @@ file, training, fill, settlement or performance implementation changed.
 `make test-validation-minute-regimes test-external-validation-minute-regimes`
 uses checked O0/O2 builds. The independent Python model generates the
 calendar and expected structure before reading output, with 70-digit
-Decimal square roots, exact rational differences, normalized binary readings
-and a 2e−17 absolute/relative tolerance on approximate values only. Decisions
+Decimal square roots, exact rational differences and normalized binary readings
+(R1 below replaces the original absolute tolerance). Decisions
 are compared individually, including comparison to the retained volatility.
 It treats existing replay, ledger, validation and comparison digests as
 opaque inputs; it reconstructs the new clock and both new identities and

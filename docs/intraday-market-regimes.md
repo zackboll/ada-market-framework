@@ -89,6 +89,17 @@ losses and ties from exact cross-products before rounding. Mean, extremes
 and sample deviation are unannualized fractions over defined observations;
 empty means and deviations with fewer than two samples are absent. Do not
 compound disconnected observations or infer a bucket CAGR or Sharpe ratio.
+
+All four distributions accumulate exact return fractions, not rounded
+returns. Each fraction is truncated toward zero at 168 decimal places, the
+grid of the [relative session engine](intraday-performance.md), and integer
+sums of the terms and their squares cancel before one conversion to
+`Long_Long_Float`. Large opposite returns therefore keep a small mean, and
+returns that round to the same value keep their positive deviation. A
+deviation is zero only for exactly equal returns. A sum smaller than its
+possible truncation error is reported as a zero mean. The mean is kept within
+the rounded extremes. Integer sizes are bounded by the money range and the
+session count, with no growing common denominator.
 Held and flat stale counts sum instruments at endpoints, separately by side;
 assignments retain per-session diagnostics. Neither measures proxy gaps.
 

@@ -3,6 +3,13 @@
 
 Generate the expected rows before running the child. Decode bounded JSON arrays
 against the expected shape; neither loop bounds nor denominators come from Ada.
+
+Three outcomes. Impossible evidence raises ValueError before any discrepancy is
+credited: a value that contradicts exact fields of the same output, such as a
+return that is not its printed equity change over its printed base. Possible but
+wrong digests, readings, means and deviations are discrepancies, all recorded as
+(experiment, record, field, got, want). Everything else is clean, allowing only
+machine rounding: a zero is exactly zero and a nonzero value keeps its sign.
 """
 from collections import Counter
 from datetime import datetime, timedelta
@@ -131,7 +138,7 @@ def episodes(rows, wealth):
                    F(loss, wealth[p]), len(indexes), *(counts[x] for x in LABELS)]
 
 
-def finance(policy, tape, rows, paired, calendar_id, parent, origin):
+def finance(policy, tape, rows, paired, calendar_id, parent, origin, omit=None):
     # At 0..59 seconds lag both purchases fill at :32 for $10. All minutes
     # before the endpoint are $10. No subsequent targets or liquidation.
     fee, slip = policy[-2:]
@@ -176,20 +183,24 @@ def finance(policy, tape, rows, paired, calendar_id, parent, origin):
     dd = list(episodes(rows, strategy))
     worst = max(range(len(dd)), key=lambda i: dd[i][4], default=-1)+1
     sid = frame(*source)
-    rid = frame('market-minute-regime-attribution-v1', calendar_id, sid, parent, *evidence)
+    rid = frame('market-minute-regime-attribution-v1', calendar_id, sid, *([] if omit == 'parent' else [parent]),
+                *evidence)
     return [[parent, origin, sid, rid, len(rows), strategy[-1]-BASE, passive[-1]-BASE if paired else 0,
              worst, len(dd)], *assignments, *buckets, *dd]
 
 
-def expected(index, case, opaque):
+def expected(index, case, opaque, omit=None):
+    # With omit, predict an identity that leaves out one framed field.
     policy, tape = case
     groups = calendar(tape, policy[0])
     rows = list(decisions(policy, tape, groups))
     labels = [r[-1] for r in rows]
     clock = frame('market-minute-regime-clock-v1', *(v for g in groups[1:] for t in g for v in t[1:]))
     fields = [s for r in rows for s in (r[3][0], r[4][0], *r[5:])]
-    cid = frame('market-regimes-minute-prior-open-v1', opaque[0], img(2), img(groups[1][0][0]),
-                img(groups[-1][-1][0]), 'LAST_REPRESENTED', clock, *map(img, policy[1:6]), *fields)
+    bound = {'reference': opaque[0], 'slot': img(2), 'first': img(groups[1][0][0]), 'last': img(groups[-1][-1][0]),
+             'endpoints': 'LAST_REPRESENTED', 'clock': clock,
+             **dict(zip(('trend', 'threshold', 'window', 'volatility', 'periods'), map(img, policy[1:6])))}
+    cid = frame('market-regimes-minute-prior-open-v1', *(v for k, v in bound.items() if k != omit), *fields)
     why = [sum(r[-1] != 'UNKNOWN' for r in rows)] + [sum(w in (r[3][0], r[4][0]) for r in rows) for w in WHY[1:]]
     yield 'clock', [index, opaque[0], clock, cid, len(rows), *why]
     for r in rows:
@@ -197,7 +208,7 @@ def expected(index, case, opaque):
     for l in LABELS:
         yield 'coverage', coverage(labels, l)
     for n, paired in [(1, False), (3, True)]:
-        report = finance(policy, tape, rows, paired, cid, *opaque[n:n+2])
+        report = finance(policy, tape, rows, paired, cid, *opaque[n:n+2], omit)
         for j, record in enumerate(report):
             tag = ('report' if not j else 'assignment' if j <= len(rows) else 'bucket'
                    if j <= len(rows)+7 else 'episode')
@@ -226,81 +237,164 @@ def binary(token):
     if type(token) is not str or not re.fullmatch(r'-?[1-9]\d{0,19}p[+-](?:0|[1-9]\d{0,2})|0p\+0', token):
         invalid()
     m, e = map(int, token.split('p'))
-    if (m and not 2**63 <= abs(m) < 2**64) or abs(e) > 320:
+    # Accumulated values carry 168 decimal places, so no exponent is lower.
+    if (m and not 2**63 <= abs(m) < 2**64) or abs(e) > 640:
         invalid()
     return F(m)*F(2)**e
 
 
-def compare(got, want, path, errors):
-    if type(want) is list:
-        if type(got) is not list or len(got) != len(want):
+# One rounded division of rounded operands; a sum rounded once after exact
+# cancellation and scaled by a computed power of ten.
+DIVISION, SUM = F(1, 2**60), F(2, 10**17)
+
+
+def near(got, want, tolerance=DIVISION, scale=0):
+    # Relative to the value itself. Scale admits a floating recurrence over
+    # inputs of that size, but never a lost or invented quantity or sign.
+    if not want or not got or (got > 0) != (want > 0):
+        return got == want
+    return abs(F(got)-F(want)) <= tolerance*max(abs(F(want)), F(scale))
+
+
+def exactly(token, want, tolerance=DIVISION):
+    # Derived from exact evidence in the same output: wrong is impossible.
+    if want == 'NA' or token == 'NA':
+        if token != want:
             invalid()
-        for i, (x, y) in enumerate(zip(got, want)):
-            compare(x, y, path+f'/{i}', errors)
-        return
-    if isinstance(want, (F, Decimal)):
-        target = dec(want) if isinstance(want, F) else want
-        if abs(dec(binary(got))-target) <= Decimal('2e-17')*max(1, abs(target)):
-            return
-    elif type(got) is not type(want):
+    elif not near(binary(token), want, tolerance):
         invalid()
-    elif type(want) is str:
-        if len(want) == 64:
-            if not re.fullmatch('[a-f0-9]{64}', got):
-                invalid()
-        elif got != want:
+
+
+def spread(sigma, xs, slop=0):
+    # Sample deviation bounds for a known range, attained by a two-point
+    # sample and by an even split. Equal observations deviate by exactly
+    # zero. Slop is the absolute error of a floating recurrence, if any.
+    width, n, slack = max(xs)-min(xs), len(xs), 1+F(1, 10**15)
+    if sigma < 0 or (not width and sigma):
+        invalid()
+    low, high = (sigma+slop)**2*slack, max(sigma-slop, 0)**2
+    if sigma and not (width**2/F(2*(n-1)) <= low and high <= slack*width**2*n/F(4*(n-1))):
+        invalid()
+
+
+def check_distribution(got, xs, note):
+    # Counts, extrema and singletons are exact consequences of the equities.
+    want = distribution(xs)
+    if type(got) is not list or len(got) != 8 or any(type(x) is not int for x in got[:4]) or got[:4] != want[:4]:
+        invalid()
+    exactly(got[5], want[5])
+    exactly(got[6], want[6])
+    if len(xs) < 2:
+        if got[4] != got[5] or got[4] != got[6] or got[7] != 'NA':
             invalid()
-        if got == want:
-            return
-    elif got == want:
         return
-    if len(errors) < 6:
-        errors.append(f'{path}: {str(got)[:75]} != {str(want)[:75]}')
+    mean, best, worst, sigma = map(binary, got[4:])
+    if not worst <= mean <= best:
+        invalid()
+    # Distinct printed extrema contradict a zero deviation. Extrema that round
+    # together do not, so a dispersion lost there is a wrong result instead.
+    if not sigma and best != worst:
+        invalid()
+    spread(sigma, xs)
+    for i, value in ((4, mean), (7, sigma)):
+        if not near(value, want[i], SUM):
+            note(i, got[i], want[i])
 
 
-def integrity(tag, row, want):
-    # Counters, denominators and structural evidence must be exact. Only
-    # plausible changes to a digest or numerical reading are discrepancies.
+def same(got, want):
+    # Exact structural evidence. Booleans are not integers here.
+    if type(got) is not type(want) or (type(want) is list and len(got) != len(want)):
+        invalid()
+    if type(want) is list:
+        for x, y in zip(got, want):
+            same(x, y)
+    elif got != want:
+        invalid()
+
+
+def digests(tag, row, want, note):
+    # Opaque parents are equal by construction; derived digests may differ.
+    for i, (x, y) in enumerate(zip(row, want)):
+        if type(y) is not str:
+            same(x, y)
+        elif type(x) is not str or not re.fullmatch('[a-f0-9]{64}', x):
+            invalid()
+        elif x != y:
+            note(i, x, y)
+
+
+def check_decision(row, want, case, note):
+    policy, tape = case
+    _, trend, band, window, threshold, scale, *_ = policy
+    same(row[:3]+row[5:], want[:3]+want[5:])
+    for x, y in zip(row[3:5], want[3:5]):
+        if type(x) is not list or len(x) != 4:
+            invalid()
+        same([x[0], *x[2:]], [y[0], *y[2:]])
+        if (x[1] == 'NA') != (y[1] == 'NA'):
+            invalid()
+    move, sigma = row[3][1], row[4][1]
+    if move != 'NA':
+        value, exact = binary(move), want[3][1]
+        # Identical closes read exactly zero, prices stay positive, and the
+        # retained reading supports the retained direction. The equality
+        # thresholds themselves round, so only a clear contradiction counts.
+        if value <= -1 or (value > 0) != (exact > 0) or (value < 0) != (exact < 0):
+            invalid()
+        edge, slack = F(band, 10000), 2*DIVISION
+        if {'RISING': value < edge*(1-slack), 'FALLING': value > -edge*(1-slack),
+                'SIDEWAYS': abs(value) >= edge*(1+slack)}[row[5]]:
+            invalid()
+        if not near(value, exact):
+            note('3/1', move, exact)
+    if sigma != 'NA':
+        value, i = binary(sigma), row[0]
+        prices = [r[3] for r in tape[i-window-1:i]]
+        xs = [F(b-a, a) for a, b in zip(prices, prices[1:])]
+        spread(F(dec(value)/Decimal(scale).sqrt()), xs, SUM*max(map(abs, xs)))
+        # All campaign thresholds are binary-exact except 100 bps. No random
+        # observation is allowed an unchecked boundary.
+        cutoff = F(threshold, 10000)
+        if cutoff == F(1, 100):
+            cutoff = F(round(cutoff*2**70), 2**70)
+        if (value >= cutoff) != (row[6] == 'HIGH'):
+            invalid()
+        if not near(value, want[4][1], SUM, max(map(abs, xs))*scale):
+            note('4/1', sigma, want[4][1])
+
+
+def check_record(tag, row, want, case, samples, note):
     if tag in ('clock', 'report'):
-        if row[4:] != want[4:] or (tag == 'clock' and row[0] != want[0]):
-            invalid()
-    elif tag == 'bucket':
-        if row[:12] != want[:12]:
-            invalid()
-        for got, expected_row in zip(row[12:], want[12:]):
-            if got[:4] != expected_row[:4] or sum(got[1:4]) != got[0]:
-                invalid()
-            if got[0] and not binary(got[6]) <= binary(got[4]) <= binary(got[5]):
-                invalid()
-            if got[0] > 1 and binary(got[7]) < 0:
-                invalid()
-    elif tag == 'coverage':
-        if row[:5] != want[:5] or row[7:] != want[7:] or not 0 <= binary(row[5]) <= 1:
-            invalid()
-    elif tag == 'assignment':
-        if row[:3] != want[:3]:
-            invalid()
-        for side, model in zip(row[3:], want[3:]):
-            if len(side) == 3:
-                if side != model:
-                    invalid()
-            elif side[:2] != model[:2] or side[3:] != model[3:] or binary(side[2]) < -1:
-                invalid()
+        digests(tag, row, want, note)
     elif tag == 'decision':
-        if row[:3] != want[:3] or any(a[2:] != b[2:] for a, b in zip(row[3:5], want[3:5])):
-            invalid()
-        if row[4][0] == 'READY' and binary(row[4][1]) < 0:
-            invalid()
+        check_decision(row, want, case, note)
+    elif tag == 'coverage':
+        same(row[:5]+row[7:], want[:5]+want[7:])
+        exactly(row[5], want[5])
+        exactly(row[6], want[6])
+    elif tag == 'assignment':
+        same(row[:3], want[:3])
+        for side, model in zip(row[3:], want[3:]):
+            if type(side) is not list or len(side) != len(model):
+                invalid()
+            if len(model) == 3:
+                same(side, model)
+            else:
+                same(side[:2]+side[3:], model[:2]+model[3:])
+                exactly(side[2], model[2])
+    elif tag == 'bucket':
+        same(row[:12], want[:12])
+        for i, xs in enumerate(samples, 12):
+            check_distribution(row[i], xs, lambda j, x, y: note(f'{i}/{j}', x, y))
     elif tag == 'episode':
-        if row[:4] != want[:4] or row[5:] != want[5:] or not 0 < binary(row[4]) <= 1:
-            invalid()
+        same(row[:4]+row[5:], want[:4]+want[5:])
+        exactly(row[4], want[4])
 
 
-def validate(data, fixtures):
-    # No output counters drive parsing. Check the complete experiment, even
-    # after an identity difference. Broken structure always takes priority.
+def experiments(data, fixtures):
+    # No output counters drive parsing. Yield complete experiments in order;
+    # the caller must exhaust this generator to check for surplus records.
     lines = iter(data.splitlines())
-    errors, totals = [], Counter()
     for i, case in enumerate(fixtures, 1):
         model = list(expected(i, case, ['0'*64]*5))
         block = [decode(next(lines, '')) for _ in model]
@@ -309,35 +403,159 @@ def validate(data, fixtures):
         opaque = [block[0][1]] + [x for (tag, _), r in zip(model, block) if tag == 'report' for x in r[:2]]
         if len(opaque) != 5 or any(type(x) is not str or not re.fullmatch('[a-f0-9]{64}', x) for x in opaque):
             invalid()
-        for (tag, want), got in zip(expected(i, case, opaque), block, strict=True):
-            compare(got, want, f'{i}/{tag}', errors)
-            integrity(tag, got, want)
-            if tag == 'decision':
-                totals[want[-1]] += 1
-                if want[4][0] == 'READY':
-                    # All campaign thresholds are binary-exact except 100 bps.
-                    # No random observation is allowed an unchecked boundary.
-                    cutoff = F(case[0][4], 10000)
-                    if cutoff == F(1, 100):
-                        cutoff = F(round(cutoff*2**70), 2**70)
-                    if (binary(got[4][1]) >= cutoff) != (got[6] == 'HIGH'):
-                        invalid()
-            elif tag == 'report':
-                totals['reports'] += 1
+        yield i, case, opaque, block
     if next(lines, None) is not None or not data.endswith('\n'):
         invalid()
+
+
+def regime_samples(assignments, label):
+    # Exact returns behind one bucket's four distributions.
+    rows = [r for r in assignments if r[0] == label]
+    u = [r[3][2] for r in rows]
+    v = [r[4][2] for r in rows if len(r[4]) == 5]
+    return [u, u, v, [a-b for a, b in zip(u, v)]] if v else [u, [], [], []]
+
+
+def validate(data, fixtures):
+    # Check every experiment, even after an identity difference. Impossible
+    # evidence anywhere rejects the campaign, whatever else it shows.
+    errors, totals = [], Counter()
+    for i, case, opaque, block in experiments(data, fixtures):
+        assignments, labels = [], iter(())
+        for k, ((tag, want), got) in enumerate(zip(expected(i, case, opaque), block, strict=True)):
+            samples = None
+            if tag == 'report':
+                totals['reports'] += 1
+                assignments, labels = [], iter(LABELS)
+            elif tag == 'assignment':
+                assignments.append(want)
+            elif tag == 'decision':
+                totals[want[-1]] += 1
+            elif tag == 'bucket':
+                samples = regime_samples(assignments, next(labels))
+            check_record(tag, got, want, case, samples,
+                         lambda field, x, y: errors.append((i, k, f'{tag}/{field}', x, y)))
     return errors, totals
 
 
-def execute(binary_path, fixtures):
-    payload = [str(len(fixtures))]
-    for policy, tape in fixtures:
-        payload.append(' '.join(map(str, [len(tape), *policy, *(v for row in tape for v in row)])))
-    proc = subprocess.run([binary_path, 'generated'], input='\n'.join(payload)+'\n', text=True,
-                          capture_output=True, timeout=120)
+def omission(data, fixtures, field):
+    # Every discrepancy, in order, of an identity that leaves out one field.
+    # Dependent identities follow from the model, not from observed output.
+    result = []
+    for i, case, opaque, _ in experiments(data, fixtures):
+        for k, ((tag, want), (_, wrong)) in enumerate(zip(expected(i, case, opaque), expected(i, case, opaque, field))):
+            result.extend((i, k, f'{tag}/{n}', x, y) for n, (x, y) in enumerate(zip(wrong, want)) if x != y)
+    return result
+
+
+def describe(errors, limit=6):
+    # A bounded sample for people; decisions use the complete list.
+    return f'{len(errors)} discrepancies {dict(Counter(e[2] for e in errors))}: ' + '; '.join(
+        f'{i}/{field}: {str(x)[:75]} != {str(y)[:75]}' for i, _, field, x, y in errors[:limit])
+
+
+def precision_cases():
+    # (name, shares in 1e-8 units, exact A closes, exact B closes). Element
+    # zero buys the position; each later element ends one session.
+    share, x, y = UNIT, 127*2**52, 2**59
+    fib = [4807526976, 7778742049, 12586269025]
+    yield 'cancelled active mean', share, [1, x, y, y], [1, 1, 1, x]
+    yield 'lost dispersion', share, fib, [fib[0]]*3
+    yield 'near-equal benchmark', share, [fib[0]]*3, fib
+    yield 'near-equal pair', share, fib+[20365011074], [fib[0], 7778742050, 12586269027, 20365011077]
+    yield 'singleton', share, [3, 4], [3, 2]
+    yield 'singleton flat', share, [7, 7], [7, 7]
+    yield 'constant', share, [3**k for k in range(9)], [3]*9
+    yield 'constant loss', share, [2**(40-k) for k in range(9)], [2**40]*9
+    yield 'exact zero mean', share, [18, 24, 28, 14], [18, 36, 72, 144]
+    # Half a share of one or two quanta rounds to zero and later recovers.
+    yield 'zero equity', share//2, [8, 1, 1, 6, 12], [8, 8, 4, 4, 16]
+    yield 'zero benchmark', share//2, [8, 12, 12, 6, 12], [8, 1, 6, 8, 16]
+    yield 'large', 10**18-1, [10**17-1, 10**18-1, 10**17+7, 10**18-3], [10**17-1, 10**17-3, 10**18-1, 10**17]
+    rng = random.Random(160161)
+    for i in range(120):
+        n = 1+i % 8
+        if i % 3 == 0:
+            # Multiples of one ratio, displaced by at most two quanta.
+            step, start = rng.randint(2, 7), rng.randint(10**8, 10**11)
+            a, b = [[start*step**k+(rng.randint(-2, 2) if k else 0) for k in range(n+1)] for _ in 'ab']
+        elif i % 3 == 1:
+            # Steep moves in both directions whose means nearly cancel.
+            a, b = [[1]+[rng.choice([1, 2, rng.randint(1, 10**9), rng.randint(1, 10**18-1)]) for _ in range(n)]
+                    for _ in 'ab']
+        else:
+            start = rng.randint(10**15, 10**17)
+            a, b = [[start]+[start+rng.randint(-start//10, start//10)*rng.choice([0, 1, 1]) for _ in range(n)]
+                    for _ in 'ab']
+        yield f'random {i}', (rng.randint(UNIT, 10**17) if i % 3 == 2 else UNIT), a, b
+
+
+def notional(price, shares):
+    return round(F(price*shares, UNIT))
+
+
+def check_precision(data, trials):
+    # All returns are exact fractions of printed, independently predicted
+    # equities. Both existing whole-session engines must agree too.
+    lines, errors, seen = data.splitlines(), [], Counter()
+    if len(lines) != len(trials) or not data.endswith('\n'):
+        invalid()
+    for i, ((name, shares, a, b), line) in enumerate(zip(trials, lines), 1):
+        got = decode(line)
+        if len(got) != len(a)+6:
+            invalid()
+        x, y = [[notional(v, shares) for v in path] for path in (a, b)]
+        y = [x[0]-y[0]+v for v in y]
+        same(got[:len(a)], [list(v) for v in zip(x, y)])
+        u, v = [[F(q-p, p) if p else None for p, q in zip(path, path[1:])] for path in (x, y)]
+        both = [(p, q) for p, q in zip(u, v) if p is not None and q is not None]
+        defined = [p for p in u if p is not None]
+        active = [p-q for p, q in both]
+        samples = [defined, defined, [p for p, _ in both], [q for _, q in both], active]
+        for n, xs in enumerate(samples):
+            check_distribution(got[len(a)+n], xs, lambda j, g, w: errors.append((i, n, f'precision/{n}/{j}', g, w)))
+        engine = got[-1]
+        if type(engine) is not list or len(engine) != 6:
+            invalid()
+        for n, xs in enumerate((u, v, active if len(active) == len(u) else [None])):
+            want = distribution(xs) if None not in xs else ['NA']*8
+            for j, field in enumerate((4, 7)):
+                token = engine[2*n+j]
+                if (token == 'NA') != (want[field] == 'NA'):
+                    invalid()
+                # Engines keep the truncation residue of an exactly zero sum.
+                if token != 'NA' and not (near(binary(token), want[field], F(1, 10**16)) or
+                                          not want[field] and abs(binary(token)) < F(1, 10**100)):
+                    errors.append((i, n, f'engine/{n}/{field}', token, want[field]))
+        for xs in samples:
+            seen['distributions'] += bool(xs)
+            seen['singletons'] += len(xs) == 1
+            seen['constant'] += len(xs) > 1 and len(set(xs)) == 1
+            seen['mixed signs'] += min(xs, default=0) < 0 < max(xs, default=0)
+        seen['undefined'] += len(x)-1-len(active)
+    return errors, seen
+
+
+def run_precision(binary_path):
+    trials = list(precision_cases())
+    payload = [str(len(trials))]+[' '.join(map(str, [len(a)-1, shares, *a, *b])) for _, shares, a, b in trials]
+    return check_precision(child([binary_path, 'precision'], payload), trials)
+
+
+def child(command, payload):
+    proc = subprocess.run(command, input='\n'.join(payload)+'\n', text=True, capture_output=True, timeout=120)
     if proc.returncode or proc.stderr:
         raise ValueError('child failed: '+proc.stderr[:160])
-    return validate(proc.stdout, fixtures)
+    return proc.stdout
+
+
+def campaign(binary_path, fixtures):
+    return child([binary_path, 'generated'], [str(len(fixtures))]+[
+        ' '.join(map(str, [len(tape), *policy, *(v for row in tape for v in row)])) for policy, tape in fixtures])
+
+
+def execute(binary_path, fixtures):
+    return validate(campaign(binary_path, fixtures), fixtures)
 
 
 if __name__ == '__main__':
@@ -347,10 +565,12 @@ if __name__ == '__main__':
         sys.exit('directed failed: '+direct.stderr[:160])
     try:
         errors, totals = execute(sys.argv[1], fixtures)
+        inexact, seen = run_precision(sys.argv[1])
     except (ValueError, subprocess.TimeoutExpired) as error:
         sys.exit('invalid campaign: '+str(error)[:200])
-    if errors:
-        sys.exit('; '.join(errors))
+    if errors or inexact:
+        sys.exit(describe(errors+inexact))
     if not all(totals[l] for l in LABELS) or totals['reports'] != 2*len(fixtures):
         sys.exit('incomplete coverage')
     print('directed ok;', len(fixtures), 'cases;', sum(totals[l] for l in LABELS), 'decisions;', dict(totals))
+    print('precision ok;', len(list(precision_cases())), 'paths;', dict(seen))
