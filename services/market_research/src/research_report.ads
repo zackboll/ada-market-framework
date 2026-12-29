@@ -2,6 +2,7 @@
 
 with Research_Config;
 with Market.Strategies;
+private with GNAT.SHA256;
 
 package Research_Report is
    --  Bounded summaries or canonical trace on standard output.
@@ -93,4 +94,14 @@ package Research_Report is
    --  @exception Program_Error The JSON report does not fit in 65,536 bytes.
    procedure Write
      (Item : Research_Config.P.Result; Settings : Research_Config.Configuration; Mode : Format);
+private
+   --  Removes the surrounding blanks of a numeric image.
+   --  @param Text Text to trim.
+   --  @return Text without leading and trailing blanks.
+   function Trim (Text : String) return String;
+
+   --  Adds one `N:value` framed field to a content hash.
+   --  @param Ctx Hash to extend.
+   --  @param Text ASCII field value.
+   procedure Frame (Ctx : in out GNAT.SHA256.Context; Text : String);
 end Research_Report;
