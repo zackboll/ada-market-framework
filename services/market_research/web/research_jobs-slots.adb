@@ -34,6 +34,7 @@ package body Research_Jobs.Slots is
       begin
          Snapshot.Current := (case Current is when Research_Jobs.Capturing => Capturing,
                                when Research_Jobs.Simulating => Simulating,
+                               when Research_Jobs.Comparing => Comparing,
                                when Research_Jobs.Hashing | Research_Jobs.Projecting => Finalizing);
       end Advance;
 

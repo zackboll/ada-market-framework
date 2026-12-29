@@ -10,6 +10,7 @@ with Market.Collection.Intraday.Calendars;
 with Market.Filesystem.Paths;
 with Market.Filesystem.Privacy;
 with Market.Storage;
+with Market.Strategies;
 with Research_Config.Fields;
 with Sparrow.Json;
 
@@ -17,7 +18,7 @@ package body Research_Config.Minute is
    package B renames Market.Bars;
    package J renames Sparrow.Json;
    package M renames BT.Money;
-   use type J.Node_Count, B.Price_Adjustment, M.Amount;
+   use type J.Node_Count, B.Price_Adjustment, M.Amount, Market.Strategies.Target_Quantity;
    use U;
 
    type Text_Access is access String;
@@ -231,6 +232,40 @@ package body Research_Config.Minute is
       Selected : array (1 .. Approved.Series) of Boolean := (others => False);
       ID : Long_Long_Integer;
       Slot : Natural := 0;
+      Benchmark : J.Node_Count;
+
+      --  Read after the series list: only a selected series can be bought.
+      function Read_Benchmark (Ceiling : Market.Strategies.Target_Quantity) return Passive is
+         Mode : constant String := Text (Benchmark, "mode");
+
+         function Key return Market.Storage.Series is
+            Chosen : constant Natural := Number (Benchmark, "series");
+         begin
+            if Chosen not in Selected'Range or else not Selected (Chosen) then
+               raise Invalid_Config;
+            end if;
+            return Approved.Keys (Chosen);
+         end Key;
+      begin
+         if Mode = "cash" then
+            Shape (Benchmark, J.Object_Kind, 1, 1);
+            return (Enabled => True, Mode => MB.Cash, Choice => (Mode => MB.Cash));
+         end if;
+         Shape (Benchmark, J.Object_Kind, 3, 3);
+         if Mode = "fixed_shares" then
+            declare
+               Quantity : constant Market.Strategies.Target_Quantity := Shares (Benchmark, "shares");
+            begin
+               if Quantity > Ceiling then
+                  raise Invalid_Config;
+               end if;
+               return (True, MB.Fixed_Shares, (MB.Fixed_Shares, Key, Quantity));
+            end;
+         elsif Mode = "allocated_capital" then
+            return (True, MB.Allocated_Capital, (MB.Allocated_Capital, Key, Number (Benchmark, "allocation_bps")));
+         end if;
+         raise Invalid_Config;
+      end Read_Benchmark;
    begin
       if JSON'Length not in 1 .. 2_048 then
          raise Invalid_Config;
@@ -239,7 +274,13 @@ package body Research_Config.Minute is
       if not Valid then
          raise Invalid_Config;
       end if;
-      Shape (Root, J.Object_Kind, 13, 13);
+      Shape (Root, J.Object_Kind, 13, 14);
+      --  Every other member is required, so a fourteenth one that is not
+      --  the benchmark is unknown or a duplicate.
+      Benchmark := J.Member (Doc, Root, "benchmark");
+      if (Benchmark /= J.No_Node) /= (J.Child_Count (Doc, Root) = 14) then
+         raise Invalid_Config;
+      end if;
       Keys := Field (Root, "series");
       Shape (Keys, J.Array_Kind, 1, Approved.Series);
       Item := J.First_Child (Doc, Keys);
@@ -257,6 +298,9 @@ package body Research_Config.Minute is
          Result.Database := Approved.Database;
          Parser.Read (Root, Approved.Scope.Lag, Approved.Scope.Availability_Cutoff,
                       Result.Scope, Result.Finance, Result.Strategy, Result.Frequency);
+         if Benchmark /= J.No_Node then
+            Result.Benchmark := Read_Benchmark (Result.Finance.Ceiling);
+         end if;
          if Result.Scope.First < Approved.Scope.First or else Result.Scope.Last > Approved.Scope.Last then
             raise Invalid_Config;
          end if;

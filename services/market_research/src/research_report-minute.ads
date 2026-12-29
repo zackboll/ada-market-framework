@@ -1,5 +1,6 @@
 --  SPDX-License-Identifier: Apache-2.0
 
+with Market.Collection;
 with Research_Config.Minute;
 
 package Research_Report.Minute is
@@ -49,6 +50,27 @@ package Research_Report.Minute is
    function Summary
      (Item : Research_Config.Minute.MP.Result; Totals : Research_Config.Minute.MF.Summary;
       Settings : Research_Config.Minute.Configuration; Trace_Hash, Run_Hash : Digest) return String;
+
+   --  Encodes the comparison object of a run with a benchmark: `policy`,
+   --  `assumptions`, `identity`, `execution`, `account`, `costs`,
+   --  `performance` of the benchmark and `relative`. `costs` splits the
+   --  excess profit at the executed quantities: direct costs are commissions
+   --  plus modeled slippage, both already contained in equity. Same number
+   --  formats as `Summary`.
+   --  @param Item Completed comparison.
+   --  @param Ledger Strategy ledger that Item compares.
+   --  @return JSON text of at most 64,512 bytes.
+   --  @exception Program_Error The object does not fit, or the policy names
+   --  a series that Ledger does not hold.
+   function Comparison
+     (Item : Research_Config.Minute.MB.Result; Ledger : Research_Config.Minute.MP.Result) return String;
+
+   --  Whole seconds between two canonical UTC timestamps. Counts calendar
+   --  days, so that no range of supported years overflows a Duration.
+   --  @param First Earlier time.
+   --  @param Last Later time.
+   --  @return Elapsed seconds, negative if Last precedes First.
+   function Seconds_Between (First, Last : Market.Collection.Timestamp) return Long_Long_Integer;
 
    --  Image of an approximate ratio in scientific notation.
    --  @param Value Ratio to print.

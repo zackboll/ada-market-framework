@@ -24,7 +24,7 @@ package body Market.Web.Server.Research_Host is
    package Jobs renames Research_Jobs;
    package Slots is new Research_Jobs.Slots (Settings, Result, Result_Access);
    package J renames Sparrow.Json;
-   use type Jobs.State, Jobs.Revision, Slots.Settings_Access, J.Kind, J.Node_Count;
+   use type Jobs.State, Jobs.Phase, Jobs.Revision, Slots.Settings_Access, J.Kind, J.Node_Count;
 
    Key : Local_Auth.Token_Text;
    Instance : String (1 .. 32);
@@ -78,9 +78,13 @@ package body Market.Web.Server.Research_Host is
          Json.Key ("elapsed_ms");
          Json.Begin_Object;
          for Stage in Jobs.Phase loop
-            Json.Member (Sparrow.UTF8_String (Fixed.Translate (Stage'Image, Maps.Constants.Lower_Case_Map)),
-                         Long_Long_Integer (Ada.Real_Time.To_Duration (Item.Elapsed (Stage)) * 1_000));
+            --  Write_Times reports a comparison, in more detail.
+            if Stage /= Jobs.Phase'(Jobs.Comparing) then
+               Json.Member (Sparrow.UTF8_String (Fixed.Translate (Stage'Image, Maps.Constants.Lower_Case_Map)),
+                            Long_Long_Integer (Ada.Real_Time.To_Duration (Item.Elapsed (Stage)) * 1_000));
+            end if;
          end loop;
+         Write_Times (Json, Item.Data.all);
          Json.End_Object;
       else
          Json.Null_Member ("run_sha256");
@@ -153,7 +157,7 @@ package body Market.Web.Server.Research_Host is
          Set_Header (Reply, "WWW-Authenticate", "Bearer");
          return;
       end if;
-      if Route in Result_Summary .. Result_Sessions then
+      if Route in Result_Summary .. Research_Route'Last then
          declare
             Item : constant Slots.Status := Coordinator.Inspect;
             procedure Check (ID : String) is
@@ -267,6 +271,7 @@ package body Market.Web.Server.Research_Host is
                      Diagnostic := (case Coordinator.Inspect.Current is
                                        when Jobs.Accepted | Jobs.Capturing => Jobs.Capture_Failed,
                                        when Jobs.Simulating => Jobs.Simulation_Failed,
+                                       when Jobs.Comparing => Jobs.Benchmark_Failed,
                                        when others => Jobs.Finalization_Failed);
                end;
                Elapsed (Stage) := Clock - Started;

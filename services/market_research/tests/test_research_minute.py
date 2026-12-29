@@ -88,14 +88,14 @@ def collect(port, run_id):
     return data
 
 
-def accepted(configuration, summary, port):
+def accepted(configuration, summary, port, comparison=None):
     """The browser's own decoders accept a verified run and refuse its defects."""
     for index in range(min(summary['events'], 60)):
         REPLIES.append(dict(kind='events', query=dict(after=index, slot=0, detail=True),
                             document=read(port, 'events', summary['run_id'], after=index, detail=1)))
     with TemporaryDirectory(prefix='research-minute-pages-invented-') as directory:
         path = Path(directory) / 'documents.json'
-        path.write_text(json.dumps(dict(configuration=configuration, summary=summary, pages=REPLIES)))
+        path.write_text(json.dumps(dict(configuration=configuration, summary=summary, pages=REPLIES, **(dict(comparison=comparison) if comparison else {}))))
         done = subprocess.run(['node', '--disable-warning=ExperimentalWarning', '--experimental-strip-types',
                                'tests/research-minute-documents.ts', path], cwd=FRONTEND, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr[-3000:]
