@@ -105,8 +105,8 @@ zvol without encryption also exposes the server's TLS key to whoever takes the d
 | Out | DNS and NTP to the listed servers; TCP 80 and 443 for Debian updates | The rest is dropped |
 
 - Give the VM a fixed private address in the guest's own configuration, and one DNS name. The
-  rules allow no DHCP, so a lease would run out. The certificate has to contain that **name** as a DNS entry; an address or the
-  common name is not enough. Clients use the name.
+  rules allow no DHCP, so a lease would run out. The certificate has to contain that **name** as a
+  DNS entry; an address or the common name is not enough. Clients use the name.
 - Do not forward a port on the router, publish the name in public DNS, or put a proxy that ends
   TLS in front.
 - Firewall lists name addresses, not people. Another machine that takes over an address passes
@@ -154,7 +154,8 @@ version rather than guess.
 9. Afterwards remove the CD-ROM and the display device. Keep *Serial Shell* working for the time
    when the network does not: in the guest, `systemctl enable --now serial-getty@ttyS0.service`.
 10. Set the static address and the resolvers. Update (`apt update && apt full-upgrade`), allow SSH
-    with keys only, and install `nftables logrotate openssl`. Restart the NAS or the VM once and confirm that it comes back.
+    with keys only, and install `nftables logrotate openssl`. Restart the VM once and confirm that it
+    comes back.
 
 **If the VM's network fails:** use *Serial Shell*. `nft list ruleset` shows the rules and their
 counters. `systemctl stop nftables` removes all of them, and stops OpenBao too, on purpose.
@@ -258,9 +259,9 @@ the server's name and `BAO_CACERT` to the CA file. Use no recording terminal.
    provisioner's policy and AppRole as [described](../README.md#bootstrap-expiry-and-recovery):
    response-wrapped, short-lived, one use.
 7. **Log in as the named administrator**, repeat `bao audit list`, and only then revoke the root token:
-   `bao token revoke -self` in the session that holds it. A new one
-   needs three shares **and this administrator's login** (`bao operator generate-root`), and so do new
-   shares, so keep a second named administrator.
+   `bao token revoke -self` in the session that holds it. A new one needs three shares **and this
+   administrator's login** (`bao operator generate-root`), and so do new shares, so keep a second
+   named administrator.
 8. **Snapshot job:** as the administrator, create its token and seal it on the VM without showing it:
 
    ```sh
@@ -285,7 +286,7 @@ the server's name and `BAO_CACERT` to the CA file. Use no recording terminal.
 | Renew the certificate | From 30 days before its end `openbao-certificate.service` fails each day. Repeat step 6 of section 3, then `systemctl start openbao-certificate.service` and, once that passes, `systemctl reload openbao`. No unsealing is needed |
 | Change the firewall | Edit the worksheet, render, `nft -c -f`, install, `systemctl reload nftables`. **Do not restart it**: that restarts OpenBao, which seals it |
 | Update Debian | Monthly, and for security updates. A restart needs three holders, so plan it; do not enable automatic restarts |
-| Compromised client | Remove its address, revoke its tokens by accessor from the audit log, revoke the pair at the provider |
+| Compromised client | Remove its address and reload the firewall. Provisioning tokens end after one use or five minutes; destroy unused SecretIDs, change the password of an administrator who used that machine, and revoke the pair at the provider. The audit log shows accessors only as HMACs, so it does not name a token to revoke |
 
 ### Watch
 
