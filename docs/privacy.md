@@ -87,7 +87,8 @@ only invented calendar and coverage examples.
 The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md) has its own independent bearer
 token and only exposes the operator's startup-approved scope and results from
 one retained simulation. This holds for daily and minute configurations; the
-calendar, lag and cutoff also stay under startup control. It never accepts filesystem paths from browsers or
+calendar, lag and cutoff also stay under startup control. A benchmark can use only a
+series of that scope, and its results are as private as those of the strategy. It never accepts filesystem paths from browsers or
 contacts a collection service. Lock and current 401 clear application state,
 not an already admitted run. Operator research settings, derived outputs,
 screenshots and browser captures of real observations stay private. As for the

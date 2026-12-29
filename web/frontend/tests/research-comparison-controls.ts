@@ -45,7 +45,7 @@ export const comparisonControls: Control[] = [
     for (const p of [v.c.performance.releases, v.c.performance.sessions]) p.net_profit = a.net_profit; }) },
   { name: 'fill at tied availability', stage: 'summary', change: acquired((f, v) => { const w = v.c.execution.desired; f.delay_seconds = 1; f.opens_at = w.available_at.slice(0, 17) + '00Z'; }) },
   { name: 'fill shown as pending', stage: 'summary', change: acquired((_, v) => { v.c.execution.outcome = 'pending'; }) },
-  { name: 'larger quantity than requested', stage: 'summary', change: acquired(f => { f.quantity = tick(f.quantity); }) },
+  { name: 'other quantity than requested', stage: 'summary', change: acquired(f => { f.quantity = tick(f.quantity, -1n); }) },
   { name: 'allocation sizing by one tick', stage: 'summary', change: v => { const w = v.c.execution.desired; if (v.c.policy.mode !== 'allocated_capital' || !w || w.target === zero || bought(v)) return false;
     w.target = v.c.execution.unresolved.target = tick(w.target, -1n); } },
   { name: 'pending purchase hidden', stage: 'summary', change: v => { if (v.c.execution.outcome !== 'pending') return false; v.c.execution.unresolved = null; } },

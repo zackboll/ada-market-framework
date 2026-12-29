@@ -19,7 +19,9 @@ checks; no history reader or collection operations are registered. Its native
 research worker owns capture, simulation, hashing and projection, with only
 bounded immutable result reads on the reactor. The executable serves either daily
 or, with `--minute-config`, [minute documents](research-api.md#minute-mode-v2);
-`result/sessions` is registered only for minutes.
+`result/sessions` and the three `result/comparison` resources are registered only for
+minutes. The same worker simulates an optional passive benchmark after the strategy,
+against the same snapshot, before it publishes both together.
 
 ## Quick start
 

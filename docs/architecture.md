@@ -267,7 +267,9 @@ authorization, revisions, admission, the worker and shutdown. Minute mode counts
 scheduled releases from the calendar before it opens SQLite, captures through
 `Market.Replay.Intraday.SQLite`, runs `Market.Backtest.Intraday.Portfolios` once and
 analyzes it with `Market.Backtest.Intraday.Performance`. It copies the admitted bars
-into a grid with their indicators and frees the snapshot before publishing. See the
+into a grid with their indicators and frees the snapshot before publishing. With a
+benchmark, `Market.Backtest.Intraday.Benchmarks.Compare` runs one passive portfolio
+against the same snapshot; its result then also supplies the performance report. See the
 [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md).
 
 ## Alpaca data collection

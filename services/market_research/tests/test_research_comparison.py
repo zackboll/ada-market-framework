@@ -348,7 +348,17 @@ def geometry():
             for count in (4095, 4096):
                 data, *_ = qualify(port, cfg, document, rows, base | dict(replay_end=labels[count - 1]), controls=False)
                 assert data['summary']['releases'] == count and len(data['paired_sessions']) == 4
-    #  4,096 sessions of one release: both paired views at their longest.
+    #  32 instruments with the greatest valid prices, shares, capital and fees.
+    with TemporaryDirectory(prefix='research-comparison-wide-invented-') as directory:
+        directory = Path(directory)
+        cfg, document, rows = fx.large(directory, releases=2 * ROWS + 1, wide=True)
+        config = fx.provision(directory, cfg, document, rows)
+        with minute.serve(directory, config, audit=False) as (port, *_):
+            base = get(port, 'configuration')['settings']
+            for policy in (shares(32, '9999999999.99999999'), capital(1, 10_000)):
+                data, *_ = qualify(port, cfg, document, rows, base | dict(benchmark=policy))
+                assert data['comparison']['execution']['outcome'] == 'acquired'
+    #  Every field of a paired row at its widest.
     money, ratio, time = '-' + '9' * 29 + '.' + '9' * 8, '-1.' + '1' * 24 + 'E+4932', '2399-12-31T23:59:59Z'
     side = dict(equity=money, change=money, period_return=ratio, drawdown=ratio, peak_evaluation=4096, stale_held=32, stale_flat=32, any_stale=False)
     row = dict(index=4096, first_evaluation=4096, last_evaluation=4096, count=4096, sequence=4096, day='2399-12-31', interval=16_384, label=time,
