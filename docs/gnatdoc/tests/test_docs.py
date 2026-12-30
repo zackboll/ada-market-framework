@@ -841,6 +841,50 @@ class GuideCheckTests(unittest.TestCase):
         self.expected.unlink()
         self.assertIn("no expected output", self.policy()[0])
 
+    def test_tutorial_fences_are_verbatim_parts_of_their_program(self):
+        source = "examples/ada/example_daily_research.adb"
+        write(self.root, source, "procedure P is\nbegin\n   One;\n   Two;\nend P;\n")
+        write(self.root, "examples/ada/expected/example_daily_research.txt", "1. one\n2. two\n")
+        good = "# T\n\n```ada\n   One;\n   Two;\n```\n\n```text\n2. two\n```\n"
+        check = lambda text: guide_check.tutorial_problems({"tutorial-daily": text}, self.root)
+        self.assertEqual(check(good), [])
+        for old, new in (("   Two;", "   Three;"), ("   One;", "One;"), ("2. two", "2. three"),
+                         ("2. two", ". two"), ("   Two;\n", "")):
+            problems = check(good.replace(old, new))
+            if new:
+                self.assertEqual(len(problems), 1, (old, new))
+                self.assertIn("is not a verbatim part of", problems[0])
+            else:
+                self.assertEqual(problems, [])
+        #  Output cannot stand in for Ada.
+        self.assertEqual(len(check(good.replace("   One;\n   Two;\n", "1. one\n"))), 1)
+        (self.root / source).unlink()
+        self.assertIn("does not exist", check(good)[0])
+        self.assertEqual(guide_check.tutorial_problems({}, self.root), [])
+
+    def test_library_selection_matches_the_projects(self):
+        """docs/library-selection.md lists every supported library once with
+        its direct imports (MARKET-DOC-035)."""
+        text = (docs.ROOT / "docs/library-selection.md").read_text(encoding="utf-8")
+        table = text.split("| Library | Imports | Sparrow crate |", 1)[1].split("\n\n", 1)[0]
+        documented = {}
+        for line in table.splitlines()[2:]:
+            library, imports, crate = (c.strip() for c in line.strip("|").split("|"))
+            names = re.findall(r"`(\w+)`", imports)
+            if "directly" not in crate:
+                names += re.findall(r"`(\w+)`", crate)
+            self.assertNotIn(library, documented)
+            documented[library.strip("`")] = sorted(names)
+        actual = {}
+        for project in docs.load_json(docs.SCOPE)["projects"]:
+            if project["support"] == "library":
+                source = (docs.ROOT / project["gpr"]).read_text(encoding="utf-8")
+                actual[Path(project["gpr"]).stem] = sorted(
+                    re.findall(r'^\s*with\s+"(?:[\w./]*/)?(\w+)\.gpr"', source, re.M))
+        self.assertEqual(documented, actual)
+        tasks = text.split("## By task", 1)[1].split("## Dependencies", 1)[0]
+        self.assertEqual(sorted(re.findall(r"^\|[^|]*\| `(\w+)\.gpr`", tasks, re.M)), sorted(actual))
+
     def test_guides_are_published_from_one_directory_under_their_label(self):
         self.data["guides"][0]["source"] = "docs/guides/example-demo.md"
         self.assertIn("must be published from docs/example-demo.md", self.policy()[0])

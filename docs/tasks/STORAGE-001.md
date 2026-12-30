@@ -122,7 +122,7 @@ with a private temporary directory outside Git. The real collector's fake
 transport drives 20 pages and 200 invented bars, with a 16,384-byte request and
 100 unique 32-character symbols.
 
-The [shared v1 manifest byte budget](../storage.md#v1-manifest-byte-budget)
+The [shared v1 manifest byte budget](../storage.md#manifest-byte-budget)
 replaces the 32 KiB cap. `make test-storage` checks that the same fixture imports,
 both bars for a selected symbol query exactly, and the associated provenance
 returns the original manifest bytes and digest. A cap-plus-one manifest, a

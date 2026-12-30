@@ -1,5 +1,8 @@
 # Chronological strategy validation
 
+This guide tests a parameter choice on sessions that the choice has not seen, with new capital for
+each test. The [daily tutorial](tutorial-daily.md) explains the training boundary and runs a complete example.
+
 For minute data use the separate [intraday holdout](intraday-validation.md).
 
 [CSCV](overfitting-diagnostics.md) describes complementary rankings in a

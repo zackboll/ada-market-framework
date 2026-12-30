@@ -45,7 +45,7 @@ and [the portfolio guide](../portfolio-accounting.md) for the public contracts.
   fee. Direct boundary cases cover zero, minimum price and quantity, exact
   ties, maximum input magnitudes, invalid amounts, rates, limits and fees, and
   overflowing target quantities.
-- The compiled [account example](../guides/example-account-feedback.md) uses
+- The compiled [account example](../example-account-feedback.md) uses
   only public Ada packages. At a constant $10 reference close it requests 25,
   27.5, 22.5 and zero shares as marked equity moves. A $50 opening gap leaves
   the actual holding zero and the target pending. It liquidates at later opens

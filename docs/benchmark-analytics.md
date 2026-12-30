@@ -1,5 +1,8 @@
 # Benchmark-relative analytics
 
+This guide compares a completed portfolio with a passive investment that faces the same prices,
+capital and costs. See step 8 of the [daily tutorial](tutorial-daily.md) for a first comparison.
+
 This guide covers daily portfolios. For minute equity and passive execution
 see [intraday benchmarks](intraday-benchmarks.md).
 

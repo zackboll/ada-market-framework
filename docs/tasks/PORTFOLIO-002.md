@@ -38,7 +38,7 @@ Stale but usable closes still contribute; the output identifies them as stale.
 The [portfolio guide](../portfolio-accounting.md#portfolio-wide-assessment-and-allocation)
 specifies diagnostics and assumptions, the [strategy guide](../strategies.md#opt-into-simulated-account-feedback)
 shows how to consume `Publish`, and `make demo-portfolio-allocation` runs the
-[compiled guide example](../guides/example-portfolio-allocation.md).
+[compiled guide example](../example-portfolio-allocation.md).
 
 ## Qualification evidence
 

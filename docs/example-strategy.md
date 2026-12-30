@@ -2,8 +2,7 @@
 
 [`Market.Strategies`](api:Market.Strategies) defines the strategy interface and
 [`Market.Strategies.Runner`](api:Market.Strategies.Runner) runs a strategy over an admitted replay session.
-Neither is published on this site yet; see the
-[strategy guide](strategies.md). This strategy targets 10 units
+See the [strategy guide](strategies.md). This strategy targets 10 units
 of a series whose close rose since its previous bar, and 0 otherwise.
 
 This is the complete program [`examples/ada/example_strategy.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_strategy.adb).

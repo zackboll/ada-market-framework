@@ -1,5 +1,8 @@
 # Typed offline strategy experiments
 
+This guide runs one strategy with many parameter values on the same history. Steps 9 and 10 of the
+[daily tutorial](tutorial-daily.md) show a small sweep and why its winner needs validation.
+
 For a 1Min snapshot use [intraday optimization](intraday-optimization.md).
 Minute sweeps reuse the execution policy but charge scheduled instrument slots
 and support parallel equity capture. The schedule and identities below are daily.

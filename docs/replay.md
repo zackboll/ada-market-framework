@@ -1,5 +1,16 @@
 # Deterministic historical market replay
 
+This guide describes how stored history is released to a strategy in time order, one completed bar at
+a time. The [daily tutorial](tutorial-daily.md) captures one from SQLite with a missing bar.
+
+Import `market_replay.gpr` and use [`Market.Replay`](api:Market.Replay) for the standalone Ada
+library. [`Market.Replay.SQLite`](api:Market.Replay.SQLite) (`market_replay_sqlite.gpr`) adds offline SQLite
+capture. Both projects are exposed through Alire. The core imports the domain
+types and [`Market.Collection`](api:Market.Collection) but does not link SQLite, JSON, HTTP, provider
+authentication, brokerage interfaces, browser code, or indicators.
+
+## Slices
+
 [`Market.Replay.Slice`](api:Market.Replay.Slice) copies a nonempty scheduled interval without contacting
 the original source. It preserves full keys, missing slots, original labels
 and modeled availability; the caller selects the first evaluation release.
@@ -7,12 +18,6 @@ The new snapshot has local ordinals, the slice's calendar span and cutoff,
 and no original calendar file-byte digest. Its ordinary replay v1 identity
 does not contain observations outside the slice. See [validation](validation.md)
 for how training and testing use independent slices.
-
-Import `market_replay.gpr` and use [`Market.Replay`](api:Market.Replay) for the standalone Ada
-library. [`Market.Replay.SQLite`](api:Market.Replay.SQLite) (`market_replay_sqlite.gpr`) adds offline SQLite
-capture. Both projects are exposed through Alire. The core imports the domain
-types and [`Market.Collection`](api:Market.Collection) but does not link SQLite, JSON, HTTP, provider
-authentication, brokerage interfaces, browser code, or indicators.
 
 ## Completed minute bars
 

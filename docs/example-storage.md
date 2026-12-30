@@ -1,8 +1,8 @@
 # Storage example
 
 [`Market.Storage`](api:Market.Storage) is the backend-independent storage contract and
-[`Market.Storage.SQLite`](api:Market.Storage.SQLite) its SQLite backend. Neither is published on this
-site yet; see the [storage guide](storage.md) and the
+[`Market.Storage.SQLite`](api:Market.Storage.SQLite) its SQLite backend. See the
+[storage guide](storage.md) and the
 [specification](https://github.com/zackboll/ada-market-framework/blob/main/storage/interface/market-storage.ads). The program
 imports the synthetic fixture into a new database twice, then reads it
 back.

@@ -1,5 +1,8 @@
 # Strategies on completed minute bars
 
+This guide defines strategies on one-minute bars. The [minute tutorial](tutorial-minute.md) writes one that ends each day
+without a position.
+
 Use [`Market.Strategies.Intraday`](api:Market.Strategies.Intraday) for one-minute decisions. Its `Strategy`,
 `Decision_Set`, replay inputs and `Runner.Decision_Batch` are distinct from
 those of the [daily interface](strategies.md). No daily bar is synthesized.
