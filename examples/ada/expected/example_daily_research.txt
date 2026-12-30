@@ -1,0 +1,28 @@
+2. impossible bar rejected
+2. bars accepted 179
+3. import 1: IMPORTED, new bars 179
+3. import 2: ALREADY_IMPORTED, new bars 0
+   DEMOB bars stored for the week of 2024-01-08: 4
+4. releases 90, first evaluated release 11
+5. release 8 has no DEMOB bar
+5. ten-bar average of DEMOB first ready at release 11
+6. first decision at 2024-01-15T21:00:00Z, targets 1
+6. decision batches 80, none during warm-up
+7. first fill: decided 2024-01-15T21:00:00Z, filled at the open of 2024-01-16T14:30:00Z
+   buys 6, sells 5, commissions 11.00000000, slippage 24.39850000
+   final equity 10437.60150000
+8. return 4.38%, maximum drawdown 1.54%
+   buy and hold -2.19%, excess 6.57%
+9. window 2: net profit 265.05500000, fills 32
+9. window 3: net profit 272.52000000, fills 26
+9. window 5: net profit 437.60150000, fills 11
+9. window 8: net profit 338.36800000, fills 8
+9. window 10: net profit 286.39400000, fills 8
+10. fold 1 tests 2024-02-12 to 2024-03-01: window 5, training 449.49700000, held out -30.05350000
+10. fold 2 tests 2024-03-04 to 2024-03-22: window 8, training 185.57000000, held out 179.76700000
+10. fold 3 tests 2024-03-25 to 2024-04-12: window 8, training 179.76700000, held out -72.67200000
+10. fold 4 tests 2024-04-15 to 2024-05-03: window 5, training 129.36900000, held out 72.55600000
+10. one account through all folds: 10000.00000000 to 10114.00250000
+11. winners: 2 distinct, 2 changes in 3 transitions
+    excess over buy and hold 3.70%, resampled 5% to 95%: -1.99% to 9.17%
+    behind buy and hold in 91 of 500 paths

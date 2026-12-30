@@ -5,11 +5,11 @@
 usage: run_examples.py [--storage]
 
 Without ``--storage``, runs the examples built by ``api_examples.gpr``; with
-it, the SQLite example built by ``storage_example.gpr``, which needs Alire.
+it, the SQLite examples built by ``storage_example.gpr``, which need Alire.
 Run the matching ``make`` target, which builds them first. Each example runs
 twice, from the repository root. Both runs must exit with status 0, write
 nothing to standard error and print exactly ``expected/<name>.txt``. The
-storage example gets a new database in a new owner-only temporary directory
+storage examples each get a new database in a new owner-only temporary directory
 outside the checkout for each run.
 """
 from __future__ import annotations
@@ -71,6 +71,8 @@ EXAMPLES = {
         "example_storage": [DATABASE, DATASET],
         "example_intraday_storage": [DATABASE],
         "example_minute_plan": [DATABASE],
+        "example_daily_research": [DATABASE, "examples/data/tutorial_daily.csv"],
+        "example_minute_research": [DATABASE, "examples/data/tutorial_minute.csv"],
     },
 }
 
@@ -98,6 +100,11 @@ def consistency() -> None:
         known |= mains
     sources = {p.stem for p in HERE.glob("example_*.adb")}
     expected = {p.stem for p in (HERE / "expected").glob("*.txt")}
+    generator = HERE.parent / "data" / "generate.py"
+    result = subprocess.run([sys.executable, "-B", str(generator), "--check"],
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise ExampleError(f"tutorial datasets: {result.stderr.strip()}")
     if sources != known or expected != known:
         raise ExampleError(f"example sources {sorted(sources)}, expected outputs {sorted(expected)} "
                            f"and projects {sorted(known)} must name the same examples")
