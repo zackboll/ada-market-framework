@@ -1,4 +1,5 @@
 GPRBUILD ?= gprbuild
+ALR ?= alr
 JOBS ?= 0
 NPM ?= npm
 GPR_DIR := gpr
@@ -648,6 +649,16 @@ benchmark-validation-regimes:
 test-examples:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/api_examples.gpr
 	python3 -B examples/ada/run_examples.py
+
+# Build the application of docs/getting-started.md in a new directory outside
+# the source tree. The first target needs only GNAT and GPRbuild, the second
+# one Alire. Both keep the directory and print its name.
+.PHONY: test-getting-started test-getting-started-alire
+test-getting-started:
+	sh examples/consumer/check.sh gprbuild "$(GPRBUILD)"
+
+test-getting-started-alire:
+	sh examples/consumer/check.sh alire "$(ALR)"
 
 test-examples-storage:
 	$(GPRBUILD) -p -j$(JOBS) -P examples/ada/storage_example.gpr
