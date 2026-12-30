@@ -104,6 +104,12 @@ the `Sources` child described in
 [session statistics](intraday-statistical-robustness.md). It reads this ledger
 and runs nothing.
 
+## Parameter stability
+
+The `Stability` child compares the training selections of successive folds and keeps
+each fold's actual entry and exit state. See
+[intraday parameter stability](intraday-parameter-stability.md).
+
 ## Compiled example
 
 Run `make demo-validation-minute-continuous`. The second independent account

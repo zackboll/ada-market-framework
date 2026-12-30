@@ -1,0 +1,36 @@
+Rolling: selected 4 of 4, distinct 2, modal count 2, longest run 2
+  changes 2 of 3 adjacent pairs
+  fold 1 winner 1, lead 8.00000000, held-out 100.00000000 to 95.00000000
+  fold 2 winner 2, lead 3.00000000, held-out 100.00000000 to 100.00000000
+  fold 3 winner 2, lead 4.00000000, held-out 100.00000000 to 100.00000000
+  fold 4 winner 1, lead 4.00000000, held-out 100.00000000 to 98.00000000
+   1 to 2 COMPARABLE, steps 1, previous winner now ranks 2
+   2 to 3 COMPARABLE, steps 0, previous winner now ranks 1
+   3 to 4 COMPARABLE, steps 1, previous winner now ranks 2
+Expanding: selected 4 of 4, distinct 1, modal count 4, longest run 4
+  changes 0 of 3 adjacent pairs
+  fold 1 winner 1, lead 8.00000000, held-out 100.00000000 to 95.00000000
+  fold 2 winner 1, lead 3.00000000, held-out 100.00000000 to 101.00000000
+  fold 3 winner 1, lead 4.00000000, held-out 100.00000000 to 103.00000000
+  fold 4 winner 1, lead 7.00000000, held-out 100.00000000 to 98.00000000
+   1 to 2 COMPARABLE, steps 0, previous winner now ranks 1
+   2 to 3 COMPARABLE, steps 0, previous winner now ranks 1
+   3 to 4 COMPARABLE, steps 0, previous winner now ranks 1
+Rolling, training profit of at least $1: selected 2 of 4, distinct 1, modal count 2, longest run 1
+  changes 0 of 0 adjacent pairs, no rate
+  fold 1 winner 1, no runner-up, held-out 100.00000000 to 95.00000000
+  fold 2 no eligible candidate
+  fold 3 no eligible candidate
+  fold 4 winner 1, no runner-up, held-out 100.00000000 to 98.00000000
+   1 to 2 GAP
+   2 to 3 GAP
+   3 to 4 GAP
+Rolling, one account: selected 4 of 4, distinct 2, modal count 2, longest run 2
+  changes 2 of 3 adjacent pairs
+  fold 1 winner 1, lead 8.00000000, held-out 100.00000000 to 95.00000000
+  fold 2 winner 2, lead 3.00000000, held-out 95.00000000 to 95.00000000
+  fold 3 winner 2, lead 4.00000000, held-out 95.00000000 to 95.00000000
+  fold 4 winner 1, lead 4.00000000, held-out 95.00000000 to 93.00000000
+   1 to 2 COMPARABLE, steps 1, previous winner now ranks 2
+   2 to 3 COMPARABLE, steps 0, previous winner now ranks 1
+   3 to 4 COMPARABLE, steps 1, previous winner now ranks 2

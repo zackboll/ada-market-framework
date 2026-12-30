@@ -1,5 +1,7 @@
 # Parameter stability
 
+For minute validations use [intraday parameter stability](intraday-parameter-stability.md).
+
 To report [selection bias](overfitting-diagnostics.md) alongside this
 training evidence, project the report's `ID`, `Selected` and `Changes` into
 `Overfitting.CSCV.Stability_Evidence`. This is a caller-declared link, not
