@@ -845,45 +845,78 @@ class GuideCheckTests(unittest.TestCase):
         source = "examples/ada/example_daily_research.adb"
         write(self.root, source, "procedure P is\nbegin\n   One;\n   Two;\nend P;\n")
         write(self.root, "examples/ada/expected/example_daily_research.txt", "1. one\n2. two\n")
-        good = "# T\n\n```ada\n   One;\n   Two;\n```\n\n```text\n2. two\n```\n"
-        check = lambda text: guide_check.tutorial_problems({"tutorial-daily": text}, self.root)
-        self.assertEqual(check(good), [])
-        for old, new in (("   Two;", "   Three;"), ("   One;", "One;"), ("2. two", "2. three"),
-                         ("2. two", ". two"), ("   Two;\n", "")):
-            problems = check(good.replace(old, new))
-            if new:
-                self.assertEqual(len(problems), 1, (old, new))
-                self.assertIn("is not a verbatim part of", problems[0])
-            else:
-                self.assertEqual(problems, [])
-        #  Output cannot stand in for Ada.
-        self.assertEqual(len(check(good.replace("   One;\n   Two;\n", "1. one\n"))), 1)
+        ada, text = "```ada\n   One;\n   Two;\n```\n", "```text\n2. two\n```\n"
+        def check(body: str, guide: str = "tutorial-daily") -> list[str]:
+            return guide_check.tutorial_problems({guide: "# T\n\n" + body}, self.root)
+        self.assertEqual(check(ada + "\n" + text + "\n```sh\nmake\n```\n"), [])
+        for body in (ada.replace("Two", "Three"), ada.replace("   One", "One"),
+                     text.replace("two", "three"), text.replace("2. two", ". two"),
+                     #  Output is not Ada, and Ada is not output.
+                     "```ada\n1. one\n```\n", "```text\n   One;\n```\n"):
+            self.assertEqual([p.count("is not a verbatim part of") for p in check(body)], [1], body)
+        for opening in ("~~~ada", "````ada", "```ada x", " ```ada", "```Ada", "- ```ada", "> ```ada"):
+            closing = opening.strip(" ->").rstrip("adAx ")
+            self.assertTrue(any("unsupported form of fence" in p for p in
+                                check(f"{opening}\n   Wrong;\n{closing}\n")), opening)
+        self.assertIn("1 blocks without a language, expected 0", check("```\n   Wrong;\n```\n")[0])
+        self.assertIn("empty fence", check("```ada\n```\n")[0])
+        self.assertIn("not closed", check("```ada\n   One;\n")[0])
         (self.root / source).unlink()
-        self.assertIn("does not exist", check(good)[0])
+        self.assertIn("does not exist", check(ada)[0])
         self.assertEqual(guide_check.tutorial_problems({}, self.root), [])
+
+    @staticmethod
+    def imports(gpr: str) -> list[str]:
+        """The projects in the with clauses of a project file, sorted."""
+        code = re.sub(r"--.*", "", gpr)
+        head = re.split(r"(?im)^\s*(?:(?:abstract|standard|library|aggregate|configuration)\s+)*"
+                        r"project\s", code, maxsplit=1)[0]
+        return sorted(Path(n).name.removesuffix(".gpr").lower()
+                      for n in re.findall(r'"([^"]+)"', head))
+
+    def test_project_imports_are_read_completely(self):
+        self.assertEqual(self.imports('--  with "no.gpr";\nwith "a.gpr", "../x/B.gpr";\n'
+                                      'limited with "c";\nlibrary project P is\n'
+                                      '   for Library_Name use "p";\nend P;\n'), ["a", "b", "c"])
 
     def test_library_selection_matches_the_projects(self):
         """docs/library-selection.md lists every supported library once with
-        its direct imports (MARKET-DOC-035)."""
+        its direct imports and its crate, and its picture has only these
+        imports (MARKET-DOC-035)."""
+        actual = {Path(p["gpr"]).stem: self.imports((docs.ROOT / p["gpr"]).read_text(encoding="utf-8"))
+                  for p in docs.load_json(docs.SCOPE)["projects"] if p["support"] == "library"}
+        def own(name: str) -> list[str]:
+            return [i for i in actual.get(name, []) if not i.startswith("market_")]
+        expected = {}
+        for name, imports in actual.items():
+            inherited = [(crate, i) for i in imports for crate in own(i)]
+            expected[name] = (
+                ", ".join(f"`{i}`" for i in sorted(set(imports) - set(own(name)))) or "None",
+                ", ".join(f"`{c}`" for c in own(name))
+                or "; ".join(["None directly"] + [f"`{c}` through `{i}`" for c, i in inherited])
+                if own(name) or inherited else "None")
         text = (docs.ROOT / "docs/library-selection.md").read_text(encoding="utf-8")
-        table = text.split("| Library | Imports | Sparrow crate |", 1)[1].split("\n\n", 1)[0]
-        documented = {}
-        for line in table.splitlines()[2:]:
-            library, imports, crate = (c.strip() for c in line.strip("|").split("|"))
-            names = re.findall(r"`(\w+)`", imports)
-            if "directly" not in crate:
-                names += re.findall(r"`(\w+)`", crate)
-            self.assertNotIn(library, documented)
-            documented[library.strip("`")] = sorted(names)
-        actual = {}
-        for project in docs.load_json(docs.SCOPE)["projects"]:
-            if project["support"] == "library":
-                source = (docs.ROOT / project["gpr"]).read_text(encoding="utf-8")
-                actual[Path(project["gpr"]).stem] = sorted(
-                    re.findall(r'^\s*with\s+"(?:[\w./]*/)?(\w+)\.gpr"', source, re.M))
-        self.assertEqual(documented, actual)
+        table, rest = text.split("| Library | Imports | Sparrow crate |", 1)[1].split("\n\n", 1)
+        rows = [[c.strip() for c in line.strip("|").split("|")] for line in table.splitlines()[2:]]
+        self.assertEqual(sorted(r[0].strip("`") for r in rows), sorted(actual))
+        for library, imports, crate in rows:
+            order = ", ".join(sorted(imports.split(", ")))
+            self.assertEqual((order, crate), expected[library.strip("`")], library)
         tasks = text.split("## By task", 1)[1].split("## Dependencies", 1)[0]
         self.assertEqual(sorted(re.findall(r"^\|[^|]*\| `(\w+)\.gpr`", tasks, re.M)), sorted(actual))
+        above, shown = None, set()
+        for line in rest.split("```text\n", 1)[1].split("```", 1)[0].splitlines():
+            parts = line.split()
+            if parts[0] == "->":
+                self.assertIn(parts[1], actual[above], line)
+                parts = parts[1:]
+            for left, arrow, right in zip(parts[::2], parts[1::2], parts[2::2]):
+                self.assertIn(arrow, ("->", "<-"))
+                user, used = (left, right) if arrow == "->" else (right, left)
+                self.assertIn(used, actual[user], line)
+            above = parts[0]
+            shown.update(parts[::2])
+        self.assertEqual({s for s in shown if s.startswith("market_")}, set(actual))
 
     def test_guides_are_published_from_one_directory_under_their_label(self):
         self.data["guides"][0]["source"] = "docs/guides/example-demo.md"
