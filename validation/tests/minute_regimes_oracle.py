@@ -248,12 +248,11 @@ def binary(token):
 DIVISION, SUM = F(1, 2**60), F(2, 10**17)
 
 
-def near(got, want, tolerance=DIVISION, scale=0):
-    # Relative to the value itself. Scale admits a floating recurrence over
-    # inputs of that size, but never a lost or invented quantity or sign.
+def near(got, want, tolerance=DIVISION):
+    # Relative to the value itself: never a lost or invented quantity or sign.
     if not want or not got or (got > 0) != (want > 0):
         return got == want
-    return abs(F(got)-F(want)) <= tolerance*max(abs(F(want)), F(scale))
+    return abs(F(got)-F(want)) <= tolerance*abs(F(want))
 
 
 def exactly(token, want, tolerance=DIVISION):
@@ -268,12 +267,14 @@ def exactly(token, want, tolerance=DIVISION):
 def spread(sigma, xs, slop=0):
     # Sample deviation bounds for a known range, attained by a two-point
     # sample and by an even split. Equal observations deviate by exactly
-    # zero. Slop is the absolute error of a floating recurrence, if any.
+    # zero. Slop is the absolute error of a floating recurrence, if any; it
+    # also bounds the dispersion that a zero reading can hide. Without one, a
+    # zero is lost precision, which the caller judges.
     width, n, slack = max(xs)-min(xs), len(xs), 1+F(1, 10**15)
     if sigma < 0 or (not width and sigma):
         invalid()
     low, high = (sigma+slop)**2*slack, max(sigma-slop, 0)**2
-    if sigma and not (width**2/F(2*(n-1)) <= low and high <= slack*width**2*n/F(4*(n-1))):
+    if (sigma or slop) and not (width**2/F(2*(n-1)) <= low and high <= slack*width**2*n/F(4*(n-1))):
         invalid()
 
 
@@ -348,10 +349,12 @@ def check_decision(row, want, case, note):
         if not near(value, exact):
             note('3/1', move, exact)
     if sigma != 'NA':
-        value, i = binary(sigma), row[0]
+        value, exact, i = binary(sigma), F(want[4][1]), row[0]
         prices = [r[3] for r in tape[i-window-1:i]]
         xs = [F(b-a, a) for a, b in zip(prices, prices[1:])]
-        spread(F(dec(value)/Decimal(scale).sqrt()), xs, SUM*max(map(abs, xs)))
+        # The recurrence's error in one period, before annualization.
+        slop = SUM*max(map(abs, xs))
+        spread(F(dec(value)/Decimal(scale).sqrt()), xs, slop)
         # All campaign thresholds are binary-exact except 100 bps. No random
         # observation is allowed an unchecked boundary.
         cutoff = F(threshold, 10000)
@@ -359,7 +362,9 @@ def check_decision(row, want, case, note):
             cutoff = F(round(cutoff*2**70), 2**70)
         if (value >= cutoff) != (row[6] == 'HIGH'):
             invalid()
-        if not near(value, want[4][1], SUM, max(map(abs, xs))*scale):
+        # Annualization multiplies the reading and its error by the square root
+        # of the periods. Compare squares; a zero is never merely inexact.
+        if bool(value) != bool(exact) or (value-exact)**2 > scale*slop**2:
             note('4/1', sigma, want[4][1])
 
 
@@ -517,15 +522,26 @@ def check_precision(data, trials):
         engine = got[-1]
         if type(engine) is not list or len(engine) != 6:
             invalid()
-        for n, xs in enumerate((u, v, active if len(active) == len(u) else [None])):
+        for n, (xs, places) in enumerate([(u, 108), (v, 108), (active if len(active) == len(u) else [None], 168)]):
             want = distribution(xs) if None not in xs else ['NA']*8
             for j, field in enumerate((4, 7)):
                 token = engine[2*n+j]
                 if (token == 'NA') != (want[field] == 'NA'):
                     invalid()
-                # Engines keep the truncation residue of an exactly zero sum.
-                if token != 'NA' and not (near(binary(token), want[field], F(1, 10**16)) or
-                                          not want[field] and abs(binary(token)) < F(1, 10**100)):
+                if token == 'NA':
+                    continue
+                value, exact = binary(token), want[field]
+                if field == 7:
+                    spread(value, xs)
+                elif not any(xs):
+                    # Nothing was truncated, so nothing can remain.
+                    if value:
+                        invalid()
+                elif value and not exact:
+                    # The engine truncates each return at its last decimal
+                    # place. Only the sum of those errors can remain.
+                    exact = F(sum(int(x*10**places) for x in xs), len(xs)*10**places)
+                if not near(value, exact, F(1, 10**16)):
                     errors.append((i, n, f'engine/{n}/{field}', token, want[field]))
         for xs in samples:
             seen['distributions'] += bool(xs)
