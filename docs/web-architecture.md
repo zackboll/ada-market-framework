@@ -17,7 +17,9 @@ names, health, and [authenticated research routes](research-api.md). The HTTP
 layer shares exact loopback authority, request framing, CSP and private bearer
 checks; no history reader or collection operations are registered. Its native
 research worker owns capture, simulation, hashing and projection, with only
-bounded immutable result reads on the reactor.
+bounded immutable result reads on the reactor. The executable serves either daily
+or, with `--minute-config`, [minute documents](research-api.md#minute-mode-v2);
+`result/sessions` is registered only for minutes.
 
 ## Quick start
 
@@ -113,9 +115,11 @@ before application dispatch; these aren't covered by the JSON contract.
   is no runtime file lookup, writable state or external service access.
 - The authenticated compositions `Market.Web.Server.History`,
   `Market.Web.Server.History.Collection` (with
-  `Market.Data_Access.Coordinator`) and `Market.Web.Server.Research` (with
-  `Research_Jobs` and `Research_Results`) belong to their application
-  projects. Their specifications describe routes, tokens, task structure,
+  `Market.Data_Access.Coordinator`), `Market.Web.Server.Research` and
+  `Market.Web.Server.Research_Minute` belong to their application
+  projects. The two research modes are instances of the generic
+  `Market.Web.Server.Research_Host` over `Research_Jobs.Slots`, with
+  `Research_Results` and `Research_Results.Minute` as their results. Their specifications describe routes, tokens, task structure,
   limits and failure categories for maintainers; they are excluded from
   coverage and are not library interfaces. Each executable's main
   procedure starts with its usage, defaults and exit statuses.

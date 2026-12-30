@@ -10,6 +10,7 @@ with Research_Simulation;
 
 package body Research_Results is
    package M renames BT.Money;
+   use all type Research_Jobs.Phase;
    use type F.Ratio, M.Amount, P.Disposition;
 
    procedure Free_Input is new Ada.Unchecked_Deallocation (R.Snapshot, Input_Access);

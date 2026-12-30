@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the two checks against a real OpenBao share.
+"""What the three checks against a real OpenBao share.
 
 `enter` is their entry point. It decides which executable may run, starts the
 isolated child and names the result. `Vault` holds the requests and assertions that
@@ -58,13 +58,17 @@ def sealed(path):
     between the check and a launch has no effect. Raises OSError rather than
     return a copy that the kernel does not report as sealed."""
     copy = os.memfd_create("bao", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
-    with open(path, "rb") as source, open(copy, "wb", closefd=False) as target:
-        shutil.copyfileobj(source, target, 1 << 20)
-    seals = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
-    fcntl.fcntl(copy, fcntl.F_ADD_SEALS, seals)
-    if fcntl.fcntl(copy, fcntl.F_GET_SEALS) & seals != seals:
-        raise OSError("the copy is not sealed")
-    return copy
+    try:
+        with open(path, "rb") as source, open(copy, "wb", closefd=False) as target:
+            shutil.copyfileobj(source, target, 1 << 20)
+        seals = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
+        fcntl.fcntl(copy, fcntl.F_ADD_SEALS, seals)
+        if fcntl.fcntl(copy, fcntl.F_GET_SEALS) & seals != seals:
+            raise OSError("the copy is not sealed")
+        return copy
+    except BaseException:
+        os.close(copy)  # Ownership transfers only on success.
+        raise
 
 
 def loopback_up():
@@ -79,12 +83,13 @@ def serve(arguments, log, env):
                             stdout=log, stderr=log, pass_fds=(BAO,), env=env)
 
 
-def enter(script, setting, case, scenarios, verdict, rehearsal=None, tools=()):
+def enter(script, setting, case, scenarios, verdict, rehearsal=None, tools=(), inputs=()):
     """Runs the check in `script`, whose tests are in the class named `case`.
 
     Without `rehearsal` the child prints the verdict. With it the parent does, after
     it has also interrupted two runs that `rehearsal` prepares; see supervision.py.
-    `tools` names other programs that the tests need.
+    `tools` names other programs that the tests need, and `inputs` other variables that the
+    child gets.
     """
     global BAO
     words = sys.argv[1:]
@@ -131,7 +136,7 @@ def enter(script, setting, case, scenarios, verdict, rehearsal=None, tools=()):
     if mandatory and not pinned(binary):
         sys.exit(title + other)
     options = "--pid", "--fork", "--kill-child"
-    env = {**ENV, "OPENBAO_BIN": binary}
+    env = {**ENV, **{name: os.environ.get(name, "") for name in inputs}, "OPENBAO_BIN": binary}
     if rehearsal:
         def command(*mode):
             return isolation.command(script, HIDDEN, *options, words=(*mode, *words))

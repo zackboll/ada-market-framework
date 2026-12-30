@@ -239,8 +239,7 @@ class Child(unittest.TestCase):
         make = (ROOT / "Makefile").read_text()
         for target, script in zip(("qualify-openbao", "qualify-openbao-persistent"), SCRIPTS):
             self.assertRegex(make, f"(?m)^{target}:\n\tOPENBAO_BIN=.* deploy/examples/openbao/{script} pinned$")
-        for workflow in (ROOT / ".github/workflows").iterdir():
-            self.assertNotIn("qualify-openbao", workflow.read_text())
+        # The shared workflow check is in test_safety.Published, against Git blobs only.
 
 
 class Machine:

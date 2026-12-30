@@ -32,7 +32,7 @@ from synthetic import ENV, HERE, main
 import test_persistence
 from test_safety import Opens
 
-VERDICTS = ("ACTUAL_OPENBAO_QUALIFIED", "ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED")
+VERDICTS = ("ACTUAL_OPENBAO_QUALIFIED", "ACTUAL_OPENBAO_PERSISTENCE_QUALIFIED", "ACTUAL_OPENBAO_SYSTEMD_QUALIFIED")
 DEV, PERSISTENT = "integration_openbao.py", "integration_persistence.py"
 CHILDREN = "/proc/self/task/*/children"
 ADOPTION, QUESTION = "prctl(PR_SET_CHILD_SUBREAPER)", "prctl(PR_GET_CHILD_SUBREAPER)"
@@ -252,7 +252,7 @@ class Offline(Platform):
     def test_discovery(self):
         python = self.python(*OWNERSHIP, *SEALING)
         for name, skipped in (("test_persistence.py", len(self.NATIVE)), ("test_safety.py", int(os.geteuid() == 0)),
-                              ("integration_*.py", 14), ("vault_double.py", 8)):
+                              ("integration_*.py", 25), ("vault_double.py", 8)):
             with self.subTest(name):
                 self.passes(self.witness(python, "-B", "-m", "unittest", "discover", "-s", HERE, "-p", name), skipped)
 
