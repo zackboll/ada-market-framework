@@ -47,7 +47,8 @@ These rules were measured with GNATdoc 26.0.0 (see
   Repeat or reword shared rules for each declaration that needs them, or
   document them once in the package description and refer to it.
 - **Unattached comments** (for example, at the end of the visible part before
-  `private`) are not published. Move them.
+  `private`) do not appear on the reference page, only on the source page.
+  Move them.
 - **Record components and enumeration literals:** a comment immediately above
   the component or literal documents it. A same-line comment after a
   component also documents it (existing `Market.Storage` records use this);
@@ -124,7 +125,7 @@ An example in documentation must compile against the current API.
 - A complete example belongs in `examples/ada/` with its expected output,
   shown verbatim by a guide `docs/example-*.md` (see
   [compiled examples](api-documentation.md#compiled-examples)). `make
-  test-examples` and `make docs-check` keep the program, its output and the
+  test-examples` and `alr -n exec -- make docs-check` keep the program, its output and the
   page in step. Write it with full names (`Market.Bars.Create`, not a
   renaming or `use type`), so that the published page can link each name to
   its declaration.
@@ -136,7 +137,8 @@ An example in documentation must compile against the current API.
 - Present tense, active voice, complete sentences. Start with what the
   declaration does or represents, not its name.
 - Use the declared names exactly (`Max_Period`, `Invalid_Stream`).
-- Keep comments in the specification; bodies are not published.
+- Keep the contract in the specification: comments in a body never appear on
+  the reference page, only on the source page of a non-generic package.
 - Prefer one precise sentence to a vague paragraph.
 
 ## Documentation in feature work
@@ -175,30 +177,32 @@ documentation task does it. Before requesting review:
    specification or body that no project or exclusion rule covers. Moving a
    package out of the measured or published scope needs an owner decision
    (below).
-7. **Published sources.** The site publishes every file in `src/` and
-   `indicators/src/` whole, specifications with their private parts and
-   package bodies with their helpers
+7. **Published sources.** The site publishes whole the files of every library
+   whose `publication` is `published` in `docs/gnatdoc/api-scope.json`:
+   public specifications with their private parts, and the bodies of
+   non-generic packages with their helpers
    ([source browsing](api-documentation.md#source-browsing)). If the change
    touches one of them, or anything that changes GNATdoc's output for a
    published package, `make docs-guard` and `make docs-check` reject the
    committed evidence and name the file. Read each such file as published
    text (no credentials, host paths, account data or private strategy
-   code), then run `make docs-source-pin-adopt` and commit
+   code), then run `alr -n exec -- make docs-source-pin-adopt` and commit
    `docs/gnatdoc/source-native-bodies.json` with `docs/gnatdoc/enhance.toml`.
    Do not adopt evidence for a file you have not reviewed, and do not
    disable source browsing to pass a check: that is a scope reduction. The
    same adoption refreshes the guide contract after any edit to a published
    guide or example; commit `docs/gnatdoc/authored.json` too.
-8. **Checks.** Run `make test-docs docs-guard` (Python and Git only) and, with
-   GNATdoc, `make docs-check docs-inventory` and `alr -n exec -- make
-   docs-coverage` (the measured scope imports Sparrow; see
+8. **Checks.** Run `make test-docs docs-guard docs-inventory` (Python and
+   Git only) and, with GNATdoc, `alr -n exec -- make docs-check
+   docs-coverage` (both scopes import Sparrow; see
    `docs/api-documentation.md`). CI runs all of them, and `make
    docs-browser`, on the pull request merged into its base branch.
 9. **Pull request.** List the documentation changes and check results, and
-   any source-view or guide evidence change with the files `make
-   docs-source-pin` reported as newly authorized or changed; the reviewer
-   confirms each may be published whole or as rendered. A change with no observable contract change (an internal
-   refactoring, a test or build fix) says why no documentation changed.
+   any source-view or guide evidence change with the files `alr -n exec --
+   make docs-source-pin` reported as newly authorized or changed; the
+   reviewer confirms each may be published whole or as rendered. A change
+   with no observable contract change (an internal refactoring, a test or
+   build fix) says why no documentation changed.
 
 Do not write comments that restate a name to satisfy a check, and do not
 rewrite the comments of declarations that a change does not affect.
@@ -264,8 +268,8 @@ the committed `docs/gnatdoc/coverage-baseline.txt`, which is empty:
 
 - **New gap:** document the new or changed public declaration. The baseline
   cannot be used to accept it (`make docs-guard` rejects the addition).
-- **Resolved gap:** remove the line (or run `make docs-coverage-baseline` and
-  check that the diff only removes lines).
+- **Resolved gap:** remove the line (or run `alr -n exec -- make
+  docs-coverage-baseline` and check that the diff only removes lines).
 - **Newly measured package:** document it before adding its project to the
   measured scope where practical. Otherwise its existing gaps may be admitted
   as historical debt in the same change: `make docs-guard` accepts baseline

@@ -14,7 +14,7 @@ synthetic in the examples, and are not investment recommendations.
 
 ## Passive execution
 
-Import `market_backtest.gpr` for `Market.Backtest.Benchmarks`. Pass a completed
+Import `market_backtest.gpr` for [`Market.Backtest.Benchmarks`](api:Market.Backtest.Benchmarks). Pass a completed
 `Portfolios.Run` or `Run_With_Account` result, an admitted replay and its explicit
 opening schedule, a `Definition`, matched financial settings, and a `Budget`.
 No active strategy instance is needed. A separately admitted replay may select
@@ -64,7 +64,7 @@ the opening of the first evaluation release; with no evaluation release the
 funding instant is the sentinel `0001-01-01T00:00:00Z`, which then labels the
 relative drawdown endpoints.
 
-`Market.Backtest.Performance.Relative.Analyze` accepts just two completed
+[`Market.Backtest.Performance.Relative.Analyze`](api:Market.Backtest.Performance.Relative.Analyze) accepts just two completed
 observation arrays, positive original amounts, a common UTC funding instant,
 and explicit annualization on each side. It needs no replay object or strategy.
 It rejects unequal arrays, mismatched dates or releases, incompatible
@@ -151,8 +151,8 @@ and explicitly charge the passive execution in the comparison budget. The
 active portfolio is not rerun, and cost-relative equity analysis does not
 change the passive API's matched-finance requirement.
 
-Instantiate `Market.Validation.Benchmarks` with the same generic
-`Market.Validation.Continuous` instance that produced the result. Supply a
+Instantiate [`Market.Validation.Benchmarks`](api:Market.Validation.Benchmarks) with the same generic
+[`Market.Validation.Continuous`](api:Market.Validation.Continuous) instance that produced the result. Supply a
 passive replay (for example an evaluation-only `Replay.Slice`) covering the
 entire held-out interval. `Compare` borrows the already-completed ledger via
 `Visit_Portfolio`. It does not rerun the strategy or its training sweeps. The

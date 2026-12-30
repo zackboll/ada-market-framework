@@ -143,7 +143,8 @@ package Market.Backtest.Intraday.Performance is
       Annualized_Sharpe : Metric;
       --  ACT/365 from first to last observed trading date. Uses the same
       --  near-zero log and exponential series as daily performance. Unavailable
-      --  for one date or overflow; zero ending wealth gives -1 with duration.
+      --  for one date or overflow. With duration, zero ending equity or a ratio
+      --  too small to represent gives -1.
       CAGR : Metric;
    end record;
 

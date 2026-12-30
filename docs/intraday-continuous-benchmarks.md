@@ -3,7 +3,7 @@
 [Regime attribution](intraday-market-regimes.md) separates passive and active
 contributions by pre-opening conditions without another passive run.
 
-Import `market_validation.gpr`. Instantiate `Market.Validation.Intraday.Holdouts`
+Import `market_validation.gpr`. Instantiate [`Market.Validation.Intraday.Holdouts`](api:Market.Validation.Intraday.Holdouts)
 with a typed minute sweep, then its `Continuous` child, then that child's
 `Benchmarks` child. `Compare` asks one question: did a continuously funded,
 walk-forward optimized strategy beat cash, or a passive investment paying the
@@ -14,7 +14,7 @@ broker or data client. See the
 ## Cash, fixed shares and allocated capital
 
 The passive side is an executable price-return simulation run by the existing
-[intraday benchmark engine](intraday-benchmarks.md) (`Market.Backtest.Intraday.Benchmarks`).
+[intraday benchmark engine](intraday-benchmarks.md) ([`Market.Backtest.Intraday.Benchmarks`](api:Market.Backtest.Intraday.Benchmarks)).
 It supports three `Definition` modes:
 
 - **`Cash`** keeps the starting capital as zero-interest cash. It never trades,
@@ -88,7 +88,7 @@ compared by these canonical UTC labels.
 ## Whole-run statistics
 
 `Summary_Of`, `Release_At` and `Session_At` return the existing
-`Market.Backtest.Intraday.Performance.Relative` results unchanged. Nothing is
+[`Market.Backtest.Intraday.Performance.Relative`](api:Market.Backtest.Intraday.Performance.Relative) results unchanged. Nothing is
 recomputed from fold summaries. The summary includes:
 
 - both ending equities, exact in USD ticks, and the exact excess profit
@@ -250,7 +250,7 @@ before any allocation. Overflow raises `Limit_Exceeded` with
 admission rejection, incompatible clock or finance, and invalid key or share
 ceiling is raised before the passive portfolio starts. `Passive_Executions`
 counts comparisons that passed admission, so callers can verify this. It is
-not a count of portfolios: `Market.Backtest.Intraday.Benchmarks.Portfolio_Starts`
+not a count of portfolios: [`Market.Backtest.Intraday.Benchmarks.Portfolio_Starts`](api:Market.Backtest.Intraday.Benchmarks.Portfolio_Starts)
 counts every passive portfolio the engine actually starts in the process.
 
 The work is linear in passive releases times slots, plus both opening-event
@@ -282,7 +282,7 @@ Execution or attribution failures propagate and publish no result:
 - a reconciliation failure.
 
 The validation is unchanged and can be compared again. The standalone
-`Market.Backtest.Intraday.Benchmarks.Compare` keeps its result and identity.
+[`Market.Backtest.Intraday.Benchmarks.Compare`](api:Market.Backtest.Intraday.Benchmarks.Compare) keeps its result and identity.
 It also accepts an optional synchronous `Inspect` visitor, called once with
 the completed passive ledger before it returns.
 

@@ -58,9 +58,14 @@ package Market.Backtest.Portfolios.Segmented is
    --  @param Observe Receives entry after retirement and exit after Finish, with
    --    replay digest including the segment's warm-up. Both states are copies.
    --  @return Owned evaluation-only result; no forced liquidation.
-   --  @exception Invalid_Configuration Invalid geometry, schedule or capital.
-   --  @exception Execution_Failure A ledger check failed. Callback and replay
-   --    exceptions propagate; nothing is returned after a failure.
+   --  @exception Invalid_Configuration Invalid geometry, schedule, key or capital.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Invalid_Execution_Price (Market.Backtest.Costs) Invalid adjusted opening price.
+   --  @exception Invalid_Decision (Market.Strategies) Invalid proposal; its batch is not staged.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted.
+   --  @exception Execution_Failure (Market.Backtest) A ledger check failed, or Create did
+   --    not call Execute exactly once to completion. Callback and replay exceptions
+   --    propagate; nothing is returned after a failure.
    function Run
      (Input : Replay.Snapshot; Schedule : Execution_Schedule; Plan : Segments;
       Settings : Configuration;

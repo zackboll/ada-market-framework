@@ -250,6 +250,7 @@ private
       Data : Owner;
    end record;
    --  Free the timeline and observations owned by Input.
+   --  @param Input Snapshot being finalized.
    overriding procedure Finalize (Input : in out Snapshot);
    --  @field Input Borrowed immutable snapshot.
    --  @field Position Last delivered sequence or zero.

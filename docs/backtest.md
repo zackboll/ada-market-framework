@@ -1,10 +1,10 @@
 # Deterministic daily-bar simulated execution
 
-Import `market_backtest.gpr` and use `Market.Backtest`. The library is exposed
+Import `market_backtest.gpr` and use [`Market.Backtest`](api:Market.Backtest). The library is exposed
 through Alire and builds directly with GNAT. It imports the strategy runner,
 replay, the backend-independent storage contract and the market domain. It does
 not use SQLite, a provider, brokerage, credentials, HTTP, JSON or browser code.
-Use a caller-selected source to admit an immutable `Market.Replay.Snapshot`
+Use a caller-selected source to admit an immutable [`Market.Replay.Snapshot`](api:Market.Replay.Snapshot)
 before invoking the engine. No source is accessed during simulation.
 
 For completed `1Min` snapshots use [minute execution](intraday-backtest.md).
@@ -18,9 +18,9 @@ For capital, costs and actual cash-constrained holdings, use the separate
 
 ## Public Ada interface
 
-- Supply the admitted snapshot, caller-owned `Market.Strategies.Strategy`, an
+- Supply the admitted snapshot, caller-owned [`Market.Strategies.Strategy`](api:Market.Strategies.Strategy), an
   `Execution_Schedule`, an exact inclusive per-instrument share ceiling and the
-  explicit `Next_Session_Open` model to `Market.Backtest.Run`.
+  explicit `Next_Session_Open` model to [`Market.Backtest.Run`](api:Market.Backtest.Run).
 - `Session_At` reports both clocks, the original bar label and the release
   phase. `Decision_At` recovers each accepted evaluation batch by canonical
   slot, including omissions; `Position_At` and `Unfulfilled` report the ledger.
@@ -80,8 +80,8 @@ or sell its absolute value if negative, then set the position to the target.
 Equality never produces a fill, even for a newly repeated target. The
 direction is separate from the positive exact quantity. Positions and targets
 use the same exact eight-place decimal grid as
-`Market.Strategies.Target_Quantity`; the difference of two nonnegative bounded
-targets fits in `Market.Strategies.Quantity`, and its magnitude fits too. Fill
+[`Market.Strategies.Target_Quantity`](api:Market.Strategies.Target_Quantity); the difference of two nonnegative bounded
+targets fits in [`Market.Strategies.Quantity`](api:Market.Strategies.Quantity), and its magnitude fits too. Fill
 prices use [`Market.Bars.Price`](api:Market.Bars.Price) without floating
 point. Checks are enabled; there is no wrapping or truncation.
 

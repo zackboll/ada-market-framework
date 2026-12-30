@@ -23,7 +23,8 @@ jobs:
     # Ada runtime through the gcc driver, so the gcc package is required.
     runs-on: ubuntu-24.04
     container: debian:13-slim
-    timeout-minutes: 15
+    # 83 packages are built twice and measured; allow for a slow runner.
+    timeout-minutes: 25
     steps:
       - name: Install Debian prerequisites
         run: |
@@ -82,13 +83,10 @@ jobs:
             base=$BEFORE
           fi
           make docs-guard DOCS_BASE="$base"
-      - name: Build and verify the published API documentation
-        # The publication project needs no Alire dependency (docs-check
-        # verifies this), so it is built before any is resolved.
-        run: make docs-check
-      - name: Resolve the pinned Sparrow projects for coverage
-        # The measured SQLite storage, replay capture, calendar and research
-        # projects import Sparrow 1.0.0 through alire.toml (MARKET-DOC-013).
+      - name: Resolve the pinned Sparrow projects
+        # The published SQLite storage, replay capture and calendar libraries
+        # (MARKET-DOC-019) and measured components import Sparrow 1.0.0
+        # through alire.toml. GNATdoc must resolve it but never documents it.
         # Alire fetches the pinned sources, checking them against its index,
         # and generates their configuration projects. The Debian GNAT
         # satisfies the toolchain dependency and the -dev packages above the
@@ -97,6 +95,8 @@ jobs:
         run: |
           alr -n settings --global --set toolchain.assistant false
           alr -n build --stop-after=generation
+      - name: Build and verify the published API documentation
+        run: alr -n exec -- make docs-check
       - name: Measure documentation coverage and classify the inventory
         run: |
           alr -n exec -- make docs-coverage

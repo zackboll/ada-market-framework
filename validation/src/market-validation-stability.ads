@@ -125,7 +125,7 @@ package Market.Validation.Stability is
 
    --  Whether adjacent coordinates may be compared.
    type Availability is (
-      --  First fold, or at least one side without a selection.
+      --  At least one side without a selection.
       Gap,
       --  Both selected but axis metadata or effective mapping differs.
       Incompatible,
@@ -190,7 +190,8 @@ package Market.Validation.Stability is
    --  @param Max_Rows Maximum combined raw positions.
    --  @return Coordinate persistence; manual imports lack a verified mapping.
    --  @exception Limit_Exceeded Combined size exceeds Max_Rows.
-   --  @exception Invalid_Configuration A selection is a Pareto frontier.
+   --  @exception Invalid_Configuration (Market.Optimization.Analysis) A selection is a
+   --  Pareto frontier.
    function Compare (Left, Right : A.Selection; K : Positive; Max_Rows : Natural) return Transition;
 
    --  Analyze completed independently funded folds, including no-winner rows.
@@ -199,8 +200,10 @@ package Market.Validation.Stability is
    --  @param Budget Cumulative work and storage ceilings.
    --  @return Owned training and held-out summaries, not daily attribution.
    --  @exception Limit_Exceeded A ceiling was exceeded.
-   --  @exception Invalid_Configuration Invalid axes or threshold type.
-   --  @exception Invalid_Metric Nonfinite ratio or unrepresentable difference.
+   --  @exception Invalid_Configuration (Market.Optimization.Analysis) Invalid axes or
+   --  threshold type.
+   --  @exception Invalid_Metric (Market.Optimization.Analysis) Nonfinite ratio or
+   --  unrepresentable difference.
    function Describe (Item : Reset.Result; Rules : Policy; Budget : Limits) return Report;
 
    --  Analyze a completed continuous run, including a visited sensitivity baseline.
@@ -210,9 +213,11 @@ package Market.Validation.Stability is
    --  @param Clock Optional exact evaluation clock, borrowed only during analysis.
    --  @return Owned history with actual fold changes and optional regime counts.
    --  @exception Limit_Exceeded A ceiling was exceeded.
-   --  @exception Invalid_Configuration Invalid axes or threshold type.
-   --  @exception Invalid_Metric Nonfinite ratio or unrepresentable difference.
-   --  @exception Invalid_Reference Mismatched classification timeline.
+   --  @exception Invalid_Configuration (Market.Optimization.Analysis) Invalid axes or
+   --  threshold type.
+   --  @exception Invalid_Metric (Market.Optimization.Analysis) Nonfinite ratio or
+   --  unrepresentable difference.
+   --  @exception Invalid_Reference (Market.Validation.Regimes) Mismatched classification timeline.
    function Describe (Item : Funded.Result; Rules : Policy; Budget : Limits;
                       Clock : access constant Regimes.Timeline := null) return Report;
 

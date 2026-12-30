@@ -1,7 +1,8 @@
 # Reference strategies for daily and minute bars
 
-Import `market_reference_strategies.gpr` to use the four `Market.Reference`
-children. They are ordinary limited tagged implementations of
+Import `market_reference_strategies.gpr` to use the four daily strategies
+under [`Market.Reference`](api:Market.Reference) or their [minute versions](#minute-versions).
+The daily ones are ordinary limited tagged implementations of
 [`Market.Strategies.Strategy`](strategies.md), not plugins and not part of the
 core strategy interface. The library needs GNAT but no SQLite, JSON or network
 library. The caller owns each instance and must serialize configuration and
@@ -58,7 +59,11 @@ external Ada consumer; see [indicators](indicators.md) for numerical conventions
 
 ## Minute versions
 
-`Market.Reference.Intraday` has `Cash`, `Buy_Hold`, `Dual_SMA` and `RSI` for the
+[`Market.Reference.Intraday`](api:Market.Reference.Intraday) has
+[`Cash`](api:Market.Reference.Intraday.Cash),
+[`Buy_Hold`](api:Market.Reference.Intraday.Buy_Hold),
+[`Dual_SMA`](api:Market.Reference.Intraday.Dual_SMA) and
+[`RSI`](api:Market.Reference.Intraday.RSI) for the
 [minute strategy interface](intraday-strategies.md). They take the same parameter
 records and follow the same rules as the table above, with these points specific to
 minutes:
@@ -68,9 +73,9 @@ minutes:
 - Warm-up only updates indicators. A missing bar does nothing.
 - Periods count present bars. Midnight, breaks and new sessions do not reset them.
 
-`Market.Reference.Intraday.Implementation_Version` is separate from the daily
+The minute rules have their own `Implementation_Version`, separate from the daily
 version. The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md#intraday-mode)
 runs these strategies on stored minutes; the CLI runs only the daily ones.
 
 The [fixed-share optimization example](example-optimization-fixed.md)
-reuses this same dual-SMA implementation with typed periods and share targets.
+reuses the daily dual-SMA implementation with typed periods and share targets.

@@ -42,7 +42,9 @@ package Market.Validation.Statistics.Overfitting.CSCV is
       Mask : Interfaces.Unsigned_64;
       --  Availability of the entire split.
       Status : Validity := Valid;
-      --  Raw winning ordinal and multiplicities of its two scores.
+      --  Raw ordinal of the highest training score, the lowest ordinal on exact
+      --  ties; then how many candidates, including the winner, share its training
+      --  score and its testing score.
       Winner, Training_Ties, Testing_Ties : Natural := 0;
       --  Winning score and complementary score of the same trial.
       Training, Testing : Real := 0.0;

@@ -1,6 +1,7 @@
 # Intraday market regimes
 
-Use `Market.Validation.Intraday.Regimes` and its `Analysis` child through
+Use [`Market.Validation.Intraday.Regimes`](api:Market.Validation.Intraday.Regimes) and its
+[`Analysis`](api:Market.Validation.Intraday.Regimes.Analysis) child through
 `market_validation.gpr`. This is a retrospective diagnostic of **completed**
 financial evidence. It never trains, ranks, chooses parameters, executes a
 strategy or retrieves data. A profitable Rising bucket does not show that a
@@ -58,7 +59,8 @@ to the session count minus one.
 Call `Analysis.Attribute` with a completed fixed-share or account-aware
 portfolio and its sessions per year, or a completed passive comparison.
 For [continuous validation](intraday-continuous.md) instantiate the
-`Continuous.Attribution` child; use `Continuous.Benchmarks.Attribution` for
+[`Continuous.Attribution`](api:Market.Validation.Intraday.Holdouts.Continuous.Attribution)
+child; use [`Continuous.Benchmarks.Attribution`](api:Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Attribution) for
 its [passive comparison](intraday-continuous-benchmarks.md). Use the same
 adapters inside a [cost scenario](intraday-continuous-cost-sensitivity.md)
 visitor, with the completed comparison for that scenario when paired. Each

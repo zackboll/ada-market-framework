@@ -101,7 +101,7 @@ package Market.Validation.Intraday.Holdouts is
    function Compare (Item : Report) return Comparison;
 
    --  Train fixed strategies, then replay the first eligible row once.
-   --  Sweep, analysis and factory exceptions propagate without a report.
+   --  Sweep, analysis, factory, strategy and settlement exceptions propagate without a report.
    --  @param Input Immutable source borrowed until all workers join.
    --  @param Split Session geometry passed to Plan.
    --  @param Values Typed training axes, stable throughout the call.
@@ -130,7 +130,7 @@ package Market.Validation.Intraday.Holdouts is
       Execution : Optimization.Execution_Policy := Optimization.Sequential) return Report;
 
    --  Train account strategies, then replay the first eligible row once.
-   --  Sweep, analysis and factory exceptions propagate without a report.
+   --  Sweep, analysis, factory, strategy and settlement exceptions propagate without a report.
    --  @param Input Immutable source borrowed until all workers join.
    --  @param Split Session geometry passed to Plan.
    --  @param Values Typed training axes, stable throughout the call.
@@ -158,17 +158,39 @@ package Market.Validation.Intraday.Holdouts is
       Limits : Budget := (others => <>);
       Execution : Optimization.Execution_Policy := Optimization.Sequential) return Report;
 private
-   --  Project training experiment E and rank with filters Rules and objectives By.
+   --  Project a completed training experiment and rank it on training evidence only.
+   --  @param E Completed training sweep, borrowed for this call.
+   --  @param Rules Inclusive training filters.
+   --  @param By Ordered training objectives; complete ties go to the lower raw ordinal.
+   --  @return Owned ranking, possibly empty, with metrics and decisions for every raw row.
    function Training_Rank
      (E : Sweep.Experiment; Rules : Optimization.Intraday_Analysis.Filters;
       By : Optimization.Intraday_Analysis.Objectives) return Optimization.Intraday_Analysis.Selection;
-   --  Hash Ranking as selection-v2 evidence, independent of evaluation.
+   --  Hash a training ranking as selection-v2 evidence, independent of the evaluation.
+   --  @param Ranking Completed training ranking with its provenance, filters and objectives.
+   --  @return Lowercase SHA-256 in the market-validation-minute-selection-v2 domain.
    function Selected_ID (Ranking : Optimization.Intraday_Analysis.Selection) return Optimization.Digest;
 
-   --  Run one preplanned fold. Input supplies source coordinates First and W;
-   --  Ordinal zero selects legacy full-source framing. Values, Settings, Rate,
-   --  Rules, By and Limits have the public holdout meanings. Train and Test
-   --  borrow fresh slices. Return owned evidence or propagate the first error.
+   --  Run one preplanned fold: check the budget, train, rank, freeze the winner and evaluate
+   --  it once. The first error propagates and no report is returned.
+   --  @param Input Admitted source replay; Train and Test receive only fresh slices of it.
+   --  @param First First source release of the training slice, including its warm-up.
+   --  @param W Training, warm-up and holdout boundaries in source release numbers.
+   --  @param Ordinal One-based fold number, or zero for a standalone holdout, whose
+   --  Validation_ID binds the full source digest instead of the fold and slice digests.
+   --  @param Values Typed training axes, read here only for the raw candidate count.
+   --  @param Settings Portfolio terms; only the starting capital is read here, for the test
+   --  outcome. Train and Test must apply the same terms.
+   --  @param Rate Trading sessions per year for the test performance summary.
+   --  @param Rules Inclusive training filters.
+   --  @param By Ordered training objectives.
+   --  @param Limits Ceilings checked before any slice, training run or test.
+   --  @param Train Runs the training sweep on the training slice within exactly the charged budget.
+   --  @param Test Runs the frozen winner once on the holdout slice, including its warm-up.
+   --  @return Owned evidence, with an explicit absence when no row is eligible.
+   --  @exception Limit_Exceeded The grid and the reserved test do not fit Limits.
+   --  @exception Invalid_Configuration (Optimization.Intraday_Analysis) Invalid ranking or filter.
+   --  @exception Invalid_Definition (Sweep) The sweep's row count differs from the preflight count.
    function Execute
      (Input : Replay.Intraday.Snapshot; First : Positive; W : Window; Ordinal : Natural;
       Values : Sweep.Axes; Settings : Backtest.Intraday.Portfolios.Configuration;

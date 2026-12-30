@@ -249,7 +249,7 @@ package Market.Optimization.Analysis is
 
    --  Return the first nondominated frontier in ascending raw ordinal order.
    --  At most Max_Candidates*(Max_Candidates-1)/2 pairs are visited; work is
-   --  O(N^2 * By'Length) time and O(N) storage, without a dominance matrix.
+   --  O(N^2 * By'Length) time and O(N * By'Length) storage, without a dominance matrix.
    --  @param Item Assessed summaries, unchanged.
    --  @param By Distinct directed objectives; all must be available for a row.
    --  @return Owned result retaining objectively identical rows separately.

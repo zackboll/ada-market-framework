@@ -30,6 +30,7 @@ package Market.Validation.Intraday.Windows is
    --  @exception Invalid_Plan Invalid range, overlap, unavailable training,
    --  insufficient history, rejected short test or empty plan.
    --  @exception Limit_Exceeded Too many scheduled folds.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted.
    function Generate (Input : Replay.Intraday.Snapshot; Split : Configuration;
                       Fold_Limit : Natural) return Plan;
 

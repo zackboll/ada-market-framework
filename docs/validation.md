@@ -21,11 +21,11 @@ then [session statistics](intraday-statistical-robustness.md) or
 [Intraday parameter stability](intraday-parameter-stability.md) describes the
 training selections of a completed minute validation.
 
-Import `market_validation.gpr` and instantiate `Market.Validation.Walk_Forward`
+Import `market_validation.gpr` and instantiate [`Market.Validation.Walk_Forward`](api:Market.Validation.Walk_Forward)
 with an existing `Market.Optimization.Sweeps` instance. It consumes an admitted
 daily replay and an explicit opening schedule, without a provider, SQLite,
-HTTP, JSON, browser or brokerage dependency. `Market.Validation.Windows.Generate`
-previews boundaries without reading bars; `Market.Validation.Analysis` describes
+HTTP, JSON, browser or brokerage dependency. [`Market.Validation.Windows.Generate`](api:Market.Validation.Windows.Generate)
+previews boundaries without reading bars; [`Market.Validation.Analysis`](api:Market.Validation.Analysis) describes
 completed folds. See the [compiled demonstration](example-validation.md).
 
 This guide describes independent reset semantics. For adjacent test intervals

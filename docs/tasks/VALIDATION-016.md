@@ -226,9 +226,19 @@ of the three identity faults, through the mutation judgment itself. Those faults
 keep their exact ordered lists: 248 `clock/3` and 496 `report/3` for the
 reference or the threshold, 496 `report/3` for the parent.
 
-**Integration.** Main `c9939ffaa7e5cfaf1c5170d65823c70f1d8ff264` is merged
-normally. It now contains VALIDATION-015 (#92), beside WEB-009 and SECRETS-004.
-Shared lists keep both features; guide digests were regenerated with the
-repository tool. The merge changes files that the mutation campaign copies and
-builds, so all 37 faults run again instead of retaining the 34 directed results.
-The pull request records lane results and final identities.
+**Integration.** Main is merged normally, twice. `c9939ffaa7e5cfaf1c5170d65823c70f1d8ff264`
+brought VALIDATION-015 (#92), beside WEB-009 and SECRETS-004. All lanes passed on
+that merge, `56891eef68937e46e6785136acd000a93ba51019`, but main then moved to
+`f0c61adeafd6265e5be140daa4d8b8137dce18b9` (#97) before delivery. #97 changes only
+comments in Ada files, and publishes the `market_validation` library. The four
+regime packages are therefore published with it: they join the publication lists
+and the landing page, and their guides link to them. Six of their operations
+(`Classify`, `Identity`, `Summary`, `Frequency` and both `Attribute` overloads)
+name types through a parent, a renaming or the unpublished `Market.Optimization`,
+which the enhancer does not resolve. Each has one matching body and is listed in
+`unresolved_body_links`, like the existing entries of that kind. No Ada file of
+this change was edited. Shared lists keep both features; publication evidence was regenerated
+with the repository tool. Both merges change files that the mutation campaign
+copies and builds, so all 37 faults run again on the final merge instead of
+retaining the 34 directed results. The pull request records lane results and
+final identities.

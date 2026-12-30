@@ -136,7 +136,7 @@ package Market.Collection.Intraday is
    --  @param From_Date First included session date.
    --  @param Through_Date Last included session date.
    --  @param Now_UTC One fixed eligibility snapshot.
-   --  @param Lag Seconds after interval end before admission.
+   --  @param Lag Seconds after each minute completes before it is eligible.
    --  @param Limits Resource ceilings.
    --  @param Checkpoint Optional synchronous cancellation check; do not reenter DB.
    --  @return Owned ordered windows, counts and scan statistics.

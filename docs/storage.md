@@ -5,8 +5,8 @@
 | Project | Interface and dependencies |
 | --- | --- |
 | `gpr/market_framework.gpr`, `gpr/market_cli.gpr` | Core bars/fixtures and inspector, independent of SQLite, HTTP and JSON. |
-| `gpr/market_storage_interface.gpr` | Backend-independent `Market.Storage` contract; depends only on the core. |
-| `gpr/market_storage.gpr` | `Market.Storage.Database` limited interface; `Market.Storage.SQLite.Connection` implementation. Depends on the core, shared filesystem, and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
+| `gpr/market_storage_interface.gpr` | Backend-independent [`Market.Storage`](api:Market.Storage) contract; depends only on the core. |
+| `gpr/market_storage.gpr` | [`Market.Storage.Database`](api:Market.Storage.Database) limited interface; [`Market.Storage.SQLite.Connection`](api:Market.Storage.SQLite.Connection) implementation. Depends on the core, shared filesystem, and Alire `sparrow_sqlite=1.0.0` (`sparrow_core=1.0.0`, MIT), linked to system SQLite (public domain). |
 | `gpr/market_storage_alpaca.gpr` | `Alpaca.Storage_Import.Import_Run` over a `Database'Class`. Uses the collector's offline v1/v2 request parser and page decoder (Sparrow JSON 1.0.0), not transport or authentication. |
 | `gpr/market_storage_export.gpr` | `Market.Data_Access.Storage_Import` over a `Database'Class`. Takes the opaque `Market.Data_Access.Exports.Dataset` produced by strict envelope and CSV validation. Does not need SQLite or the provider. |
 | `gpr/market_storage_cli.gpr` | `market-storage`, composed from the above; no Python or libcurl at runtime. |
@@ -38,7 +38,7 @@ row limit. It does not read or validate prices. Each call owns one statement;
 the same callback and concurrency restrictions apply. No migration or new
 operation on `Database` or `Bounded_Reader` is required.
 
-SQLite also implements the optional backend-neutral `Market.Storage.Bounded_Reader`
+SQLite also implements the optional backend-neutral [`Market.Storage.Bounded_Reader`](api:Market.Storage.Bounded_Reader)
 interface, without changing the legacy `Database` operations. Its symbol and
 symbol-filtered series reads take exclusive keyset cursors; its bar iterator
 takes the same full identity and range as `Query`. Each binds an explicit SQL
@@ -57,7 +57,7 @@ extent and recommendation consistent. A subsequent bar query sees an independent
 snapshot. No new schema, index, cached counters, or writes are needed. See the
 [query plan records](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-005A.md) and [WEB-003](https://github.com/zackboll/ada-market-framework/blob/main/docs/tasks/WEB-003.md).
 
-`Market.Storage.Window_Reader` is a third optional interface, also implemented
+[`Market.Storage.Window_Reader`](api:Market.Storage.Window_Reader) is a third optional interface, also implemented
 by SQLite. `Window (Key, Limit, Position, Label)` returns the count and extent of
 the whole series and of at most `Limit` rows: the latest, or those nearest to an
 exclusive label on its earlier or later side. The bounds are stored labels, not
@@ -70,7 +70,7 @@ optional `Visit` callback receives each selected label within the same snapshot.
 The [one-minute history routes](historical-api.md#one-minute-history) use it to
 refuse a window with a label that is not a whole minute.
 
-`Market.Storage.SQLite.With_Read_Snapshot` runs synchronous bounded reads on
+[`Market.Storage.SQLite.With_Read_Snapshot`](api:Market.Storage.SQLite.With_Read_Snapshot) runs synchronous bounded reads on
 one newly admitted read-only connection in a deferred transaction. The first
 database read inside the transaction establishes the snapshot; the DELETE
 journal's shared read lock prevents a compatible writer from committing until

@@ -1,6 +1,6 @@
 # Causal minute execution
 
-`Market.Backtest.Intraday` answers a narrow question: if a completed-bar
+[`Market.Backtest.Intraday`](api:Market.Backtest.Intraday) answers a narrow question: if a completed-bar
 strategy could reach each requested long position in full at a later
 historical open, which shares would change hands, when and at what price?
 It uses [minute replay](replay.md) and the existing [strategy
@@ -16,14 +16,14 @@ unaffordable changes against actual holdings.
    [external project](https://github.com/zackboll/ada-market-framework/blob/main/backtest/tests/external_backtest_minute.gpr)
    and [compiled example](example-minute-backtest.md). The library needs
    neither SQLite nor indicators. Admit an aliased immutable snapshot once,
-   from memory or separately via `Market.Replay.Intraday.SQLite.Capture`.
+   from memory or separately via [`Market.Replay.Intraday.SQLite.Capture`](api:Market.Replay.Intraday.SQLite.Capture).
    Do not supply another opening calendar. Select raw USD `1Min` series with
    distinct exact symbols, even if feeds or mapping dates differ.
-2. Derive a limited `Market.Strategies.Intraday.Strategy`. Initialize state
+2. Derive a limited [`Market.Strategies.Intraday.Strategy`](api:Market.Strategies.Intraday.Strategy). Initialize state
    in `Start`, process each whole batch in `On_Release`, and clean up in
    `Finish`. Call `Set_Target` at most once per present evaluation slot with
    its complete key. A target is nonnegative shares, not a signed order.
-3. Initialize a limited `Result` with `Market.Backtest.Intraday.Run`, passing
+3. Initialize a limited `Result` with [`Market.Backtest.Intraday.Run`](api:Market.Backtest.Intraday.Run), passing
    snapshot access, the strategy instance, the exact inclusive ceiling per
    instrument (zero through 9999999999.99999999 shares), and explicitly
    `Next_Eligible_Minute_Open`. Do not run the strategy separately first.
