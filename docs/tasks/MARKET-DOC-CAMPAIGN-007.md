@@ -37,10 +37,10 @@ What the inventory found:
 | of these, example guides | 33 | 35 |
 | Compiled examples | 38 (35 offline, 3 with SQLite) | 40 (35 offline, 5 with SQLite) |
 | Applications qualified outside the source tree for a guide | 0 | 1, with GPRbuild and with Alire |
-| Site files | 337 | @FILES@ |
-| Links checked | 42,140 | @LINKS@ |
+| Site files | 337 | 346 |
+| Links checked | 42,140 | 44,073 |
 | Search records | 1,212 | 1,221 |
-| Entry-point, prose and example links to the API | 344, 208, 366 | @EP@, @PROSE@, @EX@ |
+| Entry-point, prose and example links to the API | 344, 208, 366 | 421, 254, 373 |
 | Tracked Ada specifications, bodies | 180, 314 | 180, 317 (three example programs) |
 | Published packages, supported libraries | 91, 12 of 13 | 91, 12 of 13 |
 | Documented public declarations, published | 1,207 of 1,207 | 1,207 of 1,207 |
@@ -54,8 +54,8 @@ pull request names the exact commit and the hosted results.
 
 | Check | Result |
 | --- | --- |
-| `make test-docs` | @TESTS@ |
-| `make docs-check` | 91 packages, @FILES@ files, @LINKS@ links; second build byte-identical |
+| `make test-docs` | 151 tests, 2 of them with GNAT |
+| `make docs-check` | 91 packages, 346 files, 44,073 links; second build byte-identical |
 | `make docs-coverage`, `docs-inventory`, `docs-guard` | 0 gaps; every file classified; no regression |
 | `make docs-browser` (Chromium) | Source links, search and navigation; 88 guides at 375 px and in light and dark |
 | `make test-examples`, `test-examples-storage` | 35 and 5 programs print their expected output twice; the datasets equal their generator |
