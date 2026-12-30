@@ -1,5 +1,8 @@
 # Incremental historical collection
 
+This guide finds the observations that a database lacks and collects them within bounds. For the whole
+path from collection to research see [operating local services](operations.md).
+
 The direct CLI accepts daily configuration and calendar schema 1, or minute
 configuration and calendar schema 2. Never mix versions. The installed service,
 its exports and the graphical synchronization workflow remain daily-only.
@@ -19,7 +22,8 @@ load provider credentials or replan its confirmed scope.
 Build with Alire as in the [README](https://github.com/zackboll/ada-market-framework/blob/main/README.md#build-with-alire-recommended).
 Use a trusted, owner-only local directory outside every Git worktree for the
 database, config, calendar, and run archives. Follow the
-[storage file rules](storage.md#private-files-and-archives). For a wholly
+[storage file rules](storage.md#private-files-and-archives). The programs check
+the database and archive directory, but not where the config and calendar are. For a wholly
 offline example (the symbol and schedule are illustrative):
 
 ```sh
@@ -33,8 +37,9 @@ cp examples/sync-config.json examples/sync-sessions.json "$work/"
 The daily fixture reports `expected=4`, `existing=0`, `missing=4`,
 `deferred=0` and `windows=1`.
 
-The example archive path is a placeholder. For real use, set `archive_directory`
-to an absolute private path, supply your actual schedule and symbols, choose
+The example archive path is a placeholder. `plan` accepts it, but `sync` would
+fail with `failure=collection_failed`. For real use, set `archive_directory`
+to an absolute path of a private directory that exists, supply your actual schedule and symbols, choose
 explicit bounds and a fixed mapping date, and run `plan` against your intended
 database. `--details` adds calendar metadata, window endpoints, and full series
 keys; treat this output as private. A missing database is an error: `plan` does

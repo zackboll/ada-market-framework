@@ -255,6 +255,23 @@ control. Keep `/var/lib/marketdata` on a private filesystem with appropriate
 capacity; use a hard quota if required. Keep staging and archives on the same
 filesystem. There is no automatic retention cleanup.
 
+## If the service does not start or stops
+
+The unit has `Restart=no`, so it stays down after a failure until an
+administrator starts it. Normal operation logs nothing. A failure writes at most
+two lines to the journal, and neither names a cause:
+
+| Journal line | Check, in this order |
+| --- | --- |
+| `market-data-service: startup or service failure` | The policy file; owner and mode of the state directory; a second running copy, which holds `service.lock`; the socket path; the credentials |
+| `market-data-service: worker initialization or execution failed` | Both credential files: present, and in the right format. Provision both again and restart |
+
+Leave `service.lock` and the rate ledger `attempts.v1` where they are. After a
+reboot, requests are refused as `rate_limited` during the first minute. If a
+credential replacement was interrupted, inspect both directories before you
+restart; the [provisioning example](../../deploy/examples/openbao/README.md) describes the
+states it can leave. See also [troubleshooting](../troubleshooting.md).
+
 ## Upgrade for normalized dataset export
 
 This is an administrator checklist, **not** permission to deploy or disclose

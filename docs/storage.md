@@ -1,5 +1,9 @@
 # Offline historical storage
 
+This guide describes how bars are stored, imported and queried, and what the `market-storage`
+command does. The [daily tutorial](tutorial-daily.md) imports and queries a small dataset step by step. For
+recovery after a crash see [operating local services](operations.md).
+
 ## Ada interfaces and dependencies
 
 | Project | Interface and dependencies |
@@ -191,9 +195,12 @@ point-in-time backtesting guarantees are deferred.
   guard checks for an existing WAL header in a waited-for child, so it does
   not drop POSIX locks held by SQLite in the parent. Environments that prohibit
   `fork`/`waitpid` cannot open existing databases via this backend. If a crash
-  leaves a hot rollback journal, SQLite can refuse read-only access until it
-  is recovered; do not delete journals blindly. A failed initialization may
-  leave an empty private file; confirm its identity before choosing a new path.
+  leaves a rollback journal, every command fails with `database_operation_failed`,
+  `import` and `init` included, because the backend first opens an existing
+  database read-only. Never delete the journal; follow the
+  [recovery steps](operations.md). A failed initialization may leave an empty
+  private file, which later commands refuse. Confirm its identity, then choose a
+  new path.
 - Source runs must stay **unchanged during import**. Do not import a partially
   published or concurrently edited run. The importer does not modify or delete
   any archive files. Keep `raw/`, `bars.csv`, and `manifest.json`: the DB retains

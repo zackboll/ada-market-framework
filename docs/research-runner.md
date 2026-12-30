@@ -86,8 +86,8 @@ config are limited to 4,096 bytes, and the config parser bounds its JSON
 node table. A run supports up to 4,096 calendar sessions and 131,072
 admitted bars. State is bounded by the selected strategy's public indicator
 storage and the portfolio and replay limits. Failed validation or simulation
-returns nonzero and no successful report, with only fixed diagnostic codes
-on stderr. An output error during serialization can leave a prefix with the
+returns 1 and no successful report, with one fixed diagnostic code on stderr.
+Wrong usage also returns 1. [Troubleshooting](troubleshooting.md) explains the codes. An output error during serialization can leave a prefix with the
 recipient. Report paths and runtime clocks are deliberately omitted.
 
 ## Report v1 and content identity
