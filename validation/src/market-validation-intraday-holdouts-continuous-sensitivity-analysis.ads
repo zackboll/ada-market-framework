@@ -124,8 +124,10 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis is
    --  Both sides' completed release and session counts are checked against
    --  all three before either observation array is copied.
    --  @return Owned aligned comparison.
-   --  @exception Relative.Incompatible Funding, frequency or clocks differ.
-   --  @exception Relative.Limit_Exceeded Geometry exceeds Limits; nothing is copied.
+   --  @exception Incompatible (Market.Backtest.Intraday.Performance.Relative) Funding, frequency
+   --  or clocks differ.
+   --  @exception Limit_Exceeded (Market.Backtest.Intraday.Performance.Relative) Geometry exceeds
+   --  Limits; nothing is copied.
    --  @exception Constraint_Error Scenario exceeds Count.
    function Align (Item : Experiment; Scenario : Positive; Limits : Relative.Budget) return Relative.Result;
 

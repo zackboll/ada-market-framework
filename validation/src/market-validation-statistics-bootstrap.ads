@@ -51,7 +51,7 @@ package Market.Validation.Statistics.Bootstrap is
       Mean_Return,
       --  Sample variance of those returns, absent for a singleton path.
       Sample_Variance,
-      --  Sample standard deviation times sqrt(periods/year).
+      --  Sample standard deviation times sqrt(periods/year), absent with one period.
       Annualized_Volatility,
       --  Zero risk-free Sharpe; absent at zero dispersion or with one period.
       Sharpe,
@@ -73,13 +73,16 @@ package Market.Validation.Statistics.Bootstrap is
       Relative_Return,
       --  Mean strategy minus benchmark period return.
       Mean_Active,
-      --  Sample active standard deviation times sqrt(periods/year).
+      --  Sample active standard deviation times sqrt(periods/year), absent with one period.
       Tracking_Error,
-      --  Mean active divided by sample active deviation times sqrt(periods/year).
+      --  Mean active divided by sample active deviation times sqrt(periods/year);
+      --  absent at zero active dispersion or with one period.
       Information_Ratio,
-      --  Strategy/benchmark covariance divided by benchmark sample variance.
+      --  Strategy/benchmark covariance divided by benchmark sample variance;
+      --  absent at zero benchmark variance or with one period.
       Beta,
-      --  Arithmetic annualized regression intercept, at zero risk-free rate.
+      --  Arithmetic annualized regression intercept, at zero risk-free rate;
+      --  absent whenever Beta is.
       Alpha,
       --  Worst peak-relative loss of the relative wealth path (baseline one).
       Relative_Drawdown);

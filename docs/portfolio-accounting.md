@@ -11,7 +11,7 @@ settlement, cost and valuation engine. It replaces strategies without resetting
 cash or basis and keeps a separately versioned execution trace. These standalone
 portfolio contracts and their `market-portfolio-v1` bytes are unchanged.
 
-Import `market_backtest.gpr` and use `Market.Backtest.Portfolios`. This is a
+Import `market_backtest.gpr` and use [`Market.Backtest.Portfolios`](api:Market.Backtest.Portfolios). This is a
 separate execution model, result type and financial trace; the [idealized
 Backtest v1](backtest.md) remains unchanged. The libraries do not link SQLite,
 providers, networking or brokerage adapters. [The synthetic consumer](https://github.com/zackboll/ada-market-framework/blob/main/backtest/examples/example_portfolio.adb)
@@ -52,7 +52,7 @@ called again. There is no implicit retry or resume.
 
 ## Settlement and exact arithmetic
 
-`Market.Backtest.Money.Amount` is a signed integer count of $0.00000001 ticks,
+[`Market.Backtest.Money.Amount`](api:Market.Backtest.Money.Amount) is a signed integer count of $0.00000001 ticks,
 with coefficient magnitude at most `10**37 - 1`. `Parse` accepts ASCII USD
 decimals with optional minus and up to eight fractional digits; it rejects
 extra precision, malformed input and overflow. `Image` always emits eight
@@ -65,7 +65,7 @@ and the second has at most 36 digits. Proportional fee calculation similarly
 splits by 10,000. Monetary arithmetic rounds to nearest with ties to even.
 Nothing is silently clamped; overflow raises an exception.
 
-For a pending target at a present open, `Market.Backtest.Costs` calculates
+For a pending target at a present open, [`Market.Backtest.Costs`](api:Market.Backtest.Costs) calculates
 `open × (10_000 ± slippage_bps)/10_000` in price ticks. Buy prices round up,
 sell prices down. Zero slippage preserves the stored open exactly. Valid
 slippage is 0–9,999 integral bps; a nonpositive or out-of-range adjusted
@@ -159,7 +159,7 @@ engine retains no snapshot history. See [private project usage](strategies.md#op
 
 ### Exact sizing estimates
 
-`Market.Backtest.Sizing` uses the same USD, price and share ticks as settlement,
+[`Market.Backtest.Sizing`](api:Market.Backtest.Sizing) uses the same USD, price and share ticks as settlement,
 without binary floating point. With a positive supplied reference price:
 
 | Helper | Calculation |
@@ -192,7 +192,7 @@ For minute strategies use [intraday allocation](intraday-allocation.md).
 It shares the financial rules below but preserves minute timing and refusal
 evidence and takes its cost policy from the admitted account.
 
-`Market.Backtest.Allocation` is an opt-in planner, not a second execution
+[`Market.Backtest.Allocation`](api:Market.Backtest.Allocation) is an opt-in planner, not a second execution
 model. `Assess` reads one `Account_Snapshot`; `Plan` also takes the matching
 completed `Replay.Batch` and the whole set of desired replacements. It
 validates release metadata, slot identities, presence and current closes.

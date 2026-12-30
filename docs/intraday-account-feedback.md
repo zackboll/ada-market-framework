@@ -23,7 +23,7 @@ It measures the actual equity path including deferrals, not the proposed purchas
    builds with only this import. Run `make test-external-account-minute` to
    check both the example and the [cash refusal regression](https://github.com/zackboll/ada-market-framework/blob/main/backtest/tests/test_cash_deferral.adb)
    from a temporary directory. No database or network is required.
-2. Derive from `Market.Backtest.Intraday.Portfolios.Account_Strategy`.
+2. Derive from [`Market.Backtest.Intraday.Portfolios.Account_Strategy`](api:Market.Backtest.Intraday.Portfolios.Account_Strategy).
    Implement `Start`, `On_Account_Release` and `Finish`. Reset rule state in
    `Start`. Use a separate instance for each concurrent simulation. Do not
    reenter a running instance. Leave `On_Release` inherited: it raises
@@ -36,7 +36,7 @@ It measures the actual equity path including deferrals, not the proposed purchas
    `Settings_Of (Account)` for costs, model, starting capital and ceiling.
 4. Use the original completed batch for observations and the supplied
    `Account_Snapshot` for financial state. Propose absolute shares with
-   `Market.Strategies.Intraday.Set_Target` on the callback's `Decision_Set`.
+   [`Market.Strategies.Intraday.Set_Target`](api:Market.Strategies.Intraday.Set_Target) on the callback's `Decision_Set`.
    The [minute runner](intraday-strategies.md) validates the entire set.
    Catching an invalid proposal inside the callback cannot rescue the run.
    Failures after starting, including snapshot or callback failure, attempt
@@ -123,12 +123,12 @@ SHA-256 match. No strategy identity or callback metadata enters that trace.
 
 ## Sizing with the completed close
 
-Use `Market.Backtest.Sizing` directly. `Fixed_Notional` and
+Use [`Market.Backtest.Sizing`](api:Market.Backtest.Sizing) directly. `Fixed_Notional` and
 `Percent_Of_Equity` return absolute targets, rounding down to the
 0.00000001-share grid. The latter applies the basis-point fraction before
 the single downward rounding. Check targets against `Target_Ceiling`.
 `Cash_Budget` instead returns an **additional** purchase. Supply settled
-cash, a buy reference adjusted with `Market.Backtest.Costs.Execution_Price`,
+cash, a buy reference adjusted with [`Market.Backtest.Costs.Execution_Price`](api:Market.Backtest.Costs.Execution_Price),
 the admitted commission and a limit of ceiling minus actual shares. Add the
 result to actual shares, not desired shares. Each simultaneous estimate sees
 the same cash. The next eligible opening is unknown: a gap or competing buy

@@ -123,13 +123,14 @@ package Market.Validation.Statistics.Inference is
       Cases : Scenarios.Vector;
    end record;
    --  Use a zero-mean normal null with observed cross-trial sample variance.
-   --  @param Item Absolute-return campaign.
-   --  @param Selected Raw ordinal explicitly identified by the caller.
-   --  @param Assumptions Each count in 1 .. declared; one means prespecified.
+   --  @param Item Absolute-return campaign; an active-return family is rejected.
+   --  @param Selected Raw ordinal explicitly identified by the caller, not Excluded.
+   --  @param Assumptions Nonempty; each count in 1 .. declared; one means prespecified.
    --    This counterfactual is conditional when the actual campaign is larger.
    --  @param Minimum Observation requirement for PSR, at least four.
    --  @return Owned conditional or complete results in caller order.
-   --  @exception Invalid_Source Invalid policy, selected trial or assumption.
+   --  @exception Invalid_Source Active-return family, Excluded or out-of-range trial,
+   --  Minimum below four, or an empty or out-of-range assumption list.
    --  @exception Limit_Exceeded More scenarios than declared trials.
    function Deflate (Item : Trials.Family; Selected : Positive; Assumptions : Counts;
                      Minimum : Positive := 4) return Sensitivity;

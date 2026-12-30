@@ -199,7 +199,8 @@ private
       --  Initially null, set once after admission.
       Data : Pointer;
    end record;
-   --  Dispose of Item's derivatives.
+   --  Free the paired derivatives.
+   --  @param Item Owner being finalized; null data means none were allocated.
    overriding procedure Finalize (Item : in out Owner);
    --  Default-initialize all owners before populating either report.
    --  A raising aggregate initializer can strand its completed sibling.

@@ -71,7 +71,7 @@ def stage_problems(site: Path, build: dict, check: dict, identity: dict | None,
         source = report.get("source") or {}
         if {"commit": source.get("commit"), "tree": source.get("tree")} != current:
             problems.append(f"{name} describes {source.get('commit')}, not the current commit "
-                            f"{identity['commit']}; rebuild with make docs-check")
+                            f"{identity['commit']}; rebuild with `alr -n exec -- make docs-check`")
     if identity["modified"] and not allow_modified:
         problems.append("the working tree has uncommitted changes, so the commit does not "
                         "identify the site (use --allow-modified only for a local preview)")

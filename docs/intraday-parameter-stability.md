@@ -15,12 +15,12 @@ funding of your result:
 
 | Completed result | Instance | Call |
 | --- | --- | --- |
-| [Independent folds](intraday-walk-forward.md) | `Holdouts.Walk_Forward.Stability` | `Describe` |
-| [One continuous account](intraday-continuous.md) | `Holdouts.Continuous.Stability` | `Describe` |
+| [Independent folds](intraday-walk-forward.md) | [`Holdouts.Walk_Forward.Stability`](api:Market.Validation.Intraday.Holdouts.Walk_Forward.Stability) | `Describe` |
+| [One continuous account](intraday-continuous.md) | [`Holdouts.Continuous.Stability`](api:Market.Validation.Intraday.Holdouts.Continuous.Stability) | `Describe` |
 | [Cost scenario](intraday-continuous-cost-sensitivity.md) | `Holdouts.Continuous.Stability` | `Describe` or `Scenario` inside `Sensitivity.Visit` |
 
 Fixed-share and account-aware runs use the same calls. The result holds a
-`Report` of type `Market.Validation.Intraday.Stability.Report` and the typed
+`Report` of type [`Market.Validation.Intraday.Stability.Report`](api:Market.Validation.Intraday.Stability.Report) and the typed
 winners. Both stay usable after the validation, sweep, strategies and replay
 are finalized. See the [compiled example](example-minute-stability.md).
 

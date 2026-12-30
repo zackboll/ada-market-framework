@@ -18,8 +18,8 @@ quantile implementation, and no command, endpoint or storage. See the
 | Cost scenario | `Continuous.Sources` | the same call inside `Sensitivity.Visit` |
 | Comparison of a scenario | `Continuous.Benchmarks.Sources` | the same call on that comparison |
 
-Each returns a `Market.Validation.Statistics.Source`, so every bootstrap
-function applies unchanged. `Market.Validation.Statistics.Intraday` offers the
+Each returns a [`Market.Validation.Statistics.Source`](api:Market.Validation.Statistics.Source), so every bootstrap
+function applies unchanged. [`Market.Validation.Statistics.Intraday`](api:Market.Validation.Statistics.Intraday) offers the
 same capture for a standalone minute ledger or benchmark result.
 
 Capture reads finished ledgers. It never calls a factory or strategy, trains,
@@ -212,5 +212,7 @@ dependence; blocks keep only part of it. An interval is conditional on the
 historical sample and the simulated execution model.
 
 Release-level and hierarchical resampling, parameter stability, regime
-attribution, multiple-testing and overfitting extensions for intraday evidence and
-stored results are not implemented.
+attribution, automatic import of minute sweeps into the overfitting register
+(`Trials.From_Sweeps` takes daily sweeps only) and stored results are not
+implemented. Captured minute sources can be registered individually with
+`Trials.Admit`.

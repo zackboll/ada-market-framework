@@ -320,9 +320,15 @@ package Market.Backtest.Intraday.Portfolios is
    --  supplies the completed local replay digest (including warm-up).
    --  Factories receive only the one-based ordinal, never a slice digest.
    --  @return Detached evaluation-only journal; final intentions remain live.
-   --  @exception Invalid_Configuration Invalid ranges or financial terms.
-   --  @exception Execution_Failure Invalid lifecycle or ledger inconsistency.
-   --  @exception Invalid_Commission Invalid fixed fill cost.
+   --  @exception Invalid_Configuration Invalid ranges or financial terms, or Fixed and Aware
+   --  are both null or both supplied.
+   --  @exception Execution_Failure (Market.Backtest) Ledger inconsistency, or any exception
+   --  raised by a factory, a strategy, decision validation or settlement (for example
+   --  Invalid_Decision or Invalid_Execution_Price). The message gives only the range ordinal
+   --  and stage, such as "fold 1 EVALUATION", not the original exception. Exceptions from
+   --  Prepare and Inspect propagate unchanged.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted.
    function Run_Segmented
      (Input : Replay.Intraday.Snapshot; Plan : Segments; Settings : Configuration;
       Prepare : not null access procedure (Ordinal : Positive);
@@ -462,7 +468,9 @@ package Market.Backtest.Intraday.Portfolios is
    --  @return Size of the owned record in bytes, excluding allocator and string payloads.
    function Retained_Bytes (Item : Result) return Long_Long_Integer;
 
-   --  Stream market-portfolio-minute-v1 length-prefixed ASCII without a newline.
+   --  Stream length-prefixed ASCII fields without a newline. The first field is
+   --  market-portfolio-minute-v1 for Run and Run_With_Account, and
+   --  market-portfolio-minute-segmented-v1 for Run_Segmented.
    --  @param Item Completed run; remains reusable after sink failure.
    --  @param Write Synchronous borrowed sink. Exceptions propagate after a possible prefix.
    procedure Write_Trace (Item : Result; Write : not null access procedure (Bytes : String));

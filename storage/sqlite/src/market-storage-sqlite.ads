@@ -133,8 +133,11 @@ package Market.Storage.SQLite is
    --  the identity or metadata is invalid (`invalid_series`,
    --  `invalid_timestamp_range`, `invalid_dataset_metadata`), or a row's
    --  source, feed or adjustment differs (`inconsistent_bar_provenance`).
-   --  @exception Conflict A row differs from the stored bar with the same
-   --  series and timestamp (`conflicting_observation`).
+   --  @exception Conflict A row differs from the stored bar, or from an
+   --  earlier row, with the same series and timestamp
+   --  (`conflicting_observation`); nothing is stored.
+   --  @exception Database_Failure SQLite fails, or Rows contains the same
+   --  bar twice (`sqlite_operation_failed`); nothing is stored.
    --  @exception Busy The write lock was not acquired within 250 ms.
    overriding function Import_Dataset
      (DB : in out Connection; Metadata : Dataset_Metadata;

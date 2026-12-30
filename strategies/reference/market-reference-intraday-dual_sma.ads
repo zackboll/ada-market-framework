@@ -18,18 +18,19 @@ package Market.Reference.Intraday.Dual_SMA is
    --  Stores configuration for the next Start; do not call during a run.
    --  @param Self Instance to configure.
    --  @param Settings Exact share target and any indicator parameters.
-   --  @exception Market.Indicators.Invalid_Parameter Invalid parameter ordering.
+   --  @exception Invalid_Parameter (Market.Indicators) Fast is not less than Slow.
    procedure Configure (Self : in out Instance; Settings : Parameters);
 
    --  Starts a fresh run, discarding all per-slot state of an earlier one.
    --  @param Self Instance to start, configured before.
-   --  @exception Market.Strategies.Invalid_Decision Configure was not called.
+   --  @exception Invalid_Decision (Market.Strategies) Configure was not called.
    overriding procedure Start (Self : in out Instance);
 
    --  Processes one complete release; warm-up only updates the averages.
    --  @param Self Active instance.
    --  @param Batch Current complete release.
    --  @param Decisions Empty decision set of this release.
+   --  @exception Invalid_Decision (Market.Strategies) `Long_Target` exceeds the run's ceiling.
    overriding procedure On_Release
      (Self : in out Instance; Batch : Market.Replay.Intraday.Batch;
       Decisions : in out Market.Strategies.Intraday.Decision_Set);

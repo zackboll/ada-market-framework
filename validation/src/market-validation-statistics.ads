@@ -157,7 +157,7 @@ package Market.Validation.Statistics is
    --  @return Owned source, including (but not filling) undefined returns.
    --  @exception Invalid_Source Invalid evidence.
    --  @exception Stale_Source Policy rejects a flagged valuation.
-   --  @exception Limit_Exceeded Count exceeds Max_Source or the schedule limit.
+   --  @exception Limit_Exceeded Count exceeds Max_Source or Market.Replay.Max_Sessions (4,096).
    function Capture
      (Initial : Backtest.Money.Amount; Baseline_At : Collection.Timestamp;
       Items : Performance.Observations; Periods : Performance.Periods_Per_Year;
@@ -177,7 +177,7 @@ package Market.Validation.Statistics is
    --  @return Owned matched source; no joins, missing-row removal or imputation.
    --  @exception Invalid_Source Invalid or incompatible evidence.
    --  @exception Stale_Source Policy rejects a flagged valuation.
-   --  @exception Limit_Exceeded Count exceeds Max_Source or the schedule limit.
+   --  @exception Limit_Exceeded Count exceeds Max_Source or Market.Replay.Max_Sessions (4,096).
    function Capture_Paired
      (Strategy_Initial, Benchmark_Initial : Backtest.Money.Amount; Baseline_At : Collection.Timestamp;
       Strategy, Benchmark : Performance.Observations;
@@ -260,9 +260,11 @@ private
       Sessions : Session_Rows.Vector;
    end record;
 
-   --  Admit Count rows before anything is allocated for them. Raises
-   --  Invalid_Source for zero rows and Limit_Exceeded above Max_Source or the
-   --  schedule limit.
+   --  Admit a row count before anything is allocated for the rows.
+   --  @param Count Number of evaluation rows to admit.
+   --  @param Max_Source Caller ceiling on Count; zero admits nothing.
+   --  @exception Invalid_Source Count is zero.
+   --  @exception Limit_Exceeded Count exceeds Max_Source or Replay.Max_Sessions.
    procedure Check_Count (Count, Max_Source : Natural);
 
    --  Compact adapter input shared with completed sweeps.
@@ -279,10 +281,24 @@ private
       Stale : Natural;
    end record;
 
-   --  Validate and own exact rows or raise Invalid_Source or Stale_Source.
-   --  Count evaluation rows, Initial and Benchmark_Initial funding at Funding,
-   --  Periods per year and Policy govern admission. Parent and Origin bind
-   --  provenance; Strategy and optional Benchmark supply one Mark per Index.
+   --  Validate and own exact chronological rows. Callers admit the row count
+   --  first. Those with an execution contract then set Alignment on the result;
+   --  Statistics.Intraday also sets Sessions.
+   --  @param Count Number of evaluation rows, already admitted by the caller.
+   --  @param Initial Positive exact strategy funding.
+   --  @param Benchmark_Initial Exact benchmark funding, positive when Benchmark is
+   --  supplied; adapters without a benchmark pass zero. Always part of the digest.
+   --  @param Funding Canonical UTC funding time, strictly before the first release.
+   --  @param Periods Explicit scheduled periods per year.
+   --  @param Policy Retained-mark admission applied to both sides.
+   --  @param Parent Ledger trace or comparison digest, or No_Origin; not validated.
+   --  @param Origin Enclosing identity in lowercase hexadecimal, or No_Origin.
+   --  @param Strategy Supplies one Mark per index. Called once per index in ascending
+   --  order, before Benchmark; Statistics.Intraday relies on this order.
+   --  @param Benchmark Supplies the matching Mark, or null for an unpaired source.
+   --  @return Owned source with its identity and No_Origin as Alignment.
+   --  @exception Invalid_Source Invalid funding, origin, time, order, equity or pairing.
+   --  @exception Stale_Source Policy rejects a retained mark.
    function Build
      (Count : Positive; Initial, Benchmark_Initial : Backtest.Money.Amount; Funding : Collection.Timestamp;
       Periods : Performance.Periods_Per_Year; Policy : Stale_Policy; Parent, Origin : Digest;
@@ -290,8 +306,13 @@ private
       Benchmark : access function (Index : Positive) return Mark := null) return Source
 ;
 
-   --  Hash Settings costs and execution model with Count evaluation openings
-   --  supplied by Read at each Index. Excludes strategy-specific share caps.
+   --  Hash the financial terms that comparable daily sources must share: execution
+   --  model, slippage, both commission parts and every evaluation opening. Share
+   --  ceilings, funding and annualization are excluded.
+   --  @param Settings Portfolio configuration supplying the model and costs.
+   --  @param Count Number of evaluation openings.
+   --  @param Read Supplies the opening at each index in 1 .. Count, in order.
+   --  @return Lowercase hexadecimal SHA-256 used as the source's Alignment.
    function Contract
      (Settings : Backtest.Portfolios.Configuration; Count : Positive;
       Read : not null access function (Index : Positive) return Backtest.Session_Opening) return Digest;

@@ -1,7 +1,7 @@
 # Intraday portfolio allocation
 
 When several instruments compete for one cash balance, size the purchases
-**together**. `Market.Backtest.Intraday.Allocation` is an offline, long-only
+**together**. [`Market.Backtest.Intraday.Allocation`](api:Market.Backtest.Intraday.Allocation) is an offline, long-only
 planner. It reads the completed [minute account](intraday-account-feedback.md)
 and suggests absolute targets. It does not stage instructions or earmark funds.
 Run `make demo-allocation-minute` for the [compiled example](example-minute-allocation.md).
@@ -11,7 +11,7 @@ portfolio result, not from projected exposure or estimated costs.
 
 ## Use the callback boundary
 
-Import `market_backtest.gpr` and derive from `Market.Backtest.Intraday.Portfolios.Account_Strategy`.
+Import `market_backtest.gpr` and derive from [`Market.Backtest.Intraday.Portfolios.Account_Strategy`](api:Market.Backtest.Intraday.Portfolios.Account_Strategy).
 In `On_Account_Release`, supply all four `Configuration` fields: individual and
 aggregate exposure and cash reserve in whole basis points (0 through 10000),
 and a nonnegative per-instrument ceiling in shares. `Settings_Of` supplies the
@@ -39,7 +39,7 @@ admitted commissions and adverse slippage. The smaller share ceiling wins.
    the `Unresolved` target with origin. The complete key is in `Mark.Key` even
    without a price. Inspect `Requested`, `Rank` (only for requests), `Outcome`,
    `Reasons`, `Publish`, `Final_Target` and `Estimated_Cost`.
-5. Only if `Publish.Present`, the strategy may call `Market.Strategies.Intraday.Set_Target`
+5. Only if `Publish.Present`, the strategy may call [`Market.Strategies.Intraday.Set_Target`](api:Market.Strategies.Intraday.Set_Target)
    with that slot, key and `Publish.Shares`. Skipping a recommended cancellation
    or reduction can invalidate the joint projection. Replan with the actual
    selection. The decision validator and [settlement engine](intraday-portfolio.md)

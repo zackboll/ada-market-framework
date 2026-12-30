@@ -7,7 +7,7 @@ session view of a completed validation use
 
 A portfolio can finish its only trading day up 16% and still lose more than
 9% from a peak during the day. Endpoints alone conceal that loss. Use
-`Market.Backtest.Intraday.Performance` to measure both paths over the same
+[`Market.Backtest.Intraday.Performance`](api:Market.Backtest.Intraday.Performance) to measure both paths over the same
 completed [cash portfolio](intraday-portfolio.md).
 
 The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md#intraday-mode)

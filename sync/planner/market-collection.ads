@@ -315,8 +315,9 @@ private
    --  @field Last Last date of the declared span.
    --  @field Sessions Sessions in strictly increasing date and eligibility
    --    order.
-   --  @field Byte_Digest SHA-256 of the decoded file, set only by
-   --    `Market.Collection.Calendars`; blank otherwise.
+   --  @field Byte_Digest SHA-256 of the decoded file, set only by the
+   --    decoders `Market.Collection.Calendars` and
+   --    `Market.Collection.Intraday.Calendars`; blank otherwise.
    type Session_Calendar is record
       ID, Zone : Storage.Text;
       First, Last : Date := (others => ' ');

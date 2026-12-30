@@ -185,6 +185,7 @@ private
       --  Set once after simulation.
       Curve : Handle;
    end record;
-   --  Release Item's owned analysis on normal or exceptional exit.
+   --  Release the owned analysis on normal or exceptional exit.
+   --  @param Item Comparison being finalized; its analysis may still be null.
    overriding procedure Finalize (Item : in out Result);
 end Market.Backtest.Intraday.Benchmarks;

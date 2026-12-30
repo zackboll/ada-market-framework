@@ -23,7 +23,8 @@ API_ASSETS = frozenset({
     "api/gnatdoc-search-index.json", "api/presentation.json",
 })
 #: Text that must never appear in a publication built on a developer host.
-LEAK = re.compile(r"/home/|/tmp/|/root/|/Users/|file:")
+#: Host paths and file URLs. "file:" followed by a space is prose.
+LEAK = re.compile(r"/home/|/tmp/|/root/|/Users/|file:(?=\S)")
 
 
 class Links(HTMLParser):

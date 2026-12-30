@@ -8,7 +8,7 @@ not stress [continuous-capital results](validation-continuous.md) or change
 their boundary cancellation and carry-forward policies.
 
 Import `market_validation.gpr` and instantiate
-`Market.Validation.Sensitivity.Runs` with your typed `Market.Optimization.Sweeps`
+[`Market.Validation.Sensitivity.Runs`](api:Market.Validation.Sensitivity.Runs) with your typed `Market.Optimization.Sweeps`
 instance. Create a `Scenarios.Scenario_Set` from explicit definitions or
 `Scenarios.Grid`. The grid preserves caller order with fixed commissions
 slowest and slippage fastest. Designate an ordinal explicitly: zero cost is

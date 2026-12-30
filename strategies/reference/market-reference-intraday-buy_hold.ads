@@ -20,13 +20,14 @@ package Market.Reference.Intraday.Buy_Hold is
 
    --  Starts a fresh run, discarding all per-slot state of an earlier one.
    --  @param Self Instance to start, configured before.
-   --  @exception Market.Strategies.Invalid_Decision Configure was not called.
+   --  @exception Invalid_Decision (Market.Strategies) Configure was not called.
    overriding procedure Start (Self : in out Instance);
 
    --  Processes one complete release; warm-up never proposes targets.
    --  @param Self Active instance.
    --  @param Batch Current complete release.
    --  @param Decisions Empty decision set of this release.
+   --  @exception Invalid_Decision (Market.Strategies) `Long_Target` exceeds the run's ceiling.
    overriding procedure On_Release
      (Self : in out Instance; Batch : Market.Replay.Intraday.Batch;
       Decisions : in out Market.Strategies.Intraday.Decision_Set);

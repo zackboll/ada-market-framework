@@ -112,7 +112,7 @@ still deferred. Actual acquisition start must also satisfy the latest release
 in the window. Time advancing never expands the plan. Retrieval time and
 [historical publication or correction](intraday-market-data.md) are distinct.
 
-`Market.Collection.Intraday.Covers` returns false for malformed, impossible
+[`Market.Collection.Intraday.Covers`](api:Market.Collection.Intraday.Covers) returns false for malformed, impossible
 or reversed dates. `Interval_At` copies a span by its one-based ordinal in
 the full calendar. [Minute replay](replay.md) traverses those spans, **not**
 the gap plan, and uses the same checked completion-plus-delay calculation
@@ -131,7 +131,7 @@ success: short pages with distinct continuation tokens, retries or the elapsed
 deadline can exhaust a budget. Even the minimum start spacing between windows
 must fit strictly inside the synchronization timeout. Release instants must be
 representable through year 2399. Planning rejects an oversized result before any
-collection. `Market.Collection.Intraday.Build` streams timestamps with constant
+collection. [`Market.Collection.Intraday.Build`](api:Market.Collection.Intraday.Build) streams timestamps with constant
 scan workspace, retaining only bounded intervals, series totals and windows.
 It partitions missing runs at existing minutes and every interval boundary,
 not at query page boundaries. Daily limits and daily output are unchanged.
@@ -184,7 +184,7 @@ date is not an availability or retrieval date and never advances automatically.
 ## Daily planner and shared acquisition bounds
 
 [`Market.Collection`](https://github.com/zackboll/ada-market-framework/blob/main/sync/planner/market-collection.ads) has no Alpaca,
-SQLite, HTTP, or authentication dependency. It consumes `Market.Storage.Database`,
+SQLite, HTTP, or authentication dependency. It consumes [`Market.Storage.Database`](api:Market.Storage.Database),
 the calendar, full series keys, and an injected UTC snapshot. `expected` means
 eligible; `existing` and `missing` partition that count. `deferred` counts
 sessions after the snapshot separately, even if a bar is already stored.

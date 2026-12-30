@@ -1,4 +1,4 @@
-# ada-gnatdoc-enhancer 0.1.9 configuration (MARKET-DOC-001).
+# ada-gnatdoc-enhancer 0.1.10 configuration (MARKET-DOC-001).
 # Paths are relative to the repository root. `make docs-check` requires the
 # directories and packages below to equal the "published" projects in
 # api-scope.json and their public library units.
@@ -9,10 +9,43 @@ project = "Ada Market Framework"
 version = "26.0.0"
 
 [sources]
-directories = ["src", "indicators/src"]
+directories = [
+  "src",
+  "indicators/src",
+  "storage/interface",
+  "storage/sqlite/src",
+  "replay/src",
+  "strategies/src",
+  "backtest/src",
+  "validation/src",
+  "strategies/reference",
+  "sync/planner",
+  "replay/sqlite",
+  "sync/calendar",
+]
 packages = [
   "Market",
+  "Market.Backtest",
+  "Market.Backtest.Allocation",
+  "Market.Backtest.Benchmarks",
+  "Market.Backtest.Costs",
+  "Market.Backtest.Intraday",
+  "Market.Backtest.Intraday.Allocation",
+  "Market.Backtest.Intraday.Benchmarks",
+  "Market.Backtest.Intraday.Performance",
+  "Market.Backtest.Intraday.Performance.Relative",
+  "Market.Backtest.Intraday.Portfolios",
+  "Market.Backtest.Money",
+  "Market.Backtest.Performance",
+  "Market.Backtest.Performance.Relative",
+  "Market.Backtest.Portfolios",
+  "Market.Backtest.Portfolios.Segmented",
+  "Market.Backtest.Sizing",
   "Market.Bars",
+  "Market.Collection",
+  "Market.Collection.Calendars",
+  "Market.Collection.Intraday",
+  "Market.Collection.Intraday.Calendars",
   "Market.Fixtures",
   "Market.Indicators",
   "Market.Indicators.ATR",
@@ -21,8 +54,73 @@ packages = [
   "Market.Indicators.MACD",
   "Market.Indicators.RSI",
   "Market.Indicators.SMA",
+  "Market.Reference",
+  "Market.Reference.Buy_Hold",
+  "Market.Reference.Cash",
+  "Market.Reference.Dual_SMA",
+  "Market.Reference.Intraday",
+  "Market.Reference.Intraday.Buy_Hold",
+  "Market.Reference.Intraday.Cash",
+  "Market.Reference.Intraday.Dual_SMA",
+  "Market.Reference.Intraday.RSI",
+  "Market.Reference.RSI",
+  "Market.Replay",
+  "Market.Replay.Intraday",
+  "Market.Replay.Intraday.SQLite",
+  "Market.Replay.SQLite",
+  "Market.Storage",
+  "Market.Storage.SQLite",
+  "Market.Strategies",
+  "Market.Strategies.Intraday",
+  "Market.Strategies.Intraday.Runner",
+  "Market.Strategies.Runner",
+  "Market.Validation",
+  "Market.Validation.Analysis",
+  "Market.Validation.Benchmarks",
+  "Market.Validation.Continuous",
+  "Market.Validation.Continuous.Analysis",
+  "Market.Validation.Continuous.Sensitivity",
+  "Market.Validation.Continuous.Sensitivity.Analysis",
+  "Market.Validation.Intraday",
+  "Market.Validation.Intraday.Holdouts",
+  "Market.Validation.Intraday.Holdouts.Continuous",
+  "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks",
+  "Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
+  "Market.Validation.Intraday.Holdouts.Continuous.Sources",
+  "Market.Validation.Intraday.Holdouts.Continuous.Stability",
+  "Market.Validation.Intraday.Holdouts.Walk_Forward",
+  "Market.Validation.Intraday.Holdouts.Walk_Forward.Stability",
+  "Market.Validation.Intraday.Stability",
+  "Market.Validation.Intraday.Windows",
+  "Market.Validation.Regimes",
+  "Market.Validation.Regimes.Analysis",
+  "Market.Validation.Sensitivity",
+  "Market.Validation.Sensitivity.Analysis",
+  "Market.Validation.Sensitivity.Runs",
+  "Market.Validation.Sensitivity.Scenarios",
+  "Market.Validation.Stability",
+  "Market.Validation.Statistics",
+  "Market.Validation.Statistics.Bootstrap",
+  "Market.Validation.Statistics.Continuous",
+  "Market.Validation.Statistics.Distributions",
+  "Market.Validation.Statistics.Inference",
+  "Market.Validation.Statistics.Intraday",
+  "Market.Validation.Statistics.Multiple_Testing",
+  "Market.Validation.Statistics.Overfitting",
+  "Market.Validation.Statistics.Overfitting.CSCV",
+  "Market.Validation.Statistics.Random",
+  "Market.Validation.Statistics.Trials",
+  "Market.Validation.Statistics.Trials.From_Sweeps",
+  "Market.Validation.Walk_Forward",
+  "Market.Validation.Windows",
 ]
 comment_style = "leading"
+# The GNAT switch the libraries are compiled with (gpr/*.gpr). GNAT accepts
+# `Parallel` as a name, which RM 2.9 reserves; enhancer 0.1.10 needs the mode
+# to read such sources (finding S1, MARKET-DOC-028).
+language_mode = "gnat2022"
 
 [navigation]
 mode = "packages"
@@ -39,7 +137,7 @@ type_links = true
 # Published guides (MARKET-DOC-025 to 027): docs/index.html and the Markdown
 # guides docs/<id>.md named by the authored contract below, rendered by the
 # pinned markdown-it-py and mdurl wheels in toolchain.json. The contract pins
-# every published input and the pristine GNATdoc pages; `make
+# every published input and the pristine GNATdoc pages; `alr -n exec -- make
 # docs-source-pin-adopt` refreshes it and docs-guard and docs-check verify
 # it. Ada fences are highlighted, and names of published declarations in
 # them link to the reference pages where the enhancer can prove the
@@ -47,7 +145,7 @@ type_links = true
 [guides]
 mode = "authored-markdown"
 manifest = "docs/gnatdoc/authored.json"
-sha256 = "ef423ee6fd1b90b378b9c773590ef2e7355ef1f41ac61256bb7055e9f03dff31"
+sha256 = "883707c38e0a6f69fc7396ae1d317db8bd62489d691db2fc3dcfb445eb431cf4"
 ada_example_highlighting = true
 ada_example_api_links = true
 
@@ -55,8 +153,8 @@ ada_example_api_links = true
 external_hosts = ["github.com"]
 
 # Source browsing (MARKET-DOC-021A/B). The table pins reviewed evidence of the
-# pristine GNATdoc output and of every published file; `make
-# docs-source-pin-adopt` writes it, docs-guard and docs-check verify it, and
+# pristine GNATdoc output and of every published file; `alr -n exec --
+# make docs-source-pin-adopt` writes it, docs-guard and docs-check verify it, and
 # a pull request that changes it needs independent review. See
 # docs/api-documentation.md#source-browsing.
 
@@ -64,4 +162,4 @@ external_hosts = ["github.com"]
 schema_version = 2
 mode = "public-specifications-and-bodies"
 native_manifest = "docs/gnatdoc/source-native-bodies.json"
-native_manifest_sha256 = "046b900477d9eb4ff9df20c509a0bc602e28795252a4241ba6ec07750aa160fb"
+native_manifest_sha256 = "c3aa1a54a8dcc114641a10d0e4ba583f5e1580b2cc6cfe218c8bfbaabb676fcd"

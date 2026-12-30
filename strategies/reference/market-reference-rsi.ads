@@ -5,7 +5,7 @@ with Market.Strategies;
 with Market.Indicators.RSI;
 
 package Market.Reference.RSI is
-   --  Trades inclusive Wilder RSI thresholds; the desired regime is not a holding.
+   --  Proposes targets at inclusive Wilder RSI thresholds; the desired regime is not a holding.
 
    --  Typed configuration, copied into each instance.
    type Parameters is record
@@ -25,18 +25,20 @@ package Market.Reference.RSI is
    --  Stores configuration for the next Start; do not call during a run.
    --  @param Self Instance to configure.
    --  @param Settings Exact share target and any indicator parameters.
-   --  @exception Market.Indicators.Invalid_Parameter Invalid parameter ordering.
+   --  @exception Invalid_Parameter (Market.Indicators) Not
+   --    0 <= Entry_Level < Exit_Level <= 100; the previous configuration is kept.
    procedure Configure (Self : in out Instance; Settings : Parameters);
 
    --  Starts a fresh run, discarding any previous per-slot history.
    --  @param Self Previously configured instance when parameters are required.
-   --  @exception Market.Strategies.Invalid_Decision Configure was not called.
+   --  @exception Invalid_Decision (Market.Strategies) Configure was not called.
    overriding procedure Start (Self : in out Instance);
 
    --  Processes one complete batch; warm-up never proposes targets.
    --  @param Self Active instance.
    --  @param Batch Current complete release.
    --  @param Decisions Current empty decision set to populate, if applicable.
+   --  @exception Invalid_Decision (Market.Strategies) `Long_Target` exceeds the run's ceiling.
    overriding procedure On_Release
      (Self : in out Instance; Batch : Market.Replay.Batch; Decisions : in out Market.Strategies.Decision_Set);
 

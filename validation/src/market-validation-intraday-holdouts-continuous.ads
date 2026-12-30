@@ -18,7 +18,7 @@ package Market.Validation.Intraday.Holdouts.Continuous is
 
    --  Inclusive cumulative ceilings independent of per-fold Budget.
    type Ceilings is record
-      --  Maximum scheduled folds, including unevaluable folds.
+      --  Maximum scheduled folds. A fold without an eligible winner raises Selection_Failure.
       Folds : Natural := 1_024;
       --  Raw training candidates plus one reserved test per fold.
       Evaluations : Natural := 262_208;
@@ -133,13 +133,15 @@ package Market.Validation.Intraday.Holdouts.Continuous is
       Completed : Boolean := False;
    end record;
 
-   --  Exclusive owner. Finalization releases the journal and rankings.
+   --  Owns its journal. Rankings may be shared with the other scenarios of one cost-sensitivity
+   --  experiment and are released with their last owner.
    type Result (<>) is limited private;
 
    --  Train fixed strategies, then replay the winner once per fold.
    --  Training and lifecycle failures abort without a partial report.
    --  @param Input Immutable source borrowed until all workers join.
-   --  @param Split Session geometry passed to Windows.Generate.
+   --  @param Split Adjacent geometry passed to Windows.Generate: Gap is zero and, except for
+   --  Fixed_Holdout, Step equals Testing.
    --  @param Values Typed training axes, stable throughout the call.
    --  @param Source Strategy version and admission provenance.
    --  @param Settings Initial capital and execution terms for every run.
@@ -152,8 +154,12 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  @return Owned ledger and rankings; no partial result on failure.
    --  @exception Selection_Failure No eligible winner.
    --  @exception Execution_Failure Training or strategy failure.
-   --  @exception Invalid_Plan Invalid split.
-   --  @exception Invalid_Configuration Invalid ranking or filter before training.
+   --  @exception Invalid_Plan Invalid split, nonzero Gap, Step other than Testing, or a fold whose
+   --  last release is not available strictly before the next fold's first opening.
+   --  @exception Invalid_Configuration Invalid ranking or filter (Optimization.Intraday_Analysis),
+   --  or invalid capital, model or series (Market.Backtest), before training.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted.
    --  @exception Limit_Exceeded Insufficient cumulative or per-fold budget.
    --  @exception Invalid_Execution_Policy Parallel capacity cannot admit
    --  one training simulation of a nonempty raw grid.
@@ -173,7 +179,8 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  Train account strategies, then replay the winner once per fold.
    --  Training and lifecycle failures abort without a partial report.
    --  @param Input Immutable source borrowed until all workers join.
-   --  @param Split Session geometry passed to Windows.Generate.
+   --  @param Split Adjacent geometry passed to Windows.Generate: Gap is zero and, except for
+   --  Fixed_Holdout, Step equals Testing.
    --  @param Values Typed training axes, stable throughout the call.
    --  @param Source Strategy version and admission provenance.
    --  @param Settings Initial capital and execution terms for every run.
@@ -186,8 +193,12 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  @return Owned ledger and rankings; no partial result on failure.
    --  @exception Selection_Failure No eligible winner.
    --  @exception Execution_Failure Training or strategy failure.
-   --  @exception Invalid_Plan Invalid split.
-   --  @exception Invalid_Configuration Invalid ranking or filter before training.
+   --  @exception Invalid_Plan Invalid split, nonzero Gap, Step other than Testing, or a fold whose
+   --  last release is not available strictly before the next fold's first opening.
+   --  @exception Invalid_Configuration Invalid ranking or filter (Optimization.Intraday_Analysis),
+   --  or invalid capital, model or series (Market.Backtest), before training.
+   --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
+   --  @exception Not_Admitted (Market.Replay) Input is not admitted.
    --  @exception Limit_Exceeded Insufficient cumulative or per-fold budget.
    --  @exception Invalid_Execution_Policy Parallel capacity cannot admit
    --  one training simulation of a nonempty raw grid.

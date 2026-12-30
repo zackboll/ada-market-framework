@@ -1,10 +1,8 @@
 # Replay example
 
-`Market.Replay` turns stored daily bars into an immutable snapshot and
+[`Market.Replay`](api:Market.Replay) turns stored daily bars into an immutable snapshot and
 releases them one session at a time, which is how a strategy sees history.
-It is not published on this site yet; see the
-[replay guide](replay.md) and the
-[specification](https://github.com/zackboll/ada-market-framework/blob/main/replay/src/market-replay.ads). Here a procedure stands
+The [replay guide](replay.md) describes the contract. Here a procedure stands
 in for the store.
 
 This is the complete program [`examples/ada/example_replay.adb`](https://github.com/zackboll/ada-market-framework/blob/main/examples/ada/example_replay.adb).

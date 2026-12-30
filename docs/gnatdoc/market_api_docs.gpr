@@ -2,10 +2,31 @@
 --  It has no sources of its own: GNATdoc documents the public library
 --  units of every imported project. Keep the imports equal to the projects
 --  marked "published" in api-scope.json; `make docs-check` enforces this.
+--
+--  The SQLite storage, replay capture and calendar libraries import Sparrow
+--  through alire.toml (MARKET-DOC-019), so the documentation targets run under
+--  `alr exec`. docs.py passes every project of the closure that is not
+--  published (Sparrow, market_filesystem.gpr and market_optimization.gpr)
+--  through MARKET_DOCS_EXCLUDED_PROJECTS, so GNATdoc documents only the
+--  published libraries.
 
 with "../../gpr/market_framework.gpr";
 with "../../gpr/market_indicators.gpr";
+with "../../gpr/market_storage_interface.gpr";
+with "../../gpr/market_storage.gpr";
+with "../../gpr/market_replay.gpr";
+with "../../gpr/market_strategies.gpr";
+with "../../gpr/market_backtest.gpr";
+with "../../gpr/market_validation.gpr";
+with "../../gpr/market_reference_strategies.gpr";
+with "../../gpr/market_collection.gpr";
+with "../../gpr/market_replay_sqlite.gpr";
+with "../../gpr/market_session_calendar.gpr";
 
 abstract project Market_API_Docs is
    for Source_Dirs use ();
+
+   package Documentation is
+      for Excluded_Project_Files use external_as_list ("MARKET_DOCS_EXCLUDED_PROJECTS", ",");
+   end Documentation;
 end Market_API_Docs;
