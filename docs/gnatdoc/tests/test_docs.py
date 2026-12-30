@@ -854,8 +854,9 @@ class GuideCheckTests(unittest.TestCase):
                      #  Output is not Ada, and Ada is not output.
                      "```ada\n1. one\n```\n", "```text\n   One;\n```\n"):
             self.assertEqual([p.count("is not a verbatim part of") for p in check(body)], [1], body)
-        for opening in ("~~~ada", "````ada", "```ada x", " ```ada", "```Ada", "- ```ada", "> ```ada"):
-            closing = opening.strip(" ->").rstrip("adAx ")
+        for opening in ("~~~ada", "````ada", "```ada x", " ```ada", "```Ada", "- ```ada", "> ```ada",
+                        "1. ```ada"):
+            closing = opening.strip(" ->1.").rstrip("adAx ")
             self.assertTrue(any("unsupported form of fence" in p for p in
                                 check(f"{opening}\n   Wrong;\n{closing}\n")), opening)
         self.assertIn("1 blocks without a language, expected 0", check("```\n   Wrong;\n```\n")[0])

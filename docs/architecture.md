@@ -62,9 +62,15 @@ The runner, or an engine that contains one, drives your strategy:
  any exception on the way:  Finish (Failed), then the original exception
 ```
 
-That last line describes the runner. Engines that run many strategies wrap the exception: a sweep
-or walk-forward validation raises its `Candidate_Failure`, continuous validation its
-`Run_Failure`, each naming the cause. An exception from `Finish (Completed)`
+That last line describes the runner. Engines that run many strategies can replace the exception:
+
+| Engine | Daily | Minute |
+| --- | --- | --- |
+| Sweep | `Candidate_Failure`, naming the cause | `Candidate_Failure`, naming the cause |
+| Walk-forward test | `Candidate_Failure`, naming the cause | The original exception |
+| Continuous validation | `Run_Failure`, naming the cause | `Market.Backtest.Execution_Failure`, naming the fold but not the cause |
+
+To find a hidden cause, run the strategy alone. An exception from `Finish (Completed)`
 itself is passed on, and `Finish` is not called again.
 
 During warm-up a strategy may update its state but not set a target. Only the current batch

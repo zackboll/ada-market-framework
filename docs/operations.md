@@ -188,7 +188,8 @@ exceed the limit. [Data access](data-access.md) says how an administrator recove
 `market-sync` publishes an archive before it imports it, so a failure can leave a `run-*`
 directory that is not in the database. Whether you may import it depends on the reason:
 
-- **The program was killed, or it reported `storage_failure`.** Solve that problem first. The
+- **The program was killed, or it reported `storage_failure`, `budget_exhausted` or
+  `local_failure`.** Solve that problem first; for a budget, shorten the range or raise the limit. The
   archive may not have been compared with your calendar yet, so the safe way is to run `sync` again,
   which collects and checks the range anew. If you import the archive instead, check first that all
   its timestamps are in the calendar.

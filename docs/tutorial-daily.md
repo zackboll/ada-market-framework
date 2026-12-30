@@ -71,8 +71,9 @@ Validation proves that each bar is possible. It cannot tell you that a day is mi
 
 [`Market.Storage.SQLite`](api:Market.Storage.SQLite) imports a whole dataset in one transaction,
 together with a manifest that says where it came from. The manifest identifies the dataset:
-importing the same manifest again changes nothing, even if you have edited the bars. Give changed
-data a manifest of its own.
+importing the same manifest again changes nothing, even if you have edited the bars. Additional bars
+need a manifest of their own. A bar that contradicts a stored one raises `Conflict`, so import
+edited data into a new database. The program imports the same dataset twice:
 
 ```ada
          declare

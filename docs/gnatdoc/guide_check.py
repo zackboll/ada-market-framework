@@ -351,7 +351,7 @@ def tutorial_problems(guides: dict[str, str], root: Path) -> list[str]:
                 if line in ("```ada", "```text", "```sh", "```"):
                     language, body = line[3:], []
                     plain += not language
-                elif re.match(r"[\s>*+-]*(```|~~~)", line):
+                elif re.match(r"(?:[\s>*+-]|\d+[.)])*(```|~~~)", line):
                     problems.append(f"{path}: unsupported form of fence: {line!r}")
             elif line != "```":
                 body.append(line)

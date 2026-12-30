@@ -89,8 +89,13 @@ corrected. The ones that mattered most:
   are corrected or added, and the symptom of a leftover journal is given for
   each program.
 - **Checks that were too loose.** Other fence forms, code shown as output, and
-  parts of the dependency table and picture could be wrong unnoticed. Eleven
-  altered copies are now all rejected, and the unaltered copy passes.
+  parts of the dependency table and picture could be wrong unnoticed. They are
+  now rejected; eleven altered copies confirmed this after the unaltered copy
+  had passed. The order of excerpts and `sh` blocks are not checked.
+
+Both reviewers then checked the corrections. They confirmed them and found seven
+smaller points, which are corrected too: among others the advice for edited
+data, the exceptions of the minute engines and two failure reasons.
 
 ## Concerns for separate development tasks
 

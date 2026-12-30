@@ -61,6 +61,7 @@ For running programs and recovering data, see [operating local services](operati
 | `failure=collection_failed` | The provider, the network, or an archive directory that cannot be created or lies in a Git checkout | Run the same range with `market-alpaca`, which prints the reason |
 | `failure=storage_failure` | The database is missing, busy, unsafe or has a leftover journal | `market-storage summary` names the category |
 | `failure=unexpected_observations` | The provider sent bars that your calendar does not expect | Do not import the archive by hand. Check the calendar; see [archives that were not imported](operations.md#an-archive-that-was-not-imported) |
+| `failure=invalid_archive`, `failure=local_failure` | The new archive does not verify, or something unexpected went wrong on this machine | Do not import a damaged archive. Check the disk and the memory, then run `sync` again |
 | `failure=budget_exhausted`, `failure=planning_limit_exceeded` | The work is larger than the limits in the configuration | Shorten the range, or raise the limit on purpose |
 | `failure=import_conflict` | The archive was kept, but its import contradicts the database | Find out which values are right. Do not work around the refusal |
 
