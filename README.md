@@ -397,6 +397,8 @@ the trading sessions of any of these results without rerunning them.
 [Intraday market regimes](docs/intraday-market-regimes.md) attribute session
 profit, costs, benchmark differences and drawdowns by pre-opening conditions.
 Run `make demo-validation-minute-regimes` for a synthetic Unknown bucket.
+[Intraday parameter stability](docs/intraday-parameter-stability.md) reports how
+selected parameters, their neighbors and rankings change between training windows.
 Evaluate fixed-share or account-aware strategies under explicit commission and
 slippage scenarios, or stress the frozen training winner in each held-out fold.
 `make demo-validation-sensitivity` shows with synthetic data why cost effects

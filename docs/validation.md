@@ -18,6 +18,8 @@ For minute bars use
 and [continuous intraday passive benchmarks](intraday-continuous-benchmarks.md),
 then [session statistics](intraday-statistical-robustness.md) or
 [intraday market regime attribution](intraday-market-regimes.md) of either result.
+[Intraday parameter stability](intraday-parameter-stability.md) describes the
+training selections of a completed minute validation.
 
 Import `market_validation.gpr` and instantiate `Market.Validation.Walk_Forward`
 with an existing `Market.Optimization.Sweeps` instance. It consumes an admitted

@@ -167,6 +167,11 @@ and its `Benchmarks` borrow the private evidence;
 behind `Regimes.Analysis` and the two continuous `Attribution` adapters.
 The classifier consumes only an admitted reference replay, never strategy
 state. No label feeds back into the simulation or training.
+[Intraday parameter stability](intraday-parameter-stability.md) reads the retained
+training rankings of either funding model. `Market.Validation.Intraday.Stability`
+owns the report types and the comparison of two rankings. The `Stability` children
+of `Walk_Forward` and `Continuous` borrow the private evidence, and one private
+builder does all admission, accounting and hashing.
 
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
