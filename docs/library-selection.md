@@ -52,8 +52,9 @@ supplies the Sparrow crates.
 | `market_session_calendar` | `market_collection`, `market_filesystem` | `sparrow_json` |
 | `market_replay_sqlite` | `market_replay`, `market_storage` | None directly; `sparrow_sqlite` through `market_storage` |
 
-A check in `make test-docs` compares this table with the project files. The same
-dependencies as a picture, with arrows pointing at what is imported:
+A check in `make test-docs` compares this table with the project files. A simplified
+picture, with arrows pointing at what is imported, leaves out `market_filesystem` and the direct
+imports of the core and the storage interface further up:
 
 ```text
 market_validation
@@ -81,6 +82,7 @@ Three things follow from it:
 | --- | --- |
 | The thirteen libraries above | Yes. Their public parts are documented and are the framework's API |
 | Child packages marked `private`, and private parts of packages | No. They change without notice, and the compiler keeps you out |
+| [`Market.Backtest.Portfolios.Segmented`](api:Market.Backtest.Portfolios.Segmented) | It is public because validation needs it. Use continuous validation instead of calling it |
 | Support projects, for example `market_filesystem`, `market_http`, `market_sync` and `market_alpaca_provider` | Not as an API. They exist for the programs in this repository |
 | Command-line programs and local services | Use their documented commands, files and HTTP routes |
 

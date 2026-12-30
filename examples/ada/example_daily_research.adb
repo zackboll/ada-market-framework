@@ -87,20 +87,27 @@ procedure Example_Daily_Research is
    --  Steps 1 and 2: a dataset and its validation
    ------------------------------------------------------------------
 
-   function Validated_Rows return Market.Fixtures.Bar_Vectors.Vector is
-      Broken : Market.Fixtures.Bar_Vectors.Vector;
+   --  Offer a dataset of one bar whose high is 10.50 and report the outcome.
+   function Accepts (Closing : String) return Boolean is
+      Rows   : Market.Fixtures.Bar_Vectors.Vector;
       Counts : Market.Fixtures.Summary;
    begin
-      --  A high below the close is rejected; nothing is repaired.
       Market.Fixtures.Parse
-        ("symbol,timestamp,open,high,low,close,volume,source,feed,adjustment" & ASCII.LF
-         & "DEMOA,2024-01-01T00:00:00Z,10.00,10.50,9.90,11.00,5,synthetic,synthetic,raw" & ASCII.LF,
-         Max_Rows => 1, Max_Symbols => 1, Rows => Broken, Result => Counts);
-      raise Program_Error with "an impossible bar was accepted";
+        (Market.Bars.CSV_Header & ASCII.LF
+         & "DEMOA,2024-01-01T00:00:00Z,10.00000000,10.50000000,9.90000000,"
+         & Closing & ",5.00000000,synthetic,synthetic,raw" & ASCII.LF,
+         Max_Rows => 1, Max_Symbols => 1, Rows => Rows, Result => Counts);
+      return True;
    exception
       when Market.Fixtures.Invalid_Fixture =>
-         Put_Line ("2. impossible bar rejected");
-         return Market.Fixtures.Load (Dataset);
+         return False;
+   end Accepts;
+
+   function Validated_Rows return Market.Fixtures.Bar_Vectors.Vector is
+   begin
+      Put_Line ("2. close 10.20 accepted: " & Accepts ("10.20000000")'Image);
+      Put_Line ("2. close 11.00, above the high, accepted: " & Accepts ("11.00000000")'Image);
+      return Market.Fixtures.Load (Dataset);
    end Validated_Rows;
 
    ------------------------------------------------------------------
@@ -317,16 +324,20 @@ procedure Example_Daily_Research is
 
    type Window_Axis is array (Positive range <>) of Positive;
    function Shape (Values : Window_Axis) return Optimization.Extents is ([Values'Length]);
-   function Axis_Field (Values : Window_Axis; Axis : Positive; Index : Natural) return String is
+   function Axis_Field
+     (Values : Window_Axis; Axis : Positive with Unreferenced; Index : Natural) return String is
      (if Index = 0 then "window" else Values (Index)'Image);
    function Build (Values : Window_Axis; Indices : Optimization.Coordinates) return Positive is
      (Values (Indices (1)));
    function Canonical (Window : Positive) return String is ("trend-v1/window=" & Window'Image);
-   function Admit (Window : Positive; Settings : Portfolios.Configuration) return Boolean is (Window <= Warm_Up);
+   function Admit
+     (Window : Positive; Settings : Portfolios.Configuration with Unreferenced) return Boolean is
+     (Window <= Warm_Up);
    package Sweep is new Optimization.Sweeps (Positive, Window_Axis, Shape, Axis_Field, Build, Canonical, Admit);
 
    --  Every candidate gets a fresh strategy and a fresh account.
-   function Create (Window : Positive; Settings : Portfolios.Configuration) return Strategies.Strategy'Class is
+   function Create
+     (Window : Positive; Settings : Portfolios.Configuration with Unreferenced) return Strategies.Strategy'Class is
    begin
       return Trend'(Strategies.Strategy with Window => Window, Average => <>);
    end Create;

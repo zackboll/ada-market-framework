@@ -1,4 +1,5 @@
-2. impossible bar rejected
+2. close 10.20 accepted: TRUE
+2. close 11.00, above the high, accepted: FALSE
 2. bars accepted 179
 3. import 1: IMPORTED, new bars 179
 3. import 2: ALREADY_IMPORTED, new bars 0

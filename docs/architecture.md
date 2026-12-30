@@ -62,6 +62,11 @@ The runner, or an engine that contains one, drives your strategy:
  any exception on the way:  Finish (Failed), then the original exception
 ```
 
+That last line describes the runner. Engines that run many strategies wrap the exception: a sweep
+or walk-forward validation raises its `Candidate_Failure`, continuous validation its
+`Run_Failure`, each naming the cause. An exception from `Finish (Completed)`
+itself is passed on, and `Finish` is not called again.
+
 During warm-up a strategy may update its state but not set a target. Only the current batch
 is passed to it. This keeps ordinary code causal, but it is not a sandbox: a strategy that was
 given the whole snapshot could look ahead. [Extending the framework](extending.md) lists the

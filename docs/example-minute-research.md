@@ -303,17 +303,21 @@ procedure Example_Minute_Research is
 
    type Window_Axis is array (Positive range <>) of Positive;
    function Shape (Values : Window_Axis) return Optimization.Extents is ([Values'Length]);
-   function Axis_Field (Values : Window_Axis; Axis : Positive; Index : Natural) return String is
+   function Axis_Field
+     (Values : Window_Axis; Axis : Positive with Unreferenced; Index : Natural) return String is
      (if Index = 0 then "window" else Values (Index)'Image);
    function Build (Values : Window_Axis; Indices : Optimization.Coordinates) return Positive is
      (Values (Indices (1)));
    function Canonical (Window : Positive) return String is ("trend-v1/window=" & Window'Image);
-   function Admit (Window : Positive; Settings : Portfolios.Configuration) return Boolean is (Window <= Minutes);
+   function Admit
+     (Window : Positive; Settings : Portfolios.Configuration with Unreferenced) return Boolean is
+     (Window <= Minutes);
    package Sweep is new Optimization.Intraday_Sweeps
      (Positive, Window_Axis, Shape, Axis_Field, Build, Canonical, Admit);
 
    --  Every candidate gets a fresh strategy and a fresh account.
-   function Create (Window : Positive; Settings : Portfolios.Configuration) return Strategies.Strategy'Class is
+   function Create
+     (Window : Positive; Settings : Portfolios.Configuration with Unreferenced) return Strategies.Strategy'Class is
    begin
       return Trend'(Strategies.Strategy with Window => Window, Average => <>);
    end Create;

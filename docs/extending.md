@@ -109,7 +109,7 @@ consumers need:
 | --- | --- | --- |
 | [`Market.Storage.Database`](api:Market.Storage.Database) | Open, import with provenance, query one series | Daily gap planning, dataset import |
 | [`Market.Storage.Timestamp_Reader`](api:Market.Storage.Timestamp_Reader) | Read timestamps in order | Minute gap planning |
-| [`Market.Storage.Bounded_Reader`](api:Market.Storage.Bounded_Reader) | Read limited, ordered pages | Terminal analysis |
+| [`Market.Storage.Bounded_Reader`](api:Market.Storage.Bounded_Reader) | Read limited, ordered pages | Replay capture, terminal analysis; daily planning if available |
 | [`Market.Storage.Window_Reader`](api:Market.Storage.Window_Reader) | Read a window around a position | Minute browsing |
 
 An import is atomic. Its identity is the SHA-256 of its manifest, a repeated import writes
@@ -118,7 +118,7 @@ not fixed; use the bounded reader when order matters.
 
 SQLite is the only complete implementation. The libraries accept yours, but the programs do
 not: `market-storage`, `market-sync`, the history and collection terminals, the research
-programs and the SQLite replay packages all name the SQLite connection type directly.
+programs and the SQLite replay packages are all tied to the SQLite backend.
 
 ## A data provider
 

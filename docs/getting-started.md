@@ -107,7 +107,7 @@ Keep your program outside the framework's source tree. The commands below create
 layout:
 
 ```
-work/
+~/work/
   ada-market-framework/     the framework, unchanged
   first_app/
     alire.toml              only for Alire
@@ -190,11 +190,13 @@ program asks `Is_Ready` first.
 
 ### Build it with GPRbuild
 
+Start in a new directory that is not inside the checkout from the steps above. This block clones the
+framework again beside your application; you can move the first checkout here instead.
 `GPR_PROJECT_PATH` tells GPRbuild where the imported project files are:
 
 ```sh
-mkdir work
-cd work
+mkdir -p ~/work
+cd ~/work
 git clone https://github.com/zackboll/ada-market-framework.git
 cp -R ada-market-framework/examples/consumer first_app
 cd first_app
@@ -209,7 +211,8 @@ writable. Its sources are not changed.
 ### Build it with Alire
 
 Alire sets the project path for you. The manifest pins the framework to the neighbouring
-checkout:
+checkout. If you skipped the GPRbuild section, run its first four commands to get the same
+layout.
 
 ```text
 name = "first_app"
@@ -233,7 +236,7 @@ market_framework = { path = "../ada-market-framework" }
 ```
 
 ```sh
-cd work/first_app
+cd ~/work/first_app
 unset GPR_PROJECT_PATH
 alr build
 ./bin/first_app
@@ -262,7 +265,8 @@ a bar with a negative low was rejected
 
 `make test-getting-started` builds this application in a new directory outside the source
 tree, with GPRbuild and an otherwise empty environment, and compares this output.
-`make test-getting-started-alire` does the same with Alire. Both keep the directory and
+`make test-getting-started-alire` builds it with Alire, which has to find the framework from the
+manifest alone. Both keep the directory and
 print its name.
 
 ## Where to go next

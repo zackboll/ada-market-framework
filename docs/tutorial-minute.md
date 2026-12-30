@@ -178,7 +178,7 @@ minutes are not independent, and nights are not minutes. See
 
 Window 3 trades twice as often as window 10 and still wins here, because this invented
 series was built with short trends and the costs are small. With a slippage of three basis
-points instead of one, window 5 wins and window 3 loses a third of its profit. At this
+points instead of one, window 5 wins and window 3 loses more than a third of its profit. At this
 frequency the cost assumption matters as much as the rule, so test several with
 [cost sensitivity](intraday-continuous-cost-sensitivity.md).
 
@@ -202,8 +202,9 @@ frequency the cost assumption matters as much as the rule, so test several with
 
 A window always contains whole sessions, so no day is split between training and testing.
 `First` and `Last` are the exception: they count releases, which here are minutes. Unlike
-daily training, the first fold's training starts with the replay's own warm-up session. Later
-folds start with an empty indicator.
+daily training, the first fold's training starts with the replay's own warm-up session, in
+which nothing may trade. Its profit therefore comes from three sessions, while later folds trade
+in all four but start with an empty indicator.
 
 The continuous account ends at the sum of the four held-out results. That is because this
 strategy is flat every evening, so a fresh account and a continuing one behave alike. With

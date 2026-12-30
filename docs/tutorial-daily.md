@@ -38,26 +38,31 @@ because prices from different feeds or adjustments must never be mixed. For real
 
 [`Market.Fixtures.Load`](api:Market.Fixtures.Load) reads the file and checks each bar: the
 timestamp is canonical UTC, the prices are positive, and the high and low enclose the open
-and close. One bad row rejects the file. The program first shows that a high below the
-close is refused:
+and close. One bad row rejects the file. To show the last rule, the program
+offers one bar with a high of 10.50 twice, once with a close below it and once with a close
+above it:
 
 ```ada
-      --  A high below the close is rejected; nothing is repaired.
       Market.Fixtures.Parse
-        ("symbol,timestamp,open,high,low,close,volume,source,feed,adjustment" & ASCII.LF
-         & "DEMOA,2024-01-01T00:00:00Z,10.00,10.50,9.90,11.00,5,synthetic,synthetic,raw" & ASCII.LF,
-         Max_Rows => 1, Max_Symbols => 1, Rows => Broken, Result => Counts);
-      raise Program_Error with "an impossible bar was accepted";
+        (Market.Bars.CSV_Header & ASCII.LF
+         & "DEMOA,2024-01-01T00:00:00Z,10.00000000,10.50000000,9.90000000,"
+         & Closing & ",5.00000000,synthetic,synthetic,raw" & ASCII.LF,
+         Max_Rows => 1, Max_Symbols => 1, Rows => Rows, Result => Counts);
+      return True;
    exception
       when Market.Fixtures.Invalid_Fixture =>
-         Put_Line ("2. impossible bar rejected");
-         return Market.Fixtures.Load (Dataset);
+         return False;
+   end Accepts;
 ```
 
 ```text
-2. impossible bar rejected
+2. close 10.20 accepted: TRUE
+2. close 11.00, above the high, accepted: FALSE
 2. bars accepted 179
 ```
+
+[`Parse`](api:Market.Fixtures.Parse) reads text in memory and also insists on the exact form with
+eight decimals; `Load` accepts `10.2` too. Neither repairs or rounds a bar.
 
 Validation proves that each bar is possible. It cannot tell you that a day is missing:
 179 bars are accepted, and only a calendar can say that there should be 180.
@@ -65,8 +70,9 @@ Validation proves that each bar is possible. It cannot tell you that a day is mi
 ## Step 3: store and query
 
 [`Market.Storage.SQLite`](api:Market.Storage.SQLite) imports a whole dataset in one transaction,
-together with a manifest that says where it came from. Importing the same dataset again
-changes nothing:
+together with a manifest that says where it came from. The manifest identifies the dataset:
+importing the same manifest again changes nothing, even if you have edited the bars. Give changed
+data a manifest of its own.
 
 ```ada
          declare
@@ -121,10 +127,13 @@ Three choices matter here:
   `Allow_Missing` keeps the session and marks the slot as absent. No price is carried
   forward or invented.
 - **The first ten sessions are warm-up.** Indicators see them, but the strategy may not yet
-  set a target. Release 11 is the first that counts.
+  set a target. Release 11 is the first that counts. This rule belongs to this replay; the training
+  runs of step 10 start without a warm-up.
 
 Time only moves forward. Each release delivers the bars that have just become known, and
-there is no call that asks for the next one.
+a strategy receives only the current one. That protects you from accidents, not from yourself:
+this program holds the whole snapshot and could read any day of it. Never hand the snapshot to
+a strategy.
 
 ## Step 5: compute an indicator
 
@@ -260,7 +269,8 @@ runs every value on the same data. You supply a few functions that describe the 
 factory that makes a fresh strategy for each candidate:
 
 ```ada
-   function Create (Window : Positive; Settings : Portfolios.Configuration) return Strategies.Strategy'Class is
+   function Create
+     (Window : Positive; Settings : Portfolios.Configuration with Unreferenced) return Strategies.Strategy'Class is
    begin
       return Trend'(Strategies.Strategy with Window => Window, Average => <>);
    end Create;
@@ -307,13 +317,15 @@ sweep in step 9 could not show you.
   later. Ranking never sees a held-out number.
 - **Test warm-up is history, not a leak.** The ten sessions before a test fill the
   indicator. They may be training sessions, and no trade is made in them.
-- **Training has no separate warm-up.** Each candidate's average fills up inside the
-  training window, so long windows trade a little later there.
+- **Training has no separate warm-up.** Every session of a training window may trade, even
+  sessions 1 to 10 in the first fold, which were warm-up in step 4. Each candidate's average fills
+  up inside the window, so long windows start to trade a little later.
 - **You can still cheat by hand.** If you change the strategy after reading held-out
   results and run again, those sessions are no longer unseen.
 
 Walk-forward starts every test with fresh capital. Continuous validation instead carries
-one account through all folds, with its positions and its cash:
+one account through all folds, with its positions and its cash. Targets that have not filled
+when a fold ends are cancelled, so a decision on its last close never trades:
 
 ```text
 10. one account through all folds: 10000.00000000 to 10114.00250000
