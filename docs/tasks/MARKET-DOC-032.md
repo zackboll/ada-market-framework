@@ -1,7 +1,8 @@
 # MARKET-DOC-032 — Enforcement for the expanded scope
 
 Reviews the documentation checks for the expanded scope (83 packages, 88 since
-[R2](MARKET-DOC-CAMPAIGN-006.md#main-integration-r2)). No check was
+[R2](MARKET-DOC-CAMPAIGN-006.md#main-integration-r2) and 91 since
+[R3](MARKET-DOC-CAMPAIGN-006.md#final-integration-with-validation-015-r3)). No check was
 removed, and branch protection was not changed.
 
 | Risk | Check |

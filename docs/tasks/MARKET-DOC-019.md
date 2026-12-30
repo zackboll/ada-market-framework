@@ -1,7 +1,7 @@
 # MARKET-DOC-019 — Expanded API publication
 
 Publishes every supported library that the pinned tools can render and
-verify, 88 packages in 12 libraries instead of 10 in 2. It includes the
+verify, 91 packages in 12 libraries instead of 10 in 2. It includes the
 earlier tasks MARKET-DOC-005B (`Market.Storage`) and MARKET-DOC-010C
 (collection, replay, strategies and their SQLite and calendar children).
 Package matrix and figures:

@@ -1,0 +1,28 @@
+VALIDATION-015 benchmark (make benchmark-validation-minute-stability)
+Revision 50d555e, system GNAT 14.2.0, -O2 with assertions and overflow checks, three fresh processes per row.
+Times are medians and peak RSS the maximum. Other work ran on the 32-CPU host at the same time, so
+compare CPU time, not wall time. No time is asserted. validation_ms is the sweeps and held-out runs that
+precede the analysis; peak_KiB covers the whole process including them.
+
+folds extent axes K slices sparse continuous releases | validation_ms analysis_ms cpu_ms cpu_us_per_row | report_B B_per_row selected rows queries cells | peak_KiB
+8 256 1 8 0 0 0 5 | 402.2 5.752 5.283 2.580 | 2705216 1320 8 2048 8 80 | 16776
+32 256 1 8 0 0 0 5 | 1396.0 20.913 20.899 2.551 | 10821440 1320 32 8192 32 320 | 41036
+128 256 1 8 0 0 0 5 | 4116.2 59.028 59.015 1.801 | 43286336 1320 128 32768 128 1280 | 137988
+8 64 1 8 0 0 0 5 | 58.5 0.910 0.892 1.741 | 723776 1413 8 512 8 80 | 13996
+8 1024 1 8 0 0 0 5 | 877.7 10.726 10.712 1.308 | 10630976 1297 8 8192 8 80 | 40400
+8 4096 1 8 0 0 0 5 | 3736.0 42.970 42.957 1.311 | 42334016 1291 8 32768 8 80 | 136764
+8 64 2 8 0 0 0 5 | 3372.6 36.758 36.739 1.121 | 42334016 1291 8 32768 8 96 | 133184
+8 16 3 8 0 0 0 5 | 3318.0 35.960 35.951 1.097 | 42334016 1291 8 32768 8 112 | 133068
+8 8 4 8 0 0 0 5 | 3345.3 37.321 37.309 1.139 | 42334016 1291 8 32768 8 128 | 133588
+8 4 6 8 0 0 0 5 | 4085.3 54.388 54.375 1.659 | 42334016 1291 8 32768 8 160 | 133616
+8 64 2 1 0 0 0 5 | 3872.1 49.720 49.706 1.517 | 42333792 1291 8 32768 8 40 | 133304
+8 64 2 512 0 0 0 5 | 4672.8 61.450 61.438 1.875 | 42350144 1292 8 32768 8 4128 | 133232
+8 64 2 4096 0 0 0 5 | 3637.2 54.208 54.192 1.654 | 42464832 1295 8 32768 8 32800 | 133492
+8 64 2 8 1 0 0 5 | 4120.1 44.022 44.009 1.343 | 42358592 1292 8 32768 16 608 | 133520
+8 64 2 8 2 0 0 5 | 3559.0 40.067 40.056 1.222 | 43931456 1340 8 32768 24 33376 | 136644
+32 256 1 8 0 1 0 5 | 814.4 13.529 13.513 1.649 | 10804544 1318 16 8192 32 320 | 40816
+32 256 1 8 0 0 1 5 | 916.8 13.873 13.860 1.692 | 10851136 1324 32 8192 32 384 | 41688
+32 256 1 8 0 0 0 30 | 1696.1 12.109 12.098 1.477 | 10821440 1320 32 8192 32 320 | 40628
+32 256 1 8 0 0 1 30 | 1964.8 15.160 15.149 1.849 | 10851136 1324 32 8192 32 384 | 41328
+identities, charges and retained bytes identical across three fresh processes per row;
+no factory call during analysis; retained bytes equal at both release densities

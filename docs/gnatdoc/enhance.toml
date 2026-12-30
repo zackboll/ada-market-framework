@@ -89,7 +89,10 @@ packages = [
   "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
   "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity.Analysis",
   "Market.Validation.Intraday.Holdouts.Continuous.Sources",
+  "Market.Validation.Intraday.Holdouts.Continuous.Stability",
   "Market.Validation.Intraday.Holdouts.Walk_Forward",
+  "Market.Validation.Intraday.Holdouts.Walk_Forward.Stability",
+  "Market.Validation.Intraday.Stability",
   "Market.Validation.Intraday.Windows",
   "Market.Validation.Regimes",
   "Market.Validation.Regimes.Analysis",
@@ -142,7 +145,7 @@ type_links = true
 [guides]
 mode = "authored-markdown"
 manifest = "docs/gnatdoc/authored.json"
-sha256 = "c462c460389178401d02a47bce13b8d2d7eef24937a8a1e00c54367a3d5bf480"
+sha256 = "883707c38e0a6f69fc7396ae1d317db8bd62489d691db2fc3dcfb445eb431cf4"
 ada_example_highlighting = true
 ada_example_api_links = true
 
@@ -159,4 +162,4 @@ external_hosts = ["github.com"]
 schema_version = 2
 mode = "public-specifications-and-bodies"
 native_manifest = "docs/gnatdoc/source-native-bodies.json"
-native_manifest_sha256 = "3b46560fd88da777b142c7ac16d7cdcab2d9888148e4e9b916fad306b7612089"
+native_manifest_sha256 = "c3aa1a54a8dcc114641a10d0e4ba583f5e1580b2cc6cfe218c8bfbaabb676fcd"

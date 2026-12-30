@@ -42,7 +42,7 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-025 | Guides published in the enhancer's `authored-markdown` mode: contract, refresh and stale-evidence checks, independent page checks; [record](tasks/MARKET-DOC-025.md) | Merged: PR #59 (consolidated), `main` `e73e82ca548cf6b2e2ffc56ad778f72ed68d1cfd` (2026-12-15 UTC); live site verified |
 | MARKET-DOC-026 | Ada example highlighting and example API links (38), with a Chromium check of text, focus, selection, contrast, links and narrow layout; [record](tasks/MARKET-DOC-026.md) | Merged: PR #59 (consolidated), `main` `e73e82ca548cf6b2e2ffc56ad778f72ed68d1cfd` (2026-12-15 UTC); live site verified |
 | MARKET-DOC-027 | 39 guides published (24 component guides added), every `docs/*.md` classified, new landing page, 30 new prose API links (53 in all); [record](tasks/MARKET-DOC-027.md) | Merged: PR #59 (consolidated), `main` `e73e82ca548cf6b2e2ffc56ad778f72ed68d1cfd` (2026-12-15 UTC); live site verified |
-| MARKET-DOC-019 | Expanded publication: 88 packages in 12 libraries (includes 005B and 010C); [record](tasks/MARKET-DOC-019.md) | In review in the CAMPAIGN-006 PR targeting `main`; `market_optimization` blocked by U13 |
+| MARKET-DOC-019 | Expanded publication: 91 packages in 12 libraries (includes 005B and 010C); [record](tasks/MARKET-DOC-019.md) | In review in the CAMPAIGN-006 PR targeting `main`; `market_optimization` blocked by U13 |
 | MARKET-DOC-028 | Enhancer 0.1.10 adopted; [record](tasks/MARKET-DOC-028.md) | In review in the CAMPAIGN-006 PR targeting `main` |
 | MARKET-DOC-029 | Source navigation for every newly published package; [record](tasks/MARKET-DOC-029.md) | In review in the CAMPAIGN-006 PR targeting `main` |
 | MARKET-DOC-030 | Guides, examples and landing page linked to the expanded API; [record](tasks/MARKET-DOC-030.md) | In review in the CAMPAIGN-006 PR targeting `main` |
@@ -64,7 +64,7 @@ numbers come from `make docs-coverage` (`build/docs/reports/coverage.md`).
 
 Started 2026-12-25 UTC from `main` `fff3625f7944a97808db6e622f084604b5a25d1b`,
 which has CAMPAIGN-005 (#59). Enhancer 0.1.10 resolves U1, so the site grows
-from 10 packages to 88. Figures, package matrix, upstream findings and
+from 10 packages to 91. Figures, package matrix, upstream findings and
 qualification: [report](tasks/MARKET-DOC-CAMPAIGN-006.md).
 R1 corrects the findings of the owner's independent review: names are
 resolved where they stand, reviewed exceptions identify each overload, and
@@ -73,6 +73,9 @@ evidence commands name the Alire environment
 R2 merges `main` `3ce0d89` (PRs #96 and #98) and publishes the five packages
 of `Market.Reference.Intraday`
 ([record](tasks/MARKET-DOC-CAMPAIGN-006.md#main-integration-r2)).
+R3 merges `main` `c9939ff` (PR #92, VALIDATION-015) and publishes its three
+packages of minute parameter stability
+([record](tasks/MARKET-DOC-CAMPAIGN-006.md#final-integration-with-validation-015-r3)).
 
 **Resume point.** After merge, confirm that the push to `main` deploys and
 that `verify-live` passes. Report U13 and U14 upstream. When a release fixes
@@ -1573,7 +1576,7 @@ and records evidence for new claims in the PR.
   were built first; counts in reports vary accordingly.
 - Inventory counts are lexical. They agree with GNATdoc for the measured
   packages; deferred projects have not been rendered.
-- Source navigation omits 45 body links (43 profiles that the enhancer cannot
+- Source navigation omits 48 body links (46 profiles that the enhancer cannot
   match and 2 null procedures) and has no bodies of generic packages; it does not link
   exceptions, named numbers or instantiations. Every change to a published
   file needs refreshed, reviewed evidence in the same pull request.

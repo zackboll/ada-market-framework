@@ -151,6 +151,9 @@ destination is verified, to the bodies of its operations.</p>
 <a href="api/949de64dbf967e9cb35f65d4a9e15372f53dcb1cd521a675cf9f5895c634dd29.html">Market.Validation.Intraday.Holdouts.Continuous.Sources</a>,
 <a href="api/2d9c5a2fe92cb77862f920d038d319c69e59e9a8d4edba296ccf4d3eb9ee8057.html">Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Sources</a></li>
 <li>Stability and regimes: <a href="api/0cfb2db9c796f30868fc3ebf35574ec00cbefc729fee7c291a894a0a04851334.html">Market.Validation.Stability</a>,
+<a href="api/4134e7523938a665bb46d956956ca00a01023d4f3d1f6eda5cce3f7cec03d802.html">Market.Validation.Intraday.Stability</a>,
+<a href="api/cf1a931784bfa0d1a8007c724d10a326221c382a2644022a9ed2157b5f1baa1b.html">Market.Validation.Intraday.Holdouts.Walk_Forward.Stability</a>,
+<a href="api/b12d032369fd5cce0078a91262136ba35207249ac8eb6a3090c3203cbd516d9a.html">Market.Validation.Intraday.Holdouts.Continuous.Stability</a>,
 <a href="api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html">Market.Validation.Regimes</a>,
 <a href="api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html">Market.Validation.Regimes.Analysis</a></li>
 <li>Statistics: <a href="api/58122dcc68fadcc46869dbb92e83f7ac7c49d3463bc8f1d806854d2930eec0f5.html">Market.Validation.Statistics</a>,
@@ -248,6 +251,8 @@ these pages were built from.</p>
 <tr><td><a href="guides/benchmark-analytics.html">Benchmark-relative analytics</a></td><td>Executable passive benchmarks, paired equity curves and relative return, risk and drawdown.</td><td><a href="api/2fd88f85c595e69afa84db8822a907811cd40bf9f82d0ef289306c896ec1e41c.html">Market.Backtest.Benchmarks</a>,
 <a href="api/d1e14e2e8bbda4395d4678c00c2c4b7a34ece169c80b9af6c36d9d2cc4f5a86f.html">Market.Backtest.Performance.Relative</a></td></tr>
 <tr><td><a href="guides/parameter-stability.html">Parameter stability</a></td><td>Training winners, ordinal movement, coverage and ranking overlap.</td><td><a href="api/0cfb2db9c796f30868fc3ebf35574ec00cbefc729fee7c291a894a0a04851334.html">Market.Validation.Stability</a></td></tr>
+<tr><td><a href="guides/intraday-parameter-stability.html">Intraday parameter stability</a></td><td>Selection history, grid movement and training-surface diagnostics of completed minute validations.</td><td><a href="api/4134e7523938a665bb46d956956ca00a01023d4f3d1f6eda5cce3f7cec03d802.html">Market.Validation.Intraday.Stability</a>,
+<a href="api/cf1a931784bfa0d1a8007c724d10a326221c382a2644022a9ed2157b5f1baa1b.html">Market.Validation.Intraday.Holdouts.Walk_Forward.Stability</a></td></tr>
 <tr><td><a href="guides/market-regimes.html">Market regimes</a></td><td>Pre-opening classifications, monetary attribution and drawdown episodes.</td><td><a href="api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html">Market.Validation.Regimes</a>,
 <a href="api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html">Market.Validation.Regimes.Analysis</a></td></tr>
 <tr><td><a href="guides/overfitting-diagnostics.html">Multiple testing and overfitting diagnostics</a></td><td>Declared campaigns, Sharpe inference, dependence and complementary ranking evidence.</td><td><a href="api/f859a00faaf47df77cd2995dd8e6bea5656284fff30b2ceb30e2439777016e61.html">Market.Validation.Statistics.Trials</a>,
@@ -303,6 +308,7 @@ output unchanged. The data are invented.</p>
 <tr><td><a href="guides/example-minute-continuous-sensitivity.html">Continuous intraday cost sensitivity example</a></td><td>Two-fold minute replay with fixed-fee and slippage stress on frozen winners.</td></tr>
 <tr><td><a href="guides/example-minute-continuous-benchmarks.html">Continuous intraday passive benchmark example</a></td><td>A completed two-fold validation against cash, buy-and-hold and a fixed-fee scenario's passive investment.</td></tr>
 <tr><td><a href="guides/example-minute-statistics.html">Continuous intraday session statistics example</a></td><td>Two held-out sessions resampled alone, against a passive investment and under a slippage scenario.</td></tr>
+<tr><td><a href="guides/example-minute-stability.html">Intraday parameter stability example</a></td><td>Rolling, expanding, filtered and continuously funded selection histories.</td></tr>
 <tr><td><a href="guides/example-benchmarks.html">Benchmark-relative comparison example</a></td><td>Executable cash and buy-and-hold comparisons, relative drawdown and carried fold balances.</td></tr>
 <tr><td><a href="guides/example-overfitting.html">Synthetic trial families and selection bias</a></td><td>Repeated experiments, conditional deflation and contrasting complementary rankings.</td></tr>
 <tr><td><a href="guides/example-statistics.html">Historical bootstrap and block sensitivity</a></td><td>Invented historical and scenario distributions, paired comparisons and alternative block lengths.</td></tr>

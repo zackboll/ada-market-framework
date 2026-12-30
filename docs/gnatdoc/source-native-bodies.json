@@ -188,6 +188,10 @@
       "package": "Market.Collection",
       "sha256": "c6c467c51c2940b03936a87d7f8bbf501dcc500c6b0e6e95b90c9c75c61f0cec"
     },
+    "validation/src/market-validation-intraday-stability.adb": {
+      "package": "Market.Validation.Intraday.Stability",
+      "sha256": "b15dda63be3942618fcf0622f1ab10502d9db15a0435880a894d47e74cef5c84"
+    },
     "validation/src/market-validation-intraday-windows.adb": {
       "package": "Market.Validation.Intraday.Windows",
       "sha256": "710ce9053a360a4ae0e4c0547d7a84ccdb6091314d3e69d09ef52eb7efd9ae1e"
@@ -279,6 +283,7 @@
     "api/37095bcdcb9671889e5cccda774b6e5e362d7ca9788734e8fbe89f9e560d9b28.html": "bf9a2416f8ef139c2bfe9155aa17b3e2195edbc048272b7f34dd572e410fc426",
     "api/3bd58f1aba7a5ea0602f5c1c915257af2c271afb2dc90e95712b39a619bc5a37.html": "4ff92457e99207894c2612f69a666124641a1601599757059dc4858d737258b9",
     "api/3ebd1ee80180260f119de943cef10cea22c19295c0d567d3db58497123271cb4.html": "f008bd0c25ea8e215378c8cf7db7013b3e88cdc1f8c27068e640b1f88ab91b11",
+    "api/4134e7523938a665bb46d956956ca00a01023d4f3d1f6eda5cce3f7cec03d802.html": "1eba07a3062c1cac95465f239372905c5deb3ecbd2a4e65706586f315a9321cd",
     "api/41d48224bfa05880049a31c557e831633b65c6c2e1439b6ff3b570621f18a73e.html": "c48edf4d959fc8f77457badc84b88794d70a04fbf6ff5fa760d7c48aa099465c",
     "api/4229923f0b251645755bd4c054fb41a7a21c149e260d6cd36d65a30f9fc8648a.html": "bd05a52ecb96d58e0ee72befa0cf28ab5491d5aec5ad632cc2431bd37fa5f492",
     "api/47f87b3cbca70e115a21e4e29cc54d6b4b0b19d461ba0495324fce4149ea5e4e.html": "fc8a20167e8607b59c6101bcac3b81f108b5524b860fd610907fde1d9d52ffcc",
@@ -299,7 +304,7 @@
     "api/7d386eae8ac925d3b172f6c20214623bd6d33812a2ce62f513b9bf92e6faa491.html": "2fc88ff231f1a1d1169cf34619f4fb382c3c55f996021f0fdd94971eb2092c9c",
     "api/7f7bec902fd38b75b0fedd5b9a9753902233c0c2a3a2d64e043d8f5ba5d93603.html": "3b3d15ae7142c8f6df886ed8dfe7f2078c4cbeb0b172cdcdb44304c89790672d",
     "api/8224dfc2ea15bdcf1605ad8f60ba1533f633f83d8323a5474a8d9eb165b0c4e7.html": "5e8c1d6710c9c257cb0032d0f1940c90d66268bdf013b8b73343d83f2488fe8d",
-    "api/8385c8de0d000008df33d44df60eb27695dd0a76bacc9d4e444aabfcd36db4de.html": "3a2fe6f0ed96b90703e127f24eb3993f6172469ab28f4e1d9242bcb799afabe1",
+    "api/8385c8de0d000008df33d44df60eb27695dd0a76bacc9d4e444aabfcd36db4de.html": "0740de0f7925b51c569068be85b8ada7961c76ffcadf3a734339ad45716e74fb",
     "api/863c9bc1d781d63165e518fa0c35a06d47490924df49141e17cf92698b01c839.html": "1c48d10132c8a03bfd4b41b73e04e4702115c8620d339979619a25e92288539a",
     "api/88279e38c00cc17fe3e5baed8104c0a77c755e24e01f1e422d3d6b9377e86733.html": "5cdd41e5f48c8d532b124309272c335dee44ded8ac7c03cbe75a448212d66d7f",
     "api/8a154d881b632d2f02b5301b0c12efa0622ed91009e71c8805645658048a3d57.html": "70aad3d8ca3aacaff29701cb24741b31310c6d992553585cfd2e5d16ecf8a6bb",
@@ -320,10 +325,12 @@
     "api/aa7559c6e1870a45326f92ba13d2da4c150b1e03d618c9500378f1a8afb3a57c.html": "d17b90278a00ff245ea93e73999f182ed4a4599887e220ebdde7dae5dca1a430",
     "api/acd0dfbe90436855365323575b49faaafcd79047ad611b4c4e5482b7b95dc550.html": "2c89baa1137b2d81a635dfe2755b9f40abc053b07592878c0634aacdeeb5321a",
     "api/afdc287c7c18af9279bc139a6e741fff1f6cb5039259590551644866a823353e.html": "29648435a68fdde8d0075599e9e4b014c25915b846edd6b02bb942e32f7cf095",
+    "api/b12d032369fd5cce0078a91262136ba35207249ac8eb6a3090c3203cbd516d9a.html": "d87f4f571f180acee90fe33051ea97b9afa0b6081ecab451738a0c903a155ef3",
     "api/b91dd994e327f3b173c8bd964c3a5134694b7ac52b536dcdb194be41158dd2ef.html": "965b8e508e0b58ef3ca92477479238fe3f689f5adc7bf01d314926f63fcc858d",
     "api/c3062baad5b0f18199b26dfd693d75b46c8c6fb61bcced9478889745c3a50637.html": "7ee43059b8f9e913e1d2d9d01c8745f4451e9c61c3e083a1d0e481424506f704",
     "api/c6350f57e39af9dcb4ef9632ba4d6c5c39f2cec9b6da871e086e18e74ebf1165.html": "4cb30fcd245224222df5b6d2aeac052d5422b9baba119de23e6ba0238dc3227f",
     "api/cd77fa87923910c4f8faa616ff7b8427f826776443ec31fb086d4d4f150b697d.html": "32e854ab6529f76817c9a676bc5634ea18e0eacd2445734190dce19cd5d04f08",
+    "api/cf1a931784bfa0d1a8007c724d10a326221c382a2644022a9ed2157b5f1baa1b.html": "bb6267aa11709904a0cb24b6cb77ff388d10c9ba130abbaad4cfd4b759b0e2ec",
     "api/d030547f58f338b10ff862e76af14712ed8676e7180fcbb62803d27e07eddbdb.html": "c95aaf5e3bc10b47dd2fec9857cb649979a7c80ce28a4bfc57943ee92a6ca8ce",
     "api/d1e14e2e8bbda4395d4678c00c2c4b7a34ece169c80b9af6c36d9d2cc4f5a86f.html": "6988a5840c319ad2e9615eaca6a64d20c89900ce938779fbb561a30c88fda9a1",
     "api/d2103742fc2bb90201fa7b6bf8aeef8986c5ce58b8f45db5a7fde021f26216d7.html": "319eb4401734043f1da79cde89e63cb32d8e7e204d704edd9260385765a2d607",
@@ -347,7 +354,7 @@
     "api/fc683d3ff48e1f922984914a573dc3a9397a0ac9b8871f44260fe53bf555ce8b.html": "5766322a8f66bffc63e4425429334525466a780f3402fda494cb36fec8614e51",
     "api/fd5478704aac2657f3bc3d76ccac429f9b8c2e61424113bb23d5a40529539aa7.html": "421312b76b5131272ee79db0b7293a6d181bccdd4ba5170dd1e986ec66f9821b",
     "api/gnatdoc.css": "e86c483e8a66f80bd653129c7ceeec99e63848ecfc308e98ea9de1693fd32e0e",
-    "api/index.html": "7b11b086c3b6cc3d42f32e8337b7e50192b2055ba668aa7f76d30dc1e39dfa81"
+    "api/index.html": "ecfae60ee84fec30447f3c9084bcd1ff2b7ff52fd670780383db858e545f32e9"
   },
   "mode": "public-specifications-and-bodies",
   "schema_version": 2,
@@ -596,9 +603,17 @@
       "package": "Market.Validation.Intraday.Holdouts.Continuous.Sources",
       "sha256": "d84ec59caecf910166c4a8a3b2c2a916e905d064c85e3057810a1a158f9ba21e"
     },
+    "validation/src/market-validation-intraday-holdouts-continuous-stability.ads": {
+      "package": "Market.Validation.Intraday.Holdouts.Continuous.Stability",
+      "sha256": "4d628872e63fc9afa479248af1ab8b1a184dda6d980c7984c81ae22fbffcdf4b"
+    },
     "validation/src/market-validation-intraday-holdouts-continuous.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Continuous",
       "sha256": "6ea00a62b8d2eb718e20a58a487a19d511123c97d78dffdaea90e5bf6909cf10"
+    },
+    "validation/src/market-validation-intraday-holdouts-walk_forward-stability.ads": {
+      "package": "Market.Validation.Intraday.Holdouts.Walk_Forward.Stability",
+      "sha256": "6eef1b9dc562d22cb10e65b6dfce43e8e49623d9cfb83dc1493d555c892221c6"
     },
     "validation/src/market-validation-intraday-holdouts-walk_forward.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Walk_Forward",
@@ -607,6 +622,10 @@
     "validation/src/market-validation-intraday-holdouts.ads": {
       "package": "Market.Validation.Intraday.Holdouts",
       "sha256": "dd1b158e98669dccd459210b43e65d4ce4167b77a86b7e16e9d05226ac6b5ac9"
+    },
+    "validation/src/market-validation-intraday-stability.ads": {
+      "package": "Market.Validation.Intraday.Stability",
+      "sha256": "e88c75afb74f096a6e76c720ea003e29b752a6e0a2bc219b2944533ccf83ec29"
     },
     "validation/src/market-validation-intraday-windows.ads": {
       "package": "Market.Validation.Intraday.Windows",
@@ -702,7 +721,7 @@
     },
     "validation/src/market-validation.ads": {
       "package": "Market.Validation",
-      "sha256": "02ad9d3057ef4d6ae5dd600c14114e1618049f3ede9fc3e0c3ebad438d6e025c"
+      "sha256": "8064c810de0c21f13f0a14fc2929bac494c756c6e4d0d888ef8488cc835d0ac4"
     }
   }
 }
