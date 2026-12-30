@@ -13,6 +13,7 @@ package Market.Validation is
    --  Continuous.Analysis and Sensitivity.Analysis describe completed results.
    --  Stability compares retained training evidence; Regimes and its Analysis
    --  child classify pre-opening conditions and attribute completed portfolios.
+   --  Intraday.Stability does the same training comparison for minute folds.
 
    --  Invalid window geometry or insufficient replay history.
    Invalid_Plan : exception;

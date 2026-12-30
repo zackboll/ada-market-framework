@@ -9,6 +9,8 @@ settlement and **both** performance clocks. Every result describes how a
 configuration behaved on one historical replay. It is an in-sample
 description and cannot establish out-of-sample robustness; use separate
 [holdout validation](intraday-validation.md) before relying on any configuration.
+To compare rankings of successive training windows, see
+[intraday parameter stability](intraday-parameter-stability.md).
 
 Run `make demo-optimization-minute-analysis` for the
 [compiled example](example-minute-optimization-analysis.md).
