@@ -42,12 +42,17 @@ tooling, not newly introduced interfaces. Tooling and targets:
 | MARKET-DOC-025 | Guides published in the enhancer's `authored-markdown` mode: contract, refresh and stale-evidence checks, independent page checks; [record](tasks/MARKET-DOC-025.md) | Merged: PR #59 (consolidated), `main` `e73e82ca548cf6b2e2ffc56ad778f72ed68d1cfd` (2026-12-15 UTC); live site verified |
 | MARKET-DOC-026 | Ada example highlighting and example API links (38), with a Chromium check of text, focus, selection, contrast, links and narrow layout; [record](tasks/MARKET-DOC-026.md) | Merged: PR #59 (consolidated), `main` `e73e82ca548cf6b2e2ffc56ad778f72ed68d1cfd` (2026-12-15 UTC); live site verified |
 | MARKET-DOC-027 | 39 guides published (24 component guides added), every `docs/*.md` classified, new landing page, 30 new prose API links (53 in all); [record](tasks/MARKET-DOC-027.md) | Merged: PR #59 (consolidated), `main` `e73e82ca548cf6b2e2ffc56ad778f72ed68d1cfd` (2026-12-15 UTC); live site verified |
-| MARKET-DOC-019 | Expanded publication: 91 packages in 12 libraries (includes 005B and 010C); [record](tasks/MARKET-DOC-019.md) | In review in the CAMPAIGN-006 PR targeting `main`; `market_optimization` blocked by U13 |
-| MARKET-DOC-028 | Enhancer 0.1.10 adopted; [record](tasks/MARKET-DOC-028.md) | In review in the CAMPAIGN-006 PR targeting `main` |
-| MARKET-DOC-029 | Source navigation for every newly published package; [record](tasks/MARKET-DOC-029.md) | In review in the CAMPAIGN-006 PR targeting `main` |
-| MARKET-DOC-030 | Guides, examples and landing page linked to the expanded API; [record](tasks/MARKET-DOC-030.md) | In review in the CAMPAIGN-006 PR targeting `main` |
-| MARKET-DOC-031 | Semantic audit of the newly published contracts; [record](tasks/MARKET-DOC-031.md) | In review in the CAMPAIGN-006 PR targeting `main` |
-| MARKET-DOC-032 | Documentation checks extended to the new scope; [record](tasks/MARKET-DOC-032.md) | In review in the CAMPAIGN-006 PR targeting `main` |
+| MARKET-DOC-019 | Expanded publication: 91 packages in 12 libraries (includes 005B and 010C); [record](tasks/MARKET-DOC-019.md) | Merged: PR #97 (consolidated), `main` `f0c61adeafd6265e5be140daa4d8b8137dce18b9` (2026-12-30 UTC); live site verified; `market_optimization` blocked by U13 |
+| MARKET-DOC-028 | Enhancer 0.1.10 adopted; [record](tasks/MARKET-DOC-028.md) | Merged: PR #97 (consolidated), `main` `f0c61adeafd6265e5be140daa4d8b8137dce18b9` (2026-12-30 UTC); live site verified |
+| MARKET-DOC-029 | Source navigation for every newly published package; [record](tasks/MARKET-DOC-029.md) | Merged: PR #97 (consolidated), `main` `f0c61adeafd6265e5be140daa4d8b8137dce18b9` (2026-12-30 UTC); live site verified |
+| MARKET-DOC-030 | Guides, examples and landing page linked to the expanded API; [record](tasks/MARKET-DOC-030.md) | Merged: PR #97 (consolidated), `main` `f0c61adeafd6265e5be140daa4d8b8137dce18b9` (2026-12-30 UTC); live site verified |
+| MARKET-DOC-031 | Semantic audit of the newly published contracts; [record](tasks/MARKET-DOC-031.md) | Merged: PR #97 (consolidated), `main` `f0c61adeafd6265e5be140daa4d8b8137dce18b9` (2026-12-30 UTC); live site verified |
+| MARKET-DOC-032 | Documentation checks extended to the new scope; [record](tasks/MARKET-DOC-032.md) | Merged: PR #97 (consolidated), `main` `f0c61adeafd6265e5be140daa4d8b8137dce18b9` (2026-12-30 UTC); live site verified |
+| MARKET-DOC-033 | Getting-started guide and an application built outside the source tree; [record](tasks/MARKET-DOC-033.md) | In review in the CAMPAIGN-007 PR targeting `main` |
+| MARKET-DOC-034 | Daily and minute research tutorials with two compiled programs; [record](tasks/MARKET-DOC-034.md) | In review in the CAMPAIGN-007 PR targeting `main` |
+| MARKET-DOC-035 | Architecture guide revised; library selection and extension guides; [record](tasks/MARKET-DOC-035.md) | In review in the CAMPAIGN-007 PR targeting `main` |
+| MARKET-DOC-036 | Operations and troubleshooting guides; outdated service documentation corrected; [record](tasks/MARKET-DOC-036.md) | In review in the CAMPAIGN-007 PR targeting `main` |
+| MARKET-DOC-037 | Landing page and README organized by reader goals; excerpt and dependency-table checks; [record](tasks/MARKET-DOC-037.md) | In review in the CAMPAIGN-007 PR targeting `main` |
 | MARKET-DOC-020 | Final documentation audit: every specification and body accounted for and given a documentation treatment by `make docs-inventory`, private parts guarded by `make docs-guard`, completion criteria, blocked scope; [record](tasks/MARKET-DOC-020.md) | Merged: PR #52 (consolidated), `main` `26c9e058ace29f6e7dddc5faa38f303ae0c5774b` (2026-12-14 UTC); live site verified; refreshed by MARKET-DOC-020R1 and 020R2 |
 | DOC-004 | Upstream findings; [state against 0.1.10](tasks/MARKET-DOC-CAMPAIGN-006.md#upstream-findings-against-0110) | U1, U9 and U10 resolved in 0.1.10; U2 to U7, U11 to U14 open |
 | MARKET-DOC-005B (part of DOC-005) | Publish `Market.Storage` | Delivered by MARKET-DOC-019 |
@@ -60,7 +65,21 @@ numbers come from `make docs-coverage` (`build/docs/reports/coverage.md`).
 
 ## Campaign stack and resume point
 
-### MARKET-DOC-CAMPAIGN-006
+### MARKET-DOC-CAMPAIGN-007
+
+Started 2026-12-30 UTC from `main` `f0c61adeafd6265e5be140daa4d8b8137dce18b9`,
+which has CAMPAIGN-006 (#97). The published API scope and the enhancer pin do not
+change. The campaign adds what a reader needs before and around the API:
+getting started, two tutorials, library selection, extension, operations and
+troubleshooting, and a landing page organized by goals. Figures, qualification
+and open points: [report](tasks/MARKET-DOC-CAMPAIGN-007.md).
+
+**Resume point.** After merge, confirm that the push to `main` deploys and that
+`verify-live` passes. New features should extend the matching guide and, if they
+add a message or an exit code, [troubleshooting](troubleshooting.md). The
+condition for publishing `market_optimization` is unchanged (U13).
+
+### MARKET-DOC-CAMPAIGN-006 (complete)
 
 Started 2026-12-25 UTC from `main` `fff3625f7944a97808db6e622f084604b5a25d1b`,
 which has CAMPAIGN-005 (#59). Enhancer 0.1.10 resolves U1, so the site grows
@@ -77,9 +96,10 @@ R3 merges `main` `c9939ff` (PR #92, VALIDATION-015) and publishes its three
 packages of minute parameter stability
 ([record](tasks/MARKET-DOC-CAMPAIGN-006.md#final-integration-with-validation-015-r3)).
 
-**Resume point.** After merge, confirm that the push to `main` deploys and
-that `verify-live` passes. Report U13 and U14 upstream. When a release fixes
-U13, publish `gpr/market_optimization.gpr`; `api-scope.json` records the
+**Complete.** #97 merged as `f0c61ad` on 2026-12-30 (UTC). Its push passed all
+three workflows, and `verify-live` found the site identical to the build
+(337 files). U13 and U14 remain for a separate enhancer task. When a release
+fixes U13, publish `gpr/market_optimization.gpr`; `api-scope.json` records the
 condition. The sections below are historical.
 
 ### MARKET-DOC-CAMPAIGN-005
