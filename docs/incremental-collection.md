@@ -37,9 +37,9 @@ cp examples/sync-config.json examples/sync-sessions.json "$work/"
 The daily fixture reports `expected=4`, `existing=0`, `missing=4`,
 `deferred=0` and `windows=1`.
 
-The example archive path is a placeholder. `plan` accepts it, but `sync` would
-fail with `failure=collection_failed`. For real use, set `archive_directory`
-to an absolute path of a private directory that exists, supply your actual schedule and symbols, choose
+The example archive path is a placeholder. For real use, set `archive_directory`
+to an absolute private path. `sync` creates a missing directory with mode `0700`,
+but does not check the mode of an existing one, so check that it is private. Supply your actual schedule and symbols, choose
 explicit bounds and a fixed mapping date, and run `plan` against your intended
 database. `--details` adds calendar metadata, window endpoints, and full series
 keys; treat this output as private. A missing database is an error: `plan` does

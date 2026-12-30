@@ -258,13 +258,15 @@ filesystem. There is no automatic retention cleanup.
 ## If the service does not start or stops
 
 The unit has `Restart=no`, so it stays down after a failure until an
-administrator starts it. Normal operation logs nothing. A failure writes at most
-two lines to the journal, and neither names a cause:
+administrator starts it. Normal operation logs nothing. The program has only two
+failure lines, and neither names a cause:
 
-| Journal line | Check, in this order |
+| Journal | Check, in this order |
 | --- | --- |
 | `market-data-service: startup or service failure` | The policy file; owner and mode of the state directory; a second running copy, which holds `service.lock`; the socket path; the credentials |
-| `market-data-service: worker initialization or execution failed` | Both credential files: present, and in the right format. Provision both again and restart |
+| The line above and `market-data-service: worker initialization or execution failed` | The format of both credentials. Provision both again and restart |
+| Only the worker line, while the service keeps running | One collection or export failed: disk space, then the state directory |
+| Neither, but systemd reports a credential error | A credential file is missing or cannot be decrypted |
 
 Leave `service.lock` and the rate ledger `attempts.v1` where they are. After a
 reboot, requests are refused as `rate_limited` during the first minute. If a

@@ -187,10 +187,12 @@ fresh UUID for each confirmed request. Symbol array order is part of request
 identity. Equivalent JSON encodings with the same decoded values are duplicates.
 Admission is 202; status, acknowledgement and current duplicate are 200. State
 conflicts are 409; invalid input 400, missing/wrong bearer 401, oversized body
-413, unsupported media 415. Synchronization routes also answer 503
-`calendar_unavailable` without a valid startup calendar, 503 `stopping` during
-shutdown, and 400 `outside_calendar` for dates it does not cover. All successful
-responses contain `schema_version`, `service`, `synchronization_configured`,
+413, unsupported media 415. New work
+during shutdown is 503 `stopping`. The planning route of the
+[synchronization terminal](synchronization-terminal.md) also answers 503
+`calendar_unavailable` without a valid startup calendar and 400
+`outside_calendar` for dates it does not cover; its responses have their own
+fields. All successful responses of the routes above contain `schema_version`, `service`, `synchronization_configured`,
 `calendar_error` (true if the file given with `--calendar` was rejected),
 `export_policy`, `checking_service`, `destination`, and `job` (null
 or the current submission ID, state, fixed diagnostic category, elapsed time

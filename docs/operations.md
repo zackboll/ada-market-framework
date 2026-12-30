@@ -34,6 +34,7 @@ built, but not when they run. Each has its own target, for example
 These commands need no credentials and no provider:
 
 ```sh
+alr build
 alr exec -- make demo
 alr exec -- make demo-reference-strategies
 alr exec -- make test-examples-storage
@@ -57,8 +58,10 @@ programs that share one.
 ```
 
 1. **Prepare private places.** Databases, archives and token files belong in directories that you
-   own, with mode `0700`, outside every Git checkout. Set `umask 077` first. The programs refuse
-   other places; see [filesystem policy](filesystem.md).
+   own, with mode `0700`, outside every Git checkout. Set `umask 077` first. The programs refuse a
+   Git checkout for all of them, and a directory that others can read for databases and tokens.
+   They do **not** check the mode of an existing archive directory, so check it yourself; a missing
+   one is created with mode `0700`. See [filesystem policy](filesystem.md).
 2. **Create the database** with `market-storage init`.
 3. **Plan before you collect.** `market-sync plan` reads the database and a calendar you supply. It
    lists what is missing and never contacts the provider.
@@ -156,7 +159,7 @@ Exit codes are 0 for success, 1 for failure and 2 for wrong usage, with these ad
 | `market-sync` | 3 | Nothing to collect |
 | `market-sync` | 4 | Collected, but some observations are still missing |
 | `market-data-request` | 3 | No usable answer: not running, not permitted, or a broken reply |
-| `market-backtest` | 1 | Every failure, wrong usage included |
+| `market-backtest`, `market-data-service` | 1 | Every failure, wrong usage included |
 
 ## Recovery
 
@@ -170,20 +173,37 @@ Interrupted work leaves either a complete result or a remainder that no program 
 | An import failed | The database as it was before | Repeat. Data that is already there is skipped |
 | An import was killed | The database and a `-journal` file | See below |
 | `market-storage init` failed | Possibly an empty file | Use a new path. The empty file is refused |
-| `market-sync` stopped halfway | Finished windows and their archives | Run `plan` again; import any archive that is not in the database |
+| `market-sync` stopped halfway | Finished windows and their archives | Read `failure=` first; see [below](#an-archive-that-was-not-imported) |
 | The service stopped | Published archives and its rate ledger | An administrator starts it again. The unit does not restart itself |
 | A request's reply was lost | Perhaps a finished collection | Do not repeat it blindly. Follow the [collection terminal guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/collection-terminal.md) |
-| The machine was restarted | Archives and ledger | The service may answer `rate_limited` for the first minute |
+| The machine was restarted | Archives and ledger | The service may answer `rate_limited` during the first minute |
 | The research terminal stopped | Nothing | Run again. The same input gives the same digests |
 
-Never delete the service's `attempts.v1` file. It enforces the provider's rate limit, and without a
-readable ledger the service refuses to collect.
+Never delete the service's `attempts.v1` file. It counts requests against the provider's rate limit.
+A damaged ledger stops collection, but a **missing one counts as empty**, so the service could then
+exceed the limit. [Data access](data-access.md) says how an administrator recovers it.
+
+### An archive that was not imported
+
+`market-sync` publishes an archive before it imports it, so a failure can leave a `run-*`
+directory that is not in the database. Whether you may import it depends on the reason:
+
+- **The program was killed, or it reported `storage_failure`.** Solve that problem first. The
+  archive may not have been compared with your calendar yet, so the safe way is to run `sync` again,
+  which collects and checks the range anew. If you import the archive instead, check first that all
+  its timestamps are in the calendar.
+- **It reported `unexpected_observations`, `import_conflict` or `invalid_archive`.** Do not import the
+  archive. It has bars outside your calendar, contradicts stored bars, or is damaged. `market-storage
+  import` does not know your calendar and would accept unexpected bars, and there is no
+  command to delete them. Find out whether the calendar, the request or the data is wrong.
 
 ### A database with a leftover journal
 
 If a program is killed while it writes, SQLite leaves a journal beside the database. It is needed to
-undo the unfinished import. All framework programs open an existing database read-only first, so all
-of them, `import` included, report `database_operation_failed` until the journal has been applied:
+undo the unfinished import. All framework programs open an existing database read-only first, so
+none of them can use it until the journal has been applied. `market-storage`, `import` included,
+reports `database_operation_failed`, `market-sync` `storage_failure`, `market-backtest`
+`sqlite_capture_failed`, and the history server does not start. To recover:
 
 1. Stop every program that uses the database.
 2. Copy the database **and** its `-journal` file together to a private backup directory.

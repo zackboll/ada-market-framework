@@ -198,7 +198,7 @@ point-in-time backtesting guarantees are deferred.
   leaves a rollback journal, every command fails with `database_operation_failed`,
   `import` and `init` included, because the backend first opens an existing
   database read-only. Never delete the journal; follow the
-  [recovery steps](operations.md). A failed initialization may leave an empty
+  [recovery steps](operations.md#a-database-with-a-leftover-journal). A failed initialization may leave an empty
   private file, which later commands refuse. Confirm its identity, then choose a
   new path.
 - Source runs must stay **unchanged during import**. Do not import a partially
