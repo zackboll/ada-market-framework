@@ -181,3 +181,54 @@ the ledger difference is run-to-run noise. Retained heap differs by less than
 on `1e97ba7524c856298e0def8cb4eccaa131ffddd6`, which differs only in one
 declared mutation reason and these records. Later commits change only `docs/`.
 The pull request records lane results and final identities.
+
+## R2 — remaining oracle evidence corrections
+
+Independent review of `202c50a98f52dcc450a82c68d87a5677706cb977` confirmed the
+R1 production correction and mutation detection, and found two defects in the
+Python oracle. Both were reproduced on that revision first, through its functions
+and its command line, by altering one value of real program output. R2 changes
+only the oracle, its controls and these records. No expected value changed.
+
+| Altered value | Reviewed oracle | Corrected oracle |
+| --- | --- | --- |
+| ±2^−350 as an engine deviation or tracking error of constant returns (path 7) | clean | invalid evidence |
+| ±2^−350 as the engine mean of entirely flat returns (path 7) | clean | invalid evidence |
+| `16089125464937546488p-63` as a 252-period volatility (experiment 34, decision 3) | clean | discrepancy |
+| zero volatility of a LOW window that varies (experiment 4, decision 4) | discrepancy | invalid evidence |
+| each of 76 annualized volatilities moved by 2e−15 of its largest return, up or down | 74 clean, 2 invalid | 74 discrepancies, 2 invalid |
+
+**Engine residue.** The allowance for a nonzero value where the exact value is
+zero covered deviations as well as means, below 1e−100 for every engine. Only a
+mean can keep a truncation residue. The oracle now predicts it: the sum of the
+exact returns, each truncated at the engine's own last place (108 for the ledger
+and passive engines, 168 for the relative one), over their number. A mean of
+exactly zero may read zero or that value. Entirely flat returns truncate nothing,
+so any nonzero mean is invalid. Deviations and tracking errors must be
+nonnegative, exactly zero for constant returns and feasible for the known range.
+A lost dispersion or a slightly wrong deviation stays a discrepancy.
+
+**Volatility tolerance.** Annualization multiplies the reading and its error by
+the square root of the periods, but the allowance was multiplied by the periods
+themselves, 15.9 times too much at 252. The check is now the exact comparison
+`(value - exact)**2 <= periods * (2e-17 * largest return)**2`, and a zero is
+never merely inexact. The single-period constant is unchanged. A zero reading
+must also be feasible: the recurrence's error has to be able to hide the
+window's range. Distributions sum exactly and have no such allowance, so a zero
+there remains a lost-precision discrepancy unless the printed extrema differ.
+
+**Controls.** The 14 existing controls are unchanged. Five new ones fail on the
+reviewed oracle. They cover every engine deviation of the 132 paths, both
+residue scales, one unit in the last place of every nonzero volatility, all 76
+annualized readings in both directions, and both sides of the new bound. Each
+kind of invalid evidence runs alone and beside the complete consequences of each
+of the three identity faults, through the mutation judgment itself. Those faults
+keep their exact ordered lists: 248 `clock/3` and 496 `report/3` for the
+reference or the threshold, 496 `report/3` for the parent.
+
+**Integration.** Main `c9939ffaa7e5cfaf1c5170d65823c70f1d8ff264` is merged
+normally. It now contains VALIDATION-015 (#92), beside WEB-009 and SECRETS-004.
+Shared lists keep both features; guide digests were regenerated with the
+repository tool. The merge changes files that the mutation campaign copies and
+builds, so all 37 faults run again instead of retaining the 34 directed results.
+The pull request records lane results and final identities.
