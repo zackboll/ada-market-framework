@@ -17,6 +17,7 @@ package body Research_Results.Minute is
    procedure Free_Input is new Ada.Unchecked_Deallocation (MR.Snapshot, Input_Access);
    procedure Free_Ledger is new Ada.Unchecked_Deallocation (MP.Result, Ledger_Access);
    procedure Free_Report is new Ada.Unchecked_Deallocation (MF.Report, Report_Access);
+   procedure Free_Comparison is new Ada.Unchecked_Deallocation (MB.Result, Comparison_Access);
    procedure Free_View is new Ada.Unchecked_Deallocation (Result, Result_Access);
 
    procedure Free (Item : in out Result_Access) is
@@ -24,9 +25,36 @@ package body Research_Results.Minute is
       if Item /= null then
          Free_Ledger (Item.Ledger);
          Free_Report (Item.Report);
+         Free_Comparison (Item.Comparison);
          Free_View (Item);
       end if;
    end Free;
+
+   function Performance (Item : Result) return MF.Summary is
+     (if Item.Comparison = null then MF.Summary_Of (Item.Report.all)
+      else MB.Summary_Of (Item.Comparison.all).Strategy);
+   function Release_At (Item : Result; Index : Positive) return MF.Point is
+     (if Item.Comparison = null then MF.Release_At (Item.Report.all, Index)
+      else MB.Release_At (Item.Comparison.all, Index).Strategy);
+   function Session_At (Item : Result; Index : Positive) return MF.Point is
+     (if Item.Comparison = null then MF.Session_At (Item.Report.all, Index)
+      else MB.Session_At (Item.Comparison.all, Index).Strategy);
+
+   --  Runs the passive portfolio against the borrowed snapshot. The native
+   --  comparison frees the passive ledger before it returns.
+   procedure Compare (Item : in out Result; Input : not null Input_Access; Settings : Research_Config.Minute.Configuration)
+   is
+      Times : aliased MB.Timings;
+   begin
+      Item.Comparison := new MB.Result'
+        (MB.Compare
+           (Item.Ledger.all, Input, Settings.Benchmark.Choice, Settings.Finance, Settings.Frequency, Settings.Frequency,
+            Comparison_Limits, Times'Access));
+      Item.Profile := Times;
+      if MB.Execution (Item.Comparison.all).Passive_Runs /= 1 then
+         raise Program_Error with "passive_run_count";
+      end if;
+   end Compare;
 
    --  Copies the admitted bars and calculates the overlays in one pass over
    --  the whole prefix. As in the strategies, a missing bar does not advance
@@ -112,6 +140,9 @@ package body Research_Results.Minute is
       if not Fits (Size, Settings.Series) then
          raise Too_Large;
       end if;
+      if Settings.Benchmark.Enabled then
+         ML.Admit (Size.Releases - Size.Warm_Up, 1, Comparison_Limits.Rows);
+      end if;
       Input := new MR.Snapshot;
       MR.SQLite.Capture
         (Input.all, U.To_String (Settings.Database), Settings.Scope, Calendar, Settings.Keys,
@@ -122,18 +153,27 @@ package body Research_Results.Minute is
       Progress (Simulating);
       Item := new Result (Size.Releases, Settings.Series);
       Item.Ledger := new MP.Result'(Research_Simulation.Minute.Run (Input, Settings));
+      if Settings.Benchmark.Enabled then
+         Progress (Comparing);
+         Compare (Item.all, Input, Settings);
+      end if;
       Progress (Hashing);
       declare
-         Trace : constant Research_Report.Digest := Research_Report.Minute.Trace_Digest (Item.Ledger.all);
+         --  The comparison has already hashed the same trace.
+         Trace : constant Research_Report.Digest :=
+           (if Item.Comparison = null then Research_Report.Minute.Trace_Digest (Item.Ledger.all)
+            else MB.Execution (Item.Comparison.all).Strategy_Trace);
       begin
          Item.Identity := Research_Report.Minute.Identity (Item.Ledger.all, Settings, Trace);
          Progress (Projecting);
-         Item.Report := new MF.Report'(MF.Analyze (Item.Ledger.all, Settings.Frequency));
+         if Item.Comparison = null then
+            Item.Report := new MF.Report'(MF.Analyze (Item.Ledger.all, Settings.Frequency));
+         end if;
          Project_Bars (Item.all, Input, Settings.Strategy);
          Free_Input (Input);
          Link_Events (Item.all);
          declare
-            Totals : constant MF.Summary := MF.Summary_Of (Item.Report.all);
+            Totals : constant MF.Summary := Performance (Item.all);
          begin
             if Totals.Releases.Count /= MP.Valuation_Count (Item.Ledger.all)
               or else Totals.Ending_Equity /= MP.Summary (Item.Ledger.all).Final.Equity
@@ -142,6 +182,10 @@ package body Research_Results.Minute is
             end if;
             Item.Summary := U.To_Unbounded_String
               (Research_Report.Minute.Summary (Item.Ledger.all, Totals, Settings, Trace, Item.Identity));
+            if Item.Comparison /= null then
+               Item.Compared := U.To_Unbounded_String
+                 (Research_Report.Minute.Comparison (Item.Comparison.all, Item.Ledger.all));
+            end if;
          end;
       end;
       return Item;

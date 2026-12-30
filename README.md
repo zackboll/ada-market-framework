@@ -419,7 +419,8 @@ provisioning, invented screenshots and [REST limits](docs/research-api.md).
 To simulate stored one-minute bars, start it with `--minute-config` and a
 [minute configuration](examples/minute-research-config.json) instead of `--config`.
 The page then shows candles with simulated buy and sell markers and two performance
-views. See the [intraday guide](docs/research-terminal.md#intraday-mode).
+views. A run can be compared with cash or with buying and holding one of its
+instruments. See the [intraday guide](docs/research-terminal.md#intraday-mode).
 
 ## Collect Alpaca historical daily bars
 

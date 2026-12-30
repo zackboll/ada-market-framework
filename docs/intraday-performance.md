@@ -12,7 +12,7 @@ completed [cash portfolio](intraday-portfolio.md).
 
 The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md#intraday-mode)
 shows both views of `Analyze` for a stored-minute simulation and lets the operator
-switch between them.
+switch between them. With a benchmark it takes the same report from the comparison.
 
 ## Choose the report
 

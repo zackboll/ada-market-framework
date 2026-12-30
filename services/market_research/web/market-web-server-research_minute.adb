@@ -1,13 +1,12 @@
 --  SPDX-License-Identifier: Apache-2.0
 
-with Ada.Calendar.Arithmetic;
-with Ada.Calendar.Formatting;
 with Ada.Unchecked_Deallocation;
 with Market.Backtest.Intraday;
 with Market.Backtest.Money;
 with Market.Bars;
 with Market.Collection;
 with Market.Indicators;
+with Market.Storage;
 with Market.Web.API; use Market.Web.API;
 with Market.Web.Queries;
 with Market.Web.Server.Research_Host;
@@ -26,13 +25,40 @@ package body Market.Web.Server.Research_Minute is
    package R renames Research_Config.R;
    package BT renames Research_Config.BT;
    package M renames BT.Money;
-   use type R.Missing_Policy, R.Phase, BT.Side, MP.Disposition, MF.Ratio;
+   use type Market.Storage.Series, R.Missing_Policy, R.Phase, BT.Side, MP.Disposition, MF.Ratio;
    use Research_Config.U;
 
    type Settings_Access is access Config.Configuration;
    procedure Free is new Ada.Unchecked_Deallocation (Config.Configuration, Settings_Access);
    Approved : Settings_Access;
    Calendar : MC.Schedule;
+
+   --  The optional `benchmark` member, with the startup ID of its series.
+   procedure Write_Benchmark (Json : in out Builder; Choice : MB.Definition) is
+      procedure Write_ID (Key : Market.Storage.Series) is
+      begin
+         for ID in Approved.Keys'Range loop
+            if Approved.Keys (ID) = Key then
+               Count (Json, "series", ID);
+            end if;
+         end loop;
+      end Write_ID;
+   begin
+      Json.Key ("benchmark");
+      Json.Begin_Object;
+      case Choice.Mode is
+         when MB.Cash => Text (Json, "mode", "cash");
+         when MB.Fixed_Shares =>
+            Text (Json, "mode", "fixed_shares");
+            Write_ID (Choice.Key);
+            Text (Json, "shares", Research_Report.Shares (Choice.Shares));
+         when MB.Allocated_Capital =>
+            Text (Json, "mode", "allocated_capital");
+            Write_ID (Choice.Key);
+            Count (Json, "allocation_bps", Choice.Allocation);
+      end case;
+      Json.End_Object;
+   end Write_Benchmark;
 
    procedure Write_Settings (Json : in out Builder; Settings : Config.Configuration) is
    begin
@@ -51,6 +77,9 @@ package body Market.Web.Server.Research_Minute is
       Count (Json, "sessions_per_year", Settings.Frequency);
       Write_Strategy (Json, Settings.Strategy);
       Write_Selection (Json, Approved.Keys, Settings.Keys);
+      if Settings.Benchmark.Enabled then
+         Write_Benchmark (Json, Settings.Benchmark.Choice);
+      end if;
       Json.End_Object;
    end Write_Settings;
 
@@ -112,6 +141,22 @@ package body Market.Web.Server.Research_Minute is
 
    function Identity (Item : Results.Result) return String is (Item.Identity);
 
+   --  Observational stage times of the comparison, as measured natively.
+   procedure Write_Times (Json : in out Builder; Item : Results.Result) is
+      procedure Time (Name : Sparrow.UTF8_String; Value : Duration) is
+      begin
+         Json.Member (Name, Long_Long_Integer (Value * 1_000));
+      end Time;
+      use type Results.Comparison_Access;
+   begin
+      if Item.Comparison /= null then
+         Time ("benchmark_admission", Item.Profile.Admission);
+         Time ("benchmark_simulation", Item.Profile.Execution);
+         Time ("benchmark_analysis", Item.Profile.Analysis.Construction + Item.Profile.Analysis.Analytics);
+         Time ("benchmark_identity", Item.Profile.Analysis.Identity);
+      end if;
+   end Write_Times;
+
    function Execute
      (Item : Config.Configuration;
       Progress : not null access procedure (Current : Research_Jobs.Phase)) return Results.Result_Access is
@@ -128,7 +173,8 @@ package body Market.Web.Server.Research_Minute is
      (Settings => Config.Configuration, Result => Results.Result, Result_Access => Results.Result_Access,
       Version => 2, Identity => Identity, Free => Results.Free, Execute => Execute,
       Select_Scope => Select_Browser, Write_Configuration => Write_Configuration,
-      Write_Applied => Write_Applied, Serve_Result => Serve_Result);
+      Write_Applied => Write_Applied, Serve_Result => Serve_Result,
+      Write_Times => Write_Times);
 
    procedure Run (Config_Path, Token_Path : String; Port : Listening_Port := 8081) is
    begin

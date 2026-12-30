@@ -21,6 +21,8 @@ export interface EditorOptions<S extends Body> {
   busy: () => boolean;
   session: () => number; // Changes when the terminal is locked.
   notes?: () => HTMLElement[];
+  // More members of the settings, with their own fields.
+  extra?: { node: HTMLElement; read: () => object; series: (ids: number[]) => void };
   invalid: string;
 }
 const integers = ['commission_bps', 'slippage_bps', 'periods_per_year', 'sessions_per_year'];
@@ -37,6 +39,8 @@ export function settingsEditor<S extends Body>(options: EditorOptions<S>) {
     const field = el('label'), input = el('input'); input.type = 'checkbox';
     input.checked = options.initial.series.includes(i + 1); field.append(input, identity(key)); inner.append(field); return input;
   });
+  const included = () => seriesBoxes.flatMap((b, i) => b.checked ? [i + 1] : []);
+  inner.addEventListener('change', () => options.extra?.series(included()));
   const fields = el('div'), parameters = el('div'); fields.className = parameters.className = 'grid';
   const controls = new Map<string, HTMLInputElement>();
   const shown = (value: unknown) => minutes ? minuteInput(String(value)) : String(value);
@@ -65,7 +69,7 @@ export function settingsEditor<S extends Body>(options: EditorOptions<S>) {
   setParameters();
   const applied = el('div');
   function show() {
-    const { series: ids, strategy, schema_version: _schema, ...settings } = options.effective();
+    const { series: ids, strategy, schema_version: _schema, benchmark: _benchmark, ...settings } = options.effective() as Body & { benchmark?: unknown };
     applied.replaceChildren(el('h3', 'Applied settings for the next run'),
       el('p', ids.map(i => identity(approved[i - 1]!)).join(' | ')),
       values({ ...settings, strategy: label(strategy.type), ...strategy.parameters }), ...(options.notes?.() ?? []));
@@ -76,7 +80,7 @@ export function settingsEditor<S extends Body>(options: EditorOptions<S>) {
   form.addEventListener('input', changed);
   form.addEventListener('change', changed);
   const apply = button('Apply settings', () => {}, 'submit');
-  form.append(series, fields, missing.field, rule.field, parameters, apply, change);
+  form.append(series, fields, missing.field, rule.field, parameters, ...(options.extra ? [options.extra.node] : []), apply, change);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (options.busy()) return;
@@ -86,11 +90,11 @@ export function settingsEditor<S extends Body>(options: EditorOptions<S>) {
       const read = (key: string, text: string) => integers.includes(key) ? number(text)
         : minutes && options.range.includes(key) ? minuteFromInput(text) : text;
       const draft = options.decode({ schema_version: options.initial.schema_version,
-        series: seriesBoxes.flatMap((b, i) => b.checked ? [i + 1] : []),
+        series: included(),
         ...Object.fromEntries([...controls].map(([key, input]) => [key, read(key, input.value)])),
         missing_policy: missing.control.value,
         strategy: { type: rule.control.value, parameters: Object.fromEntries([...parameterInputs].map(([key, input]) =>
-          [key, key.includes('period') ? number(input.value) : input.value])) } });
+          [key, key.includes('period') ? number(input.value) : input.value])) }, ...options.extra?.read() });
       apply.disabled = true;
       if (minutes) change.textContent = 'Checking settings…';
       const saved = await options.save(draft);

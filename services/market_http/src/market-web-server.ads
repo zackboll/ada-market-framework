@@ -107,13 +107,19 @@ private
    --  @enum Result_Events `GET /api/v1/research/result/events`.
    --  @enum Result_Decisions `GET /api/v1/research/result/decisions`.
    --  @enum Result_Sessions `GET /api/v1/research/result/sessions`, only in
-   --    the minute mode.
+   --    the minute mode, like the comparison routes.
+   --  @enum Result_Comparison `GET /api/v1/research/result/comparison`.
+   --  @enum Result_Paired_Releases
+   --    `GET /api/v1/research/result/comparison-releases`.
+   --  @enum Result_Paired_Sessions
+   --    `GET /api/v1/research/result/comparison-sessions`.
    type Research_Route is (Configuration, Run_Status, Apply, Runs, Acknowledge_Run,
-                           Result_Summary, Result_Equity, Result_Bars, Result_Events, Result_Decisions, Result_Sessions);
+                           Result_Summary, Result_Equity, Result_Bars, Result_Events, Result_Decisions, Result_Sessions,
+                           Result_Comparison, Result_Paired_Releases, Result_Paired_Sessions);
 
    --  Handles one research request after the common checks. Runs on the
    --  reactor task, so it must not block; successful bodies may be up to
-   --  64 KiB (128 KiB for equity, sessions and bars).
+   --  64 KiB (128 KiB for equity, sessions, bars and paired observations).
    type Research_Handler is access procedure
      (Route : Research_Route; Request : Sparrow.Http.Requests.Request;
       Response : in out Sparrow.Http.Responses.Response);

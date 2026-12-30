@@ -32,6 +32,9 @@ private generic
    with procedure Serve_Result
      (Route : Research_Route; Query : String; Data : Result_Access;
       Check : not null access procedure (ID : String); Reply : in out Sparrow.Http.Responses.Response);
+   --  Adds whole-millisecond members to the elapsed times of a completed
+   --  run, for work that the common phases do not have. None by default.
+   with procedure Write_Times (Json : in out Sparrow.Json.Builders.Builder; Item : Result) is null;
 package Market.Web.Server.Research_Host is
    --  Coordination that the daily and minute research modes share: bearer
    --  authorization, instance and revision fencing, admission, status,

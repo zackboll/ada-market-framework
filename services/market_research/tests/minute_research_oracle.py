@@ -94,7 +94,8 @@ def expected(cfg, document, rows):
         return calculate(cfg, document, rows)
 
 
-def calculate(cfg, document, rows):
+def calculate(cfg, document, rows, passive=None):
+    """`passive` replaces the decisions of the strategy, by (sequence, slot)."""
     keys = sorted(tuple(s[f] for f in FIELDS) for s in cfg['series'])
     lag, strategy, width = cfg['availability_lag_seconds'], cfg['strategy'], len(keys)
     times = [t for t in schedule(document) if cfg['replay_start'] <= t[2] <= cfg['replay_end']]
@@ -110,7 +111,7 @@ def calculate(cfg, document, rows):
         bars[slot] = []
         for (t, values_in), value in zip(present, values, strict=True):
             evaluation = t['sequence'] > warm
-            goal = target(strategy, value, not chosen) if evaluation else None
+            goal = None if not evaluation else target(strategy, value, not chosen) if passive is None else passive.get((t['sequence'], slot))
             if goal is not None:
                 script[t['sequence'], slot] = goal
                 chosen = True
@@ -231,6 +232,28 @@ def check_points(rows, wanted, sessions):
         same(row, item, ('valuation', sessions, n))
 
 
+def check_performance(observed_report, want):
+    """Both views and the annualized values of one portfolio."""
+    performance = dict(observed_report)
+    for name in ('releases', 'sessions'):
+        observed, w = performance.pop(name), want['views'][name]
+        for field, value in (('total_return', want['total']), ('mean_return', w['mean']), ('deviation', w['deviation']),
+                             ('sharpe', w['sharpe'])):
+            close(observed.pop(field), value)
+        loss = observed.pop('maximum_drawdown')
+        close(loss.pop('fraction'), w['fraction'])
+        same(loss, dict(loss=money(w['loss']), **{k: w[k] and dict(
+            evaluation=w[k]['evaluation'], sequence=w[k]['sequence'], day=w[k]['day'], interval=w[k]['interval'],
+            label=w[k]['label'], at=w[k]['at'], equity=money(w[k]['equity'])) for k in ('peak', 'trough', 'recovery')}),
+             ('drawdown', name))
+        same(observed, dict(count=w['count'], undefined_returns=w['undefined'], stale_valuations=w['stale'],
+                            net_profit=money(want['net'])), ('view', name))
+    same(performance.pop('sessions_with_stale'), want['stale_sessions'], 'stale sessions')
+    for name, value in want['annual'].items():
+        close(performance.pop(name), value)
+    assert not performance, performance
+
+
 def verify(data, want, cfg):
     """Compare every page of one completed run with the expected documents."""
     with localcontext() as context:
@@ -254,24 +277,7 @@ def verify(data, want, cfg):
         same(report['positions'], want['positions'], 'positions')
         same(report['portfolio'], want['account'] | dict(starting_capital=money(want['capital']), net_profit=money(want['net'])), 'portfolio')
         same(report['execution'], {k: want['counts'][k] for k in report['execution']}, 'execution')
-        performance = dict(report['performance'])
-        for name in ('releases', 'sessions'):
-            observed, w = performance.pop(name), want['views'][name]
-            for field, value in (('total_return', want['total']), ('mean_return', w['mean']), ('deviation', w['deviation']),
-                                 ('sharpe', w['sharpe'])):
-                close(observed.pop(field), value)
-            loss = observed.pop('maximum_drawdown')
-            close(loss.pop('fraction'), w['fraction'])
-            same(loss, dict(loss=money(w['loss']), **{k: w[k] and dict(
-                evaluation=w[k]['evaluation'], sequence=w[k]['sequence'], day=w[k]['day'], interval=w[k]['interval'],
-                label=w[k]['label'], at=w[k]['at'], equity=money(w[k]['equity'])) for k in ('peak', 'trough', 'recovery')}),
-                 ('drawdown', name))
-            same(observed, dict(count=w['count'], undefined_returns=w['undefined'], stale_valuations=w['stale'],
-                                net_profit=money(want['net'])), ('view', name))
-        same(performance.pop('sessions_with_stale'), want['stale_sessions'], 'stale sessions')
-        for name, value in want['annual'].items():
-            close(performance.pop(name), value)
-        assert not performance, performance
+        check_performance(report['performance'], want)
         same(report['run'], dict(
             strategy=cfg['strategy']['type'], strategy_version=1, parameters=want['parameters'], run_sha256=want['run_sha256'],
             replay_sha256=want['replay_sha256'], financial_trace_sha256=want['trace_sha256'],

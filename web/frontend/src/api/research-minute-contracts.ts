@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Version 2 documents of the one-minute research mode.
-import { calendarDate, ContractError, decimal, decodeBar, timestamp } from './contracts.ts';
+import { calendarDate, ContractError, decimal, decodeBar, record, timestamp } from './contracts.ts';
 import { decodeSeriesIdentity, sameSeries, shape } from './history-contracts.ts';
 import type { SeriesIdentity } from './history-contracts.ts';
 import { minuteLabel } from './minute-contracts.ts';
 import { chartCoordinate, digest, fields, finance, flag, instanceId, integer, list, maxSlots, money, nullable, oneOf, pattern,
   ratio, requireValue, runId, strategy, unsignedMoney } from './research-contracts.ts';
 import type { Disposition, Identity, Query } from './research-contracts.ts';
+import { decodeBenchmark } from './research-comparison-contracts.ts';
 import { attemptAmounts, attemptQuantities, checkDecisions, checkEvents, checkFills, checkPoints, checkPrices, checkSummary, expectedRows,
   secondsBetween, type Trail } from './research-minute-checks.ts';
 
@@ -29,7 +30,7 @@ function versioned(value: unknown, ...keys: string[]) {
   if (data.schema_version !== 2) throw new ContractError('Unsupported minute research schema.');
   return data;
 }
-function minuteSeries(value: unknown): SeriesIdentity {
+export function minuteSeries(value: unknown): SeriesIdentity {
   const key = decodeSeriesIdentity(value);
   requireValue(key.adjustment === 'raw' && key.timeframe === '1Min' && key.currency === 'USD');
   return key;
@@ -44,13 +45,15 @@ function costs(data: Record<string, unknown>) {
   return { ...rest, sessions_per_year };
 }
 export function decodeMinuteSettings(value: unknown, count: number, scope?: { replay_start: string; replay_end: string }) {
-  const data = versioned(value, 'series', ...minuteLabels, 'missing_policy', ...minuteFinance, 'strategy');
+  const compared = Object.hasOwn(record(value), 'benchmark');
+  const data = versioned(value, 'series', ...minuteLabels, 'missing_policy', ...minuteFinance, 'strategy', ...(compared ? ['benchmark'] : []));
   const ids = list(data.series, count).map(id => integer(id, 1, count));
   requireValue(ids.length && new Set(ids).size === ids.length);
   const labels = range(data), money = costs(data), rule = shape(data.strategy, ['type', 'parameters']);
   if (scope) requireValue(labels.replay_start >= scope.replay_start && labels.replay_end <= scope.replay_end);
   return { schema_version: 2 as const, series: ids.sort((a, b) => a - b), ...labels, ...money,
-    strategy: strategy(rule.type, rule.parameters, money.maximum_target_quantity) };
+    strategy: strategy(rule.type, rule.parameters, money.maximum_target_quantity),
+    ...(compared && { benchmark: decodeBenchmark(data.benchmark, ids, money.maximum_target_quantity) }) };
 }
 export type MinuteSettings = ReturnType<typeof decodeMinuteSettings>;
 // Counts come from the trusted calendar in Ada, never from the inputs.
@@ -81,7 +84,7 @@ export function decodeMinuteConfiguration(value: unknown) {
   const calendar = { calendar_id: text(c.calendar_id), timezone: text(c.timezone), from_date: calendarDate(c.from_date),
     through_date: calendarDate(c.through_date), intervals: integer(c.intervals, 1, 16_384), sha256: digest(c.sha256) };
   const settings = decodeMinuteSettings(data.settings, approved.length);
-  requireValue(settings.series.length === approved.length);
+  requireValue(settings.series.length === approved.length && !settings.benchmark);
   const lag = integer(data.availability_lag_seconds, 0, 604_800), cutoff = timestamp(data.availability_cutoff);
   requireValue(secondsBetween(settings.replay_end, cutoff) >= 60 + lag);
   return { instance: instanceId(data.instance), approved, calendar, lag, cutoff, settings, size: decodeSize(data.size, approved.length) };
@@ -93,7 +96,7 @@ function source(data: Record<string, unknown>, releases: number, lag: number) {
   requireValue(secondsBetween(label, available_at) === 60 + lag);
   return { sequence: integer(data.sequence, 1, releases), label, available_at };
 }
-function decodeTarget(value: unknown, releases: number, lag: number) {
+export function decodeTarget(value: unknown, releases: number, lag: number) {
   const data = shape(value, ['sequence', 'label', 'available_at', 'target']);
   return { ...source(data, releases, lag), target: decimal(data.target, false) };
 }
@@ -105,7 +108,7 @@ function decodeLocation(value: unknown, valuations: number, warmup: number, lag:
     label, at, equity: unsignedMoney(data.equity) };
 }
 export type Location = ReturnType<typeof decodeLocation>;
-function decodeView(value: unknown, count: number, valuations: number, warmup: number, lag: number) {
+export function decodeView(value: unknown, count: number, valuations: number, warmup: number, lag: number) {
   const data = shape(value, ['count', 'undefined_returns', 'stale_valuations', 'net_profit', 'total_return', 'mean_return',
     'deviation', 'sharpe', 'maximum_drawdown']);
   const d = shape(data.maximum_drawdown, ['loss', 'fraction', 'peak', 'trough', 'recovery']);
@@ -121,7 +124,9 @@ function decodeView(value: unknown, count: number, valuations: number, warmup: n
 export type PerformanceView = ReturnType<typeof decodeView>;
 
 export function decodeMinuteSummary(value: unknown, who: Identity, config: MinuteConfiguration) {
-  const data = versioned(value, 'run_id', 'run_sha256', 'releases', 'warmup_releases', 'sessions', 'events', 'baseline', 'report');
+  // Present exactly when the run was compared with a benchmark.
+  const compared = Object.hasOwn(record(value), 'comparison_sha256');
+  const data = versioned(value, ...(compared ? ['comparison_sha256'] : []), 'run_id', 'run_sha256', 'releases', 'warmup_releases', 'sessions', 'events', 'baseline', 'report');
   requireValue(runId(data.run_id) === who.id && digest(data.run_sha256) === who.hash);
   const releases = integer(data.releases, 1, minuteLimits.releases), warmup = integer(data.warmup_releases, 0, releases - 1);
   const valuations = releases - warmup, sessions = integer(data.sessions, 1, valuations), lag = config.lag;
@@ -164,7 +169,7 @@ export function decodeMinuteSummary(value: unknown, who: Identity, config: Minut
     && positions.filter(q => q.unresolved).length === execution.unresolved_final_targets
     && capital === portfolio.starting_capital && opens === labels.evaluation_start
     && performance.releases.net_profit === portfolio.net_profit && performance.sessions.net_profit === portfolio.net_profit);
-  const summary = { who, releases, warmup, valuations, sessions, events, capital, opens, day, lag, calendar: config.calendar, portfolio, execution, performance, positions, rule, labels,
+  const summary = { who, comparison: compared ? digest(data.comparison_sha256) : null, releases, warmup, valuations, sessions, events, capital, opens, day, lag, calendar: config.calendar, portfolio, execution, performance, positions, rule, labels,
     effective: { ...labels, ...terms, strategy: rule.type, strategy_version: 1, ...rule.parameters, availability_lag_seconds: lag,
       availability_cutoff: config.cutoff, execution_model: r.execution_model as string, accounting_model: r.accounting_model as string,
       performance_model: r.performance_model as string, calendar_sha256: config.calendar.sha256, replay_sha256: digest(r.replay_sha256),

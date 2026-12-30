@@ -7,6 +7,7 @@ import { decodeMinutePage, type Execution, type Location, type MinuteDataset, ty
   type MinutePoint, type MinutePrice, type MinuteSummary, type PerformanceView } from '../api/research-minute-contracts.ts';
 import { equityCharts } from '../charts/research-charts.ts';
 import { minuteChart } from '../charts/research-minute-chart.ts';
+import { renderComparison } from './research-comparison.ts';
 import { failure, type ResultView } from './research-result.ts';
 import { block, button, details, el, identity, label, live, notice, pagedTable, select, stepper, table, toggle, values } from './research-ui.ts';
 
@@ -40,6 +41,7 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
   const tallies = new Map<number, Tally>();
   let charted: { slot: number; rows: MinutePrice[] } | undefined;
   let listed: Listed | undefined, selected: MinuteEvent | undefined;
+  const comparison = summary.comparison ? renderComparison(client, summary) : undefined;
   const slots = positions.map((p, i) => [String(i + 1), identity(p.key)] as const);
   const heading = el('h2', 'Completed intraday simulation');
   const chartNode = el('div'), lossNode = el('div'), priceNode = el('div');
@@ -91,7 +93,7 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
       checkValuations(rows, summary, kind === 'sessions');
       const other = loaded.get(kind === 'equity' ? 'sessions' : 'equity');
       if (other) checkViews(...(kind === 'equity' ? [rows, other] : [other, rows]) as [MinutePoint[], MinutePoint[]]);
-      loaded.set(kind, rows);
+      loaded.set(kind, rows); comparison?.valuations(kind === 'equity' ? 'releases' : 'sessions', rows);
       const text = drawdownValues(view);
       drawdown.replaceChildren(values(text));
       const steps = stepper(rows, inspectPoint, 'valuation');
@@ -166,7 +168,7 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
       checkPrices(rows, summary, slot, 0, true);
       const counts = tally(rows);
       checkTallies([...new Map(tallies).set(slot, counts).values()], summary);
-      tallies.set(slot, counts); charted = { slot, rows };
+      tallies.set(slot, counts); charted = { slot, rows }; comparison?.prices(slot, rows);
       // A newly established chart can disprove a previously plausible page.
       // Retire that page, not the chart that is needed to validate Reload.
       if (listed) {
@@ -297,6 +299,7 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
       table(['View', 'Valuations', 'Maximum drawdown', 'Drawdown loss', 'Mean return', 'Standard deviation', 'Sharpe', 'Stale valuations'],
         [metric('Every release, not annualized', performance.releases), metric('Trading sessions, before annualization', performance.sessions)], 'Performance by view'),
       el('p', `Annualized values use session returns and the assumed ${summary.effective.sessions_per_year} sessions per year. They describe this simulation, not future returns.`)),
+    comparison?.node ?? el('p', 'This run has no benchmark. Choose one under Benchmark and run again to compare.'),
     block('Equity and drawdown', el('p', `Starting capital ${summary.capital} USD at ${summary.opens}. Sessions follow the trading calendar, not UTC dates.`),
       clock.field, cash.field, invested.field, valueNote, chartNode, el('h3', 'Drawdown'), lossNode, drawdown, valueInspector, valueData,
       button('Reload valuations', () => { loaded.delete(clock.control.value as Clock); void loadValues(); })),
@@ -312,6 +315,6 @@ export function renderMinuteResult(host: HTMLElement, client: Client, summary: M
   return { dispose() {
     dead = true;
     for (const channel of ['result', 'price', 'ledger', 'fill'] as const) client.cancel(channel);
-    curve?.remove(); price?.remove(); loaded.clear();
+    curve?.remove(); price?.remove(); loaded.clear(); comparison?.dispose();
   } };
 }

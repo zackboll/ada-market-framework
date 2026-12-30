@@ -9,13 +9,13 @@ import type { Attempt, Execution, MinuteDecision, MinuteEvent, MinutePoint, Minu
 export const attemptAmounts = ['notional', 'commission', 'slippage', 'cash_before', 'cash_after', 'basis_before', 'basis_after',
   'released_basis', 'realized_pnl'] as const;
 export const attemptQuantities = ['quantity', 'before', 'after', 'open', 'price'] as const;
-const zero = '0.00000000', unit = 100_000_000n;
+export const zero = '0.00000000', unit = 100_000_000n;
 
 export const ticks = (text: string) => BigInt(text.replace('.', ''));
 export function secondsBetween(from: string, to: string): number { return (Date.parse(to) - Date.parse(from)) / 1000; }
 const sum = (items: readonly string[]) => items.reduce((n, text) => n + ticks(text), 0n);
 // Approximate members only restate exact ones, so they must be close to them.
-const near = (text: string, part: bigint, whole: bigint) => {
+export const near = (text: string, part: bigint, whole: bigint) => {
   const wanted = Number(part) / Number(whole);
   return Math.abs(Number(text) - wanted) <= 1e-9 * Math.abs(wanted);
 };
@@ -29,25 +29,25 @@ export function checkLabel(s: MinuteSummary, sequence: number, label: string) {
     requireValue(steps === 0 ? minutes === 0 : steps > 0 ? minutes >= steps : minutes <= steps);
   }
 }
-interface Moment { sequence: number; day: string; interval: number; label: string }
+export interface Moment { sequence: number; day: string; interval: number; label: string }
 // An interval opens on the UTC date of its session and lasts at most 24 hours,
 // so a label lies on that date or the next one.
-function checkMoment(s: MinuteSummary, at: Moment) {
+export function checkMoment(s: MinuteSummary, at: Moment) {
   checkLabel(s, at.sequence, at.label);
   const since = secondsBetween(`${at.day}T00:00:00Z`, at.label);
   requireValue(since >= 0 && since < 172_800);
   requireValue(at.day >= s.calendar.from_date && at.day <= s.calendar.through_date && at.interval <= s.calendar.intervals);
 }
-const sameMoment = (a: Moment, b: Moment) => a.sequence === b.sequence && a.day === b.day && a.interval === b.interval && a.label === b.label;
+export const sameMoment = (a: Moment, b: Moment) => a.sequence === b.sequence && a.day === b.day && a.interval === b.interval && a.label === b.label;
 // Two releases in schedule order. Minutes of one interval are consecutive and
 // belong to one trading session, whose date is never read from the label.
-function checkStep(from: Moment, to: Moment) {
+export function checkStep(from: Moment, to: Moment) {
   const steps = to.sequence - from.sequence, minutes = secondsBetween(from.label, to.label) / 60, crossed = to.interval - from.interval;
   requireValue(steps > 0 && crossed >= 0 && crossed <= steps && to.day >= from.day
     && (crossed ? minutes >= steps : minutes === steps && to.day === from.day)
     && (!crossed || steps > 1 || to.label.startsWith(to.day)));
 }
-const priceMoment = (r: MinutePrice): Moment => ({ sequence: r.index, day: r.day, interval: r.interval, label: r.bar.timestamp });
+export const priceMoment = (r: MinutePrice): Moment => ({ sequence: r.index, day: r.day, interval: r.interval, label: r.bar.timestamp });
 
 // --- one target and one execution attempt
 // A reference strategy proposes its target quantity or, except buy and hold, zero.

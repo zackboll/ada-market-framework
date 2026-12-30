@@ -9,9 +9,11 @@ is
    After, Slot : Natural := 0;
    Seen_After, Seen_Slot, Is_Detail : Boolean := False;
    --  Rows that fit the unchanged response budgets at their widest: 128 KiB
-   --  for bars and both equity views, 64 KiB for the ledgers.
+   --  for bars, both equity views and both paired views, 64 KiB for the
+   --  rest.
    Max_Rows : constant Positive :=
      (case Route is when Result_Bars => 256, when Result_Equity | Result_Sessions => 192,
+                    when Result_Paired_Releases | Result_Paired_Sessions => 112,
                     when Result_Events => 48, when others => 64);
    Json : Builder (Reply.Content'Access);
 
@@ -19,7 +21,7 @@ is
    begin
       if Name = "run_id" and then Length (ID) = 0 then
          ID := To_Unbounded_String (Value);
-      elsif Name = "after" and then Route /= Result_Summary and then not Seen_After then
+      elsif Name = "after" and then Route not in Result_Summary | Result_Comparison and then not Seen_After then
          After := (if Value = "0" then 0 else Queries.Limit_Value (Value, Max_Slots));
          Seen_After := True;
       elsif Name = "slot" and then Route in Result_Bars | Result_Events | Result_Decisions and then not Seen_Slot then
@@ -46,35 +48,36 @@ is
                     when MP.Insufficient_Cash => "insufficient_cash");
    function Side_Of (Value : BT.Side) return String is (if Value = BT.Buy then "buy" else "sell");
 
-   --  Whole seconds between two canonical UTC timestamps, by calendar days
-   --  so that no range of supported years overflows a Duration.
-   function Seconds_Between (First, Last : Market.Collection.Timestamp) return Long_Long_Integer is
-      use Ada.Calendar;
-      function UTC (Stamp : Market.Collection.Timestamp) return Time is
-         Image : constant String := Stamp (1 .. 10) & ' ' & Stamp (12 .. 19);
-      begin
-         return Formatting.Value (Image, Time_Zone => 0);
-      end UTC;
-      Days : Arithmetic.Day_Count;
-      Seconds : Duration;
-      Leaps : Arithmetic.Leap_Seconds_Count;
+   procedure Ratio (Name : Sparrow.UTF8_String; Value : MF.Metric) is
    begin
-      Arithmetic.Difference (UTC (Last), UTC (First), Days, Seconds, Leaps);
-      return Long_Long_Integer (Days) * 86_400 + Long_Long_Integer (Seconds);
-   end Seconds_Between;
+      if Value.Available then
+         Text (Json, Name, Research_Report.Minute.Image (Value.Value));
+      else
+         Json.Null_Member (Name);
+      end if;
+   end Ratio;
+
+   --  Curves of a loss are nonpositive on the wire.
+   function Negated (Value : MF.Ratio) return MF.Ratio is (if Value = 0.0 then 0.0 else -Value);
+   use type Results.Comparison_Access;
 begin
    Queries.Read (Query, Field'Access);
    if Length (ID) = 0 or else (Route = Result_Bars and then Slot = 0) then
       raise Queries.Invalid_Query;
    end if;
    Check (To_String (ID));
+   if Route in Result_Comparison .. Result_Paired_Sessions and then Data.Comparison = null then
+      Error_Response (Reply, Not_Found, "no_comparison", "This run has no benchmark.");
+      return;
+   end if;
    declare
       View : Results.Result renames Data.all;
       Book : MP.Result renames View.Ledger.all;
-      Totals : constant MF.Summary := MF.Summary_Of (View.Report.all);
+      Totals : constant MF.Summary := Results.Performance (View);
       Warmup : constant Natural := MP.Release_Count (Book, R.Warm_Up);
       Total : constant Natural :=
-        (case Route is when Result_Equity => Totals.Releases.Count, when Result_Sessions => Totals.Sessions.Count,
+        (case Route is when Result_Equity | Result_Paired_Releases => Totals.Releases.Count,
+                       when Result_Sessions | Result_Paired_Sessions => Totals.Sessions.Count,
                        when Result_Bars => View.Releases, when Result_Events => MP.Event_Count (Book),
                        when Result_Decisions => View.Releases * View.Series, when others => 0);
       Seen, Last : Natural := 0;
@@ -120,16 +123,51 @@ begin
          Count (Json, "stale_held", Point.Stale_Held);
          Count (Json, "stale_flat", Point.Stale_Flat);
          Exact ("change", Point.Change);
-         if Point.Period_Return.Available then
-            Text (Json, "period_return", Research_Report.Minute.Image (Point.Period_Return.Value));
-         else
-            Json.Null_Member ("period_return");
-         end if;
+         Ratio ("period_return", Point.Period_Return);
          Count (Json, "peak_evaluation", Point.Peak.Evaluation);
          Exact ("loss", Point.Loss);
-         Text (Json, "drawdown", Research_Report.Minute.Image
-           (if Point.Drawdown_Fraction = 0.0 then 0.0 else -Point.Drawdown_Fraction));
+         Text (Json, "drawdown", Research_Report.Minute.Image (Negated (Point.Drawdown_Fraction)));
       end Write_Point;
+
+      --  One observation of both portfolios. The native comparison proved
+      --  that their clocks agree, so the timing is written once.
+      procedure Write_Pair (Pair : ML.Pair) is
+         procedure Side (Name : Sparrow.UTF8_String; Point : MF.Point) is
+         begin
+            Json.Key (Name);
+            Json.Begin_Object;
+            Exact ("equity", Point.Last.Equity);
+            Exact ("change", Point.Change);
+            Ratio ("period_return", Point.Period_Return);
+            Text (Json, "drawdown", Research_Report.Minute.Image (Negated (Point.Drawdown_Fraction)));
+            Count (Json, "peak_evaluation", Point.Peak.Evaluation);
+            Count (Json, "stale_held", Point.Stale_Held);
+            Count (Json, "stale_flat", Point.Stale_Flat);
+            if Route = Result_Paired_Sessions then
+               Json.Member ("any_stale", Point.Any_Stale);
+            end if;
+            Json.End_Object;
+         end Side;
+         Point : MF.Point renames Pair.Strategy;
+      begin
+         if Route = Result_Paired_Sessions then
+            Count (Json, "first_evaluation", Point.First_Evaluation);
+            Count (Json, "last_evaluation", Point.Last.Evaluation);
+            Count (Json, "count", Point.Count);
+         end if;
+         Timing (Point.Last.Timing);
+         Text (Json, "label", Point.Last.Timing.Label);
+         Text (Json, "available_at", Point.Last.Timing.Available_At);
+         Side ("strategy", Pair.Strategy);
+         Side ("benchmark", Pair.Benchmark);
+         Text (Json, "strategy_wealth", Research_Report.Minute.Image (Pair.Strategy_Wealth));
+         Text (Json, "benchmark_wealth", Research_Report.Minute.Image (Pair.Benchmark_Wealth));
+         Ratio ("relative_wealth", Pair.Relative_Wealth);
+         Ratio ("cumulative_return", Pair.Cumulative_Return);
+         Ratio ("active_return", Pair.Active_Return);
+         Ratio ("relative_drawdown", (if Pair.Drawdown.Available then (True, Negated (Pair.Drawdown.Value))
+                                      else (Available => False)));
+      end Write_Pair;
 
       procedure Write_Price (Item : Results.Cell; Info : BT.Intraday.Minute_Timing) is
          procedure Reading (Name : Sparrow.UTF8_String; Value : Market.Indicators.Value; Ready : Boolean) is
@@ -195,7 +233,7 @@ begin
             Text (Json, "label", Event.Pending.Origin.Label);
             Text (Json, "available_at", Event.Pending.Origin.Available_At);
             Text (Json, "target", Research_Report.Shares (Event.Pending.Target));
-            Json.Member ("delay_seconds", Seconds_Between (Event.Pending.Origin.Available_At, Info.Label));
+            Json.Member ("delay_seconds", Research_Report.Minute.Seconds_Between (Event.Pending.Origin.Available_At, Info.Label));
             Json.End_Object;
          else
             Json.Null_Member ("intent");
@@ -229,8 +267,14 @@ begin
          case Route is
             when Result_Equity | Result_Sessions =>
                if Row (Index) then
-                  Write_Point (if Route = Result_Equity then MF.Release_At (View.Report.all, Index)
-                               else MF.Session_At (View.Report.all, Index));
+                  Write_Point (if Route = Result_Equity then Results.Release_At (View, Index)
+                               else Results.Session_At (View, Index));
+                  Json.End_Object;
+               end if;
+            when Result_Paired_Releases | Result_Paired_Sessions =>
+               if Row (Index) then
+                  Write_Pair (if Route = Result_Paired_Releases then MB.Release_At (View.Comparison.all, Index)
+                              else MB.Session_At (View.Comparison.all, Index));
                   Json.End_Object;
                end if;
             when Result_Bars =>
@@ -280,6 +324,11 @@ begin
       Count (Json, "schema_version", 2);
       Text (Json, "run_id", To_String (ID));
       Text (Json, "run_sha256", View.Identity);
+      --  Tells a client that the run has a comparison, and binds every
+      --  comparison document to it.
+      if View.Comparison /= null and then Route in Result_Summary | Result_Comparison .. Result_Paired_Sessions then
+         Text (Json, "comparison_sha256", MB.Execution (View.Comparison.all).Comparison_ID);
+      end if;
       if Route = Result_Summary then
          Count (Json, "releases", View.Releases);
          Count (Json, "warmup_releases", Warmup);
@@ -293,20 +342,25 @@ begin
          Json.End_Object;
          Json.Key ("report");
          Json.Raw_Value (Sparrow.UTF8_String (To_String (View.Summary)));
+      elsif Route = Result_Comparison then
+         Json.Key ("comparison");
+         Json.Raw_Value (Sparrow.UTF8_String (To_String (View.Compared)));
       else
          Count (Json, "after", After);
          Count (Json, "extent", Total);
-         Count (Json, "slot", Slot);
-         if Slot > 0 then
-            Json.Key ("series");
-            Write_Key (Json, MP.Position_At (Book, Slot).Key);
-         else
-            Json.Null_Member ("series");
-         end if;
-         if Length (Filter) > 0 then
-            Text (Json, "disposition", To_String (Filter));
-         else
-            Json.Null_Member ("disposition");
+         if Route not in Result_Paired_Releases | Result_Paired_Sessions then
+            Count (Json, "slot", Slot);
+            if Slot > 0 then
+               Json.Key ("series");
+               Write_Key (Json, MP.Position_At (Book, Slot).Key);
+            else
+               Json.Null_Member ("series");
+            end if;
+            if Length (Filter) > 0 then
+               Text (Json, "disposition", To_String (Filter));
+            else
+               Json.Null_Member ("disposition");
+            end if;
          end if;
          Json.Key ("rows");
          Json.Begin_Array;

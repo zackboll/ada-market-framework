@@ -1,6 +1,8 @@
 --  SPDX-License-Identifier: Apache-2.0
 
+with Market.Backtest.Intraday.Benchmarks;
 with Market.Backtest.Intraday.Performance;
+with Market.Backtest.Intraday.Performance.Relative;
 with Market.Backtest.Intraday.Portfolios;
 with Market.Collection.Intraday;
 with Market.Replay.Intraday;
@@ -20,6 +22,10 @@ package Research_Config.Minute is
    package MP renames Market.Backtest.Intraday.Portfolios;
    --  `Market.Backtest.Intraday.Performance`, for the session frequency.
    package MF renames Market.Backtest.Intraday.Performance;
+   --  `Market.Backtest.Intraday.Performance.Relative`, for paired statistics.
+   package ML renames Market.Backtest.Intraday.Performance.Relative;
+   --  `Market.Backtest.Intraday.Benchmarks`, for the passive comparison.
+   package MB renames Market.Backtest.Intraday.Benchmarks;
    --  `Market.Collection.Intraday`, for the session calendar.
    package MC renames Market.Collection.Intraday;
 
@@ -29,8 +35,29 @@ package Research_Config.Minute is
    --  Most scheduled releases times selected series of one research run.
    Max_Slots : constant := 131_072;
 
+   --  Work and retention ceilings of one passive comparison. They follow
+   --  from the limits of the run, so every admitted selection fits.
+   Comparison_Limits : constant MB.Budget :=
+     (Scheduled => Max_Releases, Slots => Max_Slots,
+      Rows => (Evaluations => Max_Releases, Sessions => R.Max_Sessions, Pairs => Max_Releases + R.Max_Sessions));
+
    --  The selection is valid but exceeds `Max_Releases` or `Max_Slots`.
    Too_Large : exception;
+
+   --  Optional passive benchmark of a run. It is funded and charged like the
+   --  strategy: capital, ceiling, costs, execution model and session
+   --  frequency come from the same `Configuration`.
+   --  @field Enabled False if the run has no benchmark; Mode is then ignored.
+   --  @field Mode Policy of the passive portfolio.
+   type Passive (Enabled : Boolean := False; Mode : MB.Kind := MB.Cash) is record
+      case Enabled is
+         when True =>
+            --  Native definition, with the complete key of a selected series
+            --  and, for fixed shares, a quantity within the ceiling.
+            Choice : MB.Definition (Mode);
+         when False => null;
+      end case;
+   end record;
 
    --  Explicit settings of one minute run, from `Read_Private` or
    --  `Select_Scope`; a default object is not valid settings.
@@ -50,6 +77,8 @@ package Research_Config.Minute is
       Finance : MP.Configuration;
       --  Sessions per year, for annualized session statistics only.
       Frequency : MF.Frequency;
+      --  Passive comparison; always disabled in the startup settings.
+      Benchmark : Passive;
    end record;
 
    --  Schedule size of a scope, counted from the calendar alone.
@@ -90,8 +119,10 @@ package Research_Config.Minute is
      (Size.Releases <= Max_Releases and then Size.Releases <= Max_Slots / Series);
 
    --  Decodes a browser selection: a JSON object of 1 .. 2,048 bytes with
-   --  exactly 13 members and one-based startup series IDs. It can only narrow
-   --  the approved series and range; lag, cutoff and paths are copied.
+   --  exactly 13 members, or 14 with `benchmark`, and one-based startup
+   --  series IDs. It can only narrow the approved series and range; lag,
+   --  cutoff and paths are copied. A benchmark names its instrument by a
+   --  startup ID, which must be among the selected ones.
    --  @param Approved Startup settings.
    --  @param Calendar Trusted schedule.
    --  @param JSON Selection text.

@@ -184,8 +184,55 @@ def fixture_equal(directory):
     return config(directory, document, [key('A')], labels[0], labels[0], labels[-1], buy_hold('1.00000000')), document, rows
 
 
+def fixture_deferral(directory):
+    """The allocation example of docs/intraday-benchmarks.md."""
+    day = '2024-01-02'
+    document = calendar([(day, [(day + 'T14:30:00Z', 5)])])
+    labels = [label for _, _, label in schedule(document)]
+    rows = [bar(key('A'), label, *item) for label, item in zip(labels, [(10, 10), (1, 10), (11, 10), None, (10, 11)]) if item]
+    cfg = config(directory, document, [key('A')], labels[0], labels[0], labels[-1], buy_hold('1.00000000'), policy='allow-missing',
+                 fixed='1.00000000')
+    return cfg, document, rows
+
+
+def fixture_zero(directory):
+    """All cash buys 0.4 shares, whose value rounds to zero at the lowest
+    price and then returns: a zero denominator from a valid configuration."""
+    days = ['2024-01-02', '2024-01-03', '2024-01-04']
+    document = calendar([(day, [(day + 'T14:30:00Z', 2)]) for day in days])
+    labels = [label for _, _, label in schedule(document)]
+    low = Decimal('0.00000001')
+    rows = [bar(key('A'), label, *item) for label, item in zip(labels, [(1, 1), (1, 1), (1, 1), (1, low), (low, 1), (1, 2)], strict=True)]
+    cfg = config(directory, document, [key('A')], labels[0], labels[0], labels[-1], dict(type='cash', parameters={}), capital='0.40000000')
+    return cfg, document, rows
+
+
+def fixture_near(directory):
+    """Wealth ratios that differ from one by less than any floating type holds."""
+    day = '2024-01-02'
+    document = calendar([(day, [(day + 'T14:30:00Z', 6)])])
+    labels = [label for _, _, label in schedule(document)]
+    closes = [100, 100, 100, Decimal('100.00000002'), Decimal('100.00000001'), Decimal('100.00000002')]
+    rows = [bar(key('A'), label, 100, close) for label, close in zip(labels, closes, strict=True)]
+    cfg = config(directory, document, [key('A')], labels[0], labels[0], labels[-1], buy_hold('1.00000000'),
+                 capital='1000000000000000000000000000.00000000')
+    return cfg, document, rows
+
+
+def fixture_prefix(directory):
+    """BBB is observed during warm-up only; AAA costs more than the capital."""
+    day = '2024-01-02'
+    document = calendar([(day, [(day + 'T14:30:00Z', 6)])])
+    labels = [label for _, _, label in schedule(document)]
+    rows = [bar(key('AAA'), label, 30 + n, 31 + n) for n, label in enumerate(labels)]
+    rows += [bar(key('BBB'), label, 20, 21) for label in labels[:2]]
+    cfg = config(directory, document, [key('BBB'), key('AAA')], labels[0], labels[2], labels[-1], buy_hold('1.00000000'), policy='allow-missing')
+    return cfg, document, rows
+
+
 FIXTURES = dict(a=fixture_a, b=fixture_b, c=fixture_c, long=fixture_long, epoch=fixture_epoch,
-                funded=fixture_funded, half=fixture_half, equal=fixture_equal)
+                funded=fixture_funded, half=fixture_half, equal=fixture_equal,
+                deferral=fixture_deferral, zero=fixture_zero, near=fixture_near, prefix=fixture_prefix)
 
 
 def large(directory, series=32, releases=4096, dense=False, wide=False):

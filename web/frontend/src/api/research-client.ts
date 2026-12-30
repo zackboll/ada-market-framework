@@ -3,14 +3,16 @@ import { discard, readJson } from './client.ts';
 import { ContractError } from './contracts.ts';
 import { runId } from './research-contracts.ts';
 import type { Dataset, Query, Settings } from './research-contracts.ts';
+import type { PairedClock } from './research-comparison-contracts.ts';
 import type { MinuteSettings } from './research-minute-contracts.ts';
 
 export class ResearchRequestError extends Error {}
 export class ObsoleteRequest extends Error {}
 class Unauthorized extends ResearchRequestError {}
-type Channel = 'unlock' | 'status' | 'mutation' | 'result' | 'price' | 'ledger' | 'fill';
+type Channel = 'unlock' | 'status' | 'mutation' | 'result' | 'price' | 'ledger' | 'fill' | 'comparison' | 'paired';
 export type Body = Settings | MinuteSettings;
-type Endpoint = 'configuration' | 'status' | 'apply' | 'runs' | 'acknowledge' | `result/${Dataset | 'sessions' | 'summary'}`;
+type Endpoint = 'configuration' | 'status' | 'apply' | 'runs' | 'acknowledge' | `result/${Dataset | 'sessions' | 'summary'}`
+  | 'result/comparison' | `result/comparison-${PairedClock}`;
 
 export function createResearchClient(onLock: () => void, fetcher: typeof fetch = fetch, timeout = 5_000) {
   let token: string | undefined;
@@ -54,7 +56,7 @@ export function createResearchClient(onLock: () => void, fetcher: typeof fetch =
           : response.status === 400 ? 'Ada rejected the settings or page selection.' : 'Research service unavailable.');
       }
       if (response.status !== (endpoint === 'runs' ? 202 : 200)) throw new ContractError('Unexpected research status code.');
-      const raw = await readJson(response, ['result/bars', 'result/equity', 'result/sessions'].includes(endpoint) ? 131_072 : 65_536);
+      const raw = await readJson(response, ['result/bars', 'result/equity', 'result/sessions', 'result/comparison-releases', 'result/comparison-sessions'].includes(endpoint) ? 131_072 : 65_536);
       check();
       const data = decode(raw);
       if (candidate !== undefined) token = candidate;
@@ -83,6 +85,10 @@ export function createResearchClient(onLock: () => void, fetcher: typeof fetch =
       request('mutation', 'acknowledge', decode, undefined, { schema_version: version, run_id: runId(id) }),
     summary: <T>(id: string, decode: (value: unknown) => T) =>
       request('result', 'result/summary', decode, new URLSearchParams({ run_id: runId(id) })),
+    comparison: <T>(id: string, decode: (value: unknown) => T) =>
+      request('comparison', 'result/comparison', decode, new URLSearchParams({ run_id: runId(id) })),
+    pairs: <T>(clock: PairedClock, id: string, after: number, decode: (value: unknown) => T) =>
+      request('paired', `result/comparison-${clock}`, decode, new URLSearchParams({ run_id: runId(id), after: String(after) })),
     page<T>(channel: 'result' | 'price' | 'ledger' | 'fill', kind: Dataset | 'sessions', id: string, q: Query, decode: (value: unknown) => T) {
       const params = new URLSearchParams({ run_id: runId(id), after: String(q.after) });
       if (q.slot) params.set('slot', String(q.slot));

@@ -39,3 +39,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .badge.missing { color: #b8cbe2; border-style: dashed; }
 .badge.decision { color: #b9a7ff; }
 .badge.pending { color: #ffd589; border-style: dotted; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .65rem; margin-block: .7rem; }
+.cards > div { display: grid; gap: .15rem; border: 1px solid #405069; border-radius: .35rem; padding: .6rem .75rem; overflow-wrap: anywhere; }
+.cards strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.cards span, small { color: #b8cbe2; }
+.figures :is(td, th):not(:first-child) { text-align: right; }
+.figures { max-height: none; }
+.wrapped td { white-space: normal; min-width: 7rem; }
+.comparison .drawdown { height: 230px; }
+.figures td { white-space: normal; overflow-wrap: anywhere; }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1.2rem; margin-block-end: .6rem; }
+@media (max-width: 30rem) { .figures { font-size: .8rem; } .figures :is(th, td) { padding: .3rem .25rem; } }
+.line { border-inline-start: 1.5rem solid #82d6ff; border-image: linear-gradient(#0000 42%, #82d6ff 42% 58%, #0000 58%) 1; padding-inline-start: .4rem; margin-inline-end: .8rem; }
+.line.benchmark { border-image: none; border-inline-start: 0; background: repeating-linear-gradient(90deg, #c9a0ff 0 .4rem, #0000 .4rem .65rem) 0 50% / 1.5rem 3px no-repeat; padding-inline-start: 1.9rem; }

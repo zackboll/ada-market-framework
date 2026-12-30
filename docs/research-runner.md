@@ -10,7 +10,8 @@ It cannot collect missing observations. Neither Python nor Node.js is needed
 by the executable. Python is used by the invented-data qualification targets.
 
 This command and its v1 files are daily-only. One-minute runs are configured
-through the research terminal with a separate v2 file.
+through the research terminal with a separate v2 file. So are benchmark comparisons,
+which the operator chooses in the browser; neither file format can name a benchmark.
 
 The optional [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md) reuses the typed
 configuration parser, strategy construction and report/hash code from

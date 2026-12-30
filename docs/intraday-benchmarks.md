@@ -6,6 +6,9 @@ Buying six shares of A earns $17 after the same $1 commission. The strategy
 beats cash but trails the passive investment by $1. That is **one percentage
 point** of starting capital, or **1/117** of the passive ending wealth.
 
+The [research terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/research-terminal.md#compare-with-a-benchmark)
+runs `Compare` for one stored-minute simulation and displays both views.
+
 ## Choose the comparison
 
 Import `market_backtest.gpr`. These Ada APIs are offline and do not require

@@ -192,6 +192,104 @@ the calendar, lag, cutoff and paths stay fixed.
   or select the execution again to retry its detail. Changing a ledger filter starts
   again at page one.
 
+### Compare with a benchmark
+
+Under **Benchmark**, choose what the strategy has to beat, then apply and run:
+
+| Policy | Passive portfolio |
+| --- | --- |
+| No benchmark | None. This is the default |
+| Cash | Keeps the starting capital, without orders, costs or interest |
+| Buy and hold — fixed shares | Buys the given quantity once, at most the maximum target quantity |
+| Buy and hold — allocated capital | Buys once, as much as the given part of the starting capital can pay for, costs included |
+
+The instrument must be one of the included series. If you leave it out, the page asks for
+another one or for no benchmark; it never substitutes one. The benchmark has the capital,
+costs, availability and execution rule of the strategy. An allocation is sized from the
+first completed evaluation close, but the purchase executes at a later opening, so its
+cost can differ. If that opening is missing or too expensive, the same target waits.
+
+One confirmed run captures the data once, then simulates the strategy and the benchmark
+once each. If the benchmark fails, the run fails and shows no strategy result.
+
+**Performance comparison** then answers:
+
+- **Did it pay?** Excess profit is strategy equity minus benchmark equity. The arithmetic
+  excess return divides it by the starting capital, the cumulative relative return by the
+  final benchmark equity. Relative wealth is one equity divided by the other.
+- **What did costs do?** The table splits the excess profit into costs and the rest, at the
+  quantities that were executed. It does not say how the strategy would have traded with
+  other costs.
+- **When?** The equity, drawdown and relative charts share their time range and
+  selection. Use the crosshair, the two buttons or the table. **Relative presentation**
+  switches between relative wealth, cumulative relative return, period active return and
+  relative drawdown.
+- **How bad, for how long?** The episode table gives peak, trough and recovery with the
+  time between them. Relative drawdown is the loss from the highest relative wealth, not
+  the difference between the two drawdowns.
+- **Can I trust the prices?** Amber dots and the stale counts show valuations at a carried
+  close. Carried prices can hide volatility on either side.
+- **Release or session?** The comparison clock switches between two separate reports. Only
+  session statistics are annualized.
+
+An undefined value is shown as **Unavailable** and as a gap in the chart. It is never
+zero. The cards and overview tables round; the inspector and the observation table keep
+every digit. If the comparison contradicts itself or another view, all of it is replaced
+by an error; **Reload comparison** reads it again without running anything.
+
+These are simulated price returns without dividends, corporate actions or interest. They
+are not a forecast.
+
+### Benchmark walkthrough
+
+The images come from the embedded Chromium tests and use invented data. To reproduce the
+first example, provision its files in a new owner-only directory outside Git, start the
+terminal and choose fixed shares of `0.50000000`:
+
+```sh
+alr exec -- make build-backtest-terminal build-research-fixture
+mkdir -m 700 /absolute/private/example
+python3 -B services/market_research/tests/minute_fixtures.py b /absolute/private/example
+./build/bin/market-backtest-terminal --minute-config /absolute/private/example/minute.json \
+    --token-file /absolute/private/example/research-token --port 8081
+```
+
+The strategy holds one share and the benchmark half a share. Both buy at the $100 opening
+at 23:59 UTC. The $50 opening at 14:31 is too early, because it has the same second as the
+decision's availability.
+
+| Session | Strategy | Benchmark | Active return |
+| --- | --- | --- | --- |
+| 2024-01-02 | 110.00 | 105.00 | 1/20 |
+| 2024-01-03 | 99.00 | 99.50 | −1/21 |
+| 2025-01-01 | 121.00 | 110.50 | 200/1791 |
+
+The excess profit is $10.50, or 10.5 percentage points. Relative wealth ends at 242/221.
+The largest relative loss is 20/141 over releases and 10/199 over sessions; both recover at
+evaluation 7.
+
+![Benchmark policy, instrument and quantity with the applied settings](images/web-010/benchmark-configuration.png)
+
+![Equity of the strategy and the benchmark with the starting capital](images/web-010/strategy-benchmark-equity.png)
+
+![Drawdown of each portfolio with its trough](images/web-010/absolute-drawdowns.png)
+
+![Relative wealth with its peak, trough and recovery](images/web-010/relative-wealth.png)
+
+![Relative drawdown, the loss from the highest relative wealth](images/web-010/relative-drawdown.png)
+
+![Exact values of one paired observation](images/web-010/paired-inspector.png)
+
+![Complete comparison over trading sessions](images/web-010/session-comparison.png)
+
+![Comparison on a screen of 390 pixels](images/web-010/narrow-comparison.png)
+
+Fixture `deferral` is the allocation example of the
+[benchmark guide](intraday-benchmarks.md#what-the-passive-portfolio-buys): 9.9 shares are
+chosen at $10, refused at $11 and bought at the fifth opening.
+
+![Deferred purchase with its decision, prices, costs and remaining cash](images/web-010/benchmark-acquisition.png)
+
 Applying, running, acknowledging, locking and recovery work as in daily mode.
 See [performance](intraday-performance.md) and [settlement](intraday-portfolio.md)
 for the definitions and the [API](research-api.md#minute-mode-v2) for the documents.

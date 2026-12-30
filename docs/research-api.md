@@ -167,6 +167,8 @@ the mode. A daily server is unchanged and answers `result/sessions` with 404.
   trusted calendar.
 - Settings have the daily members with UTC minute labels for the three dates and
   `sessions_per_year` instead of `periods_per_year`.
+- Settings may also have [`benchmark`](#benchmark-comparison); without it the documents
+  are those described here.
 - `apply` returns `{schema_version, settings, size}`. `apply` and `runs` answer 422
   `run_too_large` above 4,096 releases or 131,072 slots, before any capture.
 - `status` keeps the v1 members.
@@ -205,6 +207,66 @@ Rows by resource:
   `first_evaluation`, `last_evaluation`, `count` and `any_stale`.
 - **Events:** in settlement order. `intent` adds `delay_seconds` from availability to
   the opening. A deferral shows its proposed costs but unchanged cash and shares.
+
+### Benchmark comparison
+
+Minute `apply` and `runs` settings accept one optional member, `benchmark`:
+
+- `{"mode":"cash"}`
+- `{"mode":"fixed_shares","series":1,"shares":"0.50000000"}`
+- `{"mode":"allocated_capital","series":1,"allocation_bps":10000}`
+
+Without it the run has no benchmark; there is no `null` or `none` form. `series` is a
+startup ID that the same settings must select. `shares` may not exceed
+`maximum_target_quantity`, and `allocation_bps` is an integer from 0 through 10000.
+Unknown, duplicate or contradictory members answer 400 before admission. The startup
+file and the daily settings refuse the member.
+
+The passive portfolio always uses the capital, ceiling, costs, execution model and
+sessions per year of the strategy. Status can report the state `comparing` and the
+failure `benchmark_failed`, which publishes no strategy result either. `elapsed_ms`
+gains `benchmark_admission`, `benchmark_simulation`, `benchmark_analysis` and
+`benchmark_identity`. The summary gains `comparison_sha256`.
+
+| Path | Additional query | Rows per page |
+| --- | --- | --- |
+| `result/comparison` | None | — |
+| `result/comparison-releases` | `after` | 112, one per evaluation release |
+| `result/comparison-sessions` | `after` | 112, one per trading session |
+
+All three repeat `run_id`, `run_sha256` and `comparison_sha256`. For a completed run
+without a benchmark they answer 404 `no_comparison`. `comparison` has these sections:
+
+- **`policy`:** the mode and, unless it is cash, the canonical result `slot`, the complete
+  `series` and the quantity or allocation.
+- **`assumptions`:** the shared funding, costs and models.
+- **`identity`:** both replay digests, both trace digests, `benchmark_sha256`,
+  `relative_sha256` and `comparison_sha256`, as
+  [defined natively](intraday-benchmarks.md#precision-resources-and-identity).
+- **`execution`:** `outcome` is `cash`, `no_decision`, `zero_target`, `pending` or
+  `acquired`. `desired` is the only decision, `decision_close` its completed close,
+  `unresolved` an outstanding target and `acquisition` the only fill.
+- **`account`, `performance`:** the benchmark's balances and absolute views, as in the
+  summary.
+- **`costs`:** commissions plus modeled slippage of each side, their `difference`, and
+  `excess_before_costs`, which is the excess profit plus that difference. Executed
+  quantities stay as they were; it is not a simulation without costs.
+- **`relative`:** `excess_profit`, `excess_return`, `terminal_wealth`,
+  `cumulative_return`, the statistics of both views and the annualized session values.
+  In `maximum_drawdown`, `peak`, `trough` and `recovery` are evaluation numbers; peak 0
+  is the starting capital.
+
+A paired row has the clock members of an equity or session row, then `strategy` and
+`benchmark` with their own equity, change, return, drawdown, peak and stale counts, and
+`strategy_wealth`, `benchmark_wealth`, `relative_wealth`, `cumulative_return`,
+`active_return` and `relative_drawdown`. Drawdowns are nonpositive. A value with a zero
+denominator is null, and so is every relative drawdown after a zero benchmark equity.
+
+Besides the relations below, clients can check that the strategy side repeats the equity
+and session views, that the purchase is the first affordable opening strictly after the
+decision became available, and that the hashes of the displayed policy and paired rows
+give the reported identities. A purchase at the second of a release settles first, so
+that release already includes it.
 
 ### Relations a client can check
 
@@ -265,11 +327,16 @@ These checks use the supplied values, not a second simulation.
 The [replay digest](replay.md) covers bars, series, labels, lag, cutoff, missing policy
 and calendar. The [trace](intraday-portfolio.md#financial-identity) is hashed as it is
 streamed. Paths, timings and approximate metrics are not part of the identity.
+A benchmark does not change `run_sha256`; `comparison_sha256` binds the trace of the run
+to the benchmark.
 
 ### Minute byte budgets
 
 With every field at its widest, a page needs 120,256 bytes for either equity view,
 118,016 for bars, 48,208 for events and 13,632 for decisions; a summary of 32
 positions needs 34,724. The v1 limits therefore still hold: 128 KiB for bars and
-equity views and 64 KiB for the rest. The run keeps one bar grid, the ledger and the
-performance report. It releases the replay snapshot before publication.
+equity views and 64 KiB for the rest. A paired page needs 124,000 bytes of 128 KiB. The
+comparison document has the 64 KiB limit. The run keeps one bar grid, the ledger and the
+performance report. With a benchmark, the comparison replaces that report, which it
+contains; the passive ledger is freed as soon as it has been compared. The run releases
+the replay snapshot before publication.
