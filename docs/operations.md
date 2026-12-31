@@ -144,7 +144,7 @@ include prices, paths, symbols or credentials.
 | `market-sync` | `key=value` totals, or `failure=` and a category. `--details` adds series and dates |
 | `market-data-service` | Nothing in normal operation. Two possible failure lines in the journal, without the cause |
 | `market-data-request` | The service's JSON reply |
-| Web programs | `ready`, `stopped`, or one failure line. No access log |
+| Web programs | `ready` and `stopped`, or one failure line; the demo programs print their address first. No access log |
 | `market-backtest` | The report, or one category |
 
 The service does not record who asked for what.
@@ -154,7 +154,7 @@ Exit codes are 0 for success, 1 for failure and 2 for wrong usage, with these ad
 | Program | Code | Meaning |
 | --- | --- | --- |
 | `market-storage` | 3 | A stored bar contradicts the import |
-| `market-storage` | 4 | The database is busy |
+| `market-storage` | 4 | The database is busy or, for `import-export`, the service |
 | `market-storage` | 5 to 9 | An import from the service failed; `market-storage --help` lists them |
 | `market-sync` | 3 | Nothing to collect |
 | `market-sync` | 4 | Collected, but some observations are still missing |

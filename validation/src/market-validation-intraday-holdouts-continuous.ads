@@ -158,6 +158,7 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  last release is not available strictly before the next fold's first opening.
    --  @exception Invalid_Configuration Invalid ranking or filter (Optimization.Intraday_Analysis),
    --  or invalid capital, model or series (Market.Backtest), before training.
+   --  @exception Invalid_Metric (Optimization.Intraday_Analysis) Nonfinite ratio bound in a filter.
    --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
    --  @exception Not_Admitted (Market.Replay) Input is not admitted.
    --  @exception Limit_Exceeded Insufficient cumulative or per-fold budget.
@@ -197,6 +198,7 @@ package Market.Validation.Intraday.Holdouts.Continuous is
    --  last release is not available strictly before the next fold's first opening.
    --  @exception Invalid_Configuration Invalid ranking or filter (Optimization.Intraday_Analysis),
    --  or invalid capital, model or series (Market.Backtest), before training.
+   --  @exception Invalid_Metric (Optimization.Intraday_Analysis) Nonfinite ratio bound in a filter.
    --  @exception Invalid_Commission (Market.Backtest.Costs) Invalid fixed commission.
    --  @exception Not_Admitted (Market.Replay) Input is not admitted.
    --  @exception Limit_Exceeded Insufficient cumulative or per-fold budget.

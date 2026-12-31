@@ -145,7 +145,7 @@ type_links = true
 [guides]
 mode = "authored-markdown"
 manifest = "docs/gnatdoc/authored.json"
-sha256 = "19469be771a0efacc9a5ac8e1f917441f56255fcb782e52b1e24f23bda5eaf6c"
+sha256 = "a325d8c157dfeced53c4b1800ef55b505ae76a3280a5a762ddd10ef2c53802c9"
 ada_example_highlighting = true
 ada_example_api_links = true
 
@@ -162,4 +162,4 @@ external_hosts = ["github.com"]
 schema_version = 2
 mode = "public-specifications-and-bodies"
 native_manifest = "docs/gnatdoc/source-native-bodies.json"
-native_manifest_sha256 = "c3aa1a54a8dcc114641a10d0e4ba583f5e1580b2cc6cfe218c8bfbaabb676fcd"
+native_manifest_sha256 = "f7a51b9305d71587da808b0ba5e407d548cdbee891b3506cc3e0ecc8f56400cb"

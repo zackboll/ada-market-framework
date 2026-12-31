@@ -13,7 +13,7 @@ with Research_Report;
 with Research_Simulation;
 
 --  `market-backtest` (`gpr/market_backtest_cli.gpr`): one read-only daily
---  research run from the command line. See `docs/backtest.md`.
+--  research run from the command line. See `docs/research-runner.md`.
 --
 --  Usage: `market-backtest --config ABSOLUTE_PATH [--json | --trace]`,
 --  `market-backtest --demo [--json | --trace]` or `market-backtest --help`.

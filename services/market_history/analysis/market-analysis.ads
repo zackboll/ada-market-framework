@@ -127,6 +127,8 @@ package Market.Analysis is
    --    timeframe is not `1Day`.
    --  @exception History_Limit Too many bars to read.
    --  @exception Display_Limit Too many bars to display.
+   --  @exception Numerical_Error (`Market.Indicators.Numerical_Error`) A
+   --    reading is not finite, for example with a very large multiplier.
    function Evaluate
      (Reader : Storage.Bounded_Reader'Class; Key : Storage.Series;
       Start_At, End_At : String; Options : Settings; Calculate_From : String := "") return Snapshot;
@@ -163,6 +165,8 @@ package Market.Analysis is
    --    read has an invalid or unordered minute label.
    --  @exception History_Limit Too many bars to read.
    --  @exception Display_Limit Too many bars to display.
+   --  @exception Numerical_Error (`Market.Indicators.Numerical_Error`) A
+   --    reading is not finite, for example with a very large multiplier.
    function Evaluate_Minutes
      (Reader : Storage.Bounded_Reader'Class; Key : Storage.Series;
       Start_At, End_At : String; Options : Settings; Calculate_From : String := "") return Snapshot;

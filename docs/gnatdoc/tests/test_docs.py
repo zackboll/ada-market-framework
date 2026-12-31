@@ -2683,5 +2683,133 @@ class GuardTests(unittest.TestCase):
         self.assertEqual((report.failures, report.source_checked), ([], []))
 
 
+
+class UpstreamFixtureTest(unittest.TestCase):
+    """tests/upstream: the reproductions of enhancer findings U13 and U14."""
+    HERE = Path(__file__).resolve().parent / "upstream"
+
+    def test_issue_reports_show_the_fixtures(self):
+        for report, sources in (("U13", {"repro.ads": "u13/base", "repro.adb": "u13/base",
+                                         "repro-hidden.ads": "u13/private_generic",
+                                         "repro-hidden.adb": "u13/base"}),
+                                ("U14", {"repro.ads": "u14", "repro.adb": "u14"})):
+            text = (docs.ROOT / f"docs/tasks/ENHANCER-{report}.md").read_text(encoding="utf-8")
+            shown = dict(re.findall(r"`src/([\w.-]+)`:\n\n```ada\n(.*?)```", text, re.S))
+            self.assertEqual(shown, {name: (self.HERE / folder / name).read_text(encoding="utf-8")
+                                     for name, folder in sources.items()})
+
+    def setUp(self):
+        with mock.patch.object(sys, "path", [str(self.HERE), *sys.path]):
+            import qualify
+        self.qualify = qualify
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def site(self, name: str, page: str, records=()) -> None:
+        write(self.root, f"{name}/api/page.html", page)
+        write(self.root, f"{name}/api/index.html", "<li>Repro</li>")
+        write(self.root, f"{name}/api/gnatdoc-search-index.json",
+              json.dumps({"records": [{"name": record} for record in records]}))
+
+    def test_private_unit_states(self):
+        failure = "gnatdoc-enhancer: public package inventory mismatch: ['repro.hidden']"
+        steps = self.qualify.steps()
+        good = {step: [0, ""] for step in steps} | {"steps": steps, "counts": dict(self.qualify.LEAST)}
+
+        def state(change: dict) -> str:
+            return self.qualify.private_state(good | change, self.root, "Repro.Hidden", self.qualify.LEAST)
+
+        for name in ("site-plain", "site-1", "site-2"):
+            self.site(name, "<h1>Repro</h1>", ["Repro", "Repro.Hiddenness"])
+        self.assertEqual(state({}), "resolved")
+        self.assertEqual(state({"enhance-plain": [2, failure]}), "reproduced")
+        self.assertEqual(state({"enhance-plain": [2, "gnatdoc-enhancer: another error"]}), "changed")
+        for step in steps[1:]:
+            self.assertEqual(state({step: [2, "x"]}), "changed", step)
+        # The public package must keep its body page and its links.
+        for count, least in self.qualify.LEAST.items():
+            self.assertEqual(state({"counts": self.qualify.LEAST | {count: least - 1}}), "changed", count)
+        # A release that shows the private unit in any site does not resolve the finding.
+        for name in ("site-plain", "site-1", "site-2"):
+            for page, records in (("<h1>Repro.Hidden</h1>", ()), ("<h1>Repro</h1>", ["Repro.Hidden.Same"])):
+                self.site(name, page, records)
+                self.assertEqual(state({}), "changed")
+            self.site(name, "<h1>Repro</h1>")
+            source = write(self.root, f"{name}/api/source/src/repro-hidden.ads.html", "x")
+            self.assertEqual(state({}), "changed")
+            source.unlink()
+            index = write(self.root, f"{name}/api/index.html", "<li>Repro</li><li>Repro.Hidden</li>")
+            self.assertEqual(state({}), "changed")
+            index.write_text("<li>Repro</li>", encoding="utf-8")
+            self.assertEqual(state({}), "resolved")
+
+    def test_corpus_keeps_every_destination(self):
+        before = {("A", "A", 1), ("A", "A.F", 2), ("A", "A.F", 2, "a.adb", 3), ("A", "A.G", 4)}
+        new = {("B", "B", 1), ("B", "B.F", 2), ("B", "B.F", 2, "b.adb", 3)}
+        gain = {("A", "A.G", 4, "a.adb", 9)}
+        compare = self.qualify.compare
+        self.assertEqual(compare(before, before | new | gain, 1), ("resolved", []))
+        for lost in before:      # hidden in the sums, because the library adds more
+            self.assertEqual(compare(before, (before | new | gain) - {lost}, 1), ("changed", [lost]))
+        self.assertEqual(compare(before, before | new, 2)[0], "changed")
+        self.assertEqual(compare(before, before | {("B", "B", 1)}, 1)[0], "changed")
+        self.assertEqual(compare(before, before | gain | {d for d in new if len(d) == 3}, 1)[0], "changed")
+
+    def test_operator_states(self):
+        write(self.root, "src/repro.ads", """
+            package Repro is
+               function "-" (Item : Pair) return Pair;
+               function "-" (Left, Right : Pair) return Pair;
+            end Repro;
+            """)
+        body = """
+            package body Repro is
+               function "-" (Item : Pair) return Pair is (Item);
+            end Repro;
+            """
+        write(self.root, "src/repro.adb", body)
+        write(self.root, "src/other.adb", body)
+
+        def state(*links: tuple[str, str], inventoried=(), package="Repro") -> str:
+            markup = " ".join(f'<a class="view-source" target="_top" href="source/src/{target}">View {kind}</a>'
+                              for kind, target in links)
+            self.site("site", f"<h1>{package}</h1><h4 id=a>&quot;-&quot;</h4>{markup}<pre class=ada-code-snippet>"
+                              "<code>function &quot;-&quot; (Item : Pair) return Pair;</code></pre>")
+            return self.qualify.operator_state(self.qualify.callables(self.root / "site", self.root), inventoried)
+
+        spec, impl = ("specification", "repro.ads.html#L2"), ("body", "repro.adb.html#L2")
+        self.assertEqual(state(), "reproduced")
+        self.assertEqual(state(spec, impl), "resolved")
+        write(self.root, "src/repro.ads", """
+            package Repro is
+               function "-" (Item : Pair) return Pair;
+               function "-" (Left, Right : Pair) return Pair;
+               --  A comment is not the declaration.
+               function "-" (Item : Pair) return Pair;
+            end Repro;
+            """)
+        write(self.root, "site/api/source/src/repro.ads.html", "x")
+        self.assertEqual(state(spec, impl, package="Repro.Nested"), "resolved")
+        child = write(self.root, "site/api/source/src/repro-nested.ads.html", "x")
+        self.assertEqual(state(spec, impl, package="Repro.Nested"), "changed")   # it has its own files
+        child.unlink()
+        self.assertEqual(state(("specification", "repro.ads.html#L5"), impl), "resolved")
+        for links in ([("specification", "repro.ads.html#L4"), impl],
+                      [spec], [impl],                                      # one of the two
+                      [("specification", "repro.ads.html#L3"), impl],      # the other overload
+                      [("specification", "repro.ads.html#L3")],
+                      [spec, ("body", "repro.ads.html#L2")],               # the wrong file
+                      [("specification", "repro.adb.html#L2"), impl],
+                      [("specification", "repro.adb.html#L2"), ("body", "repro.ads.html#L2")],
+                      [spec, ("body", "other.adb.html#L2")],               # another unit
+                      [spec, ("body", "missing.adb.html#L2")],
+                      [spec, spec, impl],                                  # twice
+                      [spec, impl, ("declaration", "repro.ads.html#L2")]):
+            self.assertEqual(state(*links), "changed", links)
+        self.assertEqual(state(inventoried=['Repro."-"']), "changed")      # recorded, but without a link
+        self.assertEqual(self.qualify.operator_state([]), "changed")       # nothing was tested
+
+
 if __name__ == "__main__":
     unittest.main()

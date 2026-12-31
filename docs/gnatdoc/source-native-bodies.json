@@ -106,7 +106,7 @@
     },
     "replay/src/market-replay.adb": {
       "package": "Market.Replay",
-      "sha256": "2a5e65030353d2eae0bbb2470a7e1d084ff3d90b861f94eb92dcd9f7b792418a"
+      "sha256": "d8037049c53dfefa66efe36bed958189699d0a3758e50ed25473e64ab1d0d23f"
     },
     "src/market-bars.adb": {
       "package": "Market.Bars",
@@ -334,11 +334,11 @@
     "api/d030547f58f338b10ff862e76af14712ed8676e7180fcbb62803d27e07eddbdb.html": "c95aaf5e3bc10b47dd2fec9857cb649979a7c80ce28a4bfc57943ee92a6ca8ce",
     "api/d1e14e2e8bbda4395d4678c00c2c4b7a34ece169c80b9af6c36d9d2cc4f5a86f.html": "6988a5840c319ad2e9615eaca6a64d20c89900ce938779fbb561a30c88fda9a1",
     "api/d2103742fc2bb90201fa7b6bf8aeef8986c5ce58b8f45db5a7fde021f26216d7.html": "319eb4401734043f1da79cde89e63cb32d8e7e204d704edd9260385765a2d607",
-    "api/db69b776203066a141b2701ae1afae6287399f7d02da6da0ccd9e32861444a58.html": "7e0eae6abf9c8ed71fcd1f710da88edcb1b6e77f59524b5780ed1f8842eb1bbf",
-    "api/ddc7251a8542be50d8f23a545db4ffdbdec7b1844aa971be9ee27bdbfc2523aa.html": "cc6c4ab15861f3f5fed10c6d291f476ff1cb9aa762114a7e6b448e7e36c5d089",
+    "api/db69b776203066a141b2701ae1afae6287399f7d02da6da0ccd9e32861444a58.html": "0396c741ba18a6d04ad0cb4fbb8fa0798db7d9c3e89ead72cb7ecc1b5fbdad56",
+    "api/ddc7251a8542be50d8f23a545db4ffdbdec7b1844aa971be9ee27bdbfc2523aa.html": "5cb002ab10888c6c9340a155ecd3f7a5cbd20fcbf686a2ff1043d9e37ed44f1b",
     "api/de1e4d4cf299e87d2998c9c2733343ed29e46811facc6c6148b45b4d10e1f24a.html": "57ee110c8945c587ac50db0de0f899dcfdb010d4ee84896a7dd4752bbccbf9bf",
     "api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html": "b1ae92c40ec15b4dc3ba89e9bf84283765e33212f31eb0a032078f473317e8c3",
-    "api/e0702d03663a7a68617e64a2d7c2b14f3680d42bee34ce19fb767bd4dc7927ad.html": "4717ebfb796750a821124f1194f7c3a445afd5fa9616a18ab03e1e73d89ab0f4",
+    "api/e0702d03663a7a68617e64a2d7c2b14f3680d42bee34ce19fb767bd4dc7927ad.html": "ccb0fc4bf3f4b66f49510fccd85a801a93826e819eea57852dc5af59dbcde520",
     "api/e0e085cc6d88ea683462b2df428e274771f02e03ef771335b37d640294512399.html": "e91ad80c1229b17716e7ad747b484b95a1cc0bf8aa969c04e954cccba30284db",
     "api/e2c2b64341b19ca527f519fb59e87d0188704608874e1cfc8127b4f6ee7c59ec.html": "e269e5a933b2a716fafcf0909383e2fd3c4cd96152d7f0e6145d8237bd2410fa",
     "api/e4d693d24e646cb7878426225d90d2607fd40e2e7c82f4cf8246b2cc3e0decb8.html": "430c6ca54ab3fae2dcd6917c9b49ff42adf109969e380cd03d4074e24917be08",
@@ -385,7 +385,7 @@
     },
     "backtest/src/market-backtest-intraday-performance.ads": {
       "package": "Market.Backtest.Intraday.Performance",
-      "sha256": "03332387b9b62eaf4cf5c0afc5d4396bf6529377328bbe61b446c8586658ce4a"
+      "sha256": "2cec168c48bf7d34fa71f6760e95bf06a9cdf8357b5114226ca818fde63db698"
     },
     "backtest/src/market-backtest-intraday-portfolios.ads": {
       "package": "Market.Backtest.Intraday.Portfolios",
@@ -597,7 +597,7 @@
     },
     "validation/src/market-validation-intraday-holdouts-continuous-sensitivity.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Continuous.Sensitivity",
-      "sha256": "4f28a26d7f3b651021b144bdc54a16935849ae0afb8263d4ba939e1631bc7ff3"
+      "sha256": "4ba5c9b2c6d4b1bc11627ff2cc4cd7b07e29a5085f7b7da624c131bc475f0330"
     },
     "validation/src/market-validation-intraday-holdouts-continuous-sources.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Continuous.Sources",
@@ -609,7 +609,7 @@
     },
     "validation/src/market-validation-intraday-holdouts-continuous.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Continuous",
-      "sha256": "6ea00a62b8d2eb718e20a58a487a19d511123c97d78dffdaea90e5bf6909cf10"
+      "sha256": "af4790561ac30c22ff8fd4fff65a3b877933f2dc193149d7919b91c971f7bf67"
     },
     "validation/src/market-validation-intraday-holdouts-walk_forward-stability.ads": {
       "package": "Market.Validation.Intraday.Holdouts.Walk_Forward.Stability",
@@ -621,7 +621,7 @@
     },
     "validation/src/market-validation-intraday-holdouts.ads": {
       "package": "Market.Validation.Intraday.Holdouts",
-      "sha256": "dd1b158e98669dccd459210b43e65d4ce4167b77a86b7e16e9d05226ac6b5ac9"
+      "sha256": "70ade3627b01ecdcc68264656bd4b7fe919e07426df422d4c4cb77888c7f2ed0"
     },
     "validation/src/market-validation-intraday-stability.ads": {
       "package": "Market.Validation.Intraday.Stability",

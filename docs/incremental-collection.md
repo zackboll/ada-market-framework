@@ -211,6 +211,7 @@ chronologically. Each request has one symbol and inclusive first/last labels.
 | `max_http_attempts` | Up to 10,000 total; every transport attempt, including retries and continuation pages, consumes one |
 | `sync_timeout_seconds` | Up to 3,600 monotonic seconds starting before the fresh coverage plan, after config load and DB open |
 | Per collector run | Existing bounds, including 20 pages, 10,000 bars, 1 MiB per response page, 3 attempts per page, 10 s per attempt, 120 s per run |
+| `page_limit` | 1 to 10,000 bars asked for in one request |
 | Request spacing | Configured start-to-start minimum (0–120,000 ms) across pages, retries, **and** windows |
 
 [`Alpaca.Sync`](https://github.com/zackboll/ada-market-framework/blob/main/sync/alpaca/alpaca-sync.ads) reuses `Alpaca.Requests` and

@@ -167,8 +167,9 @@ package Market.Backtest.Intraday.Performance is
    --  Standalone numerical path. No replay identity or calendar validation.
    --  @param Initial Positive cash ticks.
    --  @param Items One to 100000 nonnegative evaluations, consecutive positive
-   --  sequences, increasing UTC labels and availability after label, nondecreasing
-   --  trading dates (up to 4096), at most 32 stale marks per evaluation.
+   --  sequences, strictly increasing UTC labels and availabilities, each
+   --  availability after its label, stage Evaluation, nondecreasing trading
+   --  dates (up to 4096), at most 32 stale marks per evaluation.
    --  @param Sessions_Per_Year Explicit annualization assumption.
    --  @return Independent report with indexes starting at one.
    --  @exception Invalid_Series Market.Backtest.Performance.Invalid_Series
