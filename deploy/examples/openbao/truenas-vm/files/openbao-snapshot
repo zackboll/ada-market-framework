@@ -1,0 +1,39 @@
+#!/bin/sh
+# Install as /usr/local/libexec/openbao-snapshot. Saves one Raft snapshot, checks it and
+# then removes the oldest ones. Old snapshots stay if the new one is not good. The token is
+# in $HOME/.vault-token, which openbao-snapshot.service points at its systemd credential.
+set -eu
+umask 077
+
+directory=/srv/openbao-snapshots
+keep={{SNAPSHOT_KEEP}}
+bao=/usr/local/bin/bao
+
+fail() {
+    echo "openbao-snapshot: FAILED, $1" >&2
+    exit 1
+}
+
+[ "$(cat "$directory/deployment-id" 2>/dev/null)" = "{{DEPLOYMENT_ID}}" ] ||
+    fail "$directory is not the snapshot disk of this deployment"
+partial="$directory/.partial"
+trap 'rm -f "$partial"' EXIT
+rm -f "$partial"
+"$bao" token renew >/dev/null 2>&1 || fail "the snapshot token was not renewed (sealed, stopped or expired?)"
+"$bao" operator raft snapshot save "$partial" >/dev/null 2>&1 || fail "no snapshot was saved"
+
+expected=$(tar -xzOf "$partial" SHA256SUMS 2>/dev/null | awk '$2 == "state.bin" { print $1 }')
+actual=$(tar -xzOf "$partial" state.bin 2>/dev/null | sha256sum | cut -d ' ' -f 1)
+[ -n "$expected" ] && [ "$expected" = "$actual" ] || fail "the snapshot is damaged"
+
+name="openbao-$(date -u +%Y%m%dT%H%M%SZ).snap"
+[ ! -e "$directory/$name" ] || fail "$name exists already"
+sync "$partial"
+mv "$partial" "$directory/$name"
+sync "$directory"
+
+find "$directory" -maxdepth 1 -type f -name 'openbao-*T*Z.snap' -printf '%f\n' | sort -r |
+    tail -n "+$((keep + 1))" | while read -r old; do
+    rm -f "$directory/$old"
+done
+echo "openbao-snapshot: saved $name"

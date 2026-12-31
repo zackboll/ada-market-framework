@@ -58,12 +58,12 @@ class Broken(RuntimeError):
     """The machine did not do what a run needs."""
 
 
-def lacking(image):
-    """Names what this system does not offer for a real guest."""
+def lacking(image, programs=PROGRAMS):
+    """Names what this system does not offer for a real guest that needs these programs."""
     found = [str(path) for path, mode in ((Path("/dev/kvm"), os.R_OK | os.W_OK), (FIRMWARE, os.R_OK))
              if not os.access(path, mode)]
     found += [name for name in TOOLS if not shutil.which(name, path=ENV["PATH"])]
-    found += [name for name in PROGRAMS if not os.access(ROOT / name, os.X_OK)]
+    found += [name for name in programs if not os.access(ROOT / name, os.X_OK)]
     if not (os.path.isabs(image) and os.path.isfile(image)):
         found.append("GUEST_IMAGE, the absolute path of " + IMAGE["name"])
     elif not recorded(image):
@@ -130,25 +130,28 @@ def regular(path, parent=None):
 IMAGE = json.loads(regular(HERE / "guest-image.json"))
 
 
-def pack(bao, root=ROOT):
-    """Puts exactly the named files into memory. Returns the descriptor, the digest of the
-    whole and the digest of each file."""
+def pack(bao, root=ROOT, names=PAYLOAD, extra=()):
+    """Puts exactly the named files, and the (name, content) pairs of `extra`, into memory.
+    Returns the descriptor, the digest of the whole and the digest of each file."""
     with ExitStack() as stack:
         parent = pinned_path(stack, root, directory=True)
         memory = os.memfd_create("payload")  # Default is MFD_CLOEXEC.
         stack.callback(os.close, memory)
         with open(memory, "w+b", closefd=False) as output:
-            digests = write_payload(output, parent, bao)
+            digests = write_payload(output, parent, bao, names, extra)
             output.seek(0)
             digest = hashlib.file_digest(output, "sha256").hexdigest()
         return os.dup(memory), digest, digests
 
 
-def write_payload(output, parent, bao):
-    digests = {}
+def write_payload(output, parent, bao, names=PAYLOAD, extra=()):
+    digests, extra = {}, dict(extra)
     with tarfile.open(fileobj=output, mode="w:") as archive:
-        for name in (*PAYLOAD, "bao"):
-            content = regular(name, parent) if name != "bao" else Path(f"/proc/self/fd/{bao}").read_bytes()
+        for name in (*names, *extra, "bao"):
+            if name == "bao":
+                content = Path(f"/proc/self/fd/{bao}").read_bytes()
+            else:
+                content = extra[name] if name in extra else regular(name, parent)
             member = tarfile.TarInfo(name)
             member.size, member.mode = len(content), 0o755 if name in (*PROGRAMS, "bao") else 0o644
             archive.addfile(member, io.BytesIO(content))
@@ -156,8 +159,8 @@ def write_payload(output, parent, bao):
     return digests
 
 
-def arguments(base, disk, payload, report, console, credentials, name):
-    """The machine. The first five are descriptors."""
+def arguments(base, disk, payload, report, console, credentials, name, data=()):
+    """The machine. The first five are descriptors, and so are the empty disks in `data`."""
     files = {"base": (base, "on"), "disk": (disk, "off"), "payload": (payload, "on")}
     line = [QEMU, "-nodefaults", "-no-user-config", "-machine", "q35,accel=kvm,pflash0=firmware", "-cpu", "host", "-smp", "4",
             "-m", "4096", "-display", "none", "-nic", "none", "-sandbox",
@@ -174,20 +177,27 @@ def arguments(base, disk, payload, report, console, credentials, name):
              "-chardev", "file,id=console,path=/dev/fdset/9", "-add-fd", f"fd={console},set=9", "-serial", "chardev:console",
              "-device", "virtio-serial-pci", "-chardev", f"socket,id=report,fd={report}",
              "-device", "virtserialport,chardev=report,name=report"]
+    for number, descriptor in enumerate(data):
+        line += ["-add-fd", f"fd={descriptor},set={10 + number}", "-blockdev",
+                 f"driver=file,node-name=data-{number}-file,filename=/dev/fdset/{10 + number},read-only=off",
+                 "-blockdev", f"driver=raw,node-name=data-{number},file=data-{number}-file",
+                 "-device", f"virtio-blk-pci,drive=data-{number},serial=data-{number}"]
     values = [f"value=io.systemd.credential.binary:{key}={base64.b64encode(value.encode()).decode()}"
               for key, value in credentials.items()]
     return [*line, "-smbios", ",".join(["type=11", *values])]
 
 
 class Machine:
-    """One run of a guest with new disks."""
+    """One run of a guest with new disks. `entry` is the script that disposable.py starts
+    there, and `names` and `extra` are the files that it gets.
+    `data` holds the sizes of more empty disks, which are as nameless as the first."""
 
-    def __init__(self, image, bao, mode):
+    def __init__(self, image, bao, mode, entry="guest.py", names=PAYLOAD, extra=(), data=()):
         self.name, self.lines, self.held, self.process = secrets.token_hex(16), [], [], None
         self.channel = None
         try:
             self.console, self.errors = (self.hold(os.memfd_create(name)) for name in ("console", "errors"))
-            self.start(image, bao, mode)
+            self.start(image, bao, mode, entry, names, extra, data)
         except BaseException:
             self.close()
             raise
@@ -196,20 +206,25 @@ class Machine:
         self.held.append(descriptor)
         return descriptor
 
-    def start(self, image, bao, mode):
+    def start(self, image, bao, mode, entry="guest.py", names=PAYLOAD, extra=(), data=()):
         disk = self.hold(nameless())
         info = os.fstat(disk)
         self.links, self.disk = info.st_nlink, (info.st_dev, info.st_ino)
+        self.data = []
+        for size in data:
+            self.data.append(self.hold(nameless()))
+            os.truncate(self.data[-1], size)
+        self.disks = [self.disk, *((os.fstat(each).st_dev, os.fstat(each).st_ino) for each in self.data)]
         base = self.hold(qualification.sealed(image))
         if not recorded(f"/proc/self/fd/{base}"):  # What was checked before may have changed.
             raise Broken("the image is not the recorded one")
-        payload, digest, self.digests = pack(bao)
+        payload, digest, self.digests = pack(bao, names=names, extra=extra)
         self.hold(payload)
         made = subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-u", "-b", "base", "-F", "qcow2",
                                f"/proc/self/fd/{disk}", str(IMAGE["virtual_size"])], pass_fds=(disk,), env=ENV, capture_output=True, timeout=30)
         if made.returncode:
             raise Broken("the disposable disk could not be made")
-        plan = {"mode": mode, "sha256": digest, "size": os.fstat(payload).st_size}
+        plan = {"mode": mode, "entry": entry, "sha256": digest, "size": os.fstat(payload).st_size}
         credentials = {"qualification.nonce": self.name, "qualification.json": json.dumps(plan),
                        "qualification.py": regular(HERE / "disposable.py").decode(),
                        "systemd.extra-unit.qualification.service": BOOT,
@@ -219,7 +234,7 @@ class Machine:
         with channel:
             passed = [self.hold(reading(base)), disk, self.hold(reading(payload)), channel.fileno(),
                       self.hold(reading(self.console, os.O_WRONLY))]
-            self.process = subprocess.Popen(arguments(*passed, credentials, self.name), pass_fds=passed, env=ENV,
+            self.process = subprocess.Popen(arguments(*passed, credentials, self.name, self.data), pass_fds=[*passed, *self.data], env=ENV,
                                             stdin=subprocess.DEVNULL, stdout=self.errors, stderr=self.errors)
 
     def reports(self, deadline=DEADLINE):

@@ -1,0 +1,18 @@
+# Install as /etc/systemd/system/openbao-certificate.service. It fails, and so appears in
+# `systemctl --failed`, while the certificate needs renewal. It never changes a file.
+[Unit]
+Description=Check the lifetime and identity of the OpenBao certificate
+
+[Service]
+Type=oneshot
+User=openbao
+Group=openbao
+ExecStart=/usr/local/libexec/openbao-check-certificate {{CERTIFICATE_DAYS}}
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+LimitCORE=0

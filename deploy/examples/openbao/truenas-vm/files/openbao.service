@@ -1,0 +1,63 @@
+# Install as /etc/systemd/system/openbao.service.
+[Unit]
+Description=OpenBao server (single node, manual unsealing)
+Documentation=https://openbao.org/docs/
+Wants=network-online.target
+After=network-online.target nftables.service time-sync.target
+# No firewall, no vault. Change rules with `systemctl reload nftables`: a restart of that unit
+# also restarts this one, which seals it.
+Requires=nftables.service
+RequiresMountsFor=/var/lib/openbao /var/log/openbao
+AssertPathIsMountPoint=/var/lib/openbao
+AssertPathIsMountPoint=/var/log/openbao
+AssertFileNotEmpty=/etc/openbao/server.hcl
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=notify
+User=openbao
+Group=openbao
+ExecStartPre=/usr/local/libexec/openbao-preflight
+ExecStart=/usr/local/bin/bao server -config=/etc/openbao/server.hcl
+ExecReload=/bin/kill --signal HUP $MAINPID
+KillMode=control-group
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=10
+UMask=0077
+UnsetEnvironment=BAO_TOKEN VAULT_TOKEN SSLKEYLOGFILE
+# The journal is an audit destination, so it must not drop messages of this unit.
+LogRateLimitIntervalSec=0
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/openbao /var/log/openbao
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+LimitNOFILE=65536
+MemorySwapMax=0
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

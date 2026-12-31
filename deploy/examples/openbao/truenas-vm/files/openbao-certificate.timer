@@ -1,0 +1,11 @@
+# Install as /etc/systemd/system/openbao-certificate.timer.
+[Unit]
+Description=Daily check of the OpenBao certificate
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=15min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

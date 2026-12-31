@@ -1,0 +1,27 @@
+# Operator worksheet. Copy it to a private place OUTSIDE Git, replace every <...>, then run
+#   python3 prepare.py render /private/site.conf /private/openbao-files
+# This file never holds a token, share, key or password. See WORKSHEET.md for the decisions
+# that are not configuration.
+
+# The one DNS name that clients use and that the certificate names (not an IP address).
+SERVER_NAME=<DNS name of the OpenBao VM>
+
+# The VM's fixed private IPv4 address. Never 0.0.0.0, and never the address of the NAS.
+SERVER_IPV4=<fixed private IPv4 address of the VM>
+
+# Raft node name, and a name that is also written to each data disk. Letters, digits and "-".
+NODE_ID=<short node name>
+DEPLOYMENT_ID=<unique name of this deployment, with its year>
+
+# Single IPv4 addresses, separated by commas; no networks. API clients are the machines of
+# administrators and of the provisioning identity. Do not add CI, Cline or the GUI.
+API_CLIENTS=<addresses that may reach TCP 8200>
+ADMIN_CLIENTS=<addresses that may reach SSH and ping the VM>
+DNS_SERVERS=<addresses of the resolvers of the VM>
+NTP_SERVERS=<addresses of the time servers of the VM>
+
+# Proposed values. Review them against WORKSHEET.md.
+SNAPSHOT_CALENDAR=*-*-* 03:15:00
+SNAPSHOT_KEEP=14
+AUDIT_ROTATIONS=90
+CERTIFICATE_DAYS=30

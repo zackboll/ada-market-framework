@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the three checks against a real OpenBao share.
+"""What the four checks against a real OpenBao share.
 
 `enter` is their entry point. It decides which executable may run, starts the
 isolated child and names the result. `Vault` holds the requests and assertions that
