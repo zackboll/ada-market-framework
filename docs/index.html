@@ -191,6 +191,8 @@ these pages were built from. Daily guides come before their minute counterparts.
 <a href="api/cf1a931784bfa0d1a8007c724d10a326221c382a2644022a9ed2157b5f1baa1b.html">Market.Validation.Intraday.Holdouts.Walk_Forward.Stability</a></td></tr>
 <tr><td><a href="guides/market-regimes.html">Market regimes</a></td><td>Pre-opening classifications, monetary attribution and drawdown episodes.</td><td><a href="api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html">Market.Validation.Regimes</a>,
 <a href="api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html">Market.Validation.Regimes.Analysis</a></td></tr>
+<tr><td><a href="guides/intraday-market-regimes.html">Intraday market regimes</a></td><td>Attribute completed session profits, costs and drawdowns by pre-opening conditions.</td><td><a href="api/5791e9267a8b83be1ac7c3043a375175fe0943bcdce82d562cdc590ef8d016c3.html">Market.Validation.Intraday.Regimes</a>,
+<a href="api/9b432a89d870dcb986022d58e6fe149daa0771eda10ef72737b4b700b8c6e2f7.html">Market.Validation.Intraday.Regimes.Analysis</a></td></tr>
 <tr><td><a href="guides/statistical-robustness.html">Statistical robustness</a></td><td>Historical and scenario distributions, paired bootstrap and block-length sensitivity.</td><td><a href="api/58122dcc68fadcc46869dbb92e83f7ac7c49d3463bc8f1d806854d2930eec0f5.html">Market.Validation.Statistics</a>,
 <a href="api/0f79b326f5588a90da36ba088031e579da508f8047f5f17a52baae9830d1012b.html">Market.Validation.Statistics.Bootstrap</a></td></tr>
 <tr><td><a href="guides/intraday-statistical-robustness.html">Session statistics of intraday validation</a></td><td>Bootstrap the trading sessions of a completed minute validation, passive comparison or cost scenario.</td><td><a href="api/6bb3e23a9d3c98119b4445f8ef7026ffd23002eafb0571856b1b9844a09ab87a.html">Market.Validation.Statistics.Intraday</a>,
@@ -213,6 +215,7 @@ these pages were built from. Daily guides come before their minute counterparts.
 <a href="guides/example-minute-continuous-benchmarks.html">Continuous intraday passive benchmark example</a>,
 <a href="guides/example-minute-stability.html">Intraday parameter stability example</a>,
 <a href="guides/example-regimes.html">Synthetic stability and regime attribution</a>,
+<a href="guides/example-minute-regimes.html">Intraday regime attribution example</a>,
 <a href="guides/example-statistics.html">Historical bootstrap and block sensitivity</a>,
 <a href="guides/example-minute-statistics.html">Continuous intraday session statistics example</a>,
 <a href="guides/example-overfitting.html">Synthetic trial families and selection bias</a>.</p>
@@ -371,8 +374,12 @@ destination is verified, to the bodies of its operations.</p>
 <a href="api/4134e7523938a665bb46d956956ca00a01023d4f3d1f6eda5cce3f7cec03d802.html">Market.Validation.Intraday.Stability</a>,
 <a href="api/cf1a931784bfa0d1a8007c724d10a326221c382a2644022a9ed2157b5f1baa1b.html">Market.Validation.Intraday.Holdouts.Walk_Forward.Stability</a>,
 <a href="api/b12d032369fd5cce0078a91262136ba35207249ac8eb6a3090c3203cbd516d9a.html">Market.Validation.Intraday.Holdouts.Continuous.Stability</a></li>
-<li>Market regimes, daily only: <a href="api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html">Market.Validation.Regimes</a>,
-<a href="api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html">Market.Validation.Regimes.Analysis</a></li>
+<li>Market regimes: <a href="api/de42cb9a30a3a87fb73ff3d081fa9d28df263c176de6b49a09e94967ec134324.html">Market.Validation.Regimes</a>,
+<a href="api/8e63ddca01a47b6915468e3282eb46b73dbd9e7d061a5c6b816120badd297ebd.html">Market.Validation.Regimes.Analysis</a>,
+<a href="api/5791e9267a8b83be1ac7c3043a375175fe0943bcdce82d562cdc590ef8d016c3.html">Market.Validation.Intraday.Regimes</a>,
+<a href="api/9b432a89d870dcb986022d58e6fe149daa0771eda10ef72737b4b700b8c6e2f7.html">Market.Validation.Intraday.Regimes.Analysis</a>,
+<a href="api/67f2aacf0794f877a5b12d1238068b5eff121febf79996ac95b8159131d1691d.html">Market.Validation.Intraday.Holdouts.Continuous.Attribution</a>,
+<a href="api/058ed34ad89e912e1a59206f37d65e512bb723d0fdac8507acb043f3044f3355.html">Market.Validation.Intraday.Holdouts.Continuous.Benchmarks.Attribution</a></li>
 <li>Statistics: <a href="api/58122dcc68fadcc46869dbb92e83f7ac7c49d3463bc8f1d806854d2930eec0f5.html">Market.Validation.Statistics</a>,
 <a href="api/5a642e1032b8d6a71e5518988d0463efb750310ad14052f5f73e89237cc7e2f5.html">Market.Validation.Statistics.Continuous</a>,
 <a href="api/6bb3e23a9d3c98119b4445f8ef7026ffd23002eafb0571856b1b9844a09ab87a.html">Market.Validation.Statistics.Intraday</a>,
@@ -442,6 +449,7 @@ output unchanged. The data are invented.</p>
 <tr><td><a href="guides/example-overfitting.html">Synthetic trial families and selection bias</a></td><td>Repeated experiments, conditional deflation and contrasting complementary rankings.</td></tr>
 <tr><td><a href="guides/example-statistics.html">Historical bootstrap and block sensitivity</a></td><td>Invented historical and scenario distributions, paired comparisons and alternative block lengths.</td></tr>
 <tr><td><a href="guides/example-regimes.html">Synthetic stability and regime attribution</a></td><td>Training evidence and exact strategy, passive and stressed contributions by label.</td></tr>
+<tr><td><a href="guides/example-minute-regimes.html">Intraday regime attribution example</a></td><td>Reconcile two continuously funded sessions without enough prior reference history.</td></tr>
 </tbody>
 </table></div>
 <p>Five more programs are shown in the guides that explain them:

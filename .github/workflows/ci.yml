@@ -62,7 +62,9 @@ jobs:
         if: matrix.lane == 'debian-minute-statistics'
         env:
           PARALLEL_MINUTE_CONTROLS: '1'
-        run: make test-validation-minute-statistics test-external-validation-minute-statistics
+        run: |
+          make test-validation-minute-statistics test-external-validation-minute-statistics
+          make test-validation-minute-regimes test-external-validation-minute-regimes
       # VALIDATION-015 shares this lane: it was the shortest Debian lane.
       - name: Intraday parameter stability
         if: matrix.lane == 'debian-minute-statistics'
@@ -159,6 +161,8 @@ jobs:
         run: |
           alr -n exec -- make test-validation-minute-statistics test-external-validation-minute-statistics
           alr -n exec -- make test-validation-minute-statistics-sqlite
+          alr -n exec -- make test-validation-minute-regimes test-external-validation-minute-regimes
+          alr -n exec -- make test-validation-minute-regimes-sqlite
       - name: Intraday parameter stability
         if: matrix.lane == 'alire-minute-validation'
         run: |

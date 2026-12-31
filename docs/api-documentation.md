@@ -129,8 +129,8 @@ Independently of the enhancer (`docs/gnatdoc/site_check.py`):
 Every Markdown file directly in `docs/` is either published as a page of the
 site or listed with a reason under `unpublished_guides` in
 `docs/gnatdoc/api-scope.json`; `make docs-guard` and `make docs-check` fail on
-any other. 88 guides are configured for publication: 53 tutorials, overviews and component
-guides, and the 35 [compiled examples](#compiled-examples). The unpublished files are the
+any other. The site publishes 90 guides, including 54 tutorials, overviews and component
+guides and 36 [compiled example guides](#compiled-examples). The unpublished files are the
 contributor documents (this page, the documentation standard and the campaign
 record) and six operator guides that show screenshots, which published
 guides cannot carry. The landing page (`docs/index.html`) links every guide
@@ -205,8 +205,8 @@ differs from what the script writes.
 
 ### Compiled examples
 
-Each of the 40 programs in `examples/ada/` is shown in full by one guide: 35 have
-a page of their own, and five are part of a component guide. Three checks keep
+The guides show all 41 programs in `examples/ada/` in full. Of these, 36 have
+their own pages and five appear in component guides. Three checks keep
 each page, its program and the behavior of the program in step:
 
 | Check | What it requires |
@@ -302,8 +302,8 @@ anchor, and the pages need no JavaScript. Browser Back returns to the API.
 **What is published.** The enhancer's schema 2
 (`public-specifications-and-bodies`) publishes the whole file, comments,
 private parts and private helpers included, of each public package
-specification in the published projects (91) and of each body of a package
-that is not generic (65). It publishes no body of a generic package. Private
+specification in the published projects (95) and of each body of a package
+that is not generic (67). It publishes no body of a generic package. Private
 units (`Market.Indicators.Rolling`, for example) and files outside the
 configured directories are never published. MARKET-DOC-021A/B and
 MARKET-DOC-029 reviewed the files for publication: original Apache-2.0
@@ -337,14 +337,14 @@ list only after reviewing the difference:
 
 | Category | Operations |
 | --- | --- |
-| generic package without a published body | 148 |
-| unsupported or unresolved profile | 46 |
+| generic package without a published body | 150 |
+| unsupported or unresolved profile | 52 |
 | abstract declaration | 23 |
 | null procedure as body | 2 |
 | renaming | 1 |
 | null or specification-only declaration, package without a body | 0 |
 
-The 46 unresolved profiles mostly have class-wide or anonymous access
+The 52 unresolved profiles mostly have class-wide or anonymous access
 parameters, or name a type through a parent's declarations or a type of the
 unpublished `Market.Optimization`. Neither tool
 guesses a destination; the bodies are on the linked body page. The enhancer does

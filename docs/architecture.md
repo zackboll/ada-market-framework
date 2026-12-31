@@ -162,7 +162,7 @@ start with `Market.`:
 | Benchmark of a validation | `Validation.Benchmarks` | `Validation.Intraday.Holdouts.Continuous.Benchmarks` |
 | Statistics input | `Validation.Statistics.Continuous` | `Validation.Intraday.Holdouts.Continuous.Sources` |
 | Parameter stability | `Validation.Stability` | `Validation.Intraday.Stability` |
-| Market regimes | `Validation.Regimes` | None |
+| Market regimes | `Validation.Regimes` | `Validation.Intraday.Regimes` |
 | Trials from a sweep | `Validation.Statistics.Trials.From_Sweeps` | None |
 
 Money, costs, sizing, the window configuration and the statistics on finished results are shared by
@@ -361,6 +361,10 @@ completed result into an owned [`Market.Validation.Statistics.Source`](api:Marke
 trading day, for the existing bootstrap. The `Sources` children of `Continuous`
 and its `Benchmarks` borrow the private evidence;
 [`Market.Validation.Statistics.Intraday`](api:Market.Validation.Statistics.Intraday) maps sessions to rows.
+[Intraday market regimes](intraday-market-regimes.md) reuse that capture
+behind [`Regimes.Analysis`](api:Market.Validation.Intraday.Regimes.Analysis) and the two continuous `Attribution` adapters.
+The classifier consumes only an admitted reference replay, never strategy
+state. No label feeds back into the simulation or training.
 [Intraday parameter stability](intraday-parameter-stability.md) reads the retained
 training rankings of either funding model. [`Market.Validation.Intraday.Stability`](api:Market.Validation.Intraday.Stability)
 owns the report types and the comparison of two rankings. The `Stability` children

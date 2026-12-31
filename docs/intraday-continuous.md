@@ -3,6 +3,9 @@
 This guide carries one funded minute account through a series of held-out tests. The [minute tutorial](tutorial-minute.md)
 runs one and compares it with independent tests.
 
+Use [regime attribution](intraday-market-regimes.md) to group the completed
+ledger by prior market conditions without resetting funding.
+
 To replay frozen winners under other commission and slippage assumptions, see
 [continuous intraday cost sensitivity](intraday-continuous-cost-sensitivity.md).
 To compare a completed validation with cash or a passive investment, see

@@ -211,8 +211,11 @@ samples, whatever the replicate count. Independent sampling removes serial
 dependence; blocks keep only part of it. An interval is conditional on the
 historical sample and the simulated execution model.
 
-Release-level and hierarchical resampling, parameter stability, regime
-attribution, automatic import of minute sweeps into the overfitting register
-(`Trials.From_Sweeps` takes daily sweeps only) and stored results are not
-implemented. Captured minute sources can be registered individually with
-`Trials.Admit`.
+[Intraday regime attribution](intraday-market-regimes.md) also uses session
+capture, without resampling. To compare the parameters selected across
+training windows, use [intraday parameter stability](intraday-parameter-stability.md).
+
+Release-level and hierarchical resampling, automatic import of minute sweeps
+into the overfitting register and stored results are not implemented.
+`Trials.From_Sweeps` takes daily sweeps only. Register captured minute sources
+individually with `Trials.Admit`.

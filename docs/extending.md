@@ -145,5 +145,4 @@ before you write one.
 - There is no order submission, broker connection or live trading, and no place to add one.
 - Programs do not load plugins. `market-backtest` and its terminal run the four built-in
   reference rules only. Run your own strategy from your own program.
-- Market regimes and the import of sweep trials into the overfitting register exist for daily
-  data only.
+- The overfitting register can import trials directly from daily sweeps only.
