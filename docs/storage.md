@@ -194,13 +194,16 @@ point-in-time backtesting guarantees are deferred.
   not rename, replace, change modes or move the DB during use. The Linux file
   guard checks for an existing WAL header in a waited-for child, so it does
   not drop POSIX locks held by SQLite in the parent. Environments that prohibit
-  `fork`/`waitpid` cannot open existing databases via this backend. If a crash
-  leaves a rollback journal, every command fails with `database_operation_failed`,
-  `import` and `init` included, because the backend first opens an existing
-  database read-only. Never delete the journal; follow the
-  [recovery steps](operations.md#a-database-with-a-leftover-journal). A failed initialization may leave an empty
-  private file, which later commands refuse. Confirm its identity, then choose a
-  new path.
+  `fork`/`waitpid` cannot open existing databases via this backend.
+- A crash can leave a rollback journal. If the crash came before the database
+  file was changed, the journal is usually not needed: every command works, and the
+  next import removes it. If SQLite still has to undo a change (a *hot*
+  journal), every command fails with `database_operation_failed`, `import` and
+  `init` included, because the backend first opens an existing database
+  read-only. Never delete a journal; follow the
+  [recovery steps](operations.md#a-database-with-a-leftover-journal).
+- A failed initialization may leave an empty private file, which later commands
+  refuse. Confirm its identity, then choose a new path.
 - Source runs must stay **unchanged during import**. Do not import a partially
   published or concurrently edited run. The importer does not modify or delete
   any archive files. Keep `raw/`, `bars.csv`, and `manifest.json`: the DB retains

@@ -73,6 +73,9 @@ change. The campaign adds what a reader needs before and around the API:
 getting started, two tutorials, library selection, extension, operations and
 troubleshooting, and a landing page organized by goals. Figures, qualification
 and open points: [report](tasks/MARKET-DOC-CAMPAIGN-007.md).
+R1 corrects the findings of the independent manual review: recovery after an
+interrupted synchronization, leftover journals and the Alire-only path
+([record](tasks/MARKET-DOC-CAMPAIGN-007.md#manual-review-r1)).
 
 **Resume point.** After merge, confirm that the push to `main` deploys and that
 `verify-live` passes. New features should extend the matching guide and, if they

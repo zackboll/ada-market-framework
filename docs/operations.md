@@ -169,11 +169,12 @@ Interrupted work leaves either a complete result or a remainder that no program 
 | --- | --- | --- |
 | A collection failed | Nothing | Fix the cause and repeat |
 | A collection was killed | A hidden `.incomplete-*` directory | Delete it when no collector is running. It cannot be imported |
-| Power was lost after a collection | A `run-*` directory that may be damaged | Import it: the import verifies every file |
+| Power was lost after a `market-alpaca` collection | A `run-*` directory that may be damaged | Import it as usual. The import verifies every file and refuses a damaged archive; then collect again |
 | An import failed | The database as it was before | Repeat. Data that is already there is skipped |
-| An import was killed | The database and a `-journal` file | See below |
+| An import was killed | The database and often a `-journal` file | Check the [journal](#a-database-with-a-leftover-journal), then repeat the same command |
 | `market-storage init` failed | Possibly an empty file | Use a new path. The empty file is refused |
-| `market-sync` stopped halfway | Finished windows and their archives | Read `failure=` first; see [below](#an-archive-that-was-not-imported) |
+| `market-sync` was killed or lost power | Finished windows, and perhaps an archive that was never checked against the plan | Run `sync` again. Do not import the archive yourself; see [below](#an-archive-that-was-not-imported) |
+| `market-sync` reported a failure | The same | Read `failure=` first; see [below](#an-archive-that-was-not-imported) |
 | The service stopped | Published archives and its rate ledger | An administrator starts it again. The unit does not restart itself |
 | A request's reply was lost | Perhaps a finished collection | Do not repeat it blindly. Follow the [collection terminal guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/collection-terminal.md) |
 | The machine was restarted | Archives and ledger | The service may answer `rate_limited` during the first minute |
@@ -185,34 +186,60 @@ exceed the limit. [Data access](data-access.md) says how an administrator recove
 
 ### An archive that was not imported
 
-`market-sync` publishes an archive before it imports it, so a failure can leave a `run-*`
-directory that is not in the database. Whether you may import it depends on the reason:
+What to do with a `run-*` directory that is not in the database depends on the program that made it.
 
-- **The program was killed, or it reported `storage_failure`, `budget_exhausted` or
-  `local_failure`.** Solve that problem first; for a budget, shorten the range or raise the limit. The
-  archive may not have been compared with your calendar yet, so the safe way is to run `sync` again,
-  which collects and checks the range anew. If you import the archive instead, check first that all
-  its timestamps are in the calendar.
-- **It reported `unexpected_observations`, `import_conflict` or `invalid_archive`.** Do not import the
-  archive. It has bars outside your calendar, contradicts stored bars, or is damaged. `market-storage
-  import` does not know your calendar and would accept unexpected bars, and there is no
-  command to delete them. Find out whether the calendar, the request or the data is wrong.
+**`market-alpaca`** only collects. You chose the request, and no calendar is involved. Import the
+archive with `market-storage import`, which verifies that it is complete and unchanged.
+
+**`market-sync`** publishes an archive first and checks it against its plan afterwards. That check covers
+more than timestamps. The archive must answer exactly the planned request, with the same timeframe and
+limits. Every bar must have the planned symbol and lie in the planned window at a time the calendar
+expects. Minute bars must also have been complete, including the configured delay, before they were
+collected. `market-storage import` does none of this, and no command deletes stored bars. So do not
+import such an archive yourself, even if it is undamaged and its timestamps look right:
+
+- **The result of the check is unknown.** The program was killed, the power failed, or it reported
+  `storage_failure`, `budget_exhausted` or `local_failure`. Solve that problem first; for a budget,
+  shorten the range or raise the limit. Then run `sync` again. It plans only what the database still
+  lacks, so finished windows are not collected twice, and it checks the new archives before it imports
+  them.
+- **The archive was refused.** For `invalid_archive`, check the disk and the memory, then run `sync`
+  again. For `unexpected_observations` or `import_conflict`, the bars do not fit the plan or
+  contradict stored bars. Find out whether the calendar, the request or the data is wrong before you
+  run `sync` again.
+
+No program uses the old archive on its own. Keep it while you investigate. Give the two programs
+separate archive directories, so that you can tell their archives apart. If you do not know which
+program made an archive, treat it as one from `market-sync`.
 
 ### A database with a leftover journal
 
-If a program is killed while it writes, SQLite leaves a journal beside the database. It is needed to
-undo the unfinished import. All framework programs open an existing database read-only first, so
-none of them can use it until the journal has been applied. `market-storage`, `import` included,
-reports `database_operation_failed`, `market-sync` `storage_failure`, `market-backtest`
-`sqlite_capture_failed`, and the history server does not start. To recover:
+While a program writes, SQLite keeps a journal beside the database: a file with the same name and
+`-journal` at the end. If the program is killed, the file can stay behind. It may or may not still be
+needed. Stop every program that uses the database, then let `market-storage summary` tell you:
 
-1. Stop every program that uses the database.
+- **It prints the totals.** The journal is not needed, because the program was stopped before it
+  changed the database. All programs work. Leave the file alone; SQLite uses it again for the next
+  import and then removes it.
+- **It reports `database_operation_failed`.** SQLite needs the journal to undo the unfinished import;
+  this is called a hot journal. Framework programs open an existing database read-only first, and
+  SQLite does not read it before the journal has been applied. `market-storage import` therefore
+  fails in the same way, `market-sync` reports `storage_failure`, `market-backtest`
+  `sqlite_capture_failed`, and the history server does not start.
+
+To recover from a hot journal:
+
+1. Make sure that no program uses the database.
 2. Copy the database **and** its `-journal` file together to a private backup directory.
-3. Open the original once with the `sqlite3` shell and run `PRAGMA integrity_check;`. Opening it for
-   writing applies the journal.
-4. Check it with `market-storage summary`, then repeat the import.
+3. Run `sqlite3 DATABASE 'PRAGMA integrity_check;'` on the original. The `sqlite3` shell may write,
+   so SQLite applies the journal and removes it. The command must print `ok`.
+4. Check the database with `market-storage summary`. It is as it was before the import.
 
-Do not delete the journal. Without it the half-written database cannot be repaired.
+In both cases, then repeat what was interrupted: `market-storage import`, or `market-sync sync` if that
+was the program. Do not replace an interrupted `sync` by an import of its archive.
+
+Never delete, move or rename a journal yourself. If it was needed, the half-written database cannot be
+repaired without it.
 
 ## Keep data private
 

@@ -37,12 +37,12 @@ For running programs and recovering data, see [operating local services](operati
 | Message | Why | What to do |
 | --- | --- | --- |
 | `unsafe_database_path` | The directory is not yours with mode `0700`, lies in a Git checkout, or the file is readable by others or is a link | Use a private directory outside Git. `chmod 700` the directory and `600` the file |
-| `database_operation_failed` | The file or directory does not exist, or a killed program left a journal | Run `init` first. For a journal, follow the [recovery steps](operations.md#a-database-with-a-leftover-journal) |
+| `database_operation_failed` | The file or directory does not exist, or a killed program left a journal that SQLite must apply first | Run `init` for a new database. If there is a `-journal` file, keep it and follow the [recovery steps](operations.md#a-database-with-a-leftover-journal) |
 | `invalid_or_unsupported_database` | Another SQLite file, another schema, WAL mode, or an empty file left by a failed `init` | Check the path. After a failed `init`, use a new one |
 | `database_busy` | Another program is writing | Wait and repeat |
 | `conflicting_observation` | A stored bar has other values for the same key and time | Nothing was imported. Find out which source is right before you do anything else |
 | `sha256_mismatch`, `raw_csv_mismatch` | An archive file was changed | Use an unchanged copy or collect again |
-| `invalid_run_name` | The directory was renamed or is an `.incomplete-*` remainder | Import only `run-*` directories under their own names |
+| `invalid_run_name` | The directory was renamed or is an `.incomplete-*` remainder | Keep the original name. An `.incomplete-*` directory cannot be imported. For an archive from `market-sync`, run `sync` again [instead](operations.md#an-archive-that-was-not-imported) |
 
 ## Collecting
 
@@ -59,11 +59,15 @@ For running programs and recovering data, see [operating local services](operati
 | `failure=invalid_configuration` | A key is unknown or missing, or the calendar is not valid | Compare with the [example](https://github.com/zackboll/ada-market-framework/blob/main/examples/sync-config.json) |
 | `failure=environment_rejected` | The key pair is missing or malformed, or `SSLKEYLOGFILE` is set | As in the first two rows of this table |
 | `failure=collection_failed` | The provider, the network, or an archive directory that cannot be created or lies in a Git checkout | Run the same range with `market-alpaca`, which prints the reason |
-| `failure=storage_failure` | The database is missing, busy, unsafe or has a leftover journal | `market-storage summary` names the category |
+| `failure=storage_failure` | The database is missing, busy or unsafe, or a [leftover journal](operations.md#a-database-with-a-leftover-journal) must be applied first | `market-storage summary` names the category. Then run `sync` again; do not import a leftover archive by hand |
 | `failure=unexpected_observations` | The provider sent bars that your calendar does not expect | Do not import the archive by hand. Check the calendar; see [archives that were not imported](operations.md#an-archive-that-was-not-imported) |
-| `failure=invalid_archive`, `failure=local_failure` | The new archive does not verify, or something unexpected went wrong on this machine | Do not import a damaged archive. Check the disk and the memory, then run `sync` again |
-| `failure=budget_exhausted`, `failure=planning_limit_exceeded` | The work is larger than the limits in the configuration | Shorten the range, or raise the limit on purpose |
-| `failure=import_conflict` | The archive was kept, but its import contradicts the database | Find out which values are right. Do not work around the refusal |
+| `failure=invalid_archive`, `failure=local_failure` | The new archive does not verify, or something unexpected went wrong on this machine | Do not import the archive by hand. Check the disk and the memory, then run `sync` again |
+| `failure=budget_exhausted`, `failure=planning_limit_exceeded` | The work is larger than the limits in the configuration | Shorten the range, or raise the limit on purpose, then run `sync` again. Do not import a leftover archive by hand |
+| `failure=import_conflict` | The archive was kept, but its import contradicts the database | Find out which values are right. Do not import the archive by hand |
+
+If `market-sync` ended without a message, because it was killed or the power failed, run `sync` again.
+Its last archive may not have been checked, so do not import it by hand; see
+[archives that were not imported](operations.md#an-archive-that-was-not-imported).
 
 `market-sync` exit code 3 (nothing to collect) and 4 (some minutes still missing) are not errors.
 

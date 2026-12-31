@@ -29,9 +29,9 @@ the exact supported storage schema and DELETE rollback journal mode. Both the
 supplied route and resolved ancestors are checked for Git markers. Final
 symlinks, hard links, unsafe journals and WAL/SHM are refused. Keep directories,
 ownership, modes, schema, journal mode and file identity stable. Startup never
-creates, migrates, repairs or replaces the database. A hot rollback journal
-may prevent read-only startup; recover it with the
-[steps for a leftover journal](operations.md#a-database-with-a-leftover-journal).
+creates, migrates, repairs or replaces the database. A hot rollback journal,
+which SQLite must apply first, prevents startup; other leftover journals do not.
+Follow the [steps for a leftover journal](operations.md#a-database-with-a-leftover-journal).
 
 Provision a dedicated 256-bit token. Run the commands locally outside Git;
 the directory in this example must already be private, owned by you and trusted.

@@ -38,7 +38,7 @@ What the inventory found:
 | Compiled examples | 38 (35 offline, 3 with SQLite) | 40 (35 offline, 5 with SQLite) |
 | Applications qualified outside the source tree for a guide | 0 | 1, with GPRbuild and with Alire |
 | Site files | 337 | 346 |
-| Links checked | 42,140 | 44,073 |
+| Links checked | 42,140 | 44,079 |
 | Search records | 1,212 | 1,221 |
 | Entry-point, prose and example links to the API | 344, 208, 366 | 421, 254, 373 |
 | Tracked Ada specifications, bodies | 180, 314 | 180, 317 (three example programs) |
@@ -55,7 +55,7 @@ pull request names the exact commit and the hosted results.
 | Check | Result |
 | --- | --- |
 | `make test-docs` | 151 tests, 2 of them with GNAT |
-| `make docs-check` | 91 packages, 346 files, 44,073 links; second build byte-identical |
+| `make docs-check` | 91 packages, 346 files, 44,079 links; second build byte-identical |
 | `make docs-coverage`, `docs-inventory`, `docs-guard` | 0 gaps; every file classified; no regression |
 | `make docs-browser` (Chromium) | Source links, search and navigation; 88 guides at 375 px and in light and dark |
 | `make test-examples`, `test-examples-storage` | 35 and 5 programs print their expected output twice; the datasets equal their generator |
@@ -97,21 +97,61 @@ Both reviewers then checked the corrections. They confirmed them and found seven
 smaller points, which are corrected too: among others the advice for edited
 data, the exceptions of the minute engines and two failure reasons.
 
+## Manual review (R1)
+
+The owner's independent review of `4bc86c1` found three documentation errors.
+All are corrected; no Ada source, dataset, checker or API page changed.
+
+- **Interrupted synchronization (P2).** The recovery table advised importing an
+  archive after a power failure, and the text allowed it once the timestamps had
+  been compared with the calendar. `market-sync` publishes an archive before
+  `Check_Window` compares the request, timeframe, limits, symbol, window,
+  expected times and, for minutes, completion time. `market-storage import` does
+  none of that. The guide now says to run `sync` again whenever that result is
+  unknown, and separates archives of `market-alpaca` from those of `market-sync`.
+  [Troubleshooting](../troubleshooting.md) agrees. The
+  [incremental collection guide](../incremental-collection.md) had the same advice
+  from before this campaign and is corrected too.
+- **SQLite journals (P3).** The guides said that every leftover journal blocks
+  the database. Only a hot one does. The guides now tell the two apart with
+  `market-storage summary` and keep the rule never to delete a journal.
+- **Alire without a system compiler (P3).** The getting-started guide ran
+  `make test-examples` without `alr exec --`. The commands are now separate for
+  the two ways of installing.
+- **Temporary directory.** `examples/consumer/check.sh` now removes its directory
+  after success. It removes the link to the checkout first, on its own.
+  `KEEP_APP=1` keeps the directory, and a failure always does.
+
+Checks for these corrections:
+
+| Check | Result |
+| --- | --- |
+| Interrupted import, invented data | The real `market-storage import` of 200 synthetic bars was killed at each of its 168 stops at SQLite's write, sync and delete calls (entry and return), each time on a new database. 73 left a journal that was not hot: `summary` worked and a repeated import succeeded. 94 left a hot journal: `summary` and `import` failed and left it unchanged, the `sqlite3` step restored the earlier totals, the backup pair recovered in the same way, and the repeated import succeeded. One came after the commit |
+| Other programs | `market-sync plan` and the history server work beside a journal that is not hot, and fail as described beside a hot one |
+| Alire without a system compiler | In a sandbox that blocks Debian's GNAT, GCC and GPRbuild programs, plain `make test-examples` fails. The guide's `alr exec --` commands pass with `gnat_native` 14.2.1 and GPRbuild 25.0.1, and the built examples run directly |
+| Temporary directory | Removed after success, kept with `KEEP_APP=1` and after a failure; the checkout was unchanged |
+
+The local evidence above for programs, datasets, checkers and API pages was
+reused. The documentation build, links, guide evidence, inventory and guard were
+run again, and the hosted workflows repeat everything.
+
 ## Concerns for separate development tasks
 
 These are observations about code and packaging. Nothing was changed.
 
-- **Leftover journal.** No framework program can recover a database after an
-  import was killed, because each one first opens it read-only. The operator
-  needs the `sqlite3` shell.
+- **Hot journal.** If an import was killed after SQLite had made its journal
+  valid, no framework program can recover the database, because each one first
+  opens it read-only. The operator needs the `sqlite3` shell. Journals left
+  earlier in an import block nothing.
 - **Failed `init`.** It can leave an empty file that every command then refuses.
 - **Hidden causes.** `market-sync` reports `collection_failed` for every collector
   error, and the data service writes two fixed journal lines without a cause.
 - **Exit codes.** `market-backtest` and `market-data-service` return 1 for wrong
   usage; the other programs return 2.
 - **Importing past the calendar.** `market-storage import` accepts an archive
-  that `market-sync` rejected for unexpected observations, and no command deletes
-  stored bars.
+  that `market-sync` rejected for unexpected observations, or never checked
+  because it was interrupted. Nothing in the archive says so, and no command
+  deletes stored bars.
 - **Archive directory.** An existing archive directory that others can read is
   accepted without a warning.
 - **Providers.** The source and feed enumerations are closed, so a new provider

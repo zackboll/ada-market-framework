@@ -10,10 +10,10 @@ browser terminals, systemd credentials and the OpenBao example. Corrections:
 
 | Document | Correction |
 | --- | --- |
-| [Storage](../storage.md), [historical API](../historical-api.md) | After a crash with a leftover journal **every** command fails, not only read-only access. The recovery steps are written down |
+| [Storage](../storage.md), [historical API](../historical-api.md) | While a hot journal waits to be applied, **every** command fails, not only read-only access. Other leftover journals block nothing. The recovery steps are written down |
 | [Data access](../data-access.md) | Exit code 3 also covers a missing permission and a damaged reply; what the journal shows |
 | [Research runner](../research-runner.md) | Exit code 1 for wrong usage too |
-| [Incremental collection](../incremental-collection.md) | The archive directory is created if missing, but the mode of an existing one is not checked |
+| [Incremental collection](../incremental-collection.md) | The archive directory is created if missing, but the mode of an existing one is not checked. After an interruption, run `sync` again instead of importing its archive |
 | [Collection terminal](../collection-terminal.md) | Two undocumented response fields and three error codes, with the routes that send them |
 | [Synchronization terminal](../synchronization-terminal.md) | A broken link |
 | [Web architecture](../web-architecture.md) | Private endpoints exist, in separate programs |
@@ -21,7 +21,7 @@ browser terminals, systemd credentials and the OpenBao example. Corrections:
 | [Security policy](../../SECURITY.md), [README](../../README.md) | No longer describe only the offline bootstrap |
 
 **How it was checked.** Messages and exit codes were compared with the source.
-The recovery from a leftover journal, the refused empty database file, the
+The two kinds of leftover journal and the recovery, the refused empty database file, the
 directory rules and the usage errors were reproduced with invented data and the
 local programs. No provider, vault, installed service or credential was used.
 Installing the service and rotating credentials remain operator work and were

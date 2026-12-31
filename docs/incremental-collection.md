@@ -241,18 +241,23 @@ assertion that the remaining count is known. Storage retains identical bars,
 deduplicates repeated imports, and rolls back a conflicting dataset as a unit.
 No write transaction spans a network request.
 
-If publication succeeded and import was interrupted or failed due to a local
-problem, inspect the `run-*` archive locally. Once the problem is resolved,
-use the existing offline command and re-plan:
+If `sync` was killed, lost power, or stopped because of a local problem, solve
+that problem and run it again:
 
 ```sh
-./build/bin/market-storage import --db "$PRIVATE_DB" --dataset "$VERIFIED_RUN_DIR"
 ./build/bin/market-sync plan --db "$PRIVATE_DB" --config "$PRIVATE_SYNC_CONFIG"
+./build/bin/market-sync sync --db "$PRIVATE_DB" --config "$PRIVATE_SYNC_CONFIG"
 ```
 
-The offline importer does **not** enforce your calendar. Do not use it to
-bypass a rejected timestamp or conflict; investigate the schedule, request,
-or data first. Completed archives are never deleted automatically. Do not
+The new plan contains only what the database still lacks. Do **not** import the
+`run-*` archive that an interrupted `sync` left behind. It was published before
+the adapter compared it with the planned request, limits, symbol, window,
+calendar and, for minutes, completion time, so that result is unknown.
+`market-storage import` verifies the archive itself and does none of these checks.
+An intact archive with plausible timestamps is therefore not enough. The same
+holds for a rejected timestamp or a conflict: investigate the schedule, request,
+or data first. The [operations guide](operations.md#an-archive-that-was-not-imported)
+explains each case. Completed archives are never deleted automatically. Do not
 import `.incomplete-*` directories. Assume one synchronization writer per
 database. Stable instrument identity, corporate actions, revisions, scheduling,
 multi-symbol requests, and authenticated qualification for this feature are not
