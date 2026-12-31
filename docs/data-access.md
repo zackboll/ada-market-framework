@@ -22,7 +22,9 @@ market-data-request export ABC123   # only if authorized and enabled
 `--socket PATH` before the operation selects a local socket on the **client**;
 no path is transmitted. Use only the operator-approved socket. Exit `0` means
 the operation succeeded; `1` means a structured service rejection/failure;
-`2` means CLI usage error; `3` means service unavailable or transport failure.
+`2` means CLI usage error; `3` means no usable answer: the service is not
+running, the reply was damaged, or your account may not open the socket. A new
+group membership takes effect at the next login.
 Status may succeed while collection is busy or rate-limited. The client does
 not retry. A disconnect after admission does not cancel the collection and a
 lost response does not establish whether publication occurred. Do not blindly
@@ -151,7 +153,9 @@ until the original worker deadline plus one minute. The private ledger uses
 boot identity and monotonic time; restart does not grant new capacity and a
 reboot with an old ledger waits out the first minute of monotonic uptime. A
 corrupt ledger fails closed; preserving state is part of upgrades and
-rollback. Administrators must not remove the ledger or reset it by switching
+rollback. The service writes only two failure messages to the journal, neither
+with a cause, and its unit does not restart it;
+[troubleshooting](troubleshooting.md) lists what to check. Administrators must not remove the ledger or reset it by switching
 state directories; for recovery, stop all affected instances and wait at least
 one minute after the last possible attempt before replacing state.
 

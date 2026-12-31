@@ -23,7 +23,7 @@ or rejected calendar disables synchronization but not the manual workflows.
 The collection-authorized status shows the identity, timezone, declared date
 coverage and SHA-256 of the exact admitted bytes, never the path.
 
-Use the [v1 format](incremental-collection.md#calendar-and-configuration-v1)
+Use the [v1 format](incremental-collection.md#daily-calendar-and-configuration-v1)
 and [invented example](../examples/sync-sessions.json) as format references.
 For real data, obtain the official exchange schedule through an approved
 operator process, and cross-check its dates against published holidays, short

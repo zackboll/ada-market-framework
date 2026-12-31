@@ -170,9 +170,10 @@ is no image URL fetched and no change to the script or style policies.
 There is no CORS, TLS listener, HTTP/2, authentication, brokerage session,
 outbound provider call, or private runtime data. In particular, loopback and
 these browser checks **do not authenticate local processes**. Do not place
-this server behind a proxy or use it to serve private datasets. Additional
-authorization and security qualification are required before private or
-state-changing endpoints are added.
+this server behind a proxy or use it to serve private datasets. Private and
+state-changing endpoints exist only in the separate history, collection and
+research programs, and each of those checks a bearer token of its own; see
+[operating local services](operations.md).
 
 The terminal's TypeScript client validates the v1 contract and retains decimal
 strings. Only its visual chart data is converted to approximate numbers.

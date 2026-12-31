@@ -1,5 +1,8 @@
 # Statistical robustness of completed portfolios
 
+This guide resamples the returns of a completed portfolio to show how much the result depends on the
+particular days it contains. The [daily tutorial](tutorial-daily.md) runs a small bootstrap in step 11.
+
 For [multiple testing and overfitting diagnostics](overfitting-diagnostics.md),
 retain the original `Source` and declare the entire research family. A
 bootstrap loss frequency is not a null-hypothesis p-value.

@@ -1,5 +1,9 @@
 # Cash-constrained daily portfolio backtest
 
+This guide defines how a daily strategy's targets become fills, cash and equity. The [daily tutorial](tutorial-daily.md)
+introduces the rules with one small account; [architecture](architecture.md) shows
+their order.
+
 For `1Min` use the [intraday portfolio](intraday-portfolio.md). It shares
 exact money, basis and cost rules, but uses replay availability rather than
 a daily opening schedule and does not compute daily performance metrics.

@@ -53,7 +53,7 @@ jobs:
         if: matrix.lane == 'debian'
         run: |
           make -j1 REUSE_MINUTE_OBJECTS=1 test-validation-minute-core test-external-validation-minute test-minute-walk test-external-minute-walk test-validation-minute-continuous test-external-validation-minute-continuous
-          make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
+          make test test-indicators test-replay test-strategies test-backtest test-portfolio test-reference-strategies test-examples test-getting-started test-optimization test-external-optimization test-validation test-external-validation test-validation-sensitivity test-external-validation-sensitivity test-validation-continuous test-external-validation-continuous test-validation-benchmarks test-external-validation-benchmarks
           make test-validation-statistics test-external-validation-statistics
           make test-validation-continuous-sensitivity test-external-validation-continuous-sensitivity
           make test-validation-stability test-validation-regimes test-external-validation-regimes
@@ -180,6 +180,7 @@ jobs:
           alr -n exec -- make test-backtest-cli
           alr -n exec -- make test-examples
           alr -n exec -- make test-examples-storage
+          make test-getting-started-alire
           TZ=America/New_York alr -n exec -- make test-alpaca
           alr -n exec -- make test-intraday
           alr -n exec -- make test-intraday-sync

@@ -1,5 +1,8 @@
 # Provider-independent technical indicators
 
+This guide defines each indicator's formula, warm-up and precision. The [daily tutorial](tutorial-daily.md)
+feeds one from a replay with a missing bar.
+
 `gpr/market_indicators.gpr` builds the static Ada library on top of
 `market_framework.gpr` only. Import `with "market_indicators.gpr";` from an
 Alire consumer of this crate, or use the GPR path directly from a checkout.

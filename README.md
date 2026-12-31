@@ -5,6 +5,22 @@ is Alpaca, beginning with historical bars for US-listed stocks and ETFs.
 The framework is intended to remain independent of a particular data provider,
 strategy implementation, GUI, or brokerage account.
 
+## Documentation
+
+The [documentation site](https://zackboll.github.io/ada-market-framework/) has the
+guides, compiled examples and Ada reference pages, published from `main`.
+
+| You want to | Start with |
+| --- | --- |
+| Build the framework and write a first program | [Getting started](docs/getting-started.md) |
+| Learn the whole research path | [Daily tutorial](docs/tutorial-daily.md), [minute tutorial](docs/tutorial-minute.md) |
+| Pick a library or see the dependencies | [Choosing a library](docs/library-selection.md) |
+| Understand how the parts fit together | [Architecture](docs/architecture.md) |
+| Add a strategy, indicator or backend | [Extending the framework](docs/extending.md) |
+| Collect data and run the local programs | [Operating local services](docs/operations.md) |
+| Look up a message or an error | [Troubleshooting](docs/troubleshooting.md) |
+| Contribute a change | [Rules](AGENTS.md), [Ada documentation standard](docs/documentation-standard.md), [building the documentation](docs/api-documentation.md) |
+
 ## Current status
 
 **The core inspector, bounded Alpaca collector, offline SQLite storage, and
@@ -82,6 +98,8 @@ strategy tests run an invented example; no proprietary strategy is included.
   the browser assets and frontend tooling.
 - `examples/ada/` holds compiled API example programs and their expected
   output, shown in the documentation guides (`make test-examples`).
+  `examples/data/` holds the invented datasets of the tutorials, and
+  `examples/consumer/` is a small application to copy for a project of your own.
 - `build/` holds generated output: executables in `build/bin/`, libraries in
   `build/lib/`, objects in `build/obj/`, and frontend assets under
   `build/terminal/`, `build/history-terminal/`, `build/collection-terminal/`, and
@@ -152,6 +170,8 @@ alr exec -- make test-reference-strategies
 alr exec -- make test-backtest-cli
 alr exec -- make test-examples
 alr exec -- make test-examples-storage
+alr exec -- make test-getting-started
+make test-getting-started-alire
 alr exec -- make test-alpaca
 alr exec -- make test-storage
 alr exec -- make test-sync
@@ -188,9 +208,8 @@ The server uses Sparrow HTTP and JSON 1.0.0; it links OpenSSL 3 via Sparrow Cryp
 but serves plain HTTP only on IPv4 loopback.
 The shared [filesystem component](docs/filesystem.md) requires Linux/glibc and
 archive publication requires a filesystem supporting no-replace rename.
-A future private application using Alire should explicitly
-`with "market_framework.gpr";` in its GPR file. If referencing this checkout by
-path instead, point to `gpr/market_framework.gpr`. Local toolchain settings and
+To use the framework from your own project, with or without Alire, follow
+[getting started](docs/getting-started.md). Local toolchain settings and
 the generated lockfile stay under the ignored `alire/` directory. No publication
 to the Alire community index is needed to work from this Git checkout.
 
@@ -425,8 +444,10 @@ views. See the [intraday guide](docs/research-terminal.md#intraday-mode).
 
 `market-alpaca collect --request REQUEST.json --output-dir DIRECTORY` accepts
 the [non-secret example request](examples/alpaca-request.json): AAPL, MSFT,
-and SPY for January 2–5, 2024. The supported profile is daily (`1Day`), SIP,
-raw, USD, ascending, with explicit timestamps and a fixed `asof` mapping date.
+and SPY for January 2–5, 2024. Request schema 1 is daily (`1Day`); schema 2 is
+for [one-minute bars](docs/intraday-market-data.md), as in the
+[minute request](examples/alpaca-minute-request.json). Both use SIP, raw, USD and
+ascending order, with explicit timestamps and a fixed `asof` mapping date.
 Symbols, time window, and bounds are configurable within the
 [request contract](docs/tasks/ALPACA-001.md#request-contract). The collector
 does not change the feed or dates if your subscription refuses the request.
@@ -573,8 +594,8 @@ establish that all exchange sessions are present, infer a bar's timeframe,
 verify data entitlement, or certify point-in-time backtest correctness. Daily
 timestamps label intervals, not when completed bars first became available.
 The manifest holds timeframe, currency, request symbols, and `asof` mapping
-provenance, which are not part of the CSV. Stable instrument identifiers and
-trading simulation are deferred.
+provenance, which are not part of the CSV. There are no stable instrument
+identifiers yet, and there is no order submission.
 
 ## Public framework and private application
 

@@ -1,5 +1,8 @@
 # Cash-constrained minute portfolios
 
+This guide defines how a minute strategy's targets become fills, cash and equity. The [minute tutorial](tutorial-minute.md)
+introduces the rules with one small account.
+
 `Run_Segmented` drives [continuous validation](intraday-continuous.md) with
 one opening cursor and ledger. It retires targets, not holdings, between
 strategy lifetimes. Factories receive only the lifetime ordinal. `Inspect`

@@ -1,5 +1,8 @@
 # Incremental historical collection
 
+This guide finds the observations that a database lacks and collects them within bounds. For the whole
+path from collection to research see [operating local services](operations.md).
+
 The direct CLI accepts daily configuration and calendar schema 1, or minute
 configuration and calendar schema 2. Never mix versions. The installed service,
 its exports and the graphical synchronization workflow remain daily-only.
@@ -19,7 +22,8 @@ load provider credentials or replan its confirmed scope.
 Build with Alire as in the [README](https://github.com/zackboll/ada-market-framework/blob/main/README.md#build-with-alire-recommended).
 Use a trusted, owner-only local directory outside every Git worktree for the
 database, config, calendar, and run archives. Follow the
-[storage file rules](storage.md#private-files-and-archives). For a wholly
+[storage file rules](storage.md#private-files-and-archives). The programs check
+the database and archive directory, but not where the config and calendar are. For a wholly
 offline example (the symbol and schedule are illustrative):
 
 ```sh
@@ -34,7 +38,8 @@ The daily fixture reports `expected=4`, `existing=0`, `missing=4`,
 `deferred=0` and `windows=1`.
 
 The example archive path is a placeholder. For real use, set `archive_directory`
-to an absolute private path, supply your actual schedule and symbols, choose
+to an absolute private path. `sync` creates a missing directory with mode `0700`,
+but does not check the mode of an existing one, so check that it is private. Supply your actual schedule and symbols, choose
 explicit bounds and a fixed mapping date, and run `plan` against your intended
 database. `--details` adds calendar metadata, window endpoints, and full series
 keys; treat this output as private. A missing database is an error: `plan` does
@@ -236,18 +241,23 @@ assertion that the remaining count is known. Storage retains identical bars,
 deduplicates repeated imports, and rolls back a conflicting dataset as a unit.
 No write transaction spans a network request.
 
-If publication succeeded and import was interrupted or failed due to a local
-problem, inspect the `run-*` archive locally. Once the problem is resolved,
-use the existing offline command and re-plan:
+If `sync` was killed, lost power, or stopped because of a local problem, solve
+that problem and run it again:
 
 ```sh
-./build/bin/market-storage import --db "$PRIVATE_DB" --dataset "$VERIFIED_RUN_DIR"
 ./build/bin/market-sync plan --db "$PRIVATE_DB" --config "$PRIVATE_SYNC_CONFIG"
+./build/bin/market-sync sync --db "$PRIVATE_DB" --config "$PRIVATE_SYNC_CONFIG"
 ```
 
-The offline importer does **not** enforce your calendar. Do not use it to
-bypass a rejected timestamp or conflict; investigate the schedule, request,
-or data first. Completed archives are never deleted automatically. Do not
+The new plan contains only what the database still lacks. Do **not** import the
+`run-*` archive that an interrupted `sync` left behind. It was published before
+the adapter compared it with the planned request, limits, symbol, window,
+calendar and, for minutes, completion time, so that result is unknown.
+`market-storage import` verifies the archive itself and does none of these checks.
+An intact archive with plausible timestamps is therefore not enough. The same
+holds for a rejected timestamp or a conflict: investigate the schedule, request,
+or data first. The [operations guide](operations.md#an-archive-that-was-not-imported)
+explains each case. Completed archives are never deleted automatically. Do not
 import `.incomplete-*` directories. Assume one synchronization writer per
 database. Stable instrument identity, corporate actions, revisions, scheduling,
 multi-symbol requests, and authenticated qualification for this feature are not

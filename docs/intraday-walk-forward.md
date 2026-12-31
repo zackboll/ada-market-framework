@@ -1,5 +1,8 @@
 # Intraday walk-forward validation
 
+This guide tests minute parameters on later sessions, with new capital for each test. See step 10 of the
+[minute tutorial](tutorial-minute.md) for a complete run.
+
 For one ledger across folds use [continuous intraday validation](intraday-continuous.md).
 The independent mode below still permits equality at every training cutoff.
 
