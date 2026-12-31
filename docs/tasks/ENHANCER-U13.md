@@ -185,8 +185,8 @@ reads `private generic` correctly, so the two readers disagree.
 ## Regression cases
 
 The files are in
-[`docs/gnatdoc/tests/upstream/u13`](../gnatdoc/tests/upstream/u13): `base` plus the
-files of one case.
+[`docs/gnatdoc/tests/upstream/u13`](https://github.com/zackboll/ada-market-framework/tree/870568f896a0399703296038ddd6ae92662d89f0/docs/gnatdoc/tests/upstream/u13)
+of ada-market-framework: `base` plus the files of one case.
 
 | Case | Today | Expected |
 | --- | --- | --- |
@@ -209,8 +209,7 @@ gnatdoc-enhancer: public package inventory mismatch: ['market.optimization.selec
 ```
 
 The control, the same 91 packages without this library, passes. The case
-runs with `qualify.py --corpus`; see the
-[acceptance matrix](ENHANCER-ACCEPTANCE.md#how-to-test-a-release).
+runs with `docs/gnatdoc/tests/upstream/qualify.py --corpus` in that repository.
 
 **Nothing else was found behind it.** The same native pages were given to the
 unmodified releases with a source copy that lacks only the two files of

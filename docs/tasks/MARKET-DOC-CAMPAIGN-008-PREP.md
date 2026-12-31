@@ -31,7 +31,8 @@ The fixtures are in [`docs/gnatdoc/tests/upstream`](../gnatdoc/tests/upstream).
 `qualify.py` there runs them and the framework's sources against one release.
 `make test-docs` checks that the reports show the same files.
 
-v0.1.11 was tried in full in a separate checkout: `docs-check` passes, and the
+v0.1.11 was tried in a separate checkout. The site builds and `docs.py check`
+passes; the three tests that accept only the pinned version were not changed. The
 site differs from the published one only in the version text. **It is not
 adopted**, because it resolves none of the open findings. The next release is
 measured with the [acceptance matrix](ENHANCER-ACCEPTANCE.md). v0.1.12 was not
@@ -93,7 +94,7 @@ and [MARKET-DOC-031](MARKET-DOC-031.md#behavior-worth-a-decision) stay separate.
 
 | Check | Result |
 | --- | --- |
-| `make docs-check` | 146 tooling tests; 91 packages, 346 files, 44,085 links and 1,221 search records; regeneration byte-identical |
+| `make docs-check` | 155 tooling tests; 91 packages, 346 files, 44,085 links and 1,221 search records; regeneration byte-identical |
 | Guides | 88; 58 highlighted blocks identical to their files; 373 example, 254 prose and 421 entry-point links |
 | Source browsing | 156 pages; 1,083 declaration and 362 body links, as before |
 | `make docs-inventory` | 187 specifications and 322 bodies classified |
@@ -105,3 +106,15 @@ and [MARKET-DOC-031](MARKET-DOC-031.md#behavior-worth-a-decision) stay separate.
 
 The Ada qualification was not repeated locally, because no code changed. The hosted
 workflows run it for the pull request as usual.
+
+## Independent review
+
+A separate agent reviewed the change and found no P1, five P2 and six P3 defects.
+All were corrected, and a second pass confirmed that. Its five further P3
+findings, all about the test tool, were corrected with tests.
+
+- **Withdrawn claim.** This report first said that all of `make docs-check` passed
+  with v0.1.11. The tests that accept only the pinned version refuse it.
+- **Test tool.** `qualify.py` accepted links to the wrong file, compared only sums,
+  and called a wrong link `reproduced`. It now checks every destination.
+- **Troubleshooting.** The advice for `collection_failed` left out dates without bars.

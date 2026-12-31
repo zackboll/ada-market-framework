@@ -100,8 +100,8 @@ Its last archive may not have been checked, so do not import it by hand; see
 | `archive_unavailable` | The archive directory cannot be checked, for example because it has a link or a file that is not private | An administrator must look at it |
 | `busy` | Another collection or export is running | Wait and repeat |
 | `work_limit`, `deadline` | The job used up its attempts or its time | Ask for fewer days or symbols |
-| `collection_failed` | The provider, the network or the check of a response failed | Try again later. If it persists, tell the administrator |
-| `credentials_or_unsafe_request` | The service refused its own credentials or environment before it contacted the provider | An administrator checks the credential files |
+| `collection_failed` | There are no bars for these dates and symbols, as on a holiday; the provider or the network failed; a response was refused or too large; or the archive could not be written | Check the dates and symbols first. Then try again later or ask for less. If it persists, tell the administrator |
+| `credentials_or_unsafe_request` | The service refused its own credentials or environment before it contacted the provider | An administrator checks the credential files and the service's environment, which must not set `SSLKEYLOGFILE` |
 | `worker_unavailable`, `worker_failed`, `archive_or_worker_failed` | The job could not start, ended abnormally, or its result could not be stored or sent | An administrator checks the disk space and the state directory |
 | `export_disabled` | Export is off, which is the default | Collection still works. Enabling export is the administrator's decision |
 | `run_unavailable`, `export_unavailable` | The run ID is wrong or the archive does not verify | Check the ID, then have the archive inspected |

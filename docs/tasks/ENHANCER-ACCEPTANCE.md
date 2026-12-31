@@ -16,9 +16,11 @@ assumed to resolve a finding.
 
 ## Matrix
 
-The third column is a full trial of the released v0.1.11 (wheel SHA-256
+The third column is a trial of the released v0.1.11 (wheel SHA-256
 `ebe60b3edc7caa1491f58411847633c28dfe8649cb04e271646239f6241d1f1b`) in a separate
-checkout. **Its site equals the baseline in every file except the version text
+checkout: `docs.py build` and `docs.py check` passed. Three tests of `make test-docs`
+accept only the pinned version, so all of `make docs-check` cannot pass before
+they are updated. **Its site equals the baseline in every file except the version text
 in `api/presentation.json`.** It resolves no open finding here, so adopting it
 would change nothing for readers. The last column is filled in when v0.1.12 or
 a later version is released; "at least" allows for sources that have changed by
@@ -75,20 +77,23 @@ live with, and none of them must be resolved for an adoption.
 
    ```sh
    alr -n exec -- python3 -B docs/gnatdoc/tests/upstream/qualify.py --corpus \
-     --toolchain build/toolchain-next.json
+     --toolchain build/toolchain-next.json --gnatdoc PATH_OF_PINNED_GNATDOC
    ```
 
    Every control must pass; otherwise the result is not usable. `reproduced`
-   means unchanged, `resolved` means that the expected result was found, and
-   `changed` needs a person to look.
-4. In a separate checkout, use the new `toolchain.json` in place, run `make
-   docs-check`, and compare the site with the baseline file by file. Explain every
-   difference.
+   means the recorded behavior, `resolved` means the expected result: links to the
+   right file and line, nothing of the private unit shown, and nothing lost.
+   `changed` is anything else, such as a wrong link or a new omission reason, and
+   needs a person to look. The fixtures run with both evidence schemas, the
+   framework's sources with schema 2, which the site uses.
+4. In a separate checkout, put the new `toolchain.json` in place and the new
+   version in the pin tests of `test_docs.py`. Run `make docs-check`, and compare
+   the site with the baseline file by file. Explain every difference.
 5. Fill in the last columns above.
 
 ## If the release is adopted
 
-- **Pin.** Update `toolchain.json`, the version in `enhance.toml` and
+- **Pin.** Update `toolchain.json`, the pin tests in `test_docs.py` and
   [API documentation](../api-documentation.md). Going back means restoring these
   files; the evidence of the 91 packages does not depend on the version.
 - **If U13 is resolved.** Publish `gpr/market_optimization.gpr`: `publication` and

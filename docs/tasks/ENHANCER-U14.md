@@ -21,7 +21,9 @@ say that their source links are missing.
 | v0.1.10 | 0 of 5 operators linked, 2 of 2 named functions linked |
 | v0.1.11 | The same |
 
-Wheels, GNATdoc and Python are those of [U13](ENHANCER-U13.md).
+Wheel SHA-256: v0.1.10 `a330ad5f13ebef89032af80ea6ce170caf4ce78ea0e845e32d4659807ec1c553`,
+v0.1.11 `ebe60b3edc7caa1491f58411847633c28dfe8649cb04e271646239f6241d1f1b`. GNATdoc: Alire
+`gnatdoc_bin=26.0.0`, banner `GNATdoc 26.0.0 (20260415)`. Python 3.13.5, Linux x86-64.
 
 ## Reproduction
 
@@ -124,7 +126,42 @@ package body Repro is
 end Repro;
 ```
 
-Use `repro.gpr` and `enhance.toml` of [U13](ENHANCER-U13.md#reproduction).
+`repro.gpr`:
+
+```text
+project Repro is
+   for Source_Dirs use ("src");
+   for Object_Dir use "obj";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnatwe");
+   end Compiler;
+end Repro;
+```
+
+`enhance.toml`:
+
+```toml
+schema_version = 1
+project = "Repro"
+[gnatdoc]
+version = "26.0.0"
+[sources]
+directories = ["src"]
+packages = ["Repro"]
+comment_style = "leading"
+language_mode = "gnat2022"
+[navigation]
+mode = "packages"
+[presentation]
+theme = true
+syntax_highlighting = true
+type_links = true
+[guides]
+mode = "none"
+[security]
+external_hosts = []
+```
+
 `python` is the one the enhancer is installed in, and `pin_source_view.py` comes from
 `scripts/` in the release's source distribution.
 
@@ -190,6 +227,9 @@ Two functions of ada-market-framework at
 | --- | --- |
 | `Market.Backtest.Intraday.Allocation` | `function "=" (Left, Right : Allocation_Plan) return Boolean` |
 | `Market.Replay.Intraday` | `function "=" (Left, Right : Batch) return Boolean` |
+
+The files of the small example are also in the framework's
+[`docs/gnatdoc/tests/upstream/u14`](https://github.com/zackboll/ada-market-framework/tree/870568f896a0399703296038ddd6ae92662d89f0/docs/gnatdoc/tests/upstream/u14).
 
 With a fix, this site gains two specification links and up to two
 implementation links.

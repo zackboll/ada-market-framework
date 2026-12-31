@@ -8,14 +8,15 @@ the authentic case behind U13. The release is the one ``toolchain.json`` pins,
 or the one a copy of that file names (``--toolchain``), so another release can
 be tested without changing the pin. Nothing outside ``build/docs`` is written.
 
-Findings are reported as ``reproduced``, ``resolved`` or ``changed`` (neither
-the recorded failure nor the expected result). The exit status is 0 when every
-control passes, whatever the state of the findings, and 1 otherwise: without
-passing controls the states mean nothing.
+Findings are reported as ``reproduced`` (the recorded behavior), ``resolved``
+(the expected result) or ``changed`` (anything else: a person must look). The
+exit status is 0 when every control passes, whatever the state of the
+findings, and 1 otherwise: without passing controls the states mean nothing.
 
 Usage, from the repository root (``--corpus`` needs the Alire environment):
     python3 -B docs/gnatdoc/tests/upstream/qualify.py [--gnatdoc PATH]
         [--toolchain FILE] [--corpus]
+GNATdoc is ``--gnatdoc``, ``$GNATDOC`` or the one on ``PATH``, and must be the pinned one.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 import docs  # noqa: E402
+import source_check  # noqa: E402
 
 ROOT = docs.ROOT
 MISMATCH = "public package inventory mismatch: ['{}']"
@@ -42,6 +44,11 @@ U13 = {"private_generic": (["Repro"], "U13"), "private_generic_split": (["Repro"
        "control_private_package": (["Repro"], None),
        "control_public_generic": (["Repro", "Repro.Hidden"], None),
        "control_private_with": (["Repro", "Repro.Hidden"], None)}
+# What `Repro` alone has in every case: a body page, a body link, and links to
+# the specification of the package, the type and the function.
+LEAST = {"body_pages": 1, "body_operation_links": 1, "source_links": 3}
+# The same with the public `Repro.Hidden`, which has as many declarations.
+LEAST_BOTH = LEAST | {"source_links": 6, "source_pages": 2, "public_packages": 2}
 SECTION = re.compile(r"<h4[^>]*>(.*?)</h4>((?:\s*<a class=\"view-source\".*?</a>)*)\s*"
                      r"<pre class=ada-code-snippet><code>(.*?)</code></pre>", re.S)
 LINK = re.compile(r'href="([^"#]*)#L(\d+)">View (specification|body)<')
@@ -56,22 +63,46 @@ def tokens(code: str) -> list[str]:
 
 
 def callables(site: Path, source_root: Path) -> list[dict]:
-    """Every documented function and procedure with its source links. A link
-    counts only if the line it names starts the same declaration."""
+    """Every documented function and procedure with its source links: None
+    without a link, True if the one link names the start of the same
+    declaration in the right file of the page's unit, and False otherwise."""
     found = []
+    units = {p.name.removesuffix(".ads.html").lower().replace("-", ".")
+             for p in (site / "api/source").rglob("*.ads.html")}
     for page in sorted((site / "api").glob("*.html")):
-        for name, links, code in SECTION.findall(page.read_text(encoding="utf-8")):
+        markup = page.read_text(encoding="utf-8")
+        heading = re.search(r"<h1>(.*?)</h1>", markup, re.S)
+        package = text(heading[1]).lower() if heading else ""
+        unit = package       # a nested package is written in the file of its unit
+        while units and unit not in units and "." in unit:
+            unit = unit.rpartition(".")[0]
+        for name, links, code in SECTION.findall(markup):
             profile = tokens(text(code).removesuffix(";"))
             if profile[:1] not in (["function"], ["procedure"]):
                 continue
-            entry = {"name": text(name), "profile": " ".join(profile), "specification": False, "body": False}
-            for href, line, kind in LINK.findall(links):
-                path = source_root / href.removeprefix("source/").removesuffix(".html")
-                rest = "\n".join(path.read_text(encoding="utf-8").splitlines()[int(line) - 1:])
-                start = tokens(re.sub(r"--.*", "", rest))[:len(profile)]
-                entry[kind] = [t.lower() for t in start] == [t.lower() for t in profile]
+            entry = {"name": text(name), "package": package, "profile": " ".join(profile),
+                     "specification": None, "body": None}
+            targets = LINK.findall(links)
+            if len(targets) != links.count("<a "):
+                entry |= {"specification": False, "body": False}     # an unknown kind of link
+            else:
+                for href, line, kind in targets:
+                    entry[kind] = entry[kind] is None and starts(
+                        source_root / href.removeprefix("source/").removesuffix(".html"),
+                        int(line), kind, unit, profile)
             found.append(entry)
     return found
+
+
+def starts(path: Path, line: int, kind: str, unit: str, profile: list[str]) -> bool:
+    """The declaration starts on this very line of the unit's own file."""
+    if path.suffix != {"specification": ".ads", "body": ".adb"}[kind] or not path.is_file():
+        return False
+    if path.stem.lower().replace("-", ".") != unit:
+        return False
+    rest = [re.sub(r"--.*", "", x) for x in path.read_text(encoding="utf-8").splitlines()[line - 1:]]
+    start = tokens("\n".join(rest))[:len(profile)]
+    return bool(rest and rest[0].strip()) and [t.lower() for t in start] == [t.lower() for t in profile]
 
 
 def configuration(directories: list[str], packages: list[str], evidence: str = "") -> str:
@@ -108,48 +139,57 @@ class Release:
         self.pin = docs.pin_tool()
 
     def enhance(self, root: Path, work: Path, native: Path, directories: list[str],
-                packages: list[str]) -> dict:
-        """Pin the native pages (schema 2), enhance a copy and verify it."""
-        config, site = work / "enhance.toml", work / "site"
+                packages: list[str], schemas: tuple = (1, 2)) -> dict:
+        """Enhance and verify copies of the native pages: without source
+        browsing, then with evidence of each schema. `site-2` has bodies."""
+        config = work / "enhance.toml"
         relative = config.relative_to(root).as_posix()
-        config.write_text(configuration(directories, packages), encoding="utf-8")
+        outcome = {}
 
-        def run(name: str, *command) -> tuple[int, str]:
+        def run(name: str, *command) -> bool:
             result = subprocess.run([str(c) for c in command], cwd=root, capture_output=True, text=True,
                                     timeout=600)
             output = result.stdout if result.returncode == 0 else (result.stderr or result.stdout)
             (work / f"{name}.log").write_text(output, encoding="utf-8")
-            return result.returncode, output.strip()
+            outcome[name] = [result.returncode, "" if result.returncode == 0 else
+                             (output.strip().splitlines() or ["no message"])[-1]]
+            return result.returncode == 0
 
         common = ("--source-root", root, "--config", relative, "--site")
-        # Without source browsing first: the package inventory is read in both.
-        shutil.copytree(native, work / "site-plain")
-        code, output = run("plain", self.program, "enhance", *common, work / "site-plain")
-        outcome = {"plain": [code, "" if code == 0 else output.splitlines()[-1]]}
-        evidence = work / "evidence.json"
-        code, output = run("pin", self.program.with_name("python"), "-I", "-B", self.pin, *common, native,
-                           "--output", evidence, "--schema-version", "2")
-        outcome["pin"] = [code, "" if code == 0 else output.splitlines()[-1]]
-        if code != 0:
-            return outcome
-        config.write_text(configuration(directories, packages, f"""[source_view]
-schema_version = 2
-mode = "public-specifications-and-bodies"
+        for schema in ("plain", *schemas):
+            config.write_text(configuration(directories, packages), encoding="utf-8")
+            site = work / f"site-{schema}"
+            if schema != "plain":
+                evidence = work / f"evidence-{schema}.json"
+                if not run(f"pin-{schema}", self.program.with_name("python"), "-I", "-B", self.pin, *common,
+                           native, "--output", evidence, "--schema-version", str(schema)):
+                    continue
+                config.write_text(configuration(directories, packages, f"""[source_view]
+schema_version = {schema}
+mode = "{source_check.MODES[schema]}"
 native_manifest = "{evidence.relative_to(root).as_posix()}"
 native_manifest_sha256 = "{docs.sha256(evidence)}"
 """), encoding="utf-8")
-        shutil.copytree(native, site)
-        for command in ("enhance", "verify"):
-            code, output = run(command, self.program, command, *common, site)
-            outcome[command] = [code, "" if code == 0 else output.splitlines()[-1]]
-        if outcome["enhance"][0] == 0:
-            manifest = json.loads((site / "api/presentation.json").read_text(encoding="utf-8"))
+            shutil.copytree(native, site)
+            if run(f"enhance-{schema}", self.program, "enhance", *common, site):
+                run(f"verify-{schema}", self.program, "verify", *common, site)
+        outcome["steps"] = steps(schemas)
+        if passed(outcome):
+            manifest = json.loads((work / "site-2/api/presentation.json").read_text(encoding="utf-8"))
             outcome["counts"] = manifest["counts"]
+            # Operators that the release inventories, with or without a link.
+            outcome["inventoried_operators"] = [
+                d["name"] for f in manifest["source_view"]["files"] for d in f["declarations"] if '"' in d["name"]]
         return outcome
 
 
+def steps(schemas: tuple = (1, 2)) -> list[str]:
+    return ["enhance-plain", "verify-plain",
+            *(f"{step}-{schema}" for schema in schemas for step in ("pin", "enhance", "verify"))]
+
+
 def passed(outcome: dict) -> bool:
-    return all(outcome.get(step, [1])[0] == 0 for step in ("plain", "pin", "enhance", "verify"))
+    return all(outcome.get(step, [1])[0] == 0 for step in outcome["steps"])
 
 
 def package_names(api: Path) -> list[str]:
@@ -157,13 +197,18 @@ def package_names(api: Path) -> list[str]:
                   for page in api.glob("*.html") if page.name != "index.html")
 
 
-def mentions(site: Path, name: str, unit_file: str) -> list[str]:
-    """Places that show a unit that must stay private: its page, its source
-    pages or a search record of its own."""
-    shown = [f"page {p}" for p in package_names(site / "api") if p == name]
-    shown += [p.relative_to(site).as_posix() for p in site.rglob(unit_file + ".ad?.html")]
+def mentions(site: Path, name: str) -> list[str]:
+    """Where a site shows a unit: its page, the index, source pages or search
+    records. The body of its parent may name it, so other pages are not read."""
+    shown = [f"page {p}" for p in package_names(site / "api") if p.lower() == name.lower()]
+    shown += [f"source {p.relative_to(site).as_posix()}"
+              for p in site.rglob(name.lower().replace(".", "-") + ".ad?.html")]
+    index = re.sub(r"<[^>]+>", " ", (site / "api/index.html").read_text(encoding="utf-8"))
+    if re.search(rf"\b{re.escape(name)}\b", index, re.I):
+        shown.append("index")
     records = json.loads((site / "api/gnatdoc-search-index.json").read_text(encoding="utf-8"))["records"]
-    return shown + [f"search {r['name']}" for r in records if r["name"].lower().startswith(name.lower())]
+    return shown + [f"search {r['name']}" for r in records
+                    if f"{r['name']}.".lower().startswith(name.lower() + ".")]
 
 
 def fixture(release: Release, out: Path, folders: list[Path], packages: list[str]) -> tuple[dict, Path]:
@@ -189,13 +234,29 @@ def fixture(release: Release, out: Path, folders: list[Path], packages: list[str
     return outcome | release.enhance(work, work, work / "native", ["src"], packages), work
 
 
-def private_state(outcome: dict, site: Path, unit: str, unit_file: str) -> str:
-    if outcome["plain"][0] == 2 and outcome["plain"][1].endswith(MISMATCH.format(unit.lower())):
+def destinations(site: Path) -> set[tuple]:
+    """Every declaration with its line, and every body link, of a site."""
+    files = json.loads((site / "api/presentation.json").read_text(encoding="utf-8"))["source_view"]["files"]
+    found = set()
+    for file in files:
+        for d in file["declarations"]:
+            found.add((file["package"], d["name"], d["line"]))
+            if d.get("body_line"):
+                found.add((file["package"], d["name"], d["line"], d["body_source"], d["body_line"]))
+    return found
+
+
+def private_state(outcome: dict, work: Path, unit: str, least: dict) -> str:
+    """`resolved` needs every step to pass, no trace of the private unit in
+    any site, and at least the published pages and links that `least` counts."""
+    code, message = outcome["enhance-plain"]
+    if code == 2 and message.endswith(MISMATCH.format(unit.lower())):
         return "reproduced"
     if not passed(outcome):
         return "changed"
-    outcome["shown"] = mentions(site, unit, unit_file)
-    return "changed" if outcome["shown"] else "resolved"
+    outcome["shown"] = [f"{site.name}: {m}" for site in sorted(work.glob("site-*")) for m in mentions(site, unit)]
+    outcome["short"] = [k for k, n in least.items() if outcome["counts"].get(k, 0) < n]
+    return "changed" if outcome["shown"] or outcome["short"] else "resolved"
 
 
 def u13(release: Release, out: Path) -> dict:
@@ -203,31 +264,53 @@ def u13(release: Release, out: Path) -> dict:
         packages, finding = U13[case]
         outcome, work = fixture(release, out, [HERE / "u13/base", HERE / "u13" / case], packages)
         if finding:
-            outcome["state"] = private_state(outcome, work / "site", "Repro.Hidden", "repro-hidden")
-        else:
-            hidden = mentions(work / "site", "Repro.Hidden", "repro-hidden") if passed(outcome) else []
-            good = passed(outcome) and bool(hidden) == ("Repro.Hidden" in packages)
-            outcome["state"] = "control passed" if good else "CONTROL FAILED"
+            outcome["state"] = private_state(outcome, work, "Repro.Hidden", LEAST)
+            return outcome
+        public = "Repro.Hidden" in packages
+        least = LEAST_BOTH if public else LEAST
+        good = passed(outcome) and all(outcome["counts"].get(k, 0) >= n for k, n in least.items())
+        if good:
+            shown = mentions(work / "site-2", "Repro.Hidden")
+            kinds = {m.split()[0] for m in shown}
+            good = (kinds == {"index", "page", "source", "search"} and "search Repro.Hidden.Same" in shown
+                    if public else not shown)
+        outcome["state"] = "control passed" if good else "CONTROL FAILED"
         return outcome
 
     with ThreadPoolExecutor(3) as pool:
         return dict(zip(U13, pool.map(one, U13)))
 
 
-def operator_state(entries: list[dict]) -> str:
-    linked = [entry[kind] for entry in entries for kind in ("specification", "body")]
-    return "resolved" if linked and all(linked) else "changed" if any(linked) else "reproduced"
+def operator_state(entries: list[dict], inventoried: list[str] = ()) -> str:
+    """`reproduced` means exactly the recorded behavior: no operator has a
+    link, and the release does not inventory any. A wrong link, some links or
+    a recorded omission is `changed`."""
+    links = [entry[kind] for entry in entries for kind in ("specification", "body")]
+    if links and all(link is True for link in links):
+        return "resolved"
+    return "reproduced" if links and not inventoried and all(link is None for link in links) else "changed"
 
 
 def u14(release: Release, out: Path) -> dict:
     outcome, work = fixture(release, out, [HERE / "u14"], ["Repro"])
-    entries = callables(work / "site", work) if passed(outcome) else []
+    entries = callables(work / "site-2", work) if passed(outcome) else []
     operators = [e for e in entries if e["name"].startswith('"')]
     named = [e for e in entries if e not in operators]
-    good = len(operators) == 5 and len(named) == 2 and all(e["specification"] and e["body"] for e in named)
-    outcome |= {"operators": operators, "named": named, "state": operator_state(operators),
+    good = len(operators) == 5 and len(named) == 2 and all(
+        e["specification"] is True and e["body"] is True for e in named)
+    outcome |= {"operators": operators, "named": named, "state": operator_state(operators, outcome.get("inventoried_operators", [])),
                 "control": "control passed" if good else "CONTROL FAILED"}
     return outcome
+
+
+def compare(before: set[tuple], after: set[tuple], added: int) -> tuple[str, list]:
+    """Each destination of the control must be kept as it was, and each added
+    package must bring declarations; at least one of them must have a body link."""
+    lost, new = sorted(before - after), after - before
+    old = {d[0] for d in before}
+    gained = {d[0] for d in new if d[1] != d[0]} - old
+    bodies = any(len(d) > 3 and d[1] != d[0] and d[0] not in old for d in new)
+    return "changed" if lost or len(gained) != added or not bodies else "resolved", lost
 
 
 def corpus(release: Release, out: Path) -> dict:
@@ -257,9 +340,9 @@ def corpus(release: Release, out: Path) -> dict:
         directories = [d for p in chosen for d in p["source_dirs"]]
         packages = sorted(u.name for u in docs.scan_dirs(directories).values() if not u.private_unit)
         outcome = {"packages": len(packages), "native_pages": len(package_names(work / "native/api"))}
-        outcome |= release.enhance(ROOT, work, work / "native", directories, packages)
+        outcome |= release.enhance(ROOT, work, work / "native", directories, packages, (2,))
         if passed(outcome):
-            outcome["operators"] = [e for e in callables(work / "site", ROOT) if e["name"].startswith('"')]
+            outcome["operators"] = [e for e in callables(work / "site-2", ROOT) if e["name"].startswith('"')]
         return outcome
 
     with ThreadPoolExecutor(2) as pool:
@@ -269,9 +352,14 @@ def corpus(release: Release, out: Path) -> dict:
     good = passed(control) and control["packages"] == len(
         [p for p in config if not p.startswith("Market.Optimization")])
     control["state"] = "control passed" if good else "CONTROL FAILED"
-    control["operator_state"] = operator_state(control.get("operators", []))
-    full["state"] = private_state(full, out / "corpus-optimization/site", "Market.Optimization.Selection_Order",
-                                  "market-optimization-selection_order")
+    control["operator_state"] = operator_state(control.get("operators", []),
+                                               control.get("inventoried_operators", []))
+    # With the library, nothing of the control may be lost.
+    least = {k: control.get("counts", {}).get(k, 0) for k in LEAST} | {"public_packages": full["packages"]}
+    full["state"] = private_state(full, out / "corpus-optimization", "Market.Optimization.Selection_Order", least)
+    if full["state"] == "resolved":
+        before, after = (destinations(out / f"corpus-{label}/site-2") for label in ("published", "optimization"))
+        full["state"], full["lost"] = compare(before, after, full["packages"] - control["packages"])
     return {"published": control, "with_optimization": full}
 
 
@@ -285,6 +373,8 @@ def main() -> int:
         docs.TOOLCHAIN = args.toolchain.resolve()
     release = Release(args.gnatdoc)
     out = docs.OUT / "upstream" / release.version
+    # An interrupted run must not leave the previous result.
+    docs.write_json(out / "report.json", {"enhancer": release.version, "incomplete": True})
     report = {"enhancer": release.version, "u13": u13(release, out / "u13"), "u14": u14(release, out)}
     if args.corpus:
         report["corpus"] = corpus(release, out)
@@ -302,7 +392,7 @@ def main() -> int:
                   report["corpus"]["with_optimization"]["state"])]
     for name, outcome, state in rows:
         failed |= state == "CONTROL FAILED"
-        errors = [f"{s}: {outcome[s][1]}" for s in ("plain", "pin", "enhance", "verify")
+        errors = [f"{s}: {outcome[s][1]}" for s in outcome["steps"]
                   if outcome.get(s, [0])[0] != 0]
         print(f"  {name}: {state}" + (f" ({errors[0]})" if errors else ""))
     print(f"report: {(out / 'report.json').relative_to(ROOT)}")
