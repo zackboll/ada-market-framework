@@ -652,7 +652,7 @@ test-examples:
 
 # Build the application of docs/getting-started.md in a new directory outside
 # the source tree. The first target needs only GNAT and GPRbuild, the second
-# one Alire. Both keep the directory and print its name.
+# one Alire. The directory is removed after success; KEEP_APP=1 keeps it.
 .PHONY: test-getting-started test-getting-started-alire
 test-getting-started:
 	sh examples/consumer/check.sh gprbuild "$(GPRBUILD)"

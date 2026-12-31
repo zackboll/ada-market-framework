@@ -14,7 +14,8 @@ tree.
   only `PATH`, `HOME` (the new directory) and `GPR_PROJECT_PATH`.
   `make test-getting-started-alire` builds the same application with Alire from
   its manifest alone. Both compare the output with the text in the guide. The
-  directory is kept and its name printed.
+  directory is removed after success and kept after a failure or with
+  `KEEP_APP=1`. The link to the checkout is removed first, on its own.
 - **Hosted.** The Debian job runs the first check and the Alire job the second.
 - **The guide cannot drift.** Every `ada` and `text` fence must be a verbatim
   part of these files ([MARKET-DOC-037](MARKET-DOC-037.md)).

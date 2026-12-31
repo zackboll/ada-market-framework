@@ -51,21 +51,35 @@ alr exec -- make demo
 ```
 
 Selecting and updating need network access; building and testing afterwards do not.
-Prefix every `make` command with `alr exec --`: Alire does not add its compiler to your
-shell's `PATH`.
+Alire does not add its compiler to your shell's `PATH`. Without the Debian packages `gnat` and
+`gprbuild`, a plain `make` or `gprbuild` command therefore stops because `gprbuild` is not found:
+
+| Command | With Debian packages | With Alire |
+| --- | --- | --- |
+| Make targets | `make test` | `alr exec -- make test` |
+| GPRbuild itself | `gprbuild -p -P gpr/market_cli.gpr` | `alr exec -- gprbuild -p -P gpr/market_cli.gpr` |
+| Alire's own commands | Not available | `alr build` |
+| Programs already built | `./build/bin/market` | `./build/bin/market` |
+
+Other guides often show the plain `make` command. With Alire, put `alr exec --` in front of it.
 
 ## Run the compiled examples
 
 Every program on the [examples pages](example-bar.md) is compiled and its output compared
-on every change. Run them all, then one of them:
+on every change. Run them all, then one of them. With Debian packages:
 
 ```sh
 make test-examples
 ./build/bin/example_bar
-alr exec -- make test-examples-storage
 ```
 
-The last command needs Alire, because those examples use SQLite.
+With Alire, which also builds the examples that use SQLite:
+
+```sh
+alr exec -- make test-examples
+alr exec -- make test-examples-storage
+./build/bin/example_bar
+```
 
 ## Find your way around
 
@@ -81,7 +95,8 @@ The last command needs Alire, because those examples use SQLite.
 | `docs/` | These guides |
 | `build/` | Everything generated; Git ignores it |
 
-Run `make`, `alr` and `gprbuild` from the repository root.
+Run `make`, `alr` and `gprbuild` from the repository root, with the prefix `alr exec --` for `make`
+and `gprbuild` if you use Alire.
 
 ## Choose a project file
 
@@ -188,18 +203,25 @@ A bar is checked when it is created. [`Market.Bars.Create`](api:Market.Bars.Crea
 or rounded for you. The indicator has no value until it has seen three closes, so the
 program asks `Is_Ready` first.
 
-### Build it with GPRbuild
-
 Start in a new directory that is not inside the checkout from the steps above. This block clones the
-framework again beside your application; you can move the first checkout here instead.
-`GPR_PROJECT_PATH` tells GPRbuild where the imported project files are:
+framework again beside your application; you can move the first checkout here instead:
 
 ```sh
 mkdir -p ~/work
 cd ~/work
 git clone https://github.com/zackboll/ada-market-framework.git
 cp -R ada-market-framework/examples/consumer first_app
-cd first_app
+```
+
+Then build it in one of the following two ways.
+
+### Build it with GPRbuild
+
+This way needs the Debian packages `gnat` and `gprbuild`. If you installed only Alire, go on to the
+next section. `GPR_PROJECT_PATH` tells GPRbuild where the imported project files are:
+
+```sh
+cd ~/work/first_app
 export GPR_PROJECT_PATH="$PWD/../ada-market-framework/gpr"
 gprbuild -p -P first_app.gpr
 ./bin/first_app
@@ -210,9 +232,8 @@ writable. Its sources are not changed.
 
 ### Build it with Alire
 
-Alire sets the project path for you. The manifest pins the framework to the neighbouring
-checkout. If you skipped the GPRbuild section, run its first four commands to get the same
-layout.
+This way needs no other compiler. `alr build` uses Alire's own tools and sets the project path for
+you. The manifest pins the framework to the neighbouring checkout:
 
 ```text
 name = "first_app"
@@ -266,8 +287,9 @@ a bar with a negative low was rejected
 `make test-getting-started` builds this application in a new directory outside the source
 tree, with GPRbuild and an otherwise empty environment, and compares this output.
 `make test-getting-started-alire` builds it with Alire, which has to find the framework from the
-manifest alone. Both keep the directory and
-print its name.
+manifest alone. That target calls `alr` itself and needs no prefix; with Alire, the first one is
+`alr exec -- make test-getting-started`. Both remove the directory after success. Add `KEEP_APP=1` to
+keep it; after a failure it always stays, and its name is printed.
 
 ## Where to go next
 

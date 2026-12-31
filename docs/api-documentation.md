@@ -80,7 +80,7 @@ Sparrow projects: run them as `alr -n exec -- make <target>` (see
 | `make test-docs` | Offline tests of the tooling; no GNATdoc required. |
 | `make test-examples` | Builds `examples/ada/api_examples.gpr` with GNAT, runs each example twice and compares its output with `examples/ada/expected/`. See [Compiled examples](#compiled-examples). |
 | `make test-examples-storage` | The same for the examples that use SQLite, and a check of the tutorials' datasets; needs Alire (`alr exec -- make test-examples-storage`). |
-| `make test-getting-started`, `make test-getting-started-alire` | Build the application of the getting-started guide in a new directory outside the source tree, with GPRbuild or Alire, and compare its output. They keep the directory and print its name. |
+| `make test-getting-started`, `make test-getting-started-alire` | Build the application of the getting-started guide in a new directory outside the source tree, with GPRbuild or Alire, and compare its output. The directory is removed after success; `KEEP_APP=1` keeps it, and a failure always does. |
 
 To read the site, serve it on loopback, then open `http://127.0.0.1:8000/`:
 
