@@ -1,15 +1,213 @@
 # Architecture
 
-## Current scope
+The framework turns a dataset into tested research results on one machine. This page explains
+how the parts fit together. It starts with the paths that data and decisions take, then
+describes each component. For tasks, start with [getting started](getting-started.md); to pick
+a project file, see [choosing a library](library-selection.md).
 
-The Ada market-data core and offline fixture CLI are independent of the first
-provider, the Alpaca historical-bars collector. Offline strategies produce
-target positions; daily and minute backtests can reconcile them into fills.
-Broker execution, dynamic plugin loaders, and a trading dashboard are deferred.
+## Scope
 
-The immediate goal is a reproducible path from a small fixture to validated bars
-and useful command-line output. Synthetic fixtures make that path usable without
-an account, credentials, a subscription, or network access.
+The core defines validated bars and an offline CSV format. Around it are SQLite storage, a
+collector for one provider (Alpaca), deterministic replay, strategies, simulated portfolios,
+optimization, validation, and local web terminals. Every research result comes from simulation.
+
+There is no order submission, broker connection or plugin loader. The local web terminals show
+data, control collection and run simulated research; none of them trades. All public examples
+and tests use synthetic data and need no account.
+
+## How data flows
+
+```text
+ provider ──HTTPS──> collector ──> private archive ──verify──> SQLite
+                                                                 │
+ synthetic CSV ──validate──> bars ──import───────────────────────┤
+                                                                 │
+              calendar ──────────────┐                    read-only capture
+                                     v                           │
+                               replay snapshot  <────────────────┘
+                                     │
+          ┌──────────────────────────┼───────────────────────────┐
+          v                          v                           v
+   strategy runner           portfolio backtest          sweep and validation
+   (decisions only)          (cash, costs, fills)        (many backtests on slices)
+                                     │                           │
+                                     v                           v
+                              performance and            stability, statistics,
+                              benchmarks                 overfitting diagnostics
+```
+
+- **Values never improve on the way.** A bar is checked once and then stays as it is. Missing
+  observations remain missing: no stage fills or interpolates them.
+- **The snapshot separates storage from research.** Capture reads all series in one read-only
+  transaction. After that no research code touches the database, so a run cannot change because
+  someone imported data meanwhile.
+- **The calendar is an input of its own.** It says which observations should exist and when they
+  are known. Data alone cannot show what is missing.
+- **Results own their contents.** They hold no reference to the replay or the strategy, and each
+  carries a digest of its inputs, so two runs can be compared.
+
+## How a strategy is called
+
+The runner, or an engine that contains one, drives your strategy:
+
+```text
+ Start                                      once; reset all state here
+ for each release, in time order:
+    the release's bars become visible       absent slots stay absent
+    On_Release (Batch, Decisions)           also during warm-up
+    the decision set is checked             one bad target rejects the release
+    evaluation only: targets are published  also when there are none
+ Finish (Completed)                         once
+
+ any exception on the way:  Finish (Failed), then the original exception
+```
+
+That last line describes the runner. Engines that run many strategies can replace the exception:
+
+| Engine | Daily | Minute |
+| --- | --- | --- |
+| Sweep | `Candidate_Failure`, naming the cause | `Candidate_Failure`, naming the cause |
+| Walk-forward test | `Candidate_Failure`, naming the cause | The original exception |
+| Continuous validation | `Run_Failure`, naming the cause | `Market.Backtest.Execution_Failure`, naming the fold but not the cause |
+
+To find a hidden cause, run the strategy alone. An exception from `Finish (Completed)`
+itself is passed on, and `Finish` is not called again.
+
+During warm-up a strategy may update its state but not set a target. Only the current batch
+is passed to it. This keeps ordinary code causal, but it is not a sandbox: a strategy that was
+given the whole snapshot could look ahead. [Extending the framework](extending.md) lists the
+exact rules.
+
+## How a decision becomes a fill
+
+Both portfolio engines use the same order for each release. Everything the strategy sees has
+already settled:
+
+```text
+ daily:   opening of this session ─> earlier targets settle ─┐
+ minute:  every opening up to now ─> earlier targets settle ─┤
+                                                             v
+          sales first, then purchases, each in slot order
+          known closes value the account; absent ones use the last close
+          the strategy is called (with the account, if it asked for it)
+          its new targets replace the outstanding ones
+```
+
+- A target settles at a **later** opening, never at the price it was based on.
+- On the minute clock a bar is known one minute after its label, plus the configured lag, and an
+  opening at exactly that instant is too early. The decision on the 14:30 bar therefore fills at
+  14:32 at the earliest. The [minute engine guide](intraday-backtest.md) has a table.
+- A change settles in full or not at all. If cash would become negative, the target stays
+  outstanding and is tried again at each later opening until it fills or is replaced. This can
+  even happen to a sale whose fee exceeds its proceeds.
+- A missing opening fills nothing and leaves the target in place.
+- Nothing is sold when the run ends. Targets that could not fill are reported as unresolved.
+
+Slippage first moves the price against you, the amount is then rounded, and the commission is
+computed from it. Money is an exact integer number of eight-decimal dollars. Only ratios such
+as returns are approximate. See [portfolio accounting](portfolio-accounting.md).
+
+## Where training ends and testing begins
+
+```text
+ sessions   1-15    16-30   31-45   46-60   61-75
+ fold 1     train   train   TEST
+ fold 2             train   train   TEST
+ fold 3                     train   train   TEST
+
+ per fold:  sweep on the training slice ─> rank ─> freeze one winner
+            ─> new strategy, new or continuing account ─> run the test once
+```
+
+- Training works on its own copy of the training sessions. Neither the test data nor its
+  resource limit reaches the ranking.
+- Test warm-up replays sessions before the test to fill indicators. They may belong to training;
+  no trade is made in them.
+- **Walk-forward** gives every test new capital. A fold without an eligible candidate is reported
+  as such, and the others continue.
+- **Continuous** validation carries one account through adjacent tests. At each boundary the
+  strategy is replaced and its open targets are cancelled, while cash and holdings stay. A
+  fold without an eligible candidate ends the whole run.
+- Benchmarks, cost scenarios, stability and statistics read finished results. None of them can
+  influence a selection.
+
+Daily and minute training differ in one point. Daily training has no warm-up of its own, so
+indicators fill up inside the training window. Minute training that starts at the beginning
+of the replay includes the replay's warm-up.
+
+## Daily and minute packages
+
+The two clocks have separate types, so that one cannot be used for the other by mistake. All names
+start with `Market.`:
+
+| Step | Daily | Minute |
+| --- | --- | --- |
+| Calendar | `Collection.Session_Calendar` | `Collection.Intraday.Schedule` |
+| Replay | `Replay` | `Replay.Intraday` |
+| Capture from SQLite | `Replay.SQLite` | `Replay.Intraday.SQLite` |
+| Strategy and runner | `Strategies`, `Strategies.Runner` | `Strategies.Intraday`, `Strategies.Intraday.Runner` |
+| Reference rules | `Reference.Dual_SMA` and others | `Reference.Intraday.Dual_SMA` and others |
+| Share-only backtest | `Backtest` | `Backtest.Intraday` |
+| Portfolio | `Backtest.Portfolios` | `Backtest.Intraday.Portfolios` |
+| Allocation | `Backtest.Allocation` | `Backtest.Intraday.Allocation` |
+| Performance | `Backtest.Performance` | `Backtest.Intraday.Performance` |
+| Benchmarks | `Backtest.Benchmarks` | `Backtest.Intraday.Benchmarks` |
+| Sweep | `Optimization.Sweeps` | `Optimization.Intraday_Sweeps` |
+| Sweep analysis | `Optimization.Analysis` | `Optimization.Intraday_Analysis` |
+| One holdout | `Validation.Windows` with `Fixed_Holdout` | `Validation.Intraday.Holdouts` |
+| Walk-forward | `Validation.Walk_Forward` | `Validation.Intraday.Holdouts.Walk_Forward` |
+| Continuous | `Validation.Continuous` | `Validation.Intraday.Holdouts.Continuous` |
+| Cost sensitivity, new capital per fold | `Validation.Sensitivity` | None |
+| Cost sensitivity, continuous | `Validation.Continuous.Sensitivity` | `Validation.Intraday.Holdouts.Continuous.Sensitivity` |
+| Benchmark of a validation | `Validation.Benchmarks` | `Validation.Intraday.Holdouts.Continuous.Benchmarks` |
+| Statistics input | `Validation.Statistics.Continuous` | `Validation.Intraday.Holdouts.Continuous.Sources` |
+| Parameter stability | `Validation.Stability` | `Validation.Intraday.Stability` |
+| Market regimes | `Validation.Regimes` | `Validation.Intraday.Regimes` |
+| Trials from a sweep | `Validation.Statistics.Trials.From_Sweeps` | None |
+
+Money, costs, sizing, the window configuration and the statistics on finished results are shared by
+both clocks.
+
+## Who owns what
+
+| Object | Owner and lifetime |
+| --- | --- |
+| Replay snapshot | You. Declare it `aliased`. It cannot change after admission and must outlive every session that reads it |
+| Slice of a snapshot | Independent. The original may be gone |
+| Replay session | You. One reader at a time; reset it or create another to run again |
+| Batch, account copy, published decisions | Yours to keep: each owns its contents |
+| Decision set | Valid only during the callback |
+| Strategy | You. One run at a time |
+| Backtest, sweep and validation results | You. Independent of the replay, the schedule and the strategy |
+| SQLite connection | You. Use one per task. It closes itself when it goes out of scope |
+| Indicator state | You. One per series |
+
+Work runs on the caller's task unless you ask for a parallel sweep. Then a bounded pool runs the
+training candidates over the same read-only snapshot, each with its own strategy and account, and
+ends before the call returns. The snapshot must stay alive until then. Results do not depend on
+the number of workers.
+
+## Public API and program boundaries
+
+[Choosing a library](library-selection.md) lists the thirteen supported libraries, their
+dependencies and the parts that are internal. The programs draw a second boundary around the
+network:
+
+```text
+ may contact the provider:   market-alpaca   market-sync   market-data-service
+                                                                  ^
+                                              local Unix socket   │
+                                                                  │
+ no provider code:           market-data-request ─────────────────┤
+                             market-storage import-export ────────┤
+                             market-collection-terminal ──────────┘
+                             all other programs: files and SQLite only
+
+ web programs listen on 127.0.0.1 only
+```
+
+Only the service's short-lived worker reads the credentials that systemd delivers.
+[Operating local services](operations.md) describes these programs.
 
 ## Boundaries
 
@@ -19,7 +217,7 @@ an account, credentials, a subscription, or network access.
 | Private application | Actual strategies, parameters, research, and deployment choices. |
 | Runtime storage | Credentials, downloaded data, account state, and operational logs outside either Git repository. |
 
-The private application will consume a pinned framework version. The framework
+A private application consumes a pinned framework version. The framework
 must build and run its offline checks independently of private code or services.
 Keep it as a normal Ada project; add process boundaries only for a concrete need.
 
@@ -176,9 +374,11 @@ builder does all admission, accounting and hashing.
 `market_optimization.gpr` builds on `market_backtest.gpr` and its immutable
 replay dependency. `Market.Optimization.Sweeps` accepts caller-defined Ada
 axis and parameter types and uses the existing portfolio engine for both
-fixed-share and account-aware strategies. It retains only typed summaries
-and hashes, not per-candidate histories. The default executor is sequential;
-an explicit policy can use bounded native workers over the same snapshot.
+fixed-share and account-aware strategies. By default it retains only typed
+summaries and hashes. An explicit capture policy also keeps each candidate's
+evaluation equity; daily capture needs the sequential executor. That is the
+default executor; an explicit policy can use bounded native workers over the
+same snapshot.
 Workers own simulation and hashing state; the caller joins them before ordered
 publication. The [optimization guide](optimization.md)
 specifies identity framing and external consumption. The separate
@@ -211,8 +411,7 @@ policy through the ordinary portfolio engine and captures the two evaluation
 curves. [`Market.Validation.Benchmarks`](api:Market.Validation.Benchmarks) borrows the completed continuous ledger
 and projects fold reports from that same comparison. See the
 [benchmark guide](benchmark-analytics.md) for the library integration,
-admission ceilings and qualification commands. CLI and HTTP surfaces are
-unchanged.
+admission ceilings and qualification commands.
 
 [`Market.Validation.Stability`](api:Market.Validation.Stability) reads retained training evidence, including
 effective parameter identities in grid order. [Selection diagnostics](parameter-stability.md)
@@ -221,7 +420,7 @@ reference replay and opening schedule. Its [attribution child](market-regimes.md
 joins classifications to completed portfolios or comparisons, not reset summaries.
 
 `Statistics.Trials.From_Sweeps` imports compact equity optionally retained
-by sequential optimization, without a reverse dependency on validation.
+by sequential daily optimization, without a reverse dependency on validation.
 `Statistics.Trials` also accepts owned completed sources. `Inference`,
 `Multiple_Testing` and `Overfitting.CSCV` expose [selection-bias
 diagnostics](overfitting-diagnostics.md) without execution callbacks or
@@ -234,7 +433,6 @@ a time, and `Statistics.Distributions` summarizes available replicate metrics.
 Effects apply only to normalized wealth, not to executions or positions. The
 [statistical robustness guide](statistical-robustness.md) explains numerical
 availability, canonical evidence, and the offline consumer and test commands.
-No new CLI, HTTP or frontend surface is added.
 
 [`Market.Validation.Sensitivity`](api:Market.Validation.Sensitivity) uses that same library project and portfolio
 engine. It retains the original baseline validation evidence, reuses the
@@ -251,24 +449,24 @@ equity without relaxing passive benchmark matching. See the
 
 ## Offline research composition
 
-`market_reference_strategies.gpr` builds [`Market.Reference`](api:Market.Reference) and four ordinary
-consumers of the public strategy and indicator libraries. Nothing in the
-framework dispatch depends on those implementations. `market_backtest_cli.gpr`
-adds the bounded research JSON reader, existing calendar decoder and read-only
-SQLite capture. `market-backtest` validates the scope and explicit openings,
+`market_reference_strategies.gpr` builds [`Market.Reference`](api:Market.Reference) and ordinary
+consumers of the public strategy and indicator libraries, four for each clock.
+Nothing in the framework dispatch depends on those implementations.
+`market_research.gpr` owns the bounded research JSON reader, the typed
+configuration, strategy dispatch and report/hash encoding, and imports the
+calendar decoder and the read-only SQLite capture. `market_backtest_cli.gpr`
+adds the command line. `market-backtest` validates the scope and explicit openings,
 selects one concrete instance, runs the portfolio engine once and publishes a
-bounded summary or streams the existing financial trace. No collector, data
+bounded summary or streams the existing financial trace. No provider, data
 service, HTTP or broker dependency enters this application. See the
 [runner](research-runner.md) and [reference rules](reference-strategies.md).
 
-`market_research.gpr` owns the shared typed configuration, strategy dispatch and
-report/hash encoding. The separately built `market_backtest_terminal.gpr`
+The separately built `market_backtest_terminal.gpr`
 adds the dedicated Sparrow research composition, one protected admission slot
 and one native execution worker. The worker captures a consistent read-only
 SQLite snapshot, closes SQLite, executes once, then projects drawdowns, indicators
 and fill references before publishing the result. Presentation reads
-only the frozen replay and portfolio. The CLI contract and dependency boundary
-are unchanged. No collection client, provider adapter, libcurl or brokerage
+only the frozen replay and portfolio. No collection client, provider adapter, libcurl or brokerage
 interface is linked by the terminal.
 
 Daily and minute research are two instances of one generic coordinator, which owns
@@ -310,8 +508,8 @@ See [ALPACA-001](https://github.com/zackboll/ada-market-framework/blob/main/docs
 
 ## Historical storage
 
-`market_storage.gpr` depends on the market core and Sparrow SQLite, not on a
-provider. `market_storage_interface.gpr` exposes [`Market.Storage`](api:Market.Storage), the
+`market_storage.gpr` depends on the storage interface, the filesystem component
+and Sparrow SQLite, not on a provider. `market_storage_interface.gpr` exposes [`Market.Storage`](api:Market.Storage), the
 backend-independent Ada contract, without linking SQLite;
 [`Market.Storage.SQLite`](api:Market.Storage.SQLite) implements it. `market_storage_alpaca.gpr` adds a
 read-only dataset adapter over the existing request and page validators, and
@@ -324,8 +522,8 @@ consumers do not obtain broader authorization from the offline verifier.
 
 ## Local filesystem
 
-`market_filesystem.gpr` is shared by the offline Alpaca provider and SQLite
-backend. It owns path resolution, Git exclusion and filesystem privacy checks,
+`market_filesystem.gpr` is shared by the offline Alpaca provider, the SQLite
+backend, the calendar decoders and the web programs' token files. It owns path resolution, Git exclusion and filesystem privacy checks,
 without provider, HTTP, database or synchronization dependencies. Alpaca owns
 the run layout, cleanup and when to publish; SQLite owns sidecar policy and
 its lock-preserving header inspection. See [filesystem policy](filesystem.md).
@@ -349,8 +547,9 @@ collector's actual start and on the verified manifest before import. It needs
 neither the SQLite backend nor HTTPS. `market_sync_cli.gpr`
 composes it with SQLite and the production HTTPS transport. The plan command
 never invokes the transport. See [incremental collection](incremental-collection.md).
-`market_session_calendar.gpr` shares the v1 calendar decoder between the CLI and
-collection terminal, without linking the direct Alpaca synchronization adapter.
+`market_session_calendar.gpr` shares both calendar decoders between
+synchronization, the collection terminal and the research programs, without
+linking the direct Alpaca synchronization adapter.
 
 ## Credential-isolated data access
 
@@ -406,20 +605,17 @@ recovery. Planning reads use a separate read-only connection. Neither the
 service nor the protocol changes. See the [collection terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/collection-terminal.md)
 and [synchronization terminal](https://github.com/zackboll/ada-market-framework/blob/main/docs/synchronization-terminal.md) guides.
 
-## Deferred capabilities
+## Not provided
 
-A future brokerage execution component would need a security mapping,
-holdings and outstanding orders, broker access and independent limits. The
-simulated daily backtest is not such a component. Strategy code does not need
+A brokerage execution component would need a security mapping, holdings and
+outstanding orders, broker access and independent limits. The simulated
+backtests and portfolios are not such a component. Strategy code does not need
 broker credentials.
 
-Paper execution comes before any live execution, as a separate, explicit task.
-The bootstrap has no order submission path. A data-only adapter does not by
-itself reduce the permissions of the credential or broker session it uses.
-
-Defer the full dashboard until collection and replay are useful. Defer plugin
-discovery, distributed services, and general backtesting machinery until a
-working example demonstrates which interfaces are needed.
+The framework has no order submission path. If one is ever added, paper
+execution comes before live execution, as a separate and explicit task. A
+data-only adapter does not by itself reduce the permissions of the credential
+it uses. There is also no plugin discovery and no distributed service.
 
 ## Licensing
 

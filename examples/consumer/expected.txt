@@ -1,0 +1,5 @@
+day 1, average ready: FALSE
+day 2, average ready: FALSE
+day 3, average ready: TRUE
+average close: 20
+a bar with a negative low was rejected

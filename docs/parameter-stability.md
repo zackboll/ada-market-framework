@@ -1,5 +1,8 @@
 # Parameter stability
 
+This guide reports whether the parameters chosen in successive training windows stay the same, and
+how their neighbours performed. The [daily tutorial](tutorial-daily.md) reads such a report in step 11.
+
 For minute validations use [intraday parameter stability](intraday-parameter-stability.md).
 
 To report [selection bias](overfitting-diagnostics.md) alongside this

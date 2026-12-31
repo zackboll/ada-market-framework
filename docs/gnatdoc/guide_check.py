@@ -72,6 +72,18 @@ NATIVE_PAGE = re.compile(r"[0-9a-f]{64}\.html")
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*")
 ADA_FENCE = re.compile(r"^```ada[ \t]*\n(.*?)^```[ \t]*$", re.S | re.M)
 TEXT_FENCE = re.compile(r"^```text[ \t]*\n(.*?)^```[ \t]*$", re.S | re.M)
+#: Guides that explain a program in excerpts, and the files these come from.
+TUTORIALS = {
+    "getting-started": ("examples/consumer/src/first_app.adb", "examples/consumer/first_app.gpr",
+                        "examples/consumer/alire.toml", "examples/consumer/expected.txt"),
+    "tutorial-daily": (f"{EXAMPLES}/example_daily_research.adb",
+                       f"{EXAMPLES}/expected/example_daily_research.txt"),
+    "tutorial-minute": (f"{EXAMPLES}/example_minute_research.adb",
+                        f"{EXAMPLES}/expected/example_minute_research.txt"),
+}
+#: Their blocks without a fence language, which are not from a file: a directory
+#: layout and a pin with a commit.
+PLAIN_BLOCKS = {"getting-started": 2}
 #: How to refresh the evidence; appended once to every stale-evidence failure.
 PIN_HINT = ("refresh it with `alr -n exec -- make docs-source-pin`, review the candidate report, "
             "then `alr -n exec -- make docs-source-pin-adopt` and commit docs/gnatdoc/authored.json with "
@@ -318,6 +330,48 @@ def example_problems(data: dict, guides: dict[str, str], root: Path) -> list[str
     return problems
 
 
+def tutorial_problems(guides: dict[str, str], root: Path) -> list[str]:
+    """Every Ada and text fence of a guide in ``TUTORIALS`` is a run of whole
+    lines of one of the files listed for it (MARKET-DOC-034), so that a
+    tutorial cannot drift from the program it explains or from its output.
+    Text comes from files other than Ada sources. No other form of fence may
+    hide a block from this check, and blocks without a language are counted."""
+    problems = []
+    for guide, sources in TUTORIALS.items():
+        if guide not in guides:
+            continue
+        path, plain, body = f"docs/{guide}.md", 0, None
+        missing = [s for s in sources if not (root / s).is_file()]
+        if missing:
+            problems.append(f"{path}: its source {', '.join(missing)} does not exist")
+            continue
+        texts = {s: "\n" + (root / s).read_text(encoding="utf-8") for s in sources}
+        for line in guides[guide].splitlines():
+            if body is None:
+                if line in ("```ada", "```text", "```sh", "```"):
+                    language, body = line[3:], []
+                    plain += not language
+                elif re.match(r"(?:[\s>*+-]|\d+[.)])*(```|~~~)", line):
+                    problems.append(f"{path}: unsupported form of fence: {line!r}")
+            elif line != "```":
+                body.append(line)
+            else:
+                excerpt, start, body = "".join(f"{b}\n" for b in body), body[:1], None
+                if not excerpt.strip():
+                    problems.append(f"{path}: empty fence")
+                elif language in ("ada", "text") and not any(
+                        "\n" + excerpt in text for source, text in texts.items()
+                        if source.endswith(".adb") == (language == "ada")):
+                    problems.append(f"{path}: the {language} fence that starts with {start} is not "
+                                    f"a verbatim part of {', '.join(sources)}")
+        if body is not None:
+            problems.append(f"{path}: a fence is not closed")
+        if plain != PLAIN_BLOCKS.get(guide, 0):
+            problems.append(f"{path}: {plain} blocks without a language, "
+                            f"expected {PLAIN_BLOCKS.get(guide, 0)}")
+    return problems
+
+
 def policy_problems(root: Path, data: dict, *, packages: set[str], unpublished: dict,
                     attribution: str) -> list[str]:
     """This repository's rules for what the contract publishes and how."""
@@ -370,6 +424,7 @@ def policy_problems(root: Path, data: dict, *, packages: set[str], unpublished: 
         elif not isinstance(reason, str) or not reason.strip():
             problems.append(f"unpublished_guides: {path} needs a reason")
     problems += example_problems(data, guides, root)
+    problems += tutorial_problems(guides, root)
     home = (root / HOME).read_text(encoding="utf-8")
     if "{{" in home or "}}" in home:
         problems.append(f"{HOME}: double-brace tokens are not replaced in authored mode")

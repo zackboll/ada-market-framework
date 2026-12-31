@@ -1,5 +1,8 @@
 # Intraday sweeps and native workers
 
+This guide runs one minute strategy with many parameter values on the same history. The [minute tutorial](tutorial-minute.md)
+shows how a small change in costs changes the winner.
+
 Use `Market.Optimization.Intraday_Sweeps` in a private [`Market`](api:Market)
 consumer importing `market_optimization.gpr`. Pin the framework revision;
 keep source, data, parameters and output private. The library is offline.

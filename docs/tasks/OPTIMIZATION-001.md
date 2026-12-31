@@ -8,8 +8,8 @@ tree `e51a1fa5abc665abd64de37f6d7ec45f4b297696`. At inspection PRs #41 and #42
 were open; this implementation does not depend on their branches.
 
 See the [public guide](../optimization.md) for ownership, bounds and canonical
-framing, and the [fixed-share](../guides/example-optimization-fixed.md) and
-[account-aware](../guides/example-optimization-account.md) examples. The core
+framing, and the [fixed-share](../example-optimization-fixed.md) and
+[account-aware](../example-optimization-account.md) examples. The core
 uses the existing engines and exact trace writer, with no JSON, persistence,
 provider, brokerage or parallel path. Replay v1 identity is computed at
 admission instead of on each call. Portfolio configuration preflight uses the

@@ -1,5 +1,8 @@
 # Provider-independent Ada strategy interfaces
 
+This guide defines what a strategy may see and do, and how it is run. The [daily tutorial](tutorial-daily.md)
+builds one in step 6, and [extending the framework](extending.md) lists the rules in short form.
+
 For completed one-minute bars use [intraday strategies](intraday-strategies.md)
 and the [compiled minute example](example-minute-strategy.md). The rest of
 this guide describes daily strategies and their optional daily account hooks.

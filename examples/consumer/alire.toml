@@ -1,0 +1,18 @@
+name = "first_app"
+description = "First program that uses the Ada market framework"
+version = "0.1.0-dev"
+licenses = "Apache-2.0"
+maintainers = ["Your Name <you@example.com>"]
+maintainers-logins = ["your-login"]
+project-files = ["first_app.gpr"]
+executables = ["first_app"]
+auto-gpr-with = false
+
+[configuration]
+disabled = true
+
+[[depends-on]]
+market_framework = "*"
+
+[[pins]]
+market_framework = { path = "../ada-market-framework" }

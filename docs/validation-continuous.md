@@ -1,5 +1,9 @@
 # Continuous-capital walk-forward validation
 
+This guide carries one funded account through a series of held-out tests while the strategy's
+parameters are chosen again before each. The [daily tutorial](tutorial-daily.md) contrasts it with
+[independent tests](validation.md).
+
 Use `Statistics.Continuous.Capture` for the actual held-out curve or its
 matched comparison before [family diagnostics](overfitting-diagnostics.md).
 Do not substitute an independently reset sequence of fold returns.
