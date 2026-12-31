@@ -120,7 +120,7 @@ and put `alr` on your `PATH`. On an x86-64 Debian workstation:
 
 ```sh
 sudo apt-get update
-sudo apt-get install --no-install-recommends ca-certificates curl git libc6-dev \
+sudo apt-get install --no-install-recommends ca-certificates curl gcc git libc6-dev \
   libcurl4-openssl-dev libsqlite3-dev libssl-dev make openssl python3 unzip
 (
 set -eu
@@ -138,6 +138,9 @@ install -m 755 "$alire_download_dir/bin/alr" "$HOME/.local/bin/alr"
 export PATH="$HOME/.local/bin:$PATH"
 alr --version
 ```
+
+Some of the test targets below compile small C helpers with Debian's `gcc`. The Ada
+code uses Alire's compiler.
 
 The installation block stops if the download or checksum verification fails.
 Keep `$HOME/.local/bin` in your shell's `PATH` for future terminals. Debian 13's

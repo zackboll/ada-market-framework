@@ -131,7 +131,7 @@ from the authenticated configuration. The [CLI](research-runner.md) stays daily.
 
 Start from the [invented configuration](../examples/minute-research-config.json) and
 [calendar](../examples/minute-research-calendar.json). Both files follow the same
-owner-only policy as the daily files. All 17 members are required, and unknown or
+owner-only policy as the daily files. The configuration may have at most 64 KiB. All 17 members are required, and unknown or
 duplicate members are refused.
 
 | Member | Rule |

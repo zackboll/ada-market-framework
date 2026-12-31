@@ -198,7 +198,7 @@ network:
                                                                   ^
                                               local Unix socket   │
                                                                   │
- no provider code:           market-data-request ─────────────────┤
+ never contact the provider: market-data-request ─────────────────┤
                              market-storage import-export ────────┤
                              market-collection-terminal ──────────┘
                              all other programs: files and SQLite only

@@ -73,8 +73,8 @@ Three things follow from it:
   or provider code. You can test a strategy in full without SQLite.
 - **Strategies do not depend on indicators.** Import `market_indicators.gpr` as well if your
   rule uses them.
-- **No library depends on a provider.** Alpaca code is in separate components that only the
-  collection programs link.
+- **No library depends on a provider.** Alpaca code is in separate components. Only the
+  collection programs and `market-storage`, which imports archives offline, link them.
 
 ## Public libraries and internal parts
 

@@ -76,8 +76,12 @@ Its last archive may not have been checked, so do not import it by hand; see
 | Message | Why | What to do |
 | --- | --- | --- |
 | `invalid_research_configuration` | The file is not private, or a key or value is wrong | Compare with the [example](https://github.com/zackboll/ada-market-framework/blob/main/examples/research-config.json) |
-| `invalid_opening_schedule` and a reason | The openings do not match the calendar | Give one opening for each expected session, inside that session |
+| `invalid_opening_schedule` and a reason | The openings do not match the calendar | Give one opening for each expected session, inside that session. For `replay_outside_calendar`, shorten the replay range or extend the calendar. For `releases_after_cutoff`, move `availability_cutoff` later |
 | `incomplete_replay_coverage` | A session has no stored bar | `market-sync plan` shows which |
+| `invalid_private_calendar` | The calendar file is missing, not private, or not a valid daily calendar | Check its path and mode, then compare with the [example](https://github.com/zackboll/ada-market-framework/blob/main/examples/sync-sessions.json) |
+| `replay_admission_failed` | The request and the stored data do not fit together: for example, a stored bar on a day the calendar does not expect, or more data than a limit allows | Check the range, the series and the calendar |
+| `invalid_simulated_execution_price` | An opening price is outside the valid price range after slippage | Check the price and the slippage |
+| `research_run_failed` | The configuration file is in a Git checkout or its directory does not exist; or any other failure | Move the file, or correct its path. Otherwise run `market-backtest --demo`; if that works, the cause is in the configuration or the data |
 | `sqlite_capture_failed` | Any database error | `market-storage summary` names the category |
 | `startup failed (configuration, database, or listener)` | The token file, the database or the port | Check the database with `market-storage summary`, the token file's mode and length, then try another `--port`. The collection program also refuses two equal tokens |
 | `market-backtest-terminal: startup or service failure` | The same, or the research configuration | For daily research, run `market-backtest --config` first |
@@ -93,6 +97,12 @@ Its last archive may not have been checked, so do not import it by hand; see
 | `rate_limited` | The limit of requests per minute (at most ten) is used up, or the machine has just started | Wait a minute; after a worker was killed, up to three |
 | `rate_unavailable` | The rate ledger cannot be read | An administrator must look at it. Do not delete it |
 | `archive_capacity` | The archive budget or the disk is too small | An administrator stops the service, moves whole `run-*` directories to private storage, leaves the ledger, and starts it again. Moved runs can no longer be exported. The budget cannot exceed 512 MiB |
+| `archive_unavailable` | The archive directory cannot be checked, for example because it has a link or a file that is not private | An administrator must look at it |
+| `busy` | Another collection or export is running | Wait and repeat |
+| `work_limit`, `deadline` | The job used up its attempts or its time | Ask for fewer days or symbols |
+| `collection_failed` | The provider, the network or the check of a response failed | Try again later. If it persists, tell the administrator |
+| `credentials_or_unsafe_request` | The service refused its own credentials or environment before it contacted the provider | An administrator checks the credential files |
+| `worker_unavailable`, `worker_failed`, `archive_or_worker_failed` | The job could not start, ended abnormally, or its result could not be stored or sent | An administrator checks the disk space and the state directory |
 | `export_disabled` | Export is off, which is the default | Collection still works. Enabling export is the administrator's decision |
 | `run_unavailable`, `export_unavailable` | The run ID is wrong or the archive does not verify | Check the ID, then have the archive inspected |
 | `unverified_collection_response` | The reply was lost, so the outcome is unknown | Do not repeat the request. Follow the [collection terminal guide](https://github.com/zackboll/ada-market-framework/blob/main/docs/collection-terminal.md) |

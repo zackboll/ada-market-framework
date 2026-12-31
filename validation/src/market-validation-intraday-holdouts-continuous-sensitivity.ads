@@ -133,7 +133,8 @@ package Market.Validation.Intraday.Holdouts.Continuous.Sensitivity is
    --  @exception Scenario_Failure Training, execution or evidence failed,
    --  including per-result workload that does not reconcile with the
    --  reservation (unreconciled_workload); no partial result.
-   --  @exception Invalid_Configuration (Optimization.Intraday_Analysis) Invalid ranking.
+   --  @exception Invalid_Configuration (Optimization.Intraday_Analysis) Invalid ranking or filter.
+   --  @exception Invalid_Metric (Optimization.Intraday_Analysis) Nonfinite ratio bound in a filter.
    --  @exception Invalid_Configuration (Market.Backtest) Invalid finance for some scenario.
    --  @exception Invalid_Execution_Policy (Market.Optimization) Parallel capacity cannot admit
    --  one training simulation of a nonempty raw grid.

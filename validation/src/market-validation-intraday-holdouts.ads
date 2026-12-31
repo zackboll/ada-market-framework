@@ -190,6 +190,7 @@ private
    --  @return Owned evidence, with an explicit absence when no row is eligible.
    --  @exception Limit_Exceeded The grid and the reserved test do not fit Limits.
    --  @exception Invalid_Configuration (Optimization.Intraday_Analysis) Invalid ranking or filter.
+   --  @exception Invalid_Metric (Optimization.Intraday_Analysis) Nonfinite ratio bound in a filter.
    --  @exception Invalid_Definition (Sweep) The sweep's row count differs from the preflight count.
    function Execute
      (Input : Replay.Intraday.Snapshot; First : Positive; W : Window; Ordinal : Natural;

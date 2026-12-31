@@ -51,7 +51,7 @@ package Research_Results is
    --  @field Series Replayed series.
    --  @field Input Captured input.
    --  @field Portfolio Simulation result.
-   --  @field Summary JSON summary for the status route (under 64 KiB).
+   --  @field Summary JSON summary for the result summary route (under 64 KiB).
    --  @field Identity Digest identifying the run.
    --  @field Grid Chart overlays.
    --  @field Curve Drawdown curve; it must reproduce the maximum drawdown

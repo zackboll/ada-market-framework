@@ -135,7 +135,12 @@ package Research_Config is
    --  with a calendar; call `Validate_Schedule` next.
    --  @param Path Absolute path of the private configuration file.
    --  @return Settings with `Series` keys and `Sessions` openings as listed.
-   --  @exception Invalid_Config The path, file or any setting is rejected.
+   --  @exception Invalid_Config The path, file or any setting is rejected,
+   --  except for the two cases below.
+   --  @exception Unsafe_Path (`Market.Filesystem.Unsafe_Path`) The path cannot
+   --  be resolved safely or is in a Git working tree.
+   --  @exception Unavailable (`Market.Filesystem.Unavailable`) The containing
+   --  directory does not exist or cannot be read.
    --  @exception Invalid_Schedule An opening is not exactly a `date` and a
    --  valid `opens_at` timestamp.
    function Read_Private (Path : String) return Configuration;

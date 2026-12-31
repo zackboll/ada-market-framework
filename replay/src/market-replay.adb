@@ -116,8 +116,8 @@ package body Market.Replay is
       end if;
       --  The schedule is the calendar's sessions from Replay_Start through
       --  Replay_End. Every one of them must be released by the availability
-      --  cutoff, so a replay never schedules a session whose data could
-      --  still change after the snapshot was taken.
+      --  cutoff that the caller states. Both are modeled times; neither is
+      --  compared with the time of the capture.
       for I in 1 .. Collection.Session_Count (Calendar) loop
          declare
             Item : constant Collection.Session := Collection.Session_At (Calendar, I);
