@@ -2683,5 +2683,65 @@ class GuardTests(unittest.TestCase):
         self.assertEqual((report.failures, report.source_checked), ([], []))
 
 
+
+class UpstreamFixtureTest(unittest.TestCase):
+    """tests/upstream: the reproductions of enhancer findings U13 and U14."""
+    HERE = Path(__file__).resolve().parent / "upstream"
+
+    def test_issue_reports_show_the_fixtures(self):
+        for report, sources in (("U13", {"repro.ads": "u13/base", "repro.adb": "u13/base",
+                                         "repro-hidden.ads": "u13/private_generic",
+                                         "repro-hidden.adb": "u13/base"}),
+                                ("U14", {"repro.ads": "u14", "repro.adb": "u14"})):
+            text = (docs.ROOT / f"docs/tasks/ENHANCER-{report}.md").read_text(encoding="utf-8")
+            shown = dict(re.findall(r"`src/([\w.-]+)`:\n\n```ada\n(.*?)```", text, re.S))
+            self.assertEqual(shown, {name: (self.HERE / folder / name).read_text(encoding="utf-8")
+                                     for name, folder in sources.items()})
+
+    def test_states_follow_the_evidence(self):
+        with mock.patch.object(sys, "path", [str(self.HERE), *sys.path]):
+            import qualify
+        failure = "gnatdoc-enhancer: public package inventory mismatch: ['repro.hidden']"
+        good = dict.fromkeys(("plain", "pin", "enhance", "verify"), [0, ""])
+        with tempfile.TemporaryDirectory() as directory:
+            site = Path(directory) / "site"
+            (site / "api").mkdir(parents=True)
+            source = Path(directory) / "src/repro.ads"
+            source.parent.mkdir()
+            source.write_text('package Repro is\n   function "-" (Item : Pair) return Pair;\n'
+                              '   function "-" (Left, Right : Pair) return Pair;\nend Repro;\n',
+                              encoding="utf-8")
+
+            def state(outcome: dict, records=()) -> str:
+                (site / "api/gnatdoc-search-index.json").write_text(
+                    json.dumps({"records": [{"name": name} for name in records]}), encoding="utf-8")
+                return qualify.private_state(dict(outcome), site, "Repro.Hidden", "repro-hidden")
+
+            page = site / "api/page.html"
+            page.write_text("<h1>Repro</h1>", encoding="utf-8")
+            self.assertEqual(state(good), "resolved")
+            self.assertEqual(state(good | {"plain": [2, failure]}), "reproduced")
+            self.assertEqual(state(good | {"plain": [2, "gnatdoc-enhancer: another error"]}), "changed")
+            self.assertEqual(state(good | {"verify": [2, "x"]}), "changed")
+            # A release that enhances the site but shows the private unit is not a fix.
+            self.assertEqual(state(good, ["Repro.Hidden.Same"]), "changed")
+            page.write_text("<h1>Repro.Hidden</h1>", encoding="utf-8")
+            self.assertEqual(state(good), "changed")
+
+            def operators(line: int | None) -> str:
+                links = "" if line is None else "".join(
+                    f'<a class="view-source" target="_top" href="source/src/repro.ads.html#L{line}">'
+                    f"View {kind}</a> " for kind in ("specification", "body"))
+                page.write_text(f"<h1>Repro</h1><h4 id=a>&quot;-&quot;</h4>{links}<pre class=ada-code-snippet>"
+                                "<code>function &quot;-&quot; (Item : Pair) return Pair;</code></pre>",
+                                encoding="utf-8")
+                return qualify.operator_state(qualify.callables(site, Path(directory)))
+
+            self.assertEqual(operators(None), "reproduced")
+            self.assertEqual(operators(2), "resolved")
+            # A link to the other overload does not count.
+            self.assertEqual(operators(3), "reproduced")
+
+
 if __name__ == "__main__":
     unittest.main()

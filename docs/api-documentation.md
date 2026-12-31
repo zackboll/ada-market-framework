@@ -269,7 +269,7 @@ project's support class and publication state, or from the exclusion rule
 that covers it; an exclusion rule decides even inside a project (the
 compiled examples of `examples/ada/api_examples.gpr` are examples, not
 application code). The treatment states how the file is documented and what checks it.
-Counts at MARKET-DOC-CAMPAIGN-007 (180 specifications, 317 bodies):
+Counts at MARKET-DOC-CAMPAIGN-008-PREP (187 specifications, 322 bodies):
 
 | Treatment | Specifications | Bodies | Documentation | Checked by |
 | --- | --- | --- | --- | --- |
@@ -280,7 +280,7 @@ Counts at MARKET-DOC-CAMPAIGN-007 (180 specifications, 317 bodies):
 | private implementation unit | 24 | – | The [internal standard](documentation-standard.md#internal-implementation-documentation) | `docs-guard` source-level checks; GNATdoc private-unit warnings, reported but not gated (22 are in measured or published projects; the web service has two) |
 | implementation | – | 160 | The internal standard, where a body's reasoning is not evident; a subunit counts with its parent. The 65 bodies of published packages that are not generic are also published as source pages | Review; `docs-tokens` for annotation-only changes; source-view evidence for the 65 published bodies |
 | application entry point | – | 11 | A leading comment with purpose, usage, defaults, guide and exit statuses | Review |
-| test or example | 14 | 146 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, `test-getting-started`, the component tests |
+| test or example | 21 | 151 | Examples are compiled guides; tests need no documentation | `test-examples`, `test-examples-storage`, `test-getting-started`, the component tests |
 
 In every row except the last, `docs-guard` also checks the private parts of
 the specifications: new private declarations and added elements need
@@ -508,9 +508,11 @@ publication that has started; the newer run deploys after it.
   `.From_Sweeps` packages) is a supported library that is measured but not
   published. ada-gnatdoc-enhancer 0.1.10 takes the private generic package
   `Market.Optimization.Selection_Order` for a public one and stops with
-  `public package inventory mismatch` (campaign finding U13). GNATdoc renders
-  the library correctly. `Market.Validation`, which imports it, is published
-  without links into it.
+  `public package inventory mismatch` (finding [U13](tasks/ENHANCER-U13.md)).
+  0.1.11 does the same. GNATdoc renders the library correctly.
+  `Market.Validation`, which imports it, is published without links into it.
+  A new release is tested with the
+  [acceptance matrix](tasks/ENHANCER-ACCEPTANCE.md) before it replaces the pin.
 - The research components, the Alpaca provider and HTTPS transport,
   synchronization, the two storage importers, local data access, the HTTP
   server, the filesystem policy and the indicator analysis are internal
@@ -545,7 +547,7 @@ publication that has started; the newer run deploys after it.
   comments, lexically.
 - Source browsing links only what the enhancer establishes. Exceptions, named
   numbers, package instantiations, generic formals and the two `"="` functions
-  (campaign finding U14) have no specification link, and generic packages have
+  (finding [U14](tasks/ENHANCER-U14.md)) have no specification link, and generic packages have
   no body page. The constant `Market.Validation.Statistics.No_Origin` has no
   specification link either. `make docs-check` lists every omission in `check.json`.
 - The independent link checks are lexical: a body link must reach the only
